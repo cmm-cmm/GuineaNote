@@ -140,7 +140,7 @@ impl App {
             "scroll-down" => self.scroll_rows(1),
             "scroll-left" => { let step = self.half_width(); self.scroll_columns(-step); }
             "scroll-right" => { let step = self.half_width(); self.scroll_columns(step); }
-            "settings" => self.modal = Some(Modal::Settings { selected: self.config.language }),
+            "settings" => self.modal = Some(Modal::Settings { selected: self.config.language, wrap: self.config.wrap, page_map: self.config.page_map, focus: 0 }),
             "tabs" => self.modal = Some(Modal::Tabs(TabManager::new(&self.tabs, self.active, self.config.language))),
             "info" | "file-info" => self.modal = Some(Modal::FileInfo(FileInfo::new(self.document(), self.config.language))),
             "preview" => self.modal = Some(Modal::ReviewOptions { selected: 0 }),

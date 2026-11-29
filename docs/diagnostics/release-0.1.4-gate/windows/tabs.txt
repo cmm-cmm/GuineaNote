@@ -1,0 +1,28 @@
+D:\Project\GuineaNote\target\previews\tab-toolbar-overflow.png
+D:\Project\GuineaNote\target\previews\tab-dirty-document.png
+D:\Project\GuineaNote\target\previews\tab-manager-all.png
+D:\Project\GuineaNote\target\previews\tab-close-confirmation.png
+D:\Project\GuineaNote\target\previews\tab-manager-filtered.png
+D:\Project\GuineaNote\target\previews\tab-manager-vi.png
+{
+  "sample_count": 26,
+  "max_ms": 62.64,
+  "failures": [
+    {
+      "action": "tabs:save-feedback",
+      "ms": 62.64,
+      "send_ms": 0.077,
+      "wait_observe_ms": 62.584,
+      "observer_cpu_ms": 31.25,
+      "output_bytes": 4244
+    }
+  ]
+}
+Traceback (most recent call last):
+  File "D:\Project\GuineaNote\scripts\pty_tabs.py", line 122, in <module>
+    main()
+    ~~~~^^
+  File "D:\Project\GuineaNote\scripts\pty_tabs.py", line 114, in main
+    assert not report["failures"], "Tab response budget exceeded"
+           ^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tab response budget exceeded

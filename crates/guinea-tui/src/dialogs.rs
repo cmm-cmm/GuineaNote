@@ -1075,30 +1075,101 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 fg(theme.muted),
             );
         }
-        Some(Modal::Settings { selected }) => {
+        Some(Modal::Settings {
+            selected,
+            wrap,
+            page_map,
+            focus,
+        }) => {
             let body = surface(
                 frame,
                 area,
                 88,
-                20,
+                24,
                 tr(locale, "SETTINGS · F10", "THIẾT LẬP · F10"),
                 theme,
                 hits,
             );
-            if body.height < 16 {
-                text(
-                    frame,
-                    row(body, 0, 1),
-                    Line::from(tr(locale, "Language", "Ngôn ngữ")),
-                    bold(theme.text),
-                );
-                for (offset, lang, label, action) in [
-                    (1, Locale::Vi, "Tiếng Việt", "settings-vi"),
-                    (2, Locale::En, "English", "settings-en"),
-                ] {
+            let on_off = |on: bool| {
+                if on {
+                    tr(locale, "On", "Bật")
+                } else {
+                    tr(locale, "Off", "Tắt")
+                }
+            };
+            let marker = |index: u8| if *focus == index { "›" } else { " " };
+            if body.height < 19 {
+                // Compact: one button per row above Apply/Cancel; the label
+                // row is dropped first when the dialog is very short.
+                let mut items = Vec::new();
+                if body.height >= 7 {
+                    items.push(None);
+                }
+                items.extend([
+                    Some((
+                        format!(
+                            "{} Tiếng Việt",
+                            if *focus == 0 && *selected == Locale::Vi {
+                                "›"
+                            } else {
+                                " "
+                            }
+                        ),
+                        *selected == Locale::Vi,
+                        "settings-vi",
+                    )),
+                    Some((
+                        format!(
+                            "{} English",
+                            if *focus == 0 && *selected == Locale::En {
+                                "›"
+                            } else {
+                                " "
+                            }
+                        ),
+                        *selected == Locale::En,
+                        "settings-en",
+                    )),
+                    Some((
+                        format!(
+                            "{} {}: {}",
+                            marker(1),
+                            tr(locale, "Word wrap", "Tự xuống dòng"),
+                            on_off(*wrap)
+                        ),
+                        *wrap,
+                        "settings-wrap",
+                    )),
+                    Some((
+                        format!(
+                            "{} {}: {}",
+                            marker(2),
+                            tr(locale, "Page map", "Bản đồ trang"),
+                            on_off(*page_map)
+                        ),
+                        *page_map,
+                        "settings-map",
+                    )),
+                ]);
+                let rows = body.height.saturating_sub(1);
+                for (offset, item) in items.into_iter().enumerate() {
+                    let offset = offset as u16;
+                    if offset >= rows {
+                        break;
+                    }
                     let rect = row(body, offset, 1);
-                    button(frame, rect, label, theme, *selected == lang);
-                    hits.modal_actions.push((rect, action));
+                    match item {
+                        None => text(
+                            frame,
+                            rect,
+                            Line::from(tr(locale, "Language", "Ngôn ngữ")),
+                            bold(theme.text),
+                        ),
+                        Some((label, chosen, action)) => {
+                            button(frame, rect, &label, theme, chosen);
+                            hits.modal_actions.push((rect, action));
+                        }
+                    }
                 }
                 let y = body.bottom().saturating_sub(1);
                 let apply = Rect::new(body.x + 2, y, body.width.saturating_sub(6) / 2, 1);
@@ -1136,6 +1207,14 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 fg(theme.muted),
             );
             let cards = row(body, 8, 5);
+            if *focus == 0 {
+                text(
+                    frame,
+                    Rect::new(body.x, cards.y + 2, 1, 1),
+                    Line::from("›"),
+                    bold(theme.accent),
+                );
+            }
             let width = cards.width.saturating_sub(2) / 2;
             for (index, language, title, subtitle, action) in [
                 (0, Locale::Vi, "Tiếng Việt", "Vietnamese", "settings-vi"),
@@ -1155,6 +1234,64 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                         Line::styled(format!("  {subtitle}"), fg(theme.muted)),
                     ]),
                     inner,
+                );
+                hits.modal_actions.push((rect, action));
+            }
+            text(
+                frame,
+                row(body, 14, 1),
+                Line::from(tr(locale, "VIEW", "HIỂN THỊ")),
+                bold(theme.secondary),
+            );
+            for (offset, index, on, label, detail, action) in [
+                (
+                    15,
+                    1,
+                    *wrap,
+                    tr(locale, "Word wrap", "Tự xuống dòng"),
+                    tr(
+                        locale,
+                        "long lines continue on the next row · Alt+Z",
+                        "dòng dài tiếp tục ở hàng dưới · Alt+Z",
+                    ),
+                    "settings-wrap",
+                ),
+                (
+                    16,
+                    2,
+                    *page_map,
+                    tr(locale, "Page map", "Bản đồ trang"),
+                    tr(
+                        locale,
+                        "miniature of the document beside the text · Alt+P",
+                        "thu nhỏ tài liệu bên cạnh văn bản · Alt+P",
+                    ),
+                    "settings-map",
+                ),
+            ] {
+                let rect = row(body, offset, 1);
+                let focused = *focus == index;
+                text(
+                    frame,
+                    Rect::new(body.x, rect.y, 1, 1),
+                    Line::from(marker(index)),
+                    bold(theme.accent),
+                );
+                text(
+                    frame,
+                    rect,
+                    Line::from(vec![
+                        Span::styled(
+                            format!("[{}] {label}  ", if on { "x" } else { " " }),
+                            bold(if focused { theme.accent } else { theme.text }),
+                        ),
+                        Span::styled(detail.to_string(), fg(theme.muted)),
+                    ]),
+                    if focused {
+                        Style::default().bg(theme.raised)
+                    } else {
+                        Style::default()
+                    },
                 );
                 hits.modal_actions.push((rect, action));
             }
@@ -1187,8 +1324,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 row(body, body.height.saturating_sub(1), 1),
                 Line::from(tr(
                     locale,
-                    "← → Select · saved for the next launch after Apply",
-                    "← → Chọn · lưu cho lần mở sau khi Áp dụng",
+                    "↑↓ Choose · ← → / Space Change · saved for the next launch after Apply",
+                    "↑↓ Chọn mục · ← → / Space Đổi · lưu cho lần mở sau khi Áp dụng",
                 )),
                 fg(theme.muted),
             );

@@ -4,9 +4,13 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 Release targets: Windows x64 and Linux x64 (static musl). macOS is not
 released.
 
-## [Unreleased]
+## [0.1.4] — 2026-11-29
 
 ### Added
+- Settings (F10) also sets word wrap and the page map: Up/Down (or Tab)
+  choose an option, Left/Right or Space change it, Enter applies all three,
+  Esc keeps everything. Clicking an option toggles it; the compact layout
+  fits a 30 x 9 terminal.
 - Word wrap (Alt+Z, F2 `word-wrap`, `wrap = true`): long lines continue on
   the next row, breaking after whitespace and never inside a grapheme (wide
   CJK characters and ZWJ emoji move whole). Up/Down and PageUp/PageDown follow
@@ -34,6 +38,8 @@ released.
   links and structured data (`scripts/site/check.py`).
 
 ### Release
+- Windows x64 only, like 0.1.2 and 0.1.3 (Linux x64 stays on 0.1.1): the
+  first release published by the release workflow.
 - Releases are published by GitHub Actions (`.github/workflows/release.yml`)
   when `main` gets a version that has no tag yet: annotated tag, GitHub
   Release with notes from this file, npm through Trusted Publishing (no

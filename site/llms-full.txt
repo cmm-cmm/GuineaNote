@@ -5,7 +5,7 @@ Guinea Note is a free, open-source text editor for the terminal, written in Rust
 - Website: https://guineanote.konexforge.com/ (Vietnamese: https://guineanote.konexforge.com/vi/)
 - Source: https://github.com/cmm-cmm/GuineaNote
 - Command: `guinea`
-- Current version: 0.1.3, released 2026-11-15, Windows x64. The latest Linux x64 release is 0.1.1 (2026-11-13).
+- Current version: 0.1.4, released 2026-11-29, Windows x64. The latest Linux x64 release is 0.1.1 (2026-11-13).
 - Made by Konex Forge (https://konexforge.com/).
 - Built with Ratatui, Crossterm and Ropey.
 
@@ -13,8 +13,8 @@ Guinea Note is a free, open-source text editor for the terminal, written in Rust
 
 | Platform | Status |
 | --- | --- |
-| Windows x64 (Windows Terminal, conhost) | Released (0.1.3). Verified on Windows 11 with ConPTY, and by CI on an elevated runner. |
-| Linux x64 (static musl) | Released (0.1.1). Verified in a Debian 12 container; runs on Debian 11/12, Ubuntu 22.04, Alpine 3.20. Versions 0.1.2 and 0.1.3 are Windows only while the Linux build checks are paused. |
+| Windows x64 (Windows Terminal, conhost) | Released (0.1.4). Verified on Windows 11 with ConPTY, and by CI on an elevated runner. |
+| Linux x64 (static musl) | Released (0.1.1). Verified in a Debian 12 container; runs on Debian 11/12, Ubuntu 22.04, Alpine 3.20. Versions 0.1.2 to 0.1.4 are Windows only while the Linux build checks are paused. |
 | macOS | Not released and not tested. |
 | ARM64, real Linux terminal emulators, Wayland clipboard, SSH/tmux | Not verified yet. |
 
@@ -30,16 +30,16 @@ npm install -g guinea-note        # install the guinea command
 guinea notes.md
 ```
 
-Packages: `guinea-note` (launcher) and `@cmm_cmm/guinea-note-win32-x64` (native binary). Update with `npm install -g guinea-note@latest`; remove with `npm uninstall -g guinea-note`. Version 0.1.3 of the npm package has no Linux binary; on Linux the launcher says so.
+Packages: `guinea-note` (launcher) and `@cmm_cmm/guinea-note-win32-x64` (native binary). Update with `npm install -g guinea-note@latest`; remove with `npm uninstall -g guinea-note`. Version 0.1.4 of the npm package has no Linux binary; on Linux the launcher says so.
 
 ### Windows: portable zip (no Node.js, no administrator rights)
 
 ```
-Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.3/guinea-0.1.3-x86_64-pc-windows-msvc.zip -OutFile guinea.zip
-Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.3/SHA256SUMS -OutFile SHA256SUMS
+Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.4/guinea-0.1.4-x86_64-pc-windows-msvc.zip -OutFile guinea.zip
+Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.4/SHA256SUMS -OutFile SHA256SUMS
 (Get-FileHash guinea.zip -Algorithm SHA256).Hash -eq ((Select-String windows-msvc.zip SHA256SUMS).Line -split ' ')[0]   # must print True
 Expand-Archive guinea.zip -DestinationPath "$env:LOCALAPPDATA\GuineaNote"
-[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$env:LOCALAPPDATA\GuineaNote\guinea-0.1.3-x86_64-pc-windows-msvc", "User")
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$env:LOCALAPPDATA\GuineaNote\guinea-0.1.4-x86_64-pc-windows-msvc", "User")
 # open a new terminal, then:
 guinea notes.md
 ```
@@ -66,11 +66,11 @@ The archive is 7.3 MB. The system clipboard works through wl-clipboard, xclip or
 ### Cargo (developers, Rust 1.98+)
 
 ```
-cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.3 --locked guineanote
-cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.3 --locked guinea-agent   # optional Agent tools
+cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.4 --locked guineanote
+cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.4 --locked guinea-agent   # optional Agent tools
 ```
 
-Check any installation with `guinea --version` (prints `guinea 0.1.3`, or `guinea 0.1.1` on Linux).
+Check any installation with `guinea --version` (prints `guinea 0.1.4`, or `guinea 0.1.1` on Linux).
 
 ## Quick start
 
@@ -101,7 +101,9 @@ Inside the editor F1 shows the keyboard guide, F2 lists every action with its ke
 | F6 / F7, Ctrl+PageUp / Ctrl+PageDown | Previous / next tab |
 | F12 or Ctrl+P | Tab manager |
 | F8 | Split preview or linked review tab |
-| F9 / F10 | File details / Settings (language) |
+| F9 / F10 | File details / Settings (language, word wrap, page map) |
+| Alt+Z / Alt+P | Word wrap / page map on or off |
+| Ctrl+Up / Ctrl+Down, Alt+PageUp / Alt+PageDown | Scroll rows / scroll sideways; the caret stays |
 | F1 / F2 | Keyboard guide / action list |
 | Esc | Close a dialog, cancel a large tool |
 
@@ -115,6 +117,7 @@ The mouse is optional: click tabs, buttons and text, drag or Shift-click to sele
 - Previews (F8): Markdown with a contents sidebar, JSON / JSONL / JSON5, CSV / TSV, XML / SVG, TOML, YAML, INI / ENV / properties and Jupyter notebooks (shown, never run), as a split view or a linked read-only tab. Previews never write to the file.
 - Responsiveness: long lines are indexed and large tools run in the background; keys typed meanwhile are queued, never dropped; Esc cancels a large tool. Every measured interaction above 50 ms is investigated before a release (targets p50 ≤ 10 ms, p95 ≤ 20 ms, p99 ≤ 50 ms).
 - Keyboard first: every mouse action has a key, and the key labels on screen come from the keymap itself.
+- View: optional word wrap at word boundaries (also for multi-MiB lines), a page map beside the text that jumps where you click, and vertical / horizontal scrollbars that scroll without moving the caret. F10 Settings sets word wrap and the page map; the choice is remembered.
 - Languages: English and Vietnamese; F10 switches and remembers the language.
 - Syntax colors for common languages, smart highlighting of the selected word, bracket matching.
 
@@ -139,7 +142,7 @@ Off unless the editor starts with `--agent`; `--agent-write` allows edits and sa
 
 **What is Guinea Note?** A free, open-source text editor for the terminal, written in Rust. It works like Notepad++: tabs, one Find/Replace panel with regular expressions, line tools, bookmarks and session restore, with no modes to learn. The command is `guinea`.
 
-**How do I install Guinea Note on Windows?** With Node.js 18 or newer, run `npx guinea-note notes.md`, or `npm install -g guinea-note`. Without Node.js, download `guinea-0.1.3-x86_64-pc-windows-msvc.zip` from GitHub Releases, check its SHA-256, unpack it and add the folder to PATH. A winget package, `cmm-cmm.GuineaNote`, is in review.
+**How do I install Guinea Note on Windows?** With Node.js 18 or newer, run `npx guinea-note notes.md`, or `npm install -g guinea-note`. Without Node.js, download `guinea-0.1.4-x86_64-pc-windows-msvc.zip` from GitHub Releases, check its SHA-256, unpack it and add the folder to PATH. A winget package, `cmm-cmm.GuineaNote`, is in review.
 
 **How do I install Guinea Note on Linux?** Download the 0.1.1 static musl archive and SHA256SUMS from GitHub Releases, check them with `sha256sum --ignore-missing -c SHA256SUMS`, unpack and copy `guinea` into `~/.local/bin`.
 

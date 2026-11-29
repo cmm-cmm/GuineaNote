@@ -186,7 +186,8 @@ def main():
 
             ui.send("\x1b[21~")
             ui.wait("SETTINGS")
-            ui.send("\x1b[Z\r")
+            # Left changes the focused option (the language); Enter applies.
+            ui.send("\x1b[D\r")
             ui.wait("SOẠN THẢO")
             ui.send("\x1bOP")
             ui.wait("HƯỚNG DẪN PHÍM TẮT")

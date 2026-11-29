@@ -106,7 +106,7 @@ Ctrl+F rồi Tab cũng tới ô thay nếu terminal không truyền đúng Ctrl+
 | Hướng dẫn / danh sách thao tác | F1 / F2 | |
 | Tìm kết quả tiếp theo | F3 | |
 | Chọn bố cục xem trước | F8 | |
-| Thông tin file / thiết lập | F9 / F10 | |
+| Thông tin file / thiết lập (ngôn ngữ, xuống dòng, bản đồ trang) | F9 / F10 | ↑↓ chọn mục, ← → / Space đổi, Enter áp dụng |
 | Chế độ tập trung | F11 | **Shift+F11** |
 | Mục lục Markdown | Alt+M | |
 | Bật/tắt tự xuống dòng (`word-wrap`) | Alt+Z | F2 |

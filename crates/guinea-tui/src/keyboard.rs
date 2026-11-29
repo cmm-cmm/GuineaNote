@@ -76,7 +76,8 @@ Review: arrows / PgUp/PgDn / Home/End · Esc source
 Alt+M Markdown contents · Tab focus outline
 
 DIALOGS
-Settings: arrows / Tab / Shift+Tab choose · Enter apply
+Settings: ↑↓ / Tab / Shift+Tab choose language, wrap or page map
+Settings: ← → / Space change · Enter apply · Esc cancel
 Confirm: Tab / arrows choose · Enter act · Esc cancel
 Y confirms discard · N cancels; cancel is the default
 Input: Ctrl+U clear · Enter submit · Esc cancel
@@ -157,7 +158,8 @@ Xem trước: mũi tên / PgUp/PgDn / Home/End · Esc nguồn
 Alt+M mục lục Markdown · Tab chuyển vùng mục lục
 
 HỘP THOẠI
-Thiết lập: mũi tên / Tab / Shift+Tab chọn · Enter áp dụng
+Thiết lập: ↑↓ / Tab / Shift+Tab chọn ngôn ngữ, xuống dòng hoặc bản đồ trang
+Thiết lập: ← → / Space đổi · Enter áp dụng · Esc hủy
 Xác nhận: Tab / mũi tên chọn · Enter chạy · Esc hủy
 Y xác nhận bỏ · N hủy; mặc định luôn là hủy
 Ô nhập: Ctrl+U xóa · Enter gửi · Esc hủy

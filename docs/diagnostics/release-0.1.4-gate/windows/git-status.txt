@@ -1,0 +1,14 @@
+ M .github/ISSUE_TEMPLATE/bug_report.yml
+ M CHANGELOG.md
+ M Cargo.lock
+ M Cargo.toml
+ M README.md
+ M crates/guinea-tui/src/app.rs
+ M crates/guinea-tui/src/command_app.rs
+ M crates/guinea-tui/src/dialogs.rs
+ M crates/guinea-tui/src/keyboard.rs
+ M crates/guinea-tui/src/modal_app.rs
+ M crates/guinea-tui/src/mouse_app.rs
+ M crates/guinea-tui/src/view_app.rs
+ M scripts/pty_keyboard.py
+ M scripts/windows/verify.sh

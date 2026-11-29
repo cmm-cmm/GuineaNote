@@ -1,5 +1,29 @@
 # Implementation status
 
+## Checkpoint 29/11/2026 (15) — Settings view options, v0.1.4
+
+Owner request 29/11: add the two new options to the Settings dialog, bump the
+version, update the website and publish.
+
+- **Settings (F10)** now holds the language, word wrap and the page map.
+  ↑↓ / Tab choose an option, ← → / Space change it, Enter applies all three
+  (view changes go through `toggle_wrap` / `toggle_page_map`, so they reset
+  scrolling and are saved in `view.toml`), Esc keeps everything. Clicking an
+  option toggles it. The compact layout fits 30x9; the full layout adds a VIEW
+  section with each option's key.
+- **Version 0.1.4** (Windows x64 only; Linux stays on 0.1.1), the first
+  version published by `release.yml` when `main` receives it.
+- **Website**: version 0.1.4 on `/` and `/vi/`, new tiles for word wrap /
+  page map and scrolling, the new keys, `llms*.txt` and the sitemap dates.
+
+Checks: fmt, strict Clippy, 239 Rust tests (2 new Settings tests at five
+sizes in both languages). Windows gate: 20/22 steps on the first run; the
+search and tabs samples over 50 ms and the record-only navigation outliers
+were investigated against the released 0.1.3 binary on the same machine.
+They come from observer variance and are not caused by the editor (0.1.3
+also reached 52.6 ms), and the reruns pass
+([release-0.1.4-gate](diagnostics/release-0.1.4-gate/README.md)).
+
 ## Checkpoint 29/11/2026 (14) — word wrap, scrolling, page map
 
 Owner request 29/11: check and improve processing; add word wrap, vertical

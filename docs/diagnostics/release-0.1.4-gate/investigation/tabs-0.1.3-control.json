@@ -1,0 +1,224 @@
+{
+  "sample_count": 26,
+  "max_ms": 52.623,
+  "samples": [
+    {
+      "action": "tabs:mouse-new",
+      "ms": 9.078,
+      "send_ms": 0.06,
+      "wait_observe_ms": 9.053,
+      "observer_cpu_ms": 15.625,
+      "output_bytes": 845
+    },
+    {
+      "action": "tabs:mouse-save-prompt",
+      "ms": 8.083,
+      "send_ms": 0.049,
+      "wait_observe_ms": 8.053,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 1024
+    },
+    {
+      "action": "tabs:save-feedback",
+      "ms": 52.623,
+      "send_ms": 0.049,
+      "wait_observe_ms": 52.592,
+      "observer_cpu_ms": 31.25,
+      "output_bytes": 4397
+    },
+    {
+      "action": "tabs:mouse-previous",
+      "ms": 7.201,
+      "send_ms": 0.044,
+      "wait_observe_ms": 7.172,
+      "observer_cpu_ms": 15.625,
+      "output_bytes": 895
+    },
+    {
+      "action": "tabs:mouse-next",
+      "ms": 8.315,
+      "send_ms": 0.039,
+      "wait_observe_ms": 8.286,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 920
+    },
+    {
+      "action": "tabs:individual-close",
+      "ms": 9.357,
+      "send_ms": 0.029,
+      "wait_observe_ms": 9.344,
+      "observer_cpu_ms": 15.625,
+      "output_bytes": 818
+    },
+    {
+      "action": "tabs:mouse-all",
+      "ms": 8.665,
+      "send_ms": 0.036,
+      "wait_observe_ms": 8.642,
+      "observer_cpu_ms": 15.625,
+      "output_bytes": 1028
+    },
+    {
+      "action": "tabs:filter-alpha",
+      "ms": 17.188,
+      "send_ms": 0.036,
+      "wait_observe_ms": 17.17,
+      "observer_cpu_ms": 15.625,
+      "output_bytes": 1833
+    },
+    {
+      "action": "tabs:activate-alpha",
+      "ms": 15.566,
+      "send_ms": 0.046,
+      "wait_observe_ms": 15.542,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 1024
+    },
+    {
+      "action": "tabs:inactive-dirty-close",
+      "ms": 25.62,
+      "send_ms": 0.041,
+      "wait_observe_ms": 25.593,
+      "observer_cpu_ms": 31.25,
+      "output_bytes": 4606
+    },
+    {
+      "action": "tabs:cancel-dirty-close",
+      "ms": 11.53,
+      "send_ms": 0.041,
+      "wait_observe_ms": 11.502,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 1735
+    },
+    {
+      "action": "tabs:confirm-inactive-close",
+      "ms": 12.215,
+      "send_ms": 0.045,
+      "wait_observe_ms": 12.184,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 1395
+    },
+    {
+      "action": "tabs:manager-open",
+      "ms": 11.85,
+      "send_ms": 0.068,
+      "wait_observe_ms": 11.796,
+      "observer_cpu_ms": 15.625,
+      "output_bytes": 2360
+    },
+    {
+      "action": "tabs:filter-hidden-tab",
+      "ms": 33.78,
+      "send_ms": 0.036,
+      "wait_observe_ms": 33.761,
+      "observer_cpu_ms": 31.25,
+      "output_bytes": 7179
+    },
+    {
+      "action": "tabs:mouse-switch-hidden",
+      "ms": 12.852,
+      "send_ms": 0.072,
+      "wait_observe_ms": 12.802,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 1024
+    },
+    {
+      "action": "tabs:close-review-from-list",
+      "ms": 22.35,
+      "send_ms": 0.198,
+      "wait_observe_ms": 22.171,
+      "observer_cpu_ms": 15.625,
+      "output_bytes": 1530
+    },
+    {
+      "action": "tabs:close-clean-11",
+      "ms": 21.588,
+      "send_ms": 0.073,
+      "wait_observe_ms": 21.532,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 2356
+    },
+    {
+      "action": "tabs:close-clean-10",
+      "ms": 18.353,
+      "send_ms": 0.059,
+      "wait_observe_ms": 18.314,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 418
+    },
+    {
+      "action": "tabs:close-clean-9",
+      "ms": 16.862,
+      "send_ms": 0.055,
+      "wait_observe_ms": 16.828,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 333
+    },
+    {
+      "action": "tabs:close-clean-8",
+      "ms": 12.082,
+      "send_ms": 0.055,
+      "wait_observe_ms": 12.044,
+      "observer_cpu_ms": 15.625,
+      "output_bytes": 333
+    },
+    {
+      "action": "tabs:close-clean-7",
+      "ms": 13.194,
+      "send_ms": 0.051,
+      "wait_observe_ms": 13.162,
+      "observer_cpu_ms": 15.625,
+      "output_bytes": 1296
+    },
+    {
+      "action": "tabs:close-clean-6",
+      "ms": 17.107,
+      "send_ms": 0.096,
+      "wait_observe_ms": 17.028,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 626
+    },
+    {
+      "action": "tabs:close-clean-5",
+      "ms": 14.538,
+      "send_ms": 0.143,
+      "wait_observe_ms": 14.419,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 1024
+    },
+    {
+      "action": "tabs:close-clean-4",
+      "ms": 13.311,
+      "send_ms": 0.16,
+      "wait_observe_ms": 13.17,
+      "observer_cpu_ms": 15.625,
+      "output_bytes": 391
+    },
+    {
+      "action": "tabs:close-clean-3",
+      "ms": 12.447,
+      "send_ms": 0.091,
+      "wait_observe_ms": 12.373,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 390
+    },
+    {
+      "action": "tabs:close-clean-2",
+      "ms": 13.216,
+      "send_ms": 0.051,
+      "wait_observe_ms": 13.188,
+      "observer_cpu_ms": 15.625,
+      "output_bytes": 481
+    }
+  ],
+  "failures": [
+    {
+      "action": "tabs:save-feedback",
+      "ms": 52.623,
+      "send_ms": 0.049,
+      "wait_observe_ms": 52.592,
+      "observer_cpu_ms": 31.25,
+      "output_bytes": 4397
+    }
+  ]
+}

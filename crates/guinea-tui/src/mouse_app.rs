@@ -337,19 +337,31 @@ impl App {
                     self.modal = None;
                     self.message = "Cancelled".into();
                 }
-                "settings-vi" => {
-                    self.modal = Some(Modal::Settings {
-                        selected: Locale::Vi,
-                    })
-                }
-                "settings-en" => {
-                    self.modal = Some(Modal::Settings {
-                        selected: Locale::En,
-                    })
+                "settings-vi" | "settings-en" | "settings-wrap" | "settings-map" => {
+                    if let Some(Modal::Settings {
+                        selected,
+                        wrap,
+                        page_map,
+                        focus,
+                    }) = &mut self.modal
+                    {
+                        match action {
+                            "settings-vi" => (*selected, *focus) = (Locale::Vi, 0),
+                            "settings-en" => (*selected, *focus) = (Locale::En, 0),
+                            "settings-wrap" => (*wrap, *focus) = (!*wrap, 1),
+                            _ => (*page_map, *focus) = (!*page_map, 2),
+                        }
+                    }
                 }
                 "settings-apply" => {
-                    if let Some(Modal::Settings { selected }) = self.modal.take() {
-                        self.apply_settings(selected);
+                    if let Some(Modal::Settings {
+                        selected,
+                        wrap,
+                        page_map,
+                        ..
+                    }) = self.modal.take()
+                    {
+                        self.apply_settings(selected, wrap, page_map);
                     }
                 }
                 "review-split" => {

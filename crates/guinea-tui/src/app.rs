@@ -227,8 +227,13 @@ pub enum Modal {
         selected: bool,
     },
     Help,
+    /// F10: language, word wrap and page map; nothing changes before Apply.
     Settings {
         selected: Locale,
+        wrap: bool,
+        page_map: bool,
+        /// Focused option: 0 language, 1 word wrap, 2 page map.
+        focus: u8,
     },
     ReviewOptions {
         selected: usize,
@@ -1629,9 +1634,16 @@ impl App {
             self.active = self.tabs.len() - 1;
         }
     }
-    fn apply_settings(&mut self, selected: Locale) {
+    fn apply_settings(&mut self, selected: Locale, wrap: bool, page_map: bool) {
         self.config.language = selected;
         self.preferences.request(selected);
+        // The view toggles reset scroll state and remember the choice.
+        if wrap != self.config.wrap {
+            self.toggle_wrap();
+        }
+        if page_map != self.config.page_map {
+            self.toggle_page_map();
+        }
         self.message = if self.preferences.path.is_some() {
             "Saving settings…"
         } else {

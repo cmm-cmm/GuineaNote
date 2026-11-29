@@ -1,0 +1,140 @@
+{
+  "created": "2026-11-29",
+  "purpose": "Release gate for v0.1.4 (word wrap, scrolling, page map, Settings view options): scripts/windows/verify.sh. Windows-only release.",
+  "windows": "Windows 11 x64 MSVC static CRT, ConPTY via pywinpty; 20/22 steps passed on the first run. search and tabs stopped on PTY samples over 50 ms, all investigated in README.md: app-side input-to-flush at most 9.1 ms, the same output bytes as 0.1.3, observer CPU variance, and the released 0.1.3 binary reaching 52.6 ms on the same machine. Reruns pass. 239 Rust tests, fmt and strict Clippy on the same code.",
+  "linux": "NOT RUN: Linux build and checks remain paused by the owner; v0.1.4 ships no Linux archive and Linux x64 stays on v0.1.1.",
+  "files": {
+    "investigation/goto-line-101-0.1.3-control.json": {
+      "sha256": "25adc07fe53a968c508e756bb7aa902068a67682557141957b0f775114c85bc8",
+      "bytes": 8364
+    },
+    "investigation/goto-line-101-0.1.4.json": {
+      "sha256": "2c95bb12cd1b3d27a5203815ff3c0a818262faffdd8b43f8db444b25b26c31e1",
+      "bytes": 8352
+    },
+    "investigation/navigation-all-0.1.4-rerun.json": {
+      "sha256": "7a768ce982b148ed2b39640bd2bc3a7875b6f60312311266412cd4f519c441ab",
+      "bytes": 64596
+    },
+    "investigation/navigation-unprepared-1cpu-0.1.4-rerun.json": {
+      "sha256": "b6c3ceb212a0da3be8a5f25b1ae57cc4e11e07ca1f5b64a3a6765828db1b51ad",
+      "bytes": 35569
+    },
+    "investigation/navigation-unprepared-2cpu-0.1.4-rerun.json": {
+      "sha256": "2d19b6cd7521599fa6546af167b5a5c38de8a28332aab9fb6a0a328b6bbea7c7",
+      "bytes": 35564
+    },
+    "investigation/search-0.1.3-control.json": {
+      "sha256": "b8892c841339ba1949e5366fd6a50024e36a4a95f5eea63800f0598d997bfe71",
+      "bytes": 14415
+    },
+    "investigation/search-0.1.4-rerun-a.json": {
+      "sha256": "cd2b570c0766f921a7b0fc8d66afe4cfd2af01c5b826ad85752094946d736163",
+      "bytes": 14423
+    },
+    "investigation/search-0.1.4-rerun-b.json": {
+      "sha256": "f7e0f9f5c9b44e939e4f22c8dd4da9cf986be34610a9de137e9e90c210e576be",
+      "bytes": 14823
+    },
+    "investigation/tabs-0.1.3-control.json": {
+      "sha256": "b816fc37f410f2ce18456b9ca7be8d558104cbc2ea35808dd6c41c95bed1f03f",
+      "bytes": 5348
+    },
+    "investigation/tabs-0.1.4-rerun-a.json": {
+      "sha256": "edd232a821d295ca558b5bd8585c1d6ca915b92bdf60fabaa9f24d86896c25e1",
+      "bytes": 5354
+    },
+    "investigation/tabs-0.1.4-rerun-b.json": {
+      "sha256": "85bac423e86b5ea171129ab2d3c11f89f30e13ac0d362f73a7bb3febc64f5b6e",
+      "bytes": 5175
+    },
+    "investigation/typing-trace-0.1.3.csv": {
+      "sha256": "5a74241ea484ef747581f4a25bc0c28734b4fc52323169e0a240e33ecd32481d",
+      "bytes": 59996
+    },
+    "investigation/typing-trace-0.1.4.csv": {
+      "sha256": "128bd10003388b42fe84ff82b5e21e53c2947612037435d70a64f38cfbf7ceb9",
+      "bytes": 60115
+    },
+    "README.md": {
+      "sha256": "a2fe0c6fc4a717e99327f5fc6878ad5adfa384f88f4b99fc7ac596269b94090a",
+      "bytes": 2425
+    },
+    "windows/agent.txt": {
+      "sha256": "d8bca651fa7d29b54829a9a79e33cc7e046b5a636883bc7bec05b8f7e1ec127b",
+      "bytes": 459
+    },
+    "windows/binary.sha256": {
+      "sha256": "a497c5966662eaad115c7efc5a9a956da1fd9e1a10ac4570bddd22bfa83337d5",
+      "bytes": 294
+    },
+    "windows/clipboard.txt": {
+      "sha256": "af988b42b9dcd2d62f6320f95ee892ad199555253d96570742649b29f31cbdd9",
+      "bytes": 162
+    },
+    "windows/dialog-mouse.txt": {
+      "sha256": "6d15f571180ebd4fc18475b8488e60fefaab6f2d02309ec79458f59319840e2b",
+      "bytes": 269
+    },
+    "windows/git-status.txt": {
+      "sha256": "9af221d2c0210d974228b5eadfb57956b72b522ed0ed5d43367d01554bc48c42",
+      "bytes": 412
+    },
+    "windows/head.txt": {
+      "sha256": "026c09d2120ee83240da13fe8a23e3adfebe346dac97d983354dcdd7ed306b32",
+      "bytes": 41
+    },
+    "windows/keyboard.txt": {
+      "sha256": "5fd0d6dfc0a6813d1cac77589632ae09efaf78be3fc4a7a34680054df1855731",
+      "bytes": 1143
+    },
+    "windows/latency-no-trace-report.json": {
+      "sha256": "7e5197ee02f9aa296edac3e5dc7a7e7efcfb33f289e6cbc53744ea2e5452015e",
+      "bytes": 305230
+    },
+    "windows/latency-trace-report.json": {
+      "sha256": "635efd3776f6949fbc99ace3d9731628c56ac762224fe300ca16eee3c5deaa80",
+      "bytes": 319559
+    },
+    "windows/navigation-all-report.json": {
+      "sha256": "8b71d71af063faa7000d56d98499d88063bed18c6bf2957b450d0aa89b02b2b0",
+      "bytes": 65541
+    },
+    "windows/navigation-unprepared-1cpu-report.json": {
+      "sha256": "f0aed7492bf57dabaf41e28a2a5edfcae403c1d5b734d9e10da6ea4b73e9b830",
+      "bytes": 36221
+    },
+    "windows/navigation-unprepared-2cpu-report.json": {
+      "sha256": "e271fc56d341d30dbf56db858ae793f2f3545734cc1ace33a643a9dc58caf3be",
+      "bytes": 35782
+    },
+    "windows/recovery.txt": {
+      "sha256": "ae5a09b4850d82115090b64c66ba247d0a3e5260a803dcefccf1e4e6111cb313",
+      "bytes": 386
+    },
+    "windows/search.txt": {
+      "sha256": "e04051037e17c06be9e45097e60d7dd1e66a866a1d32765be9745abbe101e88c",
+      "bytes": 12600
+    },
+    "windows/session.txt": {
+      "sha256": "2b352f2f9de4af7eb9ce5655792721fe93128b492fe055db630cb8797ac62f5d",
+      "bytes": 386
+    },
+    "windows/summary.txt": {
+      "sha256": "2be2c4483f21a9a06f8340386726c6380c113b2133f6fb67ab25a68ca48bfdef",
+      "bytes": 642
+    },
+    "windows/tabs.txt": {
+      "sha256": "2e9a42b286bc2fb5b619ea562e2fec9b0c92f4f1dadf7752d0fdd3eec6cbbd2d",
+      "bytes": 991
+    },
+    "windows/typeahead.txt": {
+      "sha256": "30880b8ffaa5afd97961e621eaa1f73f1804567a4bd60e6a1ea4b86d8fa82f75",
+      "bytes": 142
+    },
+    "windows/view.txt": {
+      "sha256": "e3f09ed27d17e298e628c1beae4e4427adc996ded23b484c4b1dbd04d31edf31",
+      "bytes": 3471
+    }
+  }
+}

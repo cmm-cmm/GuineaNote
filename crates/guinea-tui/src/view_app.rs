@@ -538,6 +538,113 @@ mod tests {
     }
 
     #[test]
+    fn settings_dialog_sets_wrap_and_page_map_only_on_apply() {
+        let mut app = app_with("text", Config::default());
+        app.handle(key(KeyCode::F(10), KeyModifiers::NONE));
+        // Down to word wrap, Space changes it; Esc keeps everything.
+        app.handle(key(KeyCode::Down, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Char(' '), KeyModifiers::NONE));
+        assert!(matches!(
+            app.modal,
+            Some(Modal::Settings {
+                wrap: true,
+                focus: 1,
+                ..
+            })
+        ));
+        assert!(!app.config.wrap, "nothing changes before Apply");
+        app.handle(key(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(!app.config.wrap && app.modal.is_none());
+        // All three options at once, then Enter.
+        app.handle(key(KeyCode::F(10), KeyModifiers::NONE));
+        app.handle(key(KeyCode::Tab, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Right, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Down, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Left, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Up, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Up, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Right, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(app.modal.is_none());
+        assert!(app.config.wrap && app.config.page_map);
+        assert_eq!(app.config.language, Locale::Vi);
+        // The dialog opens with the current values.
+        app.handle(key(KeyCode::F(10), KeyModifiers::NONE));
+        assert!(matches!(
+            app.modal,
+            Some(Modal::Settings {
+                selected: Locale::Vi,
+                wrap: true,
+                page_map: true,
+                focus: 0,
+            })
+        ));
+    }
+
+    #[test]
+    fn settings_dialog_shows_and_clicks_both_view_options_at_every_size() {
+        for locale in [Locale::En, Locale::Vi] {
+            for size in [(30, 9), (40, 14), (80, 24), (110, 32), (148, 42)] {
+                let mut app = app_with(
+                    "text",
+                    Config {
+                        language: locale,
+                        ..Config::default()
+                    },
+                );
+                let mut terminal = Terminal::new(TestBackend::new(size.0, size.1)).unwrap();
+                app.command("settings");
+                let screen = draw(&mut app, &mut terminal);
+                let (wrap, map) = if locale == Locale::En {
+                    ("Word wrap", "Page map")
+                } else {
+                    ("Tự xuống dòng", "Bản đồ trang")
+                };
+                assert!(screen.contains(wrap) && screen.contains(map), "{size:?}");
+                let actions = app.hits.modal_actions.clone();
+                for name in [
+                    "settings-vi",
+                    "settings-en",
+                    "settings-wrap",
+                    "settings-map",
+                ] {
+                    let (rect, _) = actions
+                        .iter()
+                        .find(|(_, action)| *action == name)
+                        .unwrap_or_else(|| panic!("{size:?}: {name} missing"));
+                    assert!(!rect.is_empty(), "{size:?}: {name} has no area");
+                    assert!(rect.right() <= size.0 && rect.bottom() <= size.1);
+                }
+                for (i, (a, x)) in actions.iter().enumerate() {
+                    for (b, y) in &actions[i + 1..] {
+                        assert!(a.intersection(*b).is_empty(), "{size:?}: {x} overlaps {y}");
+                    }
+                }
+                // Clicking the page map option and then Apply turns it on.
+                let click =
+                    |rect: Rect| mouse(MouseEventKind::Down(MouseButton::Left), rect.x + 1, rect.y);
+                let map_rect = actions
+                    .iter()
+                    .find(|(_, a)| *a == "settings-map")
+                    .unwrap()
+                    .0;
+                app.handle(click(map_rect));
+                draw(&mut app, &mut terminal);
+                let apply = app
+                    .hits
+                    .modal_actions
+                    .iter()
+                    .find(|(_, a)| *a == "settings-apply")
+                    .unwrap()
+                    .0;
+                app.handle(click(apply));
+                assert!(app.config.page_map && !app.config.wrap, "{size:?}");
+                assert!(app.modal.is_none());
+            }
+        }
+    }
+
+    #[test]
     fn view_toggles_are_remembered_in_their_own_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("preferences.toml");

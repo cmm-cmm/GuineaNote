@@ -1,0 +1,319 @@
+{
+  "platform": "Windows-11-10.0.26300-SP0",
+  "input_bytes_max": 5243060,
+  "cold_sessions": 2,
+  "traces": [
+    {
+      "fixture": "unprepared-line-101",
+      "session": 0,
+      "file": "target\\navigation-traces-1795938100574075600\\unprepared-line-101-0.csv",
+      "dropped_samples": 0,
+      "stage_max_ms": {
+        "poll_jobs": 0.193,
+        "input_replay": 0.0,
+        "frame_build": 1.655,
+        "terminal_write": 4.514,
+        "terminal_flush": 0.453,
+        "draw_total": 8.039,
+        "input_handle": 0.11,
+        "recovery_load": 9.479,
+        "input_to_flush": 11.973,
+        "recovery_checkpoint": 1.928,
+        "cursor_layout": 0.008,
+        "line_layout_paint": 0.134,
+        "layout_job": 34.948,
+        "session_save": 4.38,
+        "recovery_discard": 0.005,
+        "recovery_finish": 0.449,
+        "app_drop": 1.304,
+        "mouse_restore": 0.106,
+        "screen_restore": 0.085,
+        "raw_restore": 0.14,
+        "terminal_restore": 0.343
+      }
+    },
+    {
+      "fixture": "unprepared-line-101",
+      "session": 1,
+      "file": "target\\navigation-traces-1795938100574075600\\unprepared-line-101-1.csv",
+      "dropped_samples": 0,
+      "stage_max_ms": {
+        "poll_jobs": 0.058,
+        "input_replay": 0.0,
+        "frame_build": 2.226,
+        "terminal_write": 2.875,
+        "terminal_flush": 0.497,
+        "draw_total": 6.546,
+        "input_handle": 0.085,
+        "recovery_load": 4.269,
+        "input_to_flush": 18.174,
+        "recovery_checkpoint": 0.553,
+        "cursor_layout": 0.018,
+        "line_layout_paint": 0.149,
+        "layout_job": 44.451,
+        "session_save": 4.183,
+        "recovery_discard": 0.009,
+        "recovery_finish": 0.671,
+        "app_drop": 2.181,
+        "mouse_restore": 0.187,
+        "screen_restore": 0.27,
+        "raw_restore": 0.204,
+        "terminal_restore": 0.705
+      }
+    }
+  ],
+  "samples": [
+    {
+      "action": "unprepared-line-101:type-start",
+      "ms": 7.178,
+      "send_ms": 0.03,
+      "wait_observe_ms": 7.158,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 871
+    },
+    {
+      "action": "unprepared-line-101:goto-prompt",
+      "ms": 3.522,
+      "send_ms": 0.016,
+      "wait_observe_ms": 3.513,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 1031
+    },
+    {
+      "action": "unprepared-line-101:goto",
+      "ms": 18.029,
+      "send_ms": 0.018,
+      "wait_observe_ms": 18.02,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 6321
+    },
+    {
+      "action": "unprepared-line-101:first-end",
+      "ms": 9.456,
+      "send_ms": 0.017,
+      "wait_observe_ms": 9.457,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 600
+    },
+    {
+      "action": "unprepared-line-101:cached-left",
+      "ms": 2.648,
+      "send_ms": 0.018,
+      "wait_observe_ms": 2.635,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 119
+    },
+    {
+      "action": "unprepared-line-101:cached-right",
+      "ms": 3.405,
+      "send_ms": 0.012,
+      "wait_observe_ms": 3.399,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 119
+    },
+    {
+      "action": "unprepared-line-101:type-start",
+      "ms": 6.674,
+      "send_ms": 0.03,
+      "wait_observe_ms": 6.651,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 871
+    },
+    {
+      "action": "unprepared-line-101:goto-prompt",
+      "ms": 3.911,
+      "send_ms": 0.021,
+      "wait_observe_ms": 3.895,
+      "observer_cpu_ms": 31.25,
+      "output_bytes": 1031
+    },
+    {
+      "action": "unprepared-line-101:goto",
+      "ms": 25.487,
+      "send_ms": 0.014,
+      "wait_observe_ms": 25.481,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 6321
+    },
+    {
+      "action": "unprepared-line-101:first-end",
+      "ms": 23.012,
+      "send_ms": 0.019,
+      "wait_observe_ms": 23.02,
+      "observer_cpu_ms": 15.625,
+      "output_bytes": 600
+    },
+    {
+      "action": "unprepared-line-101:cached-left",
+      "ms": 3.925,
+      "send_ms": 0.026,
+      "wait_observe_ms": 3.906,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 119
+    },
+    {
+      "action": "unprepared-line-101:cached-right",
+      "ms": 4.837,
+      "send_ms": 0.015,
+      "wait_observe_ms": 4.83,
+      "observer_cpu_ms": 0.0,
+      "output_bytes": 119
+    }
+  ],
+  "sample_count": 12,
+  "background_open_completion": [
+    {
+      "fixture": "unprepared-line-101",
+      "process_start_to_opened_ms": 1420.342
+    },
+    {
+      "fixture": "unprepared-line-101",
+      "first_end_completion_ms": 40.066
+    },
+    {
+      "fixture": "unprepared-line-101",
+      "process_start_to_opened_ms": 184.34
+    },
+    {
+      "fixture": "unprepared-line-101",
+      "first_end_completion_ms": 56.644
+    }
+  ],
+  "max_ms": 25.487,
+  "failures": [],
+  "investigation_threshold_ms": 50,
+  "application_investigations": [],
+  "application_groups": [
+    {
+      "fixture": "unprepared-line-101",
+      "operation": "caret",
+      "phase": "cold",
+      "n": 2,
+      "p50_ms": 0.775,
+      "p95_ms": 1.02,
+      "p99_ms": 1.02,
+      "max_ms": 1.02,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "status": "insufficient_samples"
+    },
+    {
+      "fixture": "unprepared-line-101",
+      "operation": "caret",
+      "phase": "warm",
+      "n": 4,
+      "p50_ms": 0.988,
+      "p95_ms": 1.091,
+      "p99_ms": 1.091,
+      "max_ms": 1.091,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "status": "insufficient_samples"
+    },
+    {
+      "fixture": "unprepared-line-101",
+      "operation": "commands",
+      "phase": "cold",
+      "n": 2,
+      "p50_ms": 1.392,
+      "p95_ms": 1.499,
+      "p99_ms": 1.499,
+      "max_ms": 1.499,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "status": "insufficient_samples"
+    },
+    {
+      "fixture": "unprepared-line-101",
+      "operation": "commands",
+      "phase": "warm",
+      "n": 2,
+      "p50_ms": 1.446,
+      "p95_ms": 2.493,
+      "p99_ms": 2.493,
+      "max_ms": 2.493,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "status": "insufficient_samples"
+    },
+    {
+      "fixture": "unprepared-line-101",
+      "operation": "dialog_input",
+      "phase": "cold",
+      "n": 2,
+      "p50_ms": 11.973,
+      "p95_ms": 18.174,
+      "p99_ms": 18.174,
+      "max_ms": 18.174,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "status": "insufficient_samples"
+    },
+    {
+      "fixture": "unprepared-line-101",
+      "operation": "dialog_input",
+      "phase": "warm",
+      "n": 6,
+      "p50_ms": 11.933,
+      "p95_ms": 18.162,
+      "p99_ms": 18.162,
+      "max_ms": 18.162,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "status": "insufficient_samples"
+    },
+    {
+      "fixture": "unprepared-line-101",
+      "operation": "resize",
+      "phase": "cold",
+      "n": 2,
+      "p50_ms": 1.013,
+      "p95_ms": 1.805,
+      "p99_ms": 1.805,
+      "max_ms": 1.805,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "status": "insufficient_samples"
+    },
+    {
+      "fixture": "unprepared-line-101",
+      "operation": "typing",
+      "phase": "cold",
+      "n": 2,
+      "p50_ms": 1.222,
+      "p95_ms": 1.424,
+      "p99_ms": 1.424,
+      "max_ms": 1.424,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "status": "insufficient_samples"
+    },
+    {
+      "fixture": "unprepared-line-101",
+      "operation": "typing",
+      "phase": "warm",
+      "n": 18,
+      "p50_ms": 0.697,
+      "p95_ms": 1.514,
+      "p99_ms": 1.514,
+      "max_ms": 1.514,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "status": "insufficient_samples"
+    }
+  ],
+  "binary_sha256": "aa472adc05dcb9421efd05bf6f1aa3c659c7e362b116e3e7d009babeaece7094",
+  "source_sha256": "d5d31966e433db1d0af79ff2686a9c505fed17a9a422baa75724b783b06be861",
+  "git_head": "355ccec91aadae5627e74db73f8099d93f51da6c",
+  "profile": "release",
+  "trace_enabled": true,
+  "affinity": null,
+  "fixtures": [
+    "unprepared-line-101"
+  ],
+  "limits": [
+    "First process/category is not cold OS disk cache",
+    "Main-loop receipt after decode, not adapter queue or pixels",
+    "Finite samples; no universal SLA"
+  ]
+}

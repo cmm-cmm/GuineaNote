@@ -37,6 +37,7 @@ run mark scripts/pty_mark.py
 run regex scripts/pty_regex.py
 run typeahead scripts/pty_typeahead.py
 run terminal-matrix scripts/terminal_matrix.py
+run view scripts/pty_view.py --iterations 30
 run latency-trace scripts/pty_interaction_latency.py; report interaction latency-trace
 run latency-no-trace scripts/pty_interaction_latency.py --no-trace; report interaction latency-no-trace
 run navigation scripts/pty_navigation.py --trace --record-only; report navigation navigation-all

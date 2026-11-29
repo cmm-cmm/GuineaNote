@@ -68,30 +68,44 @@ impl App {
                 }
                 self.modal = Some(Modal::Tabs(manager));
             }
-            Modal::Settings { mut selected } => match key.code {
-                KeyCode::Esc | KeyCode::F(10) => self.message = "Cancelled".into(),
-                KeyCode::Left
-                | KeyCode::Up
-                | KeyCode::Right
-                | KeyCode::Down
-                | KeyCode::Tab
-                | KeyCode::BackTab => {
-                    selected = selected.toggle();
-                    self.modal = Some(Modal::Settings { selected });
+            Modal::Settings {
+                mut selected,
+                mut wrap,
+                mut page_map,
+                mut focus,
+            } => {
+                let mut open = true;
+                match key.code {
+                    KeyCode::Esc | KeyCode::F(10) => {
+                        open = false;
+                        self.message = "Cancelled".into();
+                    }
+                    // Up/Down (or Tab) choose an option, Left/Right or Space
+                    // change it; Enter applies all three at once.
+                    KeyCode::Up | KeyCode::BackTab => focus = (focus + 2) % 3,
+                    KeyCode::Down | KeyCode::Tab => focus = (focus + 1) % 3,
+                    KeyCode::Left | KeyCode::Right | KeyCode::Char(' ') => match focus {
+                        0 => selected = selected.toggle(),
+                        1 => wrap = !wrap,
+                        _ => page_map = !page_map,
+                    },
+                    KeyCode::Char('v' | 'V') => (selected, focus) = (Locale::Vi, 0),
+                    KeyCode::Char('e' | 'E') => (selected, focus) = (Locale::En, 0),
+                    KeyCode::Enter => {
+                        open = false;
+                        self.apply_settings(selected, wrap, page_map);
+                    }
+                    _ => {}
                 }
-                KeyCode::Char('v' | 'V') => {
+                if open {
                     self.modal = Some(Modal::Settings {
-                        selected: Locale::Vi,
-                    })
+                        selected,
+                        wrap,
+                        page_map,
+                        focus,
+                    });
                 }
-                KeyCode::Char('e' | 'E') => {
-                    self.modal = Some(Modal::Settings {
-                        selected: Locale::En,
-                    })
-                }
-                KeyCode::Enter | KeyCode::Char(' ') => self.apply_settings(selected),
-                _ => self.modal = Some(Modal::Settings { selected }),
-            },
+            }
             Modal::ReviewOptions { mut selected } => match key.code {
                 KeyCode::Esc | KeyCode::F(8) => self.message = "Cancelled".into(),
                 KeyCode::Up
