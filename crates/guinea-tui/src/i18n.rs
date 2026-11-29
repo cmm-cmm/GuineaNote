@@ -52,6 +52,23 @@ impl Locale {
                 "… Xem trước giới hạn 100.000 dòng hoặc 16 MiB ngân sách hiển thị; nguồn vẫn đầy đủ."
             }
 
+            "Word wrap on: long lines continue on the next row" => {
+                "Đã bật tự xuống dòng: dòng dài tiếp tục ở hàng dưới"
+            }
+            "Word wrap off: long lines scroll sideways" => {
+                "Đã tắt tự xuống dòng: dòng dài cuộn ngang"
+            }
+            "Word wrap is on: every row fits, nothing to scroll sideways" => {
+                "Đang bật tự xuống dòng: mọi hàng vừa khung, không cần cuộn ngang"
+            }
+            "Page map on: click or drag it to scroll" => {
+                "Đã bật bản đồ trang: nhấp hoặc kéo trên bản đồ để cuộn"
+            }
+            "Page map on; it shows when the editor is at least 50 columns wide" => {
+                "Đã bật bản đồ trang; bản đồ hiện khi khung soạn thảo rộng từ 50 cột"
+            }
+            "Page map off" => "Đã tắt bản đồ trang",
+            "Wrap" => "Xuống dòng",
             "EDITOR" => "SOẠN THẢO",
             "START HERE" => "BẮT ĐẦU",
             "SOURCE" => "NGUỒN",

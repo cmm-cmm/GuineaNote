@@ -64,6 +64,11 @@ F2 line tools: sort-lines, remove-duplicate-lines, remove-empty-lines,
   trim-trailing, upper-case, lower-case, title-case, toggle-comment
 
 VIEW
+Alt+Z word wrap on/off · Alt+P page map on/off (both remembered)
+Ctrl+Up / Ctrl+Down scroll one row · caret stays
+Alt+PageUp / Alt+PageDown scroll left / right
+Mouse wheel scrolls; hold Shift to scroll sideways
+Drag the scrollbars on the panel border, or click/drag the page map
 File picker: arrows choose · Tab complete · Alt+Up parent
 F11 / Shift+F11 focus mode · F10 settings · F9 file details
 F8 split/review chooser: arrows or Tab, Enter apply
@@ -140,6 +145,11 @@ Công cụ dòng trong F2: sort-lines, remove-duplicate-lines, remove-empty-line
   trim-trailing, upper-case, lower-case, title-case, toggle-comment
 
 HIỂN THỊ
+Alt+Z bật/tắt tự xuống dòng · Alt+P bật/tắt bản đồ trang (được ghi nhớ)
+Ctrl+Up / Ctrl+Down cuộn một hàng · con trỏ giữ nguyên
+Alt+PageUp / Alt+PageDown cuộn sang trái / phải
+Lăn chuột để cuộn; giữ Shift khi lăn để cuộn ngang
+Kéo thanh cuộn trên viền khung, hoặc nhấp/kéo trên bản đồ trang
 Chọn file: mũi tên chọn · Tab điền · Alt+Up thư mục cha
 F11 / Shift+F11 tập trung · F10 thiết lập · F9 thông tin file
 F8 chọn xem: mũi tên hoặc Tab, Enter áp dụng

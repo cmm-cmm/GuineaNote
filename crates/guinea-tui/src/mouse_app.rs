@@ -6,7 +6,32 @@ impl App {
         let position = (mouse.column, mouse.row).into();
         if mouse.kind == MouseEventKind::Up(MouseButton::Left) {
             self.mouse_selecting = None;
+            self.scroll_drag = None;
             return;
+        }
+        if mouse.kind == MouseEventKind::Drag(MouseButton::Left)
+            && let Some(drag) = self.scroll_drag
+        {
+            self.drag_view(drag, mouse.column, mouse.row);
+            return;
+        }
+        if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+            // Scrollbars sit on the editor border; the map inside the panel.
+            let drag = [
+                (self.hits.vscroll, ScrollDrag::Vertical),
+                (self.hits.hscroll, ScrollDrag::Horizontal),
+                (self.hits.page_map, ScrollDrag::Map),
+            ]
+            .into_iter()
+            .find(|(rect, _)| rect.contains(position))
+            .map(|(_, drag)| drag);
+            if let Some(drag) = drag {
+                self.mouse_selecting = None;
+                self.last_modal_click = None;
+                self.scroll_drag = Some(drag);
+                self.drag_view(drag, mouse.column, mouse.row);
+                return;
+            }
         }
         if mouse.kind == MouseEventKind::Drag(MouseButton::Left) {
             if self.mouse_selecting == Some(self.document().id)
@@ -78,7 +103,9 @@ impl App {
                 _ => {}
             }
             self.redraw = true;
-        } else if self.hits.editor.contains(position)
+        } else if (self.hits.editor.contains(position)
+            || self.hits.vscroll.contains(position)
+            || self.hits.hscroll.contains(position))
             && matches!(
                 mouse.kind,
                 MouseEventKind::ScrollUp
@@ -87,25 +114,21 @@ impl App {
                     | MouseEventKind::ScrollRight
             )
         {
-            let tab = &mut self.tabs[self.active];
-            tab.follow_cursor = false;
-            match mouse.kind {
-                MouseEventKind::ScrollUp if mouse.modifiers.contains(KeyModifiers::SHIFT) => {
-                    tab.left = tab.left.saturating_sub(12)
-                }
-                MouseEventKind::ScrollDown if mouse.modifiers.contains(KeyModifiers::SHIFT) => {
-                    tab.left = tab.left.saturating_add(12)
-                }
-                MouseEventKind::ScrollLeft => tab.left = tab.left.saturating_sub(12),
-                MouseEventKind::ScrollRight => tab.left = tab.left.saturating_add(12),
-                MouseEventKind::ScrollUp => tab.top = tab.top.saturating_sub(3),
-                MouseEventKind::ScrollDown => {
-                    tab.top = tab
-                        .top
-                        .saturating_add(3)
-                        .min(tab.document.buffer().len_lines().saturating_sub(1))
-                }
-                _ => {}
+            let shift = mouse.modifiers.contains(KeyModifiers::SHIFT);
+            // Sideways: horizontal wheel or Shift+wheel; ignored with word
+            // wrap, where every row already fits the window.
+            let sideways = match mouse.kind {
+                MouseEventKind::ScrollLeft => Some(-12),
+                MouseEventKind::ScrollRight => Some(12),
+                MouseEventKind::ScrollUp if shift => Some(-12),
+                MouseEventKind::ScrollDown if shift => Some(12),
+                _ => None,
+            };
+            match sideways {
+                Some(cells) if !self.config.wrap => self.scroll_columns(cells),
+                Some(_) => {}
+                None if mouse.kind == MouseEventKind::ScrollUp => self.scroll_rows(-3),
+                None => self.scroll_rows(3),
             }
             self.redraw = true;
         } else if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
@@ -129,9 +152,10 @@ impl App {
                 && (self.hits.editor_text.y..self.hits.editor_text.bottom()).contains(&position.y)
             {
                 // Clicking the line-number gutter toggles a bookmark (Notepad++).
-                let line =
-                    self.tabs[self.active].top + (position.y - self.hits.editor_text.y) as usize;
-                self.toggle_bookmark(line);
+                let index = (position.y - self.hits.editor_text.y) as usize;
+                if let Some(line) = self.hits.rows.get(index).map(|row| row.line) {
+                    self.toggle_bookmark(line);
+                }
             } else if self.hits.editor.contains(position) {
                 self.place_cursor(
                     mouse.column,
@@ -356,8 +380,46 @@ impl App {
         double
     }
 
+    /// Move the view to follow a drag (or click) on a scrollbar or the map.
+    fn drag_view(&mut self, drag: ScrollDrag, column: u16, row: u16) {
+        // Position along a track of `length` cells, scaled to `span`.
+        let along = |at: u16, start: u16, length: u16, span: usize| {
+            let steps = length.saturating_sub(1).max(1) as usize;
+            let at = at.saturating_sub(start).min(length.saturating_sub(1)) as usize;
+            (at * span + steps / 2) / steps
+        };
+        match drag {
+            ScrollDrag::Vertical => {
+                let track = self.hits.vscroll;
+                let lines = self.document().buffer().len_lines();
+                let span = lines.saturating_sub(self.visible_lines);
+                self.scroll_to_line(along(row, track.y, track.height, span), false);
+            }
+            ScrollDrag::Horizontal => {
+                let track = self.hits.hscroll;
+                let span = self.content_cells.saturating_sub(self.text_width);
+                let tab = &mut self.tabs[self.active];
+                tab.left = along(column, track.x, track.width, span);
+                tab.follow_cursor = false;
+                self.redraw = true;
+            }
+            ScrollDrag::Map => {
+                let area = self.hits.page_map;
+                let map_row = row
+                    .saturating_sub(area.y)
+                    .min(area.height.saturating_sub(1));
+                if let Some(line) = self.tabs[self.active]
+                    .page_map
+                    .as_ref()
+                    .map(|map| map.line_at(map_row as usize))
+                {
+                    self.scroll_to_line(line, true);
+                }
+            }
+        }
+    }
+
     pub(super) fn place_cursor(&mut self, column: u16, row: u16, extend: bool) {
-        use guinea_core::coordinates::display_grapheme;
         let rect = self.hits.editor_text;
         if rect.height == 0 || row < rect.y || row >= rect.bottom() {
             return;
@@ -367,45 +429,23 @@ impl App {
             self.message = "Indexing long line… click again when it finishes".into();
             return;
         }
-        let tab = &self.tabs[self.active];
-        let line = tab.top + (row - rect.y) as usize;
-        if tab.document.layout_pending(
-            line,
-            self.config.tab_width,
-            0,
-            tab.left.saturating_add(rect.width as usize),
-        ) {
+        // The rows of the last frame map the click, with or without wrap.
+        let Some(hit) = self.hits.rows.get((row - rect.y) as usize) else {
+            return;
+        };
+        if !hit.clickable {
             self.message = "Indexing long line… click again when it finishes".into();
             return;
         }
-        let Ok(window) =
-            tab.document
-                .line_window(line, tab.left, rect.width as usize, self.config.tab_width)
-        else {
-            return;
-        };
-        let text = window.text.as_str();
-        let start = window.char_start;
-        let target = tab.left + column.saturating_sub(rect.x) as usize;
-        let mut cell = window.cell_start;
-        let mut offset = 0;
-        for grapheme in text.graphemes(true) {
-            let width = display_grapheme(grapheme, cell, self.config.tab_width).1;
-            if target < cell + width {
-                if target - cell > width / 2 {
-                    offset += grapheme.chars().count();
-                }
-                break;
-            }
-            cell += width;
-            offset += grapheme.chars().count();
-        }
+        let target = hit.left + column.saturating_sub(rect.x) as usize;
+        let tab_width = self.config.tab_width;
+        let at = crate::wrap::char_at_cell(&hit.window, target, tab_width, true, hit.last);
         let anchor = if extend {
             self.document().selection().anchor
         } else {
-            start + offset
+            at
         };
-        let _ = self.document_mut().select(anchor, start + offset);
+        let _ = self.document_mut().select(anchor, at);
         self.tabs[self.active].follow_cursor = true;
     }
 }

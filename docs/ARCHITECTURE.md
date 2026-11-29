@@ -52,6 +52,19 @@ bound. Oldest history is trimmed with feedback; F9 reports counts/charge/trimmin
 
 ## Viewport and scheduling
 
+The editor frame records every text row it draws (`HitRegions::rows`: line,
+shown text, first cell, last-row flag), so mouse placement, gutter bookmarks
+and drag selection map through exactly what is on screen, with or without word
+wrap. Word wrap lives in `guinea-tui/src/wrap.rs`: exact word-boundary rows for
+lines up to 16,384 scalars and cell-aligned rows through the core's long-line
+index beyond; a per-tab `WrapCache` keyed by document, revision, text width and
+tab width keeps the rows of nearby lines. Visual Up/Down, row scrolling and
+caret following step through that cache, bounded by the screen height. The
+page map (`page_map.rs`) samples one line per half row and is cached per
+revision. Width measurement uses `coordinates::grapheme_cells`, the
+allocation-free width part of `display_grapheme` (about 7x faster on mixed
+Unicode text in release builds).
+
 An initial open worker prepares eligible long Unicode lines among the first 64
 lines for documents <=10 MiB. Small/ASCII lines retain their direct fast paths.
 The per-view LRU holds up to 64 indexes and a 16 MiB text budget, with an exception

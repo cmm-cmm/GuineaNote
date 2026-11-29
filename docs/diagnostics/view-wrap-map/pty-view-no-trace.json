@@ -1,0 +1,1066 @@
+{
+  "binary": "D:\\Project\\GuineaNote\\target\\release\\guinea.exe",
+  "trace_enabled": false,
+  "dropped_samples": 0,
+  "checks": [
+    {
+      "corpus": "prose",
+      "check": "page map drawn",
+      "ok": true
+    },
+    {
+      "corpus": "prose",
+      "check": "vertical thumb drawn",
+      "ok": true
+    },
+    {
+      "corpus": "prose",
+      "check": "status shows Wrap",
+      "ok": true
+    },
+    {
+      "corpus": "prose",
+      "check": "continuation rows have no number",
+      "ok": true
+    },
+    {
+      "corpus": "numbered",
+      "check": "page map drawn",
+      "ok": true
+    },
+    {
+      "corpus": "numbered",
+      "check": "vertical thumb drawn",
+      "ok": true
+    },
+    {
+      "corpus": "numbered",
+      "check": "status shows Wrap",
+      "ok": true
+    },
+    {
+      "corpus": "numbered",
+      "check": "caret stayed while scrolling",
+      "ok": true
+    },
+    {
+      "corpus": "numbered",
+      "check": "caret visible at the end",
+      "ok": true
+    },
+    {
+      "corpus": "unicode-long-line",
+      "check": "page map drawn",
+      "ok": true
+    },
+    {
+      "corpus": "unicode-long-line",
+      "check": "vertical thumb drawn",
+      "ok": true
+    },
+    {
+      "corpus": "unicode-long-line",
+      "check": "status shows Wrap",
+      "ok": true
+    }
+  ],
+  "application_groups": [],
+  "pty_groups": [
+    {
+      "action": "delete:prose",
+      "n": 30,
+      "p50_ms": 8.716,
+      "p95_ms": 12.172,
+      "p99_ms": 12.555,
+      "max_ms": 12.555,
+      "over_50ms": 0
+    },
+    {
+      "action": "delete:unicode-long-line",
+      "n": 30,
+      "p50_ms": 26.923,
+      "p95_ms": 42.855,
+      "p99_ms": 45.717,
+      "max_ms": 45.717,
+      "over_50ms": 0
+    },
+    {
+      "action": "document-end:numbered",
+      "n": 1,
+      "p50_ms": 14.476,
+      "p95_ms": 14.476,
+      "p99_ms": 14.476,
+      "max_ms": 14.476,
+      "over_50ms": 0
+    },
+    {
+      "action": "long-end:unicode-long-line",
+      "n": 30,
+      "p50_ms": 7.807,
+      "p95_ms": 12.264,
+      "p99_ms": 13.024,
+      "max_ms": 13.024,
+      "over_50ms": 0
+    },
+    {
+      "action": "long-home:unicode-long-line",
+      "n": 30,
+      "p50_ms": 9.169,
+      "p95_ms": 13.929,
+      "p99_ms": 14.231,
+      "max_ms": 14.231,
+      "over_50ms": 0
+    },
+    {
+      "action": "map-click:numbered",
+      "n": 60,
+      "p50_ms": 8.81,
+      "p95_ms": 13.677,
+      "p99_ms": 16.622,
+      "max_ms": 16.622,
+      "over_50ms": 0
+    },
+    {
+      "action": "scroll-down:numbered",
+      "n": 30,
+      "p50_ms": 33.913,
+      "p95_ms": 42.62,
+      "p99_ms": 45.103,
+      "max_ms": 45.103,
+      "over_50ms": 0
+    },
+    {
+      "action": "scroll-up:numbered",
+      "n": 30,
+      "p50_ms": 34.24,
+      "p95_ms": 40.425,
+      "p99_ms": 41.367,
+      "max_ms": 41.367,
+      "over_50ms": 0
+    },
+    {
+      "action": "toggle-map:prose",
+      "n": 60,
+      "p50_ms": 80.173,
+      "p95_ms": 120.312,
+      "p99_ms": 151.534,
+      "max_ms": 151.534,
+      "over_50ms": 54
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "n": 60,
+      "p50_ms": 77.707,
+      "p95_ms": 109.387,
+      "p99_ms": 123.443,
+      "max_ms": 123.443,
+      "over_50ms": 50
+    },
+    {
+      "action": "typing:prose",
+      "n": 30,
+      "p50_ms": 9.541,
+      "p95_ms": 13.553,
+      "p99_ms": 18.7,
+      "max_ms": 18.7,
+      "over_50ms": 0
+    },
+    {
+      "action": "typing:unicode-long-line",
+      "n": 30,
+      "p50_ms": 27.795,
+      "p95_ms": 49.645,
+      "p99_ms": 53.362,
+      "max_ms": 53.362,
+      "over_50ms": 1
+    },
+    {
+      "action": "wheel:numbered",
+      "n": 60,
+      "p50_ms": 11.755,
+      "p95_ms": 37.889,
+      "p99_ms": 40.762,
+      "max_ms": 40.762,
+      "over_50ms": 0
+    },
+    {
+      "action": "wrap-down:prose",
+      "n": 30,
+      "p50_ms": 9.473,
+      "p95_ms": 21.522,
+      "p99_ms": 23.435,
+      "max_ms": 23.435,
+      "over_50ms": 0
+    },
+    {
+      "action": "wrap-down:unicode-long-line",
+      "n": 30,
+      "p50_ms": 14.916,
+      "p95_ms": 24.099,
+      "p99_ms": 24.111,
+      "max_ms": 24.111,
+      "over_50ms": 0
+    },
+    {
+      "action": "wrap-up:prose",
+      "n": 30,
+      "p50_ms": 6.438,
+      "p95_ms": 10.23,
+      "p99_ms": 10.597,
+      "max_ms": 10.597,
+      "over_50ms": 0
+    },
+    {
+      "action": "wrap-up:unicode-long-line",
+      "n": 30,
+      "p50_ms": 6.673,
+      "p95_ms": 11.521,
+      "p99_ms": 12.589,
+      "max_ms": 12.589,
+      "over_50ms": 0
+    }
+  ],
+  "application_investigations": [],
+  "pty_investigations": [
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 80.15,
+      "send_ms": 0.053,
+      "wait_observe_ms": 80.12,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 4132
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 98.84,
+      "send_ms": 0.055,
+      "wait_observe_ms": 98.846,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 4443
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 87.023,
+      "send_ms": 0.373,
+      "wait_observe_ms": 86.672,
+      "observer_cpu_ms": 109.375,
+      "output_bytes": 4123
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 66.58,
+      "send_ms": 0.062,
+      "wait_observe_ms": 66.581,
+      "observer_cpu_ms": 46.875,
+      "output_bytes": 6071
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 65.349,
+      "send_ms": 0.206,
+      "wait_observe_ms": 65.165,
+      "observer_cpu_ms": 31.25,
+      "output_bytes": 4286
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 86.291,
+      "send_ms": 0.057,
+      "wait_observe_ms": 86.259,
+      "observer_cpu_ms": 31.25,
+      "output_bytes": 4123
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 60.368,
+      "send_ms": 0.065,
+      "wait_observe_ms": 60.327,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 6071
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 68.279,
+      "send_ms": 0.066,
+      "wait_observe_ms": 68.237,
+      "observer_cpu_ms": 109.375,
+      "output_bytes": 4132
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 56.335,
+      "send_ms": 0.065,
+      "wait_observe_ms": 56.297,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 4277
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 72.166,
+      "send_ms": 0.061,
+      "wait_observe_ms": 72.133,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 4289
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 52.938,
+      "send_ms": 0.076,
+      "wait_observe_ms": 52.889,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 6077
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 90.692,
+      "send_ms": 0.09,
+      "wait_observe_ms": 90.657,
+      "observer_cpu_ms": 109.375,
+      "output_bytes": 4126
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 99.827,
+      "send_ms": 0.203,
+      "wait_observe_ms": 99.675,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4277
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 93.193,
+      "send_ms": 0.421,
+      "wait_observe_ms": 92.83,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 4301
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 71.513,
+      "send_ms": 0.21,
+      "wait_observe_ms": 71.359,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 6065
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 75.274,
+      "send_ms": 0.512,
+      "wait_observe_ms": 74.819,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4280
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 91.704,
+      "send_ms": 0.309,
+      "wait_observe_ms": 91.449,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 4123
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 106.809,
+      "send_ms": 0.208,
+      "wait_observe_ms": 106.655,
+      "observer_cpu_ms": 109.375,
+      "output_bytes": 4295
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 101.451,
+      "send_ms": 0.434,
+      "wait_observe_ms": 101.069,
+      "observer_cpu_ms": 125.0,
+      "output_bytes": 6071
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 109.387,
+      "send_ms": 0.477,
+      "wait_observe_ms": 108.961,
+      "observer_cpu_ms": 109.375,
+      "output_bytes": 4126
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 101.867,
+      "send_ms": 0.195,
+      "wait_observe_ms": 101.727,
+      "observer_cpu_ms": 125.0,
+      "output_bytes": 4277
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 109.036,
+      "send_ms": 0.187,
+      "wait_observe_ms": 108.898,
+      "observer_cpu_ms": 109.375,
+      "output_bytes": 4295
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 88.43,
+      "send_ms": 0.477,
+      "wait_observe_ms": 87.971,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 6065
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 69.731,
+      "send_ms": 0.042,
+      "wait_observe_ms": 69.742,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4286
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 95.731,
+      "send_ms": 0.217,
+      "wait_observe_ms": 95.559,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 4123
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 106.418,
+      "send_ms": 0.266,
+      "wait_observe_ms": 106.2,
+      "observer_cpu_ms": 109.375,
+      "output_bytes": 4295
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 103.784,
+      "send_ms": 0.176,
+      "wait_observe_ms": 103.662,
+      "observer_cpu_ms": 125.0,
+      "output_bytes": 6071
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 56.058,
+      "send_ms": 0.185,
+      "wait_observe_ms": 55.921,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4280
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 92.642,
+      "send_ms": 0.189,
+      "wait_observe_ms": 92.499,
+      "observer_cpu_ms": 109.375,
+      "output_bytes": 4289
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 90.973,
+      "send_ms": 0.343,
+      "wait_observe_ms": 90.677,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 4135
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 103.933,
+      "send_ms": 0.174,
+      "wait_observe_ms": 103.773,
+      "observer_cpu_ms": 109.375,
+      "output_bytes": 6059
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 100.765,
+      "send_ms": 0.051,
+      "wait_observe_ms": 100.763,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 4280
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 96.265,
+      "send_ms": 0.175,
+      "wait_observe_ms": 96.136,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 4129
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 109.737,
+      "send_ms": 0.412,
+      "wait_observe_ms": 109.373,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 4301
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 111.828,
+      "send_ms": 0.391,
+      "wait_observe_ms": 111.488,
+      "observer_cpu_ms": 125.0,
+      "output_bytes": 6065
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 94.837,
+      "send_ms": 0.237,
+      "wait_observe_ms": 94.652,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 4126
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 82.292,
+      "send_ms": 0.191,
+      "wait_observe_ms": 82.115,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 4437
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 62.375,
+      "send_ms": 0.047,
+      "wait_observe_ms": 62.343,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4135
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 90.51,
+      "send_ms": 0.047,
+      "wait_observe_ms": 90.512,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 6071
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 70.67,
+      "send_ms": 0.257,
+      "wait_observe_ms": 70.464,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4126
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 110.257,
+      "send_ms": 0.272,
+      "wait_observe_ms": 110.041,
+      "observer_cpu_ms": 109.375,
+      "output_bytes": 4141
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 107.006,
+      "send_ms": 0.191,
+      "wait_observe_ms": 106.864,
+      "observer_cpu_ms": 125.0,
+      "output_bytes": 6065
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 93.771,
+      "send_ms": 0.187,
+      "wait_observe_ms": 93.63,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4126
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 77.713,
+      "send_ms": 0.184,
+      "wait_observe_ms": 77.544,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4443
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 108.501,
+      "send_ms": 0.184,
+      "wait_observe_ms": 108.366,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 6065
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 79.268,
+      "send_ms": 0.313,
+      "wait_observe_ms": 79.005,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 4280
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 70.285,
+      "send_ms": 0.191,
+      "wait_observe_ms": 70.142,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 4289
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 60.784,
+      "send_ms": 0.187,
+      "wait_observe_ms": 60.648,
+      "observer_cpu_ms": 46.875,
+      "output_bytes": 4123
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 60.756,
+      "send_ms": 0.168,
+      "wait_observe_ms": 60.636,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 6077
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 95.241,
+      "send_ms": 0.172,
+      "wait_observe_ms": 95.087,
+      "observer_cpu_ms": 109.375,
+      "output_bytes": 4280
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 58.817,
+      "send_ms": 0.056,
+      "wait_observe_ms": 58.775,
+      "observer_cpu_ms": 46.875,
+      "output_bytes": 4289
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 50.937,
+      "send_ms": 0.036,
+      "wait_observe_ms": 50.948,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 4135
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 142.026,
+      "send_ms": 0.596,
+      "wait_observe_ms": 141.482,
+      "observer_cpu_ms": 140.625,
+      "output_bytes": 6059
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 111.708,
+      "send_ms": 0.622,
+      "wait_observe_ms": 111.135,
+      "observer_cpu_ms": 125.0,
+      "output_bytes": 4132
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 93.072,
+      "send_ms": 0.214,
+      "wait_observe_ms": 92.897,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4277
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 56.631,
+      "send_ms": 0.142,
+      "wait_observe_ms": 56.503,
+      "observer_cpu_ms": 46.875,
+      "output_bytes": 4301
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 58.166,
+      "send_ms": 0.042,
+      "wait_observe_ms": 58.138,
+      "observer_cpu_ms": 46.875,
+      "output_bytes": 6065
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 56.194,
+      "send_ms": 0.042,
+      "wait_observe_ms": 56.19,
+      "observer_cpu_ms": 46.875,
+      "output_bytes": 4443
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 75.095,
+      "send_ms": 0.281,
+      "wait_observe_ms": 74.845,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 6077
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 53.403,
+      "send_ms": 0.046,
+      "wait_observe_ms": 53.373,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 4252
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 60.606,
+      "send_ms": 0.041,
+      "wait_observe_ms": 60.603,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4129
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 84.68,
+      "send_ms": 0.519,
+      "wait_observe_ms": 84.19,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 6077
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 64.247,
+      "send_ms": 0.253,
+      "wait_observe_ms": 64.025,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4437
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 62.099,
+      "send_ms": 0.202,
+      "wait_observe_ms": 61.913,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 4129
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 63.825,
+      "send_ms": 0.043,
+      "wait_observe_ms": 63.799,
+      "observer_cpu_ms": 46.875,
+      "output_bytes": 6077
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 71.008,
+      "send_ms": 0.126,
+      "wait_observe_ms": 70.932,
+      "observer_cpu_ms": 46.875,
+      "output_bytes": 4277
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 67.691,
+      "send_ms": 0.185,
+      "wait_observe_ms": 67.527,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 4289
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 97.91,
+      "send_ms": 0.052,
+      "wait_observe_ms": 97.911,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 6077
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 95.204,
+      "send_ms": 0.307,
+      "wait_observe_ms": 94.944,
+      "observer_cpu_ms": 125.0,
+      "output_bytes": 4126
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 122.736,
+      "send_ms": 0.411,
+      "wait_observe_ms": 122.344,
+      "observer_cpu_ms": 125.0,
+      "output_bytes": 4437
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 76.798,
+      "send_ms": 0.056,
+      "wait_observe_ms": 76.76,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4129
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 70.471,
+      "send_ms": 0.053,
+      "wait_observe_ms": 70.469,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 6077
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 77.707,
+      "send_ms": 0.371,
+      "wait_observe_ms": 77.356,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 4274
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 61.597,
+      "send_ms": 0.057,
+      "wait_observe_ms": 61.559,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 4129
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 93.174,
+      "send_ms": 0.059,
+      "wait_observe_ms": 93.193,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4289
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 151.534,
+      "send_ms": 0.2,
+      "wait_observe_ms": 151.386,
+      "observer_cpu_ms": 140.625,
+      "output_bytes": 6071
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 109.328,
+      "send_ms": 0.514,
+      "wait_observe_ms": 108.853,
+      "observer_cpu_ms": 109.375,
+      "output_bytes": 4280
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 103.454,
+      "send_ms": 0.229,
+      "wait_observe_ms": 103.297,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 4129
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 80.173,
+      "send_ms": 0.408,
+      "wait_observe_ms": 79.801,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4301
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 73.753,
+      "send_ms": 0.315,
+      "wait_observe_ms": 73.484,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 6065
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 58.216,
+      "send_ms": 0.313,
+      "wait_observe_ms": 58.007,
+      "observer_cpu_ms": 31.25,
+      "output_bytes": 4274
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 123.443,
+      "send_ms": 0.335,
+      "wait_observe_ms": 123.166,
+      "observer_cpu_ms": 125.0,
+      "output_bytes": 4289
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 63.13,
+      "send_ms": 0.363,
+      "wait_observe_ms": 62.789,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4141
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 83.773,
+      "send_ms": 0.079,
+      "wait_observe_ms": 83.753,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 4280
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 96.429,
+      "send_ms": 0.269,
+      "wait_observe_ms": 96.181,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4289
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 73.421,
+      "send_ms": 0.053,
+      "wait_observe_ms": 73.387,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4123
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 107.72,
+      "send_ms": 0.098,
+      "wait_observe_ms": 107.674,
+      "observer_cpu_ms": 109.375,
+      "output_bytes": 6077
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 68.841,
+      "send_ms": 0.195,
+      "wait_observe_ms": 68.7,
+      "observer_cpu_ms": 31.25,
+      "output_bytes": 4280
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 86.872,
+      "send_ms": 0.203,
+      "wait_observe_ms": 87.026,
+      "observer_cpu_ms": 109.375,
+      "output_bytes": 4283
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 86.062,
+      "send_ms": 0.042,
+      "wait_observe_ms": 86.072,
+      "observer_cpu_ms": 109.375,
+      "output_bytes": 4141
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 99.331,
+      "send_ms": 0.4,
+      "wait_observe_ms": 98.986,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 6065
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 61.698,
+      "send_ms": 0.211,
+      "wait_observe_ms": 61.545,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 4280
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 58.382,
+      "send_ms": 0.32,
+      "wait_observe_ms": 58.116,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4123
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 98.944,
+      "send_ms": 0.243,
+      "wait_observe_ms": 98.752,
+      "observer_cpu_ms": 78.125,
+      "output_bytes": 4295
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 68.737,
+      "send_ms": 0.429,
+      "wait_observe_ms": 68.329,
+      "observer_cpu_ms": 46.875,
+      "output_bytes": 6071
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 78.341,
+      "send_ms": 0.06,
+      "wait_observe_ms": 78.301,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 4129
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 120.312,
+      "send_ms": 0.055,
+      "wait_observe_ms": 120.32,
+      "observer_cpu_ms": 125.0,
+      "output_bytes": 6071
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 79.992,
+      "send_ms": 0.183,
+      "wait_observe_ms": 79.863,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 4280
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 103.486,
+      "send_ms": 0.192,
+      "wait_observe_ms": 103.343,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 4289
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 98.41,
+      "send_ms": 0.187,
+      "wait_observe_ms": 98.269,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 4135
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 74.289,
+      "send_ms": 0.051,
+      "wait_observe_ms": 74.284,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 4249
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "ms": 98.75,
+      "send_ms": 0.376,
+      "wait_observe_ms": 98.419,
+      "observer_cpu_ms": 93.75,
+      "output_bytes": 4289
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 95.744,
+      "send_ms": 0.262,
+      "wait_observe_ms": 95.528,
+      "observer_cpu_ms": 109.375,
+      "output_bytes": 4123
+    },
+    {
+      "action": "toggle-map:prose",
+      "ms": 122.71,
+      "send_ms": 0.257,
+      "wait_observe_ms": 122.495,
+      "observer_cpu_ms": 140.625,
+      "output_bytes": 6077
+    },
+    {
+      "action": "typing:unicode-long-line",
+      "ms": 53.362,
+      "send_ms": 0.201,
+      "wait_observe_ms": 53.185,
+      "observer_cpu_ms": 62.5,
+      "output_bytes": 5848
+    }
+  ]
+}

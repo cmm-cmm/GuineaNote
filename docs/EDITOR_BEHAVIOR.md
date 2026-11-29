@@ -30,6 +30,40 @@ replacement glyphs, never written as terminal commands. LF/CRLF line endings
 are omitted from visible text but retained in storage. Terminal/font Unicode
 rendering can still differ from the width library, especially for emoji.
 
+Word wrap (Alt+Z, `wrap = true`) shows each logical line as visual rows no
+wider than the text area. Lines up to 16,384 scalars break after the last
+whitespace that fits; a longer word breaks between graphemes, and a grapheme is
+never split (a wide character or ZWJ emoji moves whole to the next row).
+Whitespace that does not fit hangs invisibly past the row end, so every
+continuation row starts with text. Lines longer than 16,384 scalars (minified
+files) are cut every row width in cells through the long-line index; a
+multi-MiB line shows its start until the layout worker has indexed it. Tab stops
+keep counting from the start of the logical line. Continuation rows leave the
+line number blank. With wrap, Up/Down and PageUp/PageDown move by screen rows
+and keep the goal column across rows (Home/End stay logical); there is no
+horizontal scrolling. While the caret line itself is being indexed the editor
+falls back to the unwrapped, caret-anchored view for that frame.
+
+Scrolling without moving the caret: Ctrl+Up/Ctrl+Down (one row), the wheel
+(three rows; Shift or a horizontal wheel scrolls 12 cells sideways),
+Alt+PageUp/Alt+PageDown (half a screen sideways) and the scrollbars. The
+vertical scrollbar's thumb is drawn on the right border of the editor panel
+and the horizontal one on its bottom border (without wrap, when a visible line
+is wider than the panel); clicking a track jumps there and dragging follows the
+mouse. The next caret movement scrolls the caret back into view.
+
+The page map (Alt+P, `page_map = true`) is a 14-column miniature of the whole
+document beside the text, shown when the editor is at least 50 columns wide.
+Each map cell stacks two sampled lines as half blocks (▀ ▄ █); each column
+summarizes six text cells. The visible part is highlighted and the caret's map
+row uses the accent color. Clicking or dragging the map centers that part of the
+document. Its cost is bounded by the map size (one sampled line per half row,
+at most 84 cells read per line) and the result is cached per document revision.
+
+Both view options are remembered in `view.toml` beside `preferences.toml`
+(older releases keep reading `preferences.toml` unchanged); explicit `wrap` /
+`page_map` keys in a `--config` file win over the remembered values.
+
 The original newline insertion policy is captured on load: exclusively CRLF
 uses CRLF; LF, mixed, bare-CR and empty input use LF. Existing endings are never
 normalized. Ropey's Unicode/standalone-CR line splitting is disabled: only LF

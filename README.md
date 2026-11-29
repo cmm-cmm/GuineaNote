@@ -78,6 +78,13 @@ install guide and copy buttons.
 - **Readable previews** for Markdown (with a contents sidebar), JSON, CSV/TSV,
   XML, TOML, YAML, INI/ENV and notebooks, as a split view or a linked
   read-only tab.
+- **Word wrap, scrollbars and a page map.**
+  - Alt+Z wraps long lines at word boundaries; Up/Down then follow the rows
+    on screen.
+  - Scrollbars on the panel border, Ctrl+Up/Ctrl+Down and the wheel scroll
+    without moving the caret.
+  - Alt+P shows a miniature of the whole document beside the text; click or
+    drag it to jump. Both options are remembered.
 - **Keyboard first.** Every mouse action has a key, and the key labels on
   screen come from the keymap itself. Mouse support is optional.
 - **Opt-in Agent access.** A JSON CLI and an MCP server let a local coding
@@ -259,6 +266,8 @@ size is 100×28 or larger, and the layout still works down to small windows.
 | F8 | Split preview or linked review tab |
 | F9 / F10 | File details / Settings (language) |
 | F11 or Shift+F11 | Focus mode |
+| Alt+Z / Alt+P | Word wrap / page map on or off |
+| Ctrl+Up / Ctrl+Down, Alt+PageUp / Alt+PageDown | Scroll the view up/down a row, left/right half a screen (caret stays) |
 | F1 / F2 | Keyboard guide / action list |
 | Esc | Close a dialog, cancel a large tool |
 
@@ -273,6 +282,7 @@ The complete keymap, terminal conflicts and alternatives are in
 - click tabs, buttons and the text;
 - drag or Shift-click to select;
 - the wheel scrolls, and Shift+wheel scrolls sideways;
+- drag the scrollbars on the panel border, or click and drag the page map;
 - middle-click closes a tab.
 
 ## Working with files
@@ -349,7 +359,14 @@ ansi_colors = false              # 16-color palette (auto for TERM=linux/vt100)
 clipboard = "auto"               # "auto", "system", "osc52" or "internal"
 recovery = true
 session = true
+wrap = false                     # word wrap (Alt+Z)
+page_map = false                 # page map beside the text (Alt+P)
 ```
+
+- **Word wrap and page map.** Alt+Z and Alt+P toggle them and remember the
+  choice in `view.toml` next to `preferences.toml`; `wrap` / `page_map` in a
+  `--config` file take precedence. The page map shows when the editor is at
+  least 50 columns wide.
 
 - **Language.** F10 opens Settings to switch the language and remembers it.
   Preferences are saved to `%APPDATA%\GuineaNote\preferences.toml` on Windows,

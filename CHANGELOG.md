@@ -7,6 +7,23 @@ released.
 ## [Unreleased]
 
 ### Added
+- Word wrap (Alt+Z, F2 `word-wrap`, `wrap = true`): long lines continue on
+  the next row, breaking after whitespace and never inside a grapheme (wide
+  CJK characters and ZWJ emoji move whole). Up/Down and PageUp/PageDown follow
+  the rows on screen and keep the goal column; continuation rows leave the
+  line number blank; the status shows Wrap. Lines over 16,384 scalars wrap by
+  cells through the long-line index, so multi-MiB lines stay responsive.
+- Scrolling without moving the caret: Ctrl+Up/Ctrl+Down one row,
+  Alt+PageUp/Alt+PageDown half a screen sideways, and scrollbars on the editor
+  border (click to jump, drag to follow). The wheel scrolls by screen rows
+  with word wrap.
+- Page map (Alt+P, F2 `page-map`, `page_map = true`): a miniature of the whole
+  document beside the text (half blocks, shown from 50 columns), with the
+  visible part highlighted; click or drag it to jump there.
+- Both view options are remembered in `view.toml` beside `preferences.toml`
+  (the language file keeps the format older releases read).
+- `scripts/pty_view.py`: PTY probe for wrapped movement, scrolling, the page
+  map and the toggles on three corpora, with screen checks and latency.
 - Website https://guineanote.konexforge.com/ (English, `/vi/` Vietnamese):
   a step-by-step install guide with copy buttons for npm, the Windows zip,
   Linux, winget and Cargo, screenshots, features, keys, platforms and an FAQ.
@@ -24,6 +41,12 @@ released.
   only while the Linux build checks are paused.
 
 ### Changed
+- Faster width measurement: `coordinates::grapheme_cells` measures a grapheme
+  without building its display string (about 7x faster than before on mixed
+  Unicode text); the core layout scan, caret columns, mouse placement and
+  wrapping use it.
+- Mouse clicks, drag selection and gutter bookmarks map through the rows the
+  last frame drew, so they stay exact with word wrap.
 - README: the platform table shows the latest release per platform; a "Pick
   one" install table and links to the website; the Windows steps include the
   PATH command and a check against the release's `SHA256SUMS`.

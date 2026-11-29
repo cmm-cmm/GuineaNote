@@ -236,6 +236,48 @@ pub const COMMANDS: &[Command] = &[
         [key(Char('m'), ALT, "Alt+M"),]
     ),
     command!(
+        "word-wrap",
+        "Word wrap on/off: long lines continue on the next row",
+        "Bật/tắt tự xuống dòng: dòng dài tiếp tục ở hàng dưới",
+        Global,
+        [key(Char('z'), ALT, "Alt+Z")]
+    ),
+    command!(
+        "page-map",
+        "Page map on/off: miniature of the document beside the text",
+        "Bật/tắt bản đồ trang: thu nhỏ cả tài liệu bên cạnh văn bản",
+        Global,
+        [key(Char('p'), ALT, "Alt+P")]
+    ),
+    command!(
+        "scroll-up",
+        "Scroll the view up one row (caret stays)",
+        "Cuộn khung nhìn lên một hàng (con trỏ giữ nguyên)",
+        Editor,
+        [key(Up, CTRL, "Ctrl+Up")]
+    ),
+    command!(
+        "scroll-down",
+        "Scroll the view down one row (caret stays)",
+        "Cuộn khung nhìn xuống một hàng (con trỏ giữ nguyên)",
+        Editor,
+        [key(Down, CTRL, "Ctrl+Down")]
+    ),
+    command!(
+        "scroll-left",
+        "Scroll the view left half a screen",
+        "Cuộn khung nhìn sang trái nửa màn hình",
+        Editor,
+        [key(PageUp, ALT, "Alt+PageUp")]
+    ),
+    command!(
+        "scroll-right",
+        "Scroll the view right half a screen",
+        "Cuộn khung nhìn sang phải nửa màn hình",
+        Editor,
+        [key(PageDown, ALT, "Alt+PageDown")]
+    ),
+    command!(
         "review-tab",
         "Open a linked read-only review tab",
         "Mở thẻ xem trước chỉ đọc",

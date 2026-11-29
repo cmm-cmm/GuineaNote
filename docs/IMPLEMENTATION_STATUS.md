@@ -1,5 +1,34 @@
 # Implementation status
 
+## Checkpoint 29/11/2026 (14) — word wrap, scrolling, page map
+
+Owner request 29/11: check and improve processing; add word wrap, vertical
+and horizontal scrolling, and an optional page map; verify and confirm the
+packaging.
+
+- **Word wrap** (`wrap.rs`, Alt+Z, `wrap`): word-boundary rows up to 16,384
+  scalars, cell rows through the long-line index beyond; graphemes never split;
+  visual Up/Down/PageUp/PageDown with a goal column; a visible unindexed
+  multi-MiB line shows its start and is indexed on the layout worker.
+- **Scrolling**: Ctrl+Up/Ctrl+Down, Alt+PageUp/Alt+PageDown, wheel by rows,
+  scrollbar thumbs on the panel border with click and drag.
+- **Page map** (`page_map.rs`, Alt+P, `page_map`): 14 columns of half blocks,
+  sampled and cached per revision, viewport highlighted, click/drag to jump.
+- Both options remembered in `view.toml` (the language file is unchanged so
+  older releases still start). Saving them keeps the toggle's message.
+- **Processing**: `coordinates::grapheme_cells`, an allocation-free width
+  (about 7x faster than `display_grapheme(..).1`), used by the layout scan,
+  caret columns, mouse placement and wrapping; mouse hits map through the rows
+  the last frame drew.
+
+Checks: fmt, strict Clippy, 237 Rust tests (220 before; 8 new view tests at 30x9 to
+148x42 in both languages, wrap/page-map/preferences unit tests). PTY:
+`pty_smoke.py` and the new `scripts/pty_view.py` (screen checks all pass;
+movement, scrolling and map clicks under 50 ms). Toggles and typing on the
+wrapped 10 MiB line exceed 50 ms in the PTY harness because of full-screen
+repaint transport to the pyte observer; in-app work stays under 5 ms
+(investigation: [view-wrap-map](diagnostics/view-wrap-map/README.md)).
+
 ## Checkpoint 15/11/2026 (13) — v0.1.3, npm live, automatic releases
 
 Owner decisions 15/11: release 0.1.3 with the elevated-save fix and the npm

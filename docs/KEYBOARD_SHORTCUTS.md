@@ -109,6 +109,16 @@ Ctrl+F rồi Tab cũng tới ô thay nếu terminal không truyền đúng Ctrl+
 | Thông tin file / thiết lập | F9 / F10 | |
 | Chế độ tập trung | F11 | **Shift+F11** |
 | Mục lục Markdown | Alt+M | |
+| Bật/tắt tự xuống dòng (`word-wrap`) | Alt+Z | F2 |
+| Bật/tắt bản đồ trang (`page-map`) | Alt+P | F2 |
+| Cuộn khung nhìn lên / xuống một hàng, con trỏ giữ nguyên | Ctrl+↑ / Ctrl+↓ | Lăn chuột |
+| Cuộn khung nhìn sang trái / phải nửa màn hình | Alt+PageUp / Alt+PageDown | Shift+lăn chuột |
+
+Tự xuống dòng và bản đồ trang được ghi nhớ giữa các lần chạy (`view.toml`
+cạnh `preferences.toml`), hoặc đặt bằng `wrap` / `page_map` trong file cấu hình.
+Khi tự xuống dòng, ↑/↓ và PageUp/PageDown đi theo **hàng trên màn hình** và giữ
+cột mục tiêu; không có cuộn ngang. Thanh cuộn nằm trên viền khung soạn thảo:
+nhấp hoặc kéo để cuộn; nhấp/kéo trên bản đồ trang đưa phần đó vào giữa khung.
 
 Chọn file (Ctrl+O):
 ↑↓/Page chọn, Enter mở, Tab điền, Alt+Up thư mục cha, Ctrl+U xóa, Esc hủy. Xem
@@ -133,6 +143,8 @@ trên từng terminal.
 | Alt+← → ↑ ↓ | Windows Terminal khi có nhiều pane (chuyển pane); macOS Terminal gửi Option+←/→ thành Alt+B/F | F6 / F7; F2 `move-line-up/down`; Alt+B/F vẫn là di chuyển theo từ |
 | Ctrl+Shift+chữ (S, Z, R) | Mã hóa terminal cũ không phân biệt với Ctrl+chữ; Windows Terminal dành Ctrl+Shift+T/W/P/F/C/V | Alt+S, Ctrl+Y, Alt+A |
 | Ctrl+Shift+↑ / ↓ | Windows Terminal: cuộn | Alt+↑ / Alt+↓ |
+| Ctrl+↑ / Ctrl+↓ | conhost cũ (không ở chế độ VT): cuộn bộ đệm console | Lăn chuột, F2 `scroll-up` / `scroll-down` |
+| Alt+PageUp / Alt+PageDown | Terminal không gửi bộ biến đổi cho PageUp/PageDown | Shift+lăn chuột, thanh cuộn, F2 `scroll-left` / `scroll-right` |
 | Ctrl+A | GNU screen dùng làm prefix | F2 `select-all` |
 | Ctrl+Backspace | Nhiều terminal Unix gửi `^H`, crossterm đọc thành Ctrl+H (mở Thay thế) | **Alt+Backspace** |
 | Ctrl+C | Windows Terminal: sao chép khi đang có vùng chọn của terminal | F2 `copy` |

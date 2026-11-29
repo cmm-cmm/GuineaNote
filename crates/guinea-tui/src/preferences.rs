@@ -2,7 +2,7 @@ use crate::i18n::Locale;
 use serde::Deserialize;
 use std::{
     io::{self, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::mpsc::{self, Receiver},
     thread,
 };
@@ -11,6 +11,16 @@ use std::{
 #[serde(default, deny_unknown_fields)]
 struct Stored {
     language: Locale,
+}
+
+/// View options remembered between runs (word wrap, page map). They live in
+/// `view.toml` beside the language preferences, so that `preferences.toml`
+/// keeps the exact format older releases read with `deny_unknown_fields`.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ViewPrefs {
+    pub wrap: Option<bool>,
+    pub page_map: Option<bool>,
 }
 
 pub fn path() -> Option<PathBuf> {
@@ -27,6 +37,11 @@ pub fn path() -> Option<PathBuf> {
     }
 }
 
+/// `view.toml` next to the preferences file.
+pub fn view_path(preferences: &Path) -> PathBuf {
+    preferences.with_file_name("view.toml")
+}
+
 pub fn load() -> Result<Option<Locale>, Box<dyn std::error::Error>> {
     let Some(path) = path() else {
         return Ok(None);
@@ -38,55 +53,98 @@ pub fn load() -> Result<Option<Locale>, Box<dyn std::error::Error>> {
     }
 }
 
-fn save(path: &std::path::Path, language: Locale) -> io::Result<()> {
+/// Remembered view options. A missing or unreadable file only means "use
+/// the defaults": a view convenience must never stop the editor starting.
+pub fn load_view() -> ViewPrefs {
+    path()
+        .and_then(|path| std::fs::read_to_string(view_path(&path)).ok())
+        .and_then(|text| toml::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn language_file(language: Locale) -> String {
+    format!(
+        "language = \"{}\"\n",
+        if language == Locale::Vi { "vi" } else { "en" }
+    )
+}
+
+fn view_file(view: ViewPrefs) -> String {
+    let mut text = String::new();
+    for (key, value) in [("wrap", view.wrap), ("page_map", view.page_map)] {
+        if let Some(value) = value {
+            text.push_str(&format!("{key} = {value}\n"));
+        }
+    }
+    text
+}
+
+/// Atomic replace: a crash leaves the previous file or the new one.
+fn save(path: &Path, contents: &str) -> io::Result<()> {
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(std::path::Path::new("."));
+        .unwrap_or(Path::new("."));
     std::fs::create_dir_all(parent)?;
     let mut file = tempfile::NamedTempFile::new_in(parent)?;
-    writeln!(
-        file,
-        "language = \"{}\"",
-        if language == Locale::Vi { "vi" } else { "en" }
-    )?;
+    file.write_all(contents.as_bytes())?;
     file.as_file().sync_all()?;
     file.persist(path).map_err(|e| e.error)?;
     Ok(())
 }
 
+/// A file still to write: path, contents, and whether finishing it is
+/// announced ("Settings saved" after the Settings dialog). View toggles
+/// are not: their own message stays, and only a failure is reported.
+type PendingWrite = (PathBuf, String, bool);
+
 #[derive(Default)]
 pub struct Preferences {
     pub path: Option<PathBuf>,
-    pending: Option<Receiver<Result<(), String>>>,
-    queued: Option<Locale>,
+    pending: Option<(Receiver<Result<(), String>>, bool)>,
+    /// Files still to write, one per path; a newer request replaces an
+    /// older one for the same file, so rapid changes keep the last value.
+    queued: Vec<PendingWrite>,
 }
 impl Preferences {
     pub fn busy(&self) -> bool {
-        self.pending.is_some() || self.queued.is_some()
+        self.pending.is_some() || !self.queued.is_empty()
+    }
+    fn enqueue(&mut self, path: PathBuf, contents: String, announce: bool) {
+        self.queued.retain(|(queued, _, _)| *queued != path);
+        self.queued.push((path, contents, announce));
     }
     pub fn request(&mut self, language: Locale) {
-        if self.path.is_some() {
-            self.queued = Some(language);
+        if let Some(path) = self.path.clone() {
+            self.enqueue(path, language_file(language), true);
         }
     }
-    pub fn poll(&mut self) -> Option<Result<(), String>> {
-        let completed = self.pending.as_ref().and_then(|rx| match rx.try_recv() {
-            Ok(result) => Some(result),
-            Err(mpsc::TryRecvError::Disconnected) => Some(Err("Settings worker stopped".into())),
-            Err(mpsc::TryRecvError::Empty) => None,
-        });
+    pub fn request_view(&mut self, view: ViewPrefs) {
+        if let Some(path) = self.path.as_deref().map(view_path) {
+            self.enqueue(path, view_file(view), false);
+        }
+    }
+    /// A finished write: `Ok(true)` should be announced, `Ok(false)` not.
+    pub fn poll(&mut self) -> Option<Result<bool, String>> {
+        let completed = self
+            .pending
+            .as_ref()
+            .and_then(|(rx, announce)| match rx.try_recv() {
+                Ok(result) => Some(result.map(|()| *announce)),
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    Some(Err("Settings worker stopped".into()))
+                }
+                Err(mpsc::TryRecvError::Empty) => None,
+            });
         if completed.is_some() {
             self.pending = None;
         }
-        if self.pending.is_none()
-            && let Some(language) = self.queued.take()
-            && let Some(path) = self.path.clone()
-        {
+        if self.pending.is_none() && !self.queued.is_empty() {
+            let (path, contents, announce) = self.queued.remove(0);
             let (tx, rx) = mpsc::channel();
-            self.pending = Some(rx);
+            self.pending = Some((rx, announce));
             thread::spawn(move || {
-                let _ = tx.send(save(&path, language).map_err(|e| e.to_string()));
+                let _ = tx.send(save(&path, &contents).map_err(|e| e.to_string()));
             });
         }
         completed
@@ -96,6 +154,16 @@ impl Preferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn drain(state: &mut Preferences) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while state.busy() {
+            state.poll();
+            assert!(std::time::Instant::now() < deadline);
+            thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
     #[test]
     fn rapid_changes_keep_last_selected_language() {
         let dir = tempfile::tempdir().unwrap();
@@ -107,12 +175,7 @@ mod tests {
         state.request(Locale::Vi);
         state.poll();
         state.request(Locale::En);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while state.busy() {
-            state.poll();
-            assert!(std::time::Instant::now() < deadline);
-            thread::sleep(std::time::Duration::from_millis(2));
-        }
+        drain(&mut state);
         assert_eq!(
             toml::from_str::<Stored>(&std::fs::read_to_string(path).unwrap())
                 .unwrap()
@@ -124,17 +187,53 @@ mod tests {
     fn persists_only_language_atomically() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("prefs/settings.toml");
-        save(&path, Locale::Vi).unwrap();
+        save(&path, &language_file(Locale::Vi)).unwrap();
         assert_eq!(
             toml::from_str::<Stored>(&std::fs::read_to_string(&path).unwrap())
                 .unwrap()
                 .language,
             Locale::Vi
         );
-        save(&path, Locale::En).unwrap();
+        save(&path, &language_file(Locale::En)).unwrap();
         assert_eq!(
             std::fs::read_dir(path.parent().unwrap()).unwrap().count(),
             1
         );
+    }
+
+    #[test]
+    fn view_options_live_beside_the_language_file_in_its_own_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.toml");
+        let mut state = Preferences {
+            path: Some(path.clone()),
+            ..Preferences::default()
+        };
+        state.request(Locale::Vi);
+        state.request_view(ViewPrefs {
+            wrap: Some(true),
+            page_map: Some(false),
+        });
+        state.request_view(ViewPrefs {
+            wrap: Some(true),
+            page_map: Some(true),
+        });
+        drain(&mut state);
+        // The language file keeps the format older releases accept.
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "language = \"vi\"\n"
+        );
+        let view: ViewPrefs =
+            toml::from_str(&std::fs::read_to_string(view_path(&path)).unwrap()).unwrap();
+        assert_eq!(
+            view,
+            ViewPrefs {
+                wrap: Some(true),
+                page_map: Some(true)
+            }
+        );
+        // A damaged view file is ignored rather than fatal.
+        assert!(toml::from_str::<ViewPrefs>("wrap = 'maybe'").is_err());
     }
 }

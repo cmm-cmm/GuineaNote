@@ -8,3 +8,5 @@ __pycache__/
 
 # Wrangler local cache (website deploys); may hold account details
 .wrangler/
+# cf CLI cache (account details) when run in the repository
+.cloudflare/

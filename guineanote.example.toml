@@ -14,6 +14,11 @@ ansi_colors = false
 # "osc52" (copy through the terminal, e.g. over SSH) or "internal".
 clipboard = "auto"
 
+# Wrap long lines at the editor width (Alt+Z toggles; remembered in view.toml).
+wrap = false
+# Page map: a miniature of the whole document beside the text (Alt+P).
+page_map = false
+
 # Private periodic draft checkpoints; source files still save explicitly.
 recovery = true
 # Reopen the last session's files, carets and active tab when `guinea` is run

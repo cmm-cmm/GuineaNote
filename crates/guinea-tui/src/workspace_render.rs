@@ -703,10 +703,41 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     let paused = app.input_paused();
     let tab_width = app.config.tab_width;
     let caret_pending = app.caret_layout_pending();
-    let tab = &mut app.tabs[app.active];
-    let document = &tab.document;
+    // While the caret line is being indexed it shows as one caret-anchored
+    // row, as without wrapping; wrapping resumes when the index lands.
+    let wrap = app.config.wrap && !caret_pending;
+    // The page map takes a strip at the right of the panel when it fits.
+    let map_area = (app.config.page_map
+        && body.width >= crate::page_map::MIN_EDITOR_WIDTH
+        && body.height >= 3)
+        .then(|| {
+            Rect::new(
+                body.right() - crate::page_map::WIDTH,
+                body.y,
+                crate::page_map::WIDTH,
+                body.height,
+            )
+        });
+    let text_body = match map_area {
+        Some(map) => Rect::new(body.x, body.y, body.width - map.width - 1, body.height),
+        None => body,
+    };
+    let crate::app::Tab {
+        document,
+        syntax,
+        mark,
+        top,
+        top_row,
+        left,
+        follow_cursor,
+        wrap_cache,
+        page_map,
+        ..
+    } = &mut app.tabs[app.active];
+    let document = &*document;
     let language = crate::app::document_language(document);
     let cursor_line = document.cursor_line();
+    let line_count = document.buffer().len_lines();
     if caret_pending {
         // Never scan a multi-MiB line on the input thread: index it on the
         // layout worker and show a caret-anchored window meanwhile.
@@ -718,32 +749,59 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         let _span = crate::trace::span("cursor_layout");
         Some(document.cursor_cell(tab_width))
     };
-    let gutter = if body.width > 14 {
-        document.buffer().len_lines().to_string().len().min(6) + 3
+    let gutter = if text_body.width > 14 {
+        line_count.to_string().len().min(6) + 3
     } else {
         0
     };
-    let width = body.width as usize - gutter;
-    app.hits.editor_text = Rect::new(body.x + gutter as u16, body.y, width as u16, body.height);
-    if tab.follow_cursor && cursor_line < tab.top {
-        tab.top = cursor_line;
-    }
-    if tab.follow_cursor && cursor_line >= tab.top + body.height as usize {
-        tab.top = cursor_line + 1 - body.height as usize;
-    }
-    if let Some(cursor_cell) = cursor_cell {
-        if tab.follow_cursor && cursor_cell < tab.left {
-            tab.left = cursor_cell;
+    let width = (text_body.width as usize).saturating_sub(gutter).max(1);
+    let height = text_body.height as usize;
+    app.text_width = width;
+    app.hits.editor_text = Rect::new(
+        text_body.x + gutter as u16,
+        text_body.y,
+        width as u16,
+        text_body.height,
+    );
+    *top = (*top).min(line_count.saturating_sub(1));
+    // The caret's row on screen, when wrapping.
+    let mut caret_row = 0;
+    if wrap {
+        *left = 0;
+        let rows = wrap_cache.rows(document, *top, width, tab_width).len();
+        *top_row = (*top_row).min(rows.saturating_sub(1));
+        caret_row = wrap_cache
+            .rows(document, cursor_line, width, tab_width)
+            .row_of(document.cursor(), cursor_cell, width);
+        let caret = (cursor_line, caret_row);
+        if *follow_cursor
+            && !wrap_cache.visible(document, (*top, *top_row), caret, height, width, tab_width)
+        {
+            (*top, *top_row) = if caret < (*top, *top_row) {
+                caret
+            } else {
+                wrap_cache.step(document, caret, 1 - height as isize, width, tab_width)
+            };
         }
-        if tab.follow_cursor && cursor_cell >= tab.left + width {
-            tab.left = cursor_cell + 1 - width;
+    } else {
+        *top_row = 0;
+        if *follow_cursor && cursor_line < *top {
+            *top = cursor_line;
+        }
+        if *follow_cursor && cursor_line >= *top + height {
+            *top = cursor_line + 1 - height;
+        }
+        if let Some(cursor_cell) = cursor_cell {
+            if *follow_cursor && cursor_cell < *left {
+                *left = cursor_cell;
+            }
+            if *follow_cursor && cursor_cell >= *left + width {
+                *left = cursor_cell + 1 - width;
+            }
         }
     }
     let highlight = app.config.syntax && language != Language::Plain;
-    app.syntax_pending = highlight
-        && !tab
-            .syntax
-            .prepare(document, language, tab.top + body.height as usize);
+    app.syntax_pending = highlight && !syntax.prepare(document, language, *top + height);
     // Smart highlighting of the selected word and the caret's bracket pair,
     // both limited to what is visible (no document-wide scan per frame).
     let selected_word = document.selected_word();
@@ -753,54 +811,99 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     } else {
         None
     };
-    for offset in 0..body.height {
-        let line_idx = tab.top + offset as usize;
+    let mut pos = (*top, *top_row);
+    let mut caret_at = None;
+    let mut lines_shown = 0;
+    // Widest visible line, for the horizontal scrollbar.
+    let mut content_cells = 0;
+    for offset in 0..text_body.height {
+        let (line_idx, row) = pos;
         let _line_span = crate::trace::span("line_layout_paint");
-        if line_idx >= document.buffer().len_lines() {
+        if line_idx >= line_count {
             break;
         }
+        if row == 0 || offset == 0 {
+            lines_shown += 1;
+        }
         let anchored = caret_window.as_ref().filter(|_| line_idx == cursor_line);
-        let left = if anchored.is_some() { 0 } else { tab.left };
-        let window = if let Some(caret) = anchored {
-            guinea_core::LineWindow {
-                text: caret.window.text.clone(),
-                char_start: caret.window.char_start,
-                cell_start: 0,
+        let (window, row_left, last_row, clickable) = if wrap {
+            if row == 0 && wrap_cache.pending(document, line_idx, width, tab_width) {
+                // A visible multi-MiB line: index it on the layout worker so
+                // its rows appear; its start shows meanwhile.
+                app.layout.request(document, line_idx, tab_width);
             }
-        } else if document.layout_pending(line_idx, tab_width, 0, tab.left.saturating_add(width)) {
+            let rows = wrap_cache.rows(document, line_idx, width, tab_width);
+            let last = rows.last(row);
+            let cell = rows.cell(row, width);
+            match rows.window(document, line_idx, row, width, tab_width) {
+                Some(window) => (window, cell, last, true),
+                None => (
+                    guinea_core::LineWindow {
+                        text: "…".into(),
+                        char_start: document.buffer().line_to_char(line_idx).unwrap_or(0),
+                        cell_start: cell,
+                    },
+                    cell,
+                    last,
+                    false,
+                ),
+            }
+        } else if let Some(caret) = anchored {
+            (
+                guinea_core::LineWindow {
+                    text: caret.window.text.clone(),
+                    char_start: caret.window.char_start,
+                    cell_start: 0,
+                },
+                0,
+                true,
+                false,
+            )
+        } else if document.layout_pending(line_idx, tab_width, 0, left.saturating_add(width)) {
             // Another long unindexed line: keep the frame bounded.
-            guinea_core::LineWindow {
-                text: "…".into(),
-                char_start: document.buffer().line_to_char(line_idx).unwrap_or(0),
-                cell_start: tab.left,
-            }
+            (
+                guinea_core::LineWindow {
+                    text: "…".into(),
+                    char_start: document.buffer().line_to_char(line_idx).unwrap_or(0),
+                    cell_start: *left,
+                },
+                *left,
+                true,
+                false,
+            )
         } else {
-            let Ok(window) = document.line_window(line_idx, tab.left, width, tab_width) else {
+            let Ok(window) = document.line_window(line_idx, *left, width, tab_width) else {
                 break;
             };
-            window
+            content_cells = content_cells.max(line_cells(document, line_idx, tab_width));
+            (window, *left, true, true)
         };
         let text = window.text.as_str();
         let start = window.char_start;
         let active_line = line_idx == cursor_line;
         if gutter > 0 {
-            let marker = if document.is_bookmarked(line_idx) {
+            let marker = if document.is_bookmarked(line_idx) && row == 0 {
                 "◆"
             } else {
                 "│"
             };
-            let label = format!("{:>digits$} {marker} ", line_idx + 1, digits = gutter - 3);
+            // Wrapped continuation rows leave the number blank.
+            let label = if row == 0 {
+                format!("{:>digits$} {marker} ", line_idx + 1, digits = gutter - 3)
+            } else {
+                format!("{:>digits$} {marker} ", "", digits = gutter - 3)
+            };
             frame.render_widget(
                 Paragraph::new(label).style(text_style(if active_line {
                     theme.accent
                 } else {
                     theme.faint
                 })),
-                Rect::new(body.x, body.y + offset, gutter as u16, 1),
+                Rect::new(text_body.x, text_body.y + offset, gutter as u16, 1),
             );
         }
         let highlights = if highlight {
-            tab.syntax
+            syntax
                 .state(document, language, line_idx)
                 .and_then(|state| {
                     crate::render::source_highlights(document, line_idx, &window, language, state)
@@ -810,7 +913,7 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         };
         let mut marks = Vec::new();
         // Mark All matches inside the visible text of this line only.
-        if let Some((needle, options)) = &tab.mark {
+        if let Some((needle, options)) = mark {
             for range in guinea_core::search::find_matches(text, needle, *options) {
                 let from = start + text[..range.start].chars().count();
                 let to = from + text[range].chars().count();
@@ -840,7 +943,7 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
             text,
             start,
             document.selection().range(),
-            left,
+            row_left,
             width,
             tab_width,
             LinePaint {
@@ -859,27 +962,146 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
             } else {
                 theme.panel
             })),
-            Rect::new(body.x + gutter as u16, body.y + offset, width as u16, 1),
+            Rect::new(
+                text_body.x + gutter as u16,
+                text_body.y + offset,
+                width as u16,
+                1,
+            ),
         );
+        if active_line && (!wrap || row == caret_row) {
+            caret_at = match (cursor_cell, anchored) {
+                (_, Some(caret)) => Some((offset, caret.caret_cell.min(width.saturating_sub(1)))),
+                // A wrapped row's caret may sit on whitespace hanging past
+                // the row end: keep it on the last column.
+                (Some(cell), None) if wrap => Some((offset, (cell - row_left).min(width - 1))),
+                (Some(cell), None) => (row_left..row_left + width)
+                    .contains(&cell)
+                    .then(|| (offset, cell - row_left)),
+                (None, None) => None,
+            };
+        }
+        app.hits.rows.push(crate::app::RowHit {
+            line: line_idx,
+            window,
+            left: row_left,
+            last: last_row,
+            clickable,
+        });
+        pos = if wrap && !last_row {
+            (line_idx, row + 1)
+        } else {
+            (line_idx + 1, 0)
+        };
     }
+    app.visible_lines = lines_shown.max(1);
     if app.modal.is_none()
         && !paused
-        && (tab.top..tab.top + body.height as usize).contains(&cursor_line)
+        && let Some((offset, column)) = caret_at
     {
-        let column = match (cursor_cell, &caret_window) {
-            (Some(cell), _) => (tab.left..tab.left + width)
-                .contains(&cell)
-                .then(|| cell - tab.left),
-            (None, Some(caret)) => Some(caret.caret_cell.min(width.saturating_sub(1))),
-            (None, None) => None,
-        };
-        if let Some(column) = column {
-            frame.set_cursor_position((
-                body.x + gutter as u16 + column as u16,
-                body.y + (cursor_line - tab.top) as u16,
-            ));
-        }
+        frame.set_cursor_position((
+            text_body.x + gutter as u16 + column as u16,
+            text_body.y + offset,
+        ));
     }
+    // Vertical scrollbar on the right border: the visible lines among all.
+    let visible = lines_shown.max(1);
+    if line_count > visible || *top > 0 {
+        let track = Rect::new(editor_area.right() - 1, body.y, 1, body.height);
+        let (start, length) = thumb(track.height as usize, *top, visible, line_count);
+        for y in start..start + length {
+            frame.render_widget(
+                Paragraph::new("┃").style(text_style(theme.accent)),
+                Rect::new(track.x, track.y + y as u16, 1, 1),
+            );
+        }
+        app.hits.vscroll = track;
+    }
+    // Horizontal scrollbar on the bottom border, without word wrap.
+    let content = content_cells.max(*left + width);
+    app.content_cells = content;
+    if !wrap && (content > width || *left > 0) {
+        let track = Rect::new(
+            app.hits.editor_text.x,
+            editor_area.bottom() - 1,
+            width as u16,
+            1,
+        );
+        let (start, length) = thumb(width, *left, width, content);
+        frame.render_widget(
+            Paragraph::new("━".repeat(length)).style(text_style(theme.accent)),
+            Rect::new(track.x + start as u16, track.y, length as u16, 1),
+        );
+        app.hits.hscroll = track;
+    }
+    if let Some(area) = map_area {
+        for y in area.y..area.bottom() {
+            frame.render_widget(
+                Paragraph::new("│").style(text_style(theme.line)),
+                Rect::new(area.x - 1, y, 1, 1),
+            );
+        }
+        let map = crate::page_map::PageMap::get(
+            page_map.take(),
+            document,
+            area.width,
+            area.height,
+            tab_width,
+        );
+        let first = map.row_of(*top);
+        let last = map.row_of(*top + visible - 1);
+        let caret = map.row_of(cursor_line);
+        for (index, row) in map.rows.iter().enumerate() {
+            let style = if index == caret {
+                text_style(theme.accent)
+            } else if (first..=last).contains(&index) {
+                text_style(theme.text)
+            } else {
+                text_style(theme.faint)
+            };
+            let style = if (first..=last).contains(&index) {
+                style.bg(theme.raised)
+            } else {
+                style
+            };
+            frame.render_widget(
+                Paragraph::new(row.as_str()).style(style),
+                Rect::new(area.x, area.y + index as u16, area.width, 1),
+            );
+        }
+        *page_map = Some(map);
+        app.hits.page_map = area;
+    }
+}
+
+/// Start and length of a scrollbar thumb on a `track`-cell track for a view
+/// at `position` showing `visible` of `total` units.
+fn thumb(track: usize, position: usize, visible: usize, total: usize) -> (usize, usize) {
+    let total = total.max(visible).max(1);
+    let length = (track * visible / total).clamp(1, track.max(1));
+    let range = track.saturating_sub(length);
+    let movable = total.saturating_sub(visible);
+    let start = (range * position.min(movable) + movable / 2)
+        .checked_div(movable)
+        .unwrap_or(0);
+    (start.min(range), length)
+}
+
+/// Display width of `line` in cells for the horizontal scrollbar: exact for
+/// ordinary lines, the scalar count beyond 1,024 scalars (no long scans).
+fn line_cells(document: &guinea_core::Document, line: usize, tab: usize) -> usize {
+    let Ok(range) = document.line_bounds(line) else {
+        return 0;
+    };
+    if range.len() > 1024 {
+        return range.len();
+    }
+    let text = document.buffer().slice(range).unwrap_or_default();
+    let mut cell = 0;
+    for g in text.graphemes(true) {
+        cell += guinea_core::coordinates::grapheme_cells(g, cell, tab);
+    }
+    cell
 }
 
 fn review_panel(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
@@ -1144,10 +1366,15 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
         ),
     ]);
     let full_format = format!(
-        " {} · UTF-8{} · {} ",
+        " {} · UTF-8{} · {}{} ",
         language.label(),
         if document.bom { "+BOM" } else { "" },
-        document.line_ending().label()
+        document.line_ending().label(),
+        if app.config.wrap {
+            format!(" · {}", locale.tr("Wrap"))
+        } else {
+            String::new()
+        }
     );
     let left_width = line.width();
     let available = (areas[1].width as usize).saturating_sub(left_width + 1);

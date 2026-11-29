@@ -23,6 +23,8 @@ mod modal_ui;
 mod mouse_ui;
 #[path = "search_app.rs"]
 mod search_ui;
+#[path = "view_app.rs"]
+mod view_ui;
 use crate::{
     file_info::FileInfo,
     file_picker::{Action as PickerAction, FilePicker},
@@ -63,6 +65,26 @@ pub(crate) fn document_language(document: &Document) -> guinea_syntax::Language 
     )
 }
 
+/// One text row drawn in the last frame: the line it belongs to, the text
+/// it shows, the first visible cell, and whether it is the line's last row.
+/// `clickable` is false while the row's long line is still being indexed
+/// (it shows a placeholder, so a click there could not be placed exactly).
+pub struct RowHit {
+    pub line: usize,
+    pub window: guinea_core::LineWindow,
+    pub left: usize,
+    pub last: bool,
+    pub clickable: bool,
+}
+
+/// What a mouse drag that started on a scrollbar or the page map moves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ScrollDrag {
+    Vertical,
+    Horizontal,
+    Map,
+}
+
 #[derive(Default)]
 pub struct HitRegions {
     pub tabs: Vec<(Rect, usize)>,
@@ -76,6 +98,12 @@ pub struct HitRegions {
     pub modal: Rect,
     pub outline: Rect,
     pub commands: Vec<(Rect, &'static str)>,
+    /// Editor rows of the last frame, top to bottom.
+    pub rows: Vec<RowHit>,
+    /// Scrollbar tracks on the editor border and the page map.
+    pub vscroll: Rect,
+    pub hscroll: Rect,
+    pub page_map: Rect,
 }
 
 pub const HELP: &str = crate::keyboard::GUIDE_EN;
@@ -88,8 +116,14 @@ pub struct Tab {
     pub untitled: usize,
     pub review_source: Option<u64>,
     pub top: usize,
+    /// With word wrap, the first visible row of line `top`.
+    pub top_row: usize,
     pub left: usize,
     pub follow_cursor: bool,
+    /// Word wrap Up/Down goal column: (caret it applies to, cell in the row).
+    pub wrap_goal: Option<(usize, usize)>,
+    pub wrap_cache: crate::wrap::WrapCache,
+    pub page_map: Option<crate::page_map::PageMap>,
     pub review: Review,
     pub syntax: crate::syntax_state::SyntaxStates,
     /// Mark All query and options (Notepad++ Search › Mark), painted in the
@@ -108,8 +142,12 @@ impl Tab {
             untitled: 1,
             review_source: None,
             top: 0,
+            top_row: 0,
             left: 0,
             follow_cursor: true,
+            wrap_goal: None,
+            wrap_cache: crate::wrap::WrapCache::default(),
+            page_map: None,
             review: Review::default(),
             syntax: crate::syntax_state::SyntaxStates::default(),
             mark: None,
@@ -245,6 +283,15 @@ pub struct App {
     /// Columns the editor panes had in the last frame; `u16::MAX` until one
     /// is drawn, so nothing is treated as hidden before the layout is known.
     pub pane_width: u16,
+    /// Text columns of the last frame (0 before one is drawn): the row width
+    /// word wrap used, so Up/Down move by the rows on screen.
+    pub text_width: usize,
+    /// Logical lines shown in the last frame, for scrollbars and the map.
+    pub visible_lines: usize,
+    /// Widest visible line in the last frame (cells), the horizontal
+    /// scrollbar's extent.
+    pub content_cells: usize,
+    pub(crate) scroll_drag: Option<ScrollDrag>,
     /// Default file-picker location and Agent workspace scope (see `new`).
     pub root: PathBuf,
     pub hits: HitRegions,
@@ -337,6 +384,10 @@ impl App {
             redraw: true,
             page_height: 20,
             pane_width: u16::MAX,
+            text_width: 0,
+            visible_lines: 1,
+            content_cells: 0,
+            scroll_drag: None,
             root,
             hits: HitRegions::default(),
             preferences: Preferences::default(),
@@ -649,13 +700,17 @@ impl App {
         let mut documents_changed = false;
         if let Some(result) = self.preferences.poll() {
             self.redraw = true;
-            self.message = match result {
-                Ok(()) => "Settings saved".into(),
-                Err(error) => self
-                    .config
-                    .language
-                    .render(Msg::SettingsSaveFailed(&error.to_string())),
-            };
+            match result {
+                Ok(true) => self.message = "Settings saved".into(),
+                // A remembered view toggle keeps its own message.
+                Ok(false) => {}
+                Err(error) => {
+                    self.message = self
+                        .config
+                        .language
+                        .render(Msg::SettingsSaveFailed(&error.to_string()))
+                }
+            }
         }
         let opened = match &mut self.modal {
             Some(Modal::FilePicker(picker)) => {
@@ -905,6 +960,12 @@ impl App {
     /// index is still being built (or moves are already waiting for it), the
     /// moves are queued instead of counting a multi-MiB prefix right now.
     fn move_vertical(&mut self, movement: Movement, extend: bool, count: usize) {
+        // Word wrap: Up/Down follow the rows on screen.
+        if self.queued_moves.is_empty()
+            && self.move_visual(matches!(movement, Movement::Down), extend, count)
+        {
+            return;
+        }
         if self.queued_moves.is_empty() && self.caret_layout_pending() {
             let document = &self.tabs[self.active].document;
             self.layout
@@ -2510,8 +2571,13 @@ mod tests {
     fn mouse_cursor_placement_uses_cells_and_keeps_graphemes_whole() {
         let mut a = app();
         a.handle(Event::Paste("e\u{301}\t界👩‍💻\r\nnext".into()));
-        a.hits.editor = Rect::new(30, 6, 60, 20);
-        a.hits.editor_text = Rect::new(34, 6, 56, 20);
+        // Clicks map through the rows the last frame drew.
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 28)).unwrap();
+        terminal
+            .draw(|frame| crate::workspace_render::draw(frame, &mut a))
+            .unwrap();
+        let (x, y) = (a.hits.editor_text.x, a.hits.editor_text.y);
         let click = |column, row| {
             Event::Mouse(MouseEvent {
                 kind: MouseEventKind::Down(MouseButton::Left),
@@ -2520,14 +2586,14 @@ mod tests {
                 modifiers: KeyModifiers::NONE,
             })
         };
-        a.handle(click(34, 6));
+        a.handle(click(x, y));
         assert_eq!(a.document().cursor(), 0);
-        a.handle(click(38, 6));
+        a.handle(click(x + 4, y));
         assert_eq!(a.document().cursor(), 3);
-        a.handle(click(40, 6));
+        a.handle(click(x + 6, y));
         assert_eq!(a.document().cursor(), 4);
         assert!(a.document().is_grapheme_boundary(a.document().cursor()));
-        a.handle(click(34, 7));
+        a.handle(click(x, y + 1));
         assert_eq!(a.document().position(), (1, 0));
     }
 

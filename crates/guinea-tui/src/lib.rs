@@ -9,6 +9,7 @@ mod i18n;
 mod input;
 mod keyboard;
 mod layout_worker;
+mod page_map;
 mod paths;
 mod preferences;
 mod recovery;
@@ -22,6 +23,7 @@ mod theme;
 mod trace;
 mod work;
 mod workspace_render;
+mod wrap;
 
 use crossterm::{
     event::{DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture},

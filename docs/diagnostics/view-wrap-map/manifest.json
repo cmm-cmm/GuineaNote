@@ -1,0 +1,19 @@
+{
+  "created": "2026-11-29",
+  "purpose": "Word wrap, scrolling and page map verification: PTY probe runs with and without trace, and the investigation of samples over 50 ms.",
+  "source": "dev working tree on parent 1991ef0",
+  "files": {
+    "pty-view-no-trace.json": {
+      "sha256": "b4df38b854ec51442b32d84ce48e79dc7b9f5470f8b272ce719243c03aa8c092",
+      "bytes": 24107
+    },
+    "pty-view-trace.json": {
+      "sha256": "a7a3b43f2390c2f0e4f7c97e53da3f91d9bfc7d72e9a598aa27f0c1d11780a24",
+      "bytes": 31717
+    },
+    "README.md": {
+      "sha256": "a76500bf4bb54298d5be8be05a77317d26ca7476bfe3fc741824e880b43cfe47",
+      "bytes": 2846
+    }
+  }
+}
