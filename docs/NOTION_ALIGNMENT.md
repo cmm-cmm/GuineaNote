@@ -1,5 +1,24 @@
 # Đối chiếu quyết định Notion — 10/11/2026
 
+## Cập nhật 29/11/2026 — v0.1.4, npm qua Trusted Publishing
+
+- **v0.1.4** (chỉ Windows x64, tag trên `bac964e`): tự xuống dòng, cuộn dọc và
+  ngang không dời con trỏ, bản đồ trang; Thiết lập F10 có thêm hai tùy chọn tự
+  xuống dòng và bản đồ trang. Đây là bản đầu tiên do `release.yml` tự phát hành
+  khi `main` nhận version mới (run 46239877036).
+- npm: lần chạy đầu lỗi `E404` vì chưa có Trusted Publisher. Chủ dự án đã thêm
+  cho cả hai gói (chỉ bật "Allow npm publish"), chạy lại job lỗi thì publish
+  `@cmm_cmm/guinea-note-win32-x64@0.1.4` rồi `guinea-note@0.1.4`, có provenance.
+  `npx guinea-note@0.1.4 --version` in 0.1.4.
+- winget: job bỏ qua vì chưa có `WINGET_TOKEN`; PR #480530 vẫn chờ ký CLA.
+- Website ở 0.1.4 cho `/` và `/vi/` (Workers Builds tự deploy).
+- Cổng Windows: 239 test; các mẫu >50 ms đã điều tra trong
+  `docs/diagnostics/release-0.1.4-gate/` (không do editor, chạy lại đều đạt).
+- Notion: trang chính (callout, cài đặt, trạng thái, lịch sử checkpoint 14–15,
+  lộ trình, việc cần làm), trang kế hoạch phát hành (trạng thái, kênh, lịch sử
+  v0.1.4); task Trusted Publisher chuyển **Done**; thuộc tính Phiên bản source
+  `bac964e`, Đối chiếu 29/11.
+
 ## Cập nhật 15/11/2026 — website, việc cần làm và dọn dẹp Notion
 
 - Website https://guineanote.konexforge.com/ (song ngữ: `/` tiếng Anh, `/vi/`
