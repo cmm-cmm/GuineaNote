@@ -1,6 +1,6 @@
 use crate::{
     Document, EditError, RopeyBuffer, TextBuffer,
-    coordinates::{CharIndex, cell_column, display_grapheme},
+    coordinates::{CharIndex, cell_column, grapheme_cells},
 };
 use std::{borrow::Cow, sync::Arc};
 use unicode_segmentation::UnicodeSegmentation;
@@ -63,25 +63,6 @@ pub(crate) struct LineLayout<'a> {
     checkpoints: Vec<Checkpoint>,
     scanned: Checkpoint,
     first_tab: Option<(usize, usize)>,
-}
-
-fn cells(g: &str, cell: usize, tab: usize) -> usize {
-    if g.len() == 1 && g != "\t" {
-        return 1;
-    }
-    let first = g.chars().next().expect("nonempty grapheme");
-    if g.len() == first.len_utf8() && first != '\t' {
-        return unicode_width::UnicodeWidthChar::width(first)
-            .unwrap_or(1)
-            .max(1);
-    }
-    if g == "\t" {
-        tab.max(1) - cell % tab.max(1)
-    } else if g.chars().any(char::is_control) {
-        1
-    } else {
-        unicode_width::UnicodeWidthStr::width(g).max(1)
-    }
 }
 
 /// Lines at least this many UTF-8 bytes are indexed in parallel.
@@ -184,7 +165,7 @@ impl LineLayout<'_> {
                 }
                 point.byte += g.len();
                 point.chars += g.chars().count();
-                point.cells += cells(g, point.cells, self.tab);
+                point.cells += grapheme_cells(g, point.cells, self.tab);
                 point.graphemes += 1;
             }
         }
@@ -327,7 +308,7 @@ impl LineLayout<'_> {
                 break;
             }
             chars += g.chars().count();
-            cell += cells(g, cell, self.tab);
+            cell += grapheme_cells(g, cell, self.tab);
             col += 1;
         }
         (col, cell)
@@ -347,7 +328,7 @@ impl LineLayout<'_> {
             if cell >= left.saturating_add(width) {
                 break;
             }
-            let count = cells(g, cell, self.tab);
+            let count = grapheme_cells(g, cell, self.tab);
             if cell + count > left {
                 if start == self.text.len() {
                     start = checkpoint.byte + offset;
@@ -899,7 +880,7 @@ impl Document {
         let mut taken = 0;
         let mut cells = 0;
         for g in before.graphemes(true).rev() {
-            let count = display_grapheme(g, 0, tab).1;
+            let count = grapheme_cells(g, 0, tab);
             if cells + count > budget {
                 break;
             }
@@ -913,14 +894,14 @@ impl Document {
         let mut text = String::from(prefix);
         let mut cell = 0;
         for g in prefix.graphemes(true) {
-            cell += display_grapheme(g, cell, tab).1;
+            cell += grapheme_cells(g, cell, tab);
         }
         let caret_cell = cell;
         for g in after.graphemes(true) {
             if cell >= width {
                 break;
             }
-            cell += display_grapheme(g, cell, tab).1;
+            cell += grapheme_cells(g, cell, tab);
             text.push_str(g);
         }
         Ok(CaretWindow {
@@ -1045,7 +1026,7 @@ impl Document {
         while index < range.end && cell < left {
             let next = crate::graphemes::next(self.buffer(), index)?;
             let text = self.buffer().slice(index..next)?;
-            let cells = display_grapheme(&text, cell, tab_width).1;
+            let cells = grapheme_cells(&text, cell, tab_width);
             if cell + cells > left {
                 break;
             }
@@ -1056,7 +1037,7 @@ impl Document {
         let cell_start = cell;
         while index < range.end && cell < left.saturating_add(width) {
             let next = crate::graphemes::next(self.buffer(), index)?;
-            cell += display_grapheme(&self.buffer().slice(index..next)?, cell, tab_width).1;
+            cell += grapheme_cells(&self.buffer().slice(index..next)?, cell, tab_width);
             index = next;
         }
         Ok(LineWindow {
