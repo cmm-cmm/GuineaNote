@@ -1106,7 +1106,12 @@ fn line_cells(document: &guinea_core::Document, line: usize, tab: usize) -> usiz
 
 fn review_panel(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     let locale = app.config.language;
-    let is_markdown = crate::app::document_language(app.document()) == Language::Markdown;
+    let language = crate::app::document_language(app.document());
+    let is_markdown = language == Language::Markdown;
+    let is_structured = matches!(
+        language,
+        Language::Json | Language::Csv | Language::Tsv | Language::Xml
+    );
     let linked = app.tabs[app.active].review_source.is_some();
     let title = locale.tr("REVIEW · F8");
     let block = panel(&title, theme, true);
@@ -1120,7 +1125,9 @@ fn review_panel(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) 
         return;
     }
     let review = &mut app.tabs[app.active].review;
-    let show_outline = is_markdown && review.outline_visible && body.width >= 92;
+    let show_outline = (is_markdown || (is_structured && !review.outline().is_empty()))
+        && review.outline_visible
+        && body.width >= 92;
     let outline_width = if show_outline { 25 } else { 0 };
     let content = Rect::new(
         body.x + 1,
@@ -1141,6 +1148,8 @@ fn review_panel(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) 
         "Invalid data · fix the source to refresh review"
     } else if review.busy() {
         "Updating review…"
+    } else if is_structured {
+        "↑↓ Scroll · v Switch view · Alt+M Structure · F8 View · Esc Source"
     } else {
         "↑↓ Scroll · F8 View · Esc Source"
     };
@@ -1163,27 +1172,38 @@ fn review_panel(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) 
             Rect::new(body.x + 1, body.y, body.width.saturating_sub(2), 1),
         );
         if let Some(stats) = review.stats() {
+            let media_part = if stats.images > 0 || stats.diagrams > 0 {
+                if locale == Locale::Vi {
+                    format!(" · Ảnh {} · Sơ đồ {}", stats.images, stats.diagrams)
+                } else {
+                    format!(" · Images {} · Diagrams {}", stats.images, stats.diagrams)
+                }
+            } else {
+                String::new()
+            };
             let text = if locale == Locale::Vi {
                 format!(
-                    "{} từ · ~{} phút · {} mục · Code {} · Bảng {} · Việc {}/{}",
+                    "{} từ · ~{} phút · {} mục · Code {} · Bảng {} · Việc {}/{}{}",
                     stats.words,
                     stats.words.div_ceil(200).max(1),
                     stats.headings,
                     stats.code_blocks,
                     stats.tables,
                     stats.completed_tasks,
-                    stats.tasks
+                    stats.tasks,
+                    media_part
                 )
             } else {
                 format!(
-                    "{} words · ~{} min · {} sections · Code {} · Tables {} · Tasks {}/{}",
+                    "{} words · ~{} min · {} sections · Code {} · Tables {} · Tasks {}/{}{}",
                     stats.words,
                     stats.words.div_ceil(200).max(1),
                     stats.headings,
                     stats.code_blocks,
                     stats.tables,
                     stats.completed_tasks,
-                    stats.tasks
+                    stats.tasks,
+                    media_part
                 )
             };
             frame.render_widget(
@@ -1234,15 +1254,26 @@ fn review_panel(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) 
     }
     if show_outline {
         let rect = Rect::new(body.right() - 25, content.y, 25, content.height);
-        let block = panel(
+        let outline_title = if is_markdown {
             if locale == Locale::Vi {
                 "MỤC LỤC"
             } else {
                 "CONTENTS"
-            },
-            theme,
-            review.outline_focus,
-        );
+            }
+        } else if matches!(language, Language::Csv | Language::Tsv)
+            && review.data_view == crate::review::DataView::Primary
+        {
+            if locale == Locale::Vi {
+                "CÁC CỘT"
+            } else {
+                "COLUMNS"
+            }
+        } else if locale == Locale::Vi {
+            "CẤU TRÚC"
+        } else {
+            "STRUCTURE"
+        };
+        let block = panel(outline_title, theme, review.outline_focus);
         let inner = block.inner(rect);
         frame.render_widget(block, rect);
         app.hits.outline = inner;

@@ -10,12 +10,12 @@ precedence, and `--language vi` / `--language en` overrides both.
 
 | Format | Detection | Review |
 | --- | --- | --- |
-| Markdown | md, markdown, mdown | Contents navigation, heading cards, reading/task statistics, callouts, numbered code cards, aligned tables, links and footnotes |
-| JSON | json | Strict JSON formatted view; invalid JSON reports an error |
+| Markdown | md, markdown, mdown | Contents navigation, heading cards, reading/task/media statistics, callouts, numbered code cards, aligned tables, links and footnotes, offline local image previews (PNG/JPEG/GIF/WebP/BMP half-block truecolor + monochrome fallback, basic local SVG) and rendered diagrams (Mermaid flowchart/sequence/state/pie/class/ER, Graphviz DOT, ASCII/box art) |
+| JSON | json | Summary stats (type, nodes, depth), colorized formatted view, visual tree view (`v`), auto-detected data table view (`v`, `←→` columns) and navigable structure outline (`Alt+M` / `Tab`); invalid JSON reports an error |
 | JSON5 / JSONC | json5, jsonc | Formatted JSON5, comments/trailing commas/unquoted keys/hex/NaN/Infinity accepted; JSONC uses the JSON5 superset |
-| JSON Lines | jsonl, ndjson | Each nonempty physical line is parsed as a separate JSON record; record number on errors |
-| XML | xml, svg, xsd, xsl | Indented element/text structure; checks matching end tags, attributes and one complete root |
-| CSV / TSV | csv / tsv | Numbered table, first record as header, row/column counts, quoted fields including newlines, unequal-width rows report errors |
+| JSON Lines | jsonl, ndjson | Each nonempty physical line is parsed as a separate JSON record; record number on errors; formatted, tree and tabular (`v`) views plus record outline |
+| XML | xml, svg, xsd, xsl | Summary stats (root, elements, attributes, depth, namespaces), colorized tag/attribute structure view, compact data tree view (`v`) and navigable element outline (`Alt+M` / `Tab`); checks matching end tags, attributes and one complete root |
+| CSV / TSV | csv / tsv | Auto-sized boxed table with inferred column types (`int`/`num`/`bool`/`date`/`text`), zebra striping, right-aligned numbers, `←→` column browsing, untruncated record cards (`v`) and navigable column outline (`Alt+M` / `Tab`); unequal-width rows report errors |
 | TOML | toml | Parsed, formatted text with syntax colors |
 | YAML | yaml, yml | Parsed/formatted YAML, multiple documents, anchors/aliases, parser depth/repetition limits retained |
 | ENV | .env, .env.*, *.env | Literal key/value review, export, quotes, multiline quoted values, line numbers, comments and duplicate keys |
@@ -30,8 +30,7 @@ undo history. Fix invalid data in source/split to refresh the review. JSON
 preserves object insertion order and arbitrary-precision number representations;
 duplicate object keys follow the parser's last-value behavior. XML text is
 shown as structure and can normalize display indentation; source stays exact.
-DTD/external entities are never loaded. Markdown HTML stays literal; links,
-images and code are not opened, downloaded or executed.
+DTD/external entities are never loaded. Markdown HTML stays literal (except local `<img>` preview cards); remote links and images are never opened or downloaded, and code is never executed. Local image previews are read offline with strict size/dimension limits (10 MiB / 8192×8192 for raster, 2 MiB for SVG).
 
 CSV/TSV table cells clip with an ellipsis (48 cells maximum per field). Full
 review Left/Right shifts the first displayed column, exposing columns beyond

@@ -18,7 +18,10 @@ use std::{
 use unicode_segmentation::UnicodeSegmentation;
 
 mod data;
+mod diagram;
 mod markdown;
+mod media;
+mod structured;
 mod value;
 
 const MAX_ROWS: usize = 100_000;
@@ -33,6 +36,31 @@ pub enum ViewMode {
     Review,
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum DataView {
+    #[default]
+    Primary,
+    Tree,
+    Table,
+}
+
+impl DataView {
+    pub fn cycle(self, language: Language) -> Self {
+        match language {
+            Language::Json => match self {
+                Self::Primary => Self::Tree,
+                Self::Tree => Self::Table,
+                Self::Table => Self::Primary,
+            },
+            Language::Csv | Language::Tsv | Language::Xml => match self {
+                Self::Primary => Self::Tree,
+                Self::Tree | Self::Table => Self::Primary,
+            },
+            _ => Self::Primary,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Key {
     id: u64,
@@ -42,12 +70,14 @@ struct Key {
     locale: Locale,
     column: usize,
     json_lines: bool,
+    data_view: DataView,
 }
 #[derive(Default)]
 pub struct OutlineEntry {
     pub level: usize,
     pub title: String,
     pub row: usize,
+    pub column: Option<usize>,
 }
 #[derive(Default)]
 pub struct MarkdownStats {
@@ -58,6 +88,8 @@ pub struct MarkdownStats {
     pub code_blocks: usize,
     pub tables: usize,
     pub links: usize,
+    pub images: usize,
+    pub diagrams: usize,
 }
 struct Content {
     lines: Vec<Line<'static>>,
@@ -76,6 +108,7 @@ struct Rendered {
 #[derive(Default)]
 pub struct Review {
     pub mode: ViewMode,
+    pub data_view: DataView,
     pub top: usize,
     pub width: usize,
     pub column: usize,
@@ -118,6 +151,7 @@ impl Review {
                             locale,
                             column: self.column,
                             json_lines: json_lines(document),
+                            data_view: self.data_view,
                         }
                 }))
     }
@@ -136,11 +170,29 @@ impl Review {
     pub fn stats(&self) -> Option<&MarkdownStats> {
         self.cached.as_ref().and_then(|c| c.stats.as_ref())
     }
+    pub fn max_column(&self) -> Option<usize> {
+        self.outline().iter().filter_map(|e| e.column).max()
+    }
     pub fn jump_heading(&mut self) {
         if let Some(entry) = self.outline().get(self.outline_selected) {
-            self.top = entry.row;
+            if let Some(col) = entry.column {
+                self.column = col;
+            } else {
+                self.top = entry.row;
+            }
         }
         self.outline_focus = false;
+    }
+    pub fn cycle_data_view(&mut self, language: Language) -> bool {
+        let next = self.data_view.cycle(language);
+        if next == self.data_view {
+            return false;
+        }
+        self.data_view = next;
+        self.top = 0;
+        self.outline_selected = 0;
+        self.outline_focus = false;
+        true
     }
     pub fn cache_bytes(&self) -> usize {
         self.cached.as_ref().map_or(0, |c| c.bytes)
@@ -173,6 +225,7 @@ impl Review {
             locale,
             column: self.column,
             json_lines: json_lines(document),
+            data_view: self.data_view,
         };
         if let Some(receiver) = &self.pending {
             match receiver.try_recv() {
@@ -241,6 +294,7 @@ impl Review {
                         Theme::new(basic),
                         locale,
                         key.column,
+                        key.data_view,
                     )
                 };
                 let (content, error) = match result {
@@ -422,6 +476,7 @@ fn code(writer: &mut Writer, text: &str, language: Language, theme: Theme) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_content(
     text: &str,
     language: Language,
@@ -430,62 +485,32 @@ fn render_content(
     theme: Theme,
     locale: Locale,
     column: usize,
+    data_view: DataView,
 ) -> Result<Content, String> {
     let mut writer = Writer::new(width, locale);
     let title = Style::default()
         .fg(theme.accent)
         .add_modifier(Modifier::BOLD);
     match language {
-        Language::Markdown => markdown(&mut writer, text, theme),
+        Language::Markdown => markdown(&mut writer, text, path, theme),
         Language::Json => {
             let extension = path
                 .and_then(|p| p.extension())
                 .and_then(|p| p.to_str())
                 .unwrap_or("");
-            if matches!(extension.to_ascii_lowercase().as_str(), "jsonl" | "ndjson") {
-                for (index, line) in text
-                    .lines()
-                    .enumerate()
-                    .filter(|(_, line)| !line.trim().is_empty())
-                {
-                    let value: serde_json::Value = guinea_service::analysis::parse_json(line)
-                        .map_err(|e| format!("JSON record {}: {e}", index + 1))?;
-                    if !writer.full() {
-                        writer.push(
-                            &format!(
-                                "{} {}\n",
-                                if locale == Locale::Vi {
-                                    "Bản ghi"
-                                } else {
-                                    "Record"
-                                },
-                                index + 1
-                            ),
-                            title,
-                        );
-                        code(
-                            &mut writer,
-                            &serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?,
-                            Language::Json,
-                            theme,
-                        );
-                    }
-                }
-            } else {
-                let value: serde_json::Value =
-                    guinea_service::analysis::parse_json(text).map_err(|e| format!("JSON: {e}"))?;
-                writer.push(&writer.locale.tr("JSON · formatted view\n\n"), title);
-                code(
-                    &mut writer,
-                    &serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?,
-                    Language::Json,
-                    theme,
-                );
-            }
+            let is_jsonl = matches!(extension.to_ascii_lowercase().as_str(), "jsonl" | "ndjson");
+            structured::json(&mut writer, text, is_jsonl, theme, column, data_view)?;
         }
-        Language::Xml => xml(&mut writer, text, theme)?,
+        Language::Xml => structured::xml(&mut writer, text, theme, data_view)?,
         Language::Csv | Language::Tsv => {
-            table(&mut writer, text, language == Language::Tsv, theme, column)?
+            structured::table(
+                &mut writer,
+                text,
+                language == Language::Tsv,
+                theme,
+                column,
+                data_view,
+            )?;
         }
         Language::Toml => {
             let value: toml::Value = toml::from_str(text).map_err(|e| format!("TOML: {e}"))?;
@@ -519,7 +544,10 @@ fn render_content(
             code(&mut writer, text, language, theme);
         }
     }
-    let outline = if language == Language::Markdown {
+    let outline = if matches!(
+        language,
+        Language::Markdown | Language::Json | Language::Csv | Language::Tsv | Language::Xml
+    ) {
         std::mem::take(&mut writer.outline)
     } else {
         vec![]
@@ -546,98 +574,24 @@ fn render(
     locale: Locale,
     column: usize,
 ) -> Result<Vec<Line<'static>>, String> {
-    render_content(text, language, path, width, theme, locale, column).map(|content| content.lines)
+    render_content(
+        text,
+        language,
+        path,
+        width,
+        theme,
+        locale,
+        column,
+        DataView::Primary,
+    )
+    .map(|content| content.lines)
 }
-fn markdown(writer: &mut Writer, text: &str, theme: Theme) {
-    markdown::render(writer, text, theme);
+fn markdown(writer: &mut Writer, text: &str, path: Option<&std::path::Path>, theme: Theme) {
+    markdown::render(writer, text, path, theme);
 }
 
 fn xml(writer: &mut Writer, text: &str, theme: Theme) -> Result<(), String> {
-    use quick_xml::events::Event as Xml;
-    let mut reader = quick_xml::Reader::from_str(text);
-    reader.config_mut().check_end_names = true;
-    let mut depth: usize = 0;
-    let mut roots = 0;
-    writer.push(
-        &writer.locale.tr("XML · structure view\n\n"),
-        Style::default()
-            .fg(theme.accent)
-            .add_modifier(Modifier::BOLD),
-    );
-    loop {
-        let event = reader
-            .read_event()
-            .map_err(|e| format!("XML at byte {}: {e}", reader.error_position()))?;
-        let mut output = String::new();
-        let mut color = theme.text;
-        match event {
-            Xml::Eof => break,
-            Xml::Start(ref e) | Xml::Empty(ref e) => {
-                if depth == 0 {
-                    roots += 1;
-                }
-                // Attribute parsing validates duplicate names and quoting.
-                for attribute in e.attributes() {
-                    attribute.map_err(|e| format!("XML attribute: {e}"))?;
-                }
-                output = format!(
-                    "{}<{}{}>",
-                    "  ".repeat(depth.min(40)),
-                    e.as_ref(),
-                    if matches!(event, Xml::Empty(_)) {
-                        "/"
-                    } else {
-                        ""
-                    }
-                );
-                if matches!(event, Xml::Start(_)) {
-                    depth += 1;
-                }
-                color = theme.secondary;
-            }
-            Xml::End(e) => {
-                depth = depth
-                    .checked_sub(1)
-                    .ok_or("XML: unexpected closing element")?;
-                output = format!("{}</{}>", "  ".repeat(depth.min(40)), e.as_ref());
-                color = theme.secondary;
-            }
-            Xml::Text(e) => {
-                let value = e.as_ref();
-                if !value.trim().is_empty() {
-                    if depth == 0 {
-                        return Err("XML: text outside the root element".into());
-                    }
-                    output = format!("{}{}", "  ".repeat(depth.min(40)), value.trim());
-                }
-            }
-            Xml::CData(e) => {
-                output = format!("{}<![CDATA[{}]]>", "  ".repeat(depth.min(40)), e.as_ref())
-            }
-            Xml::Comment(e) => {
-                output = format!("{}<!--{}-->", "  ".repeat(depth.min(40)), e.as_ref());
-                color = theme.muted;
-            }
-            Xml::DocType(_) => {
-                output = writer
-                    .locale
-                    .tr("[DOCTYPE retained in source; external entities are not loaded]")
-                    .into_owned()
-            }
-            Xml::GeneralRef(e) => {
-                output = format!("{}&{};", "  ".repeat(depth.min(40)), e.as_ref())
-            }
-            _ => {}
-        }
-        if !output.is_empty() && !writer.full() {
-            writer.push(&output, Style::default().fg(color));
-            writer.newline();
-        }
-    }
-    if depth != 0 || roots != 1 {
-        return Err("XML: expected one complete root element".into());
-    }
-    Ok(())
+    structured::xml(writer, text, theme, DataView::Primary)
 }
 
 fn cell(text: &str, width: usize) -> String {
@@ -667,109 +621,6 @@ fn cell(text: &str, width: usize) -> String {
     out
 }
 
-fn table(
-    writer: &mut Writer,
-    text: &str,
-    tsv: bool,
-    theme: Theme,
-    column: usize,
-) -> Result<(), String> {
-    let mut reader = csv::ReaderBuilder::new()
-        .delimiter(if tsv { b'\t' } else { b',' })
-        .from_reader(text.as_bytes());
-    let headers = reader.headers().map_err(|e| format!("Table: {e}"))?.clone();
-    let count = headers.len();
-    let column = column.min(count.saturating_sub(1));
-    let columns = count
-        .saturating_sub(column)
-        .min(12)
-        .min((writer.width.saturating_sub(8) / 7).max(1));
-    let field_width = (writer.width.saturating_sub(9 + columns * 3) / columns.max(1)).clamp(3, 48);
-    let style = Style::default()
-        .fg(theme.accent)
-        .add_modifier(Modifier::BOLD);
-    writer.push(
-        &format!(
-            "{} · {} · {count} {}\n",
-            if tsv { "TSV" } else { "CSV" },
-            if writer.locale == Locale::Vi {
-                "bản ghi đầu là tiêu đề"
-            } else {
-                "first record is the header"
-            },
-            if writer.locale == Locale::Vi {
-                "cột"
-            } else {
-                "columns"
-            }
-        ),
-        style,
-    );
-    if columns < count || column > 0 {
-        writer.push(
-            &if writer.locale == Locale::Vi {
-                format!(
-                    "Cột {}–{}/{count} · ←→ duyệt; nguồn vẫn giữ đầy đủ\n",
-                    column + 1,
-                    column + columns
-                )
-            } else {
-                format!(
-                    "Columns {}–{}/{count} · ←→ browse; source retains all fields\n",
-                    column + 1,
-                    column + columns
-                )
-            },
-            Style::default().fg(theme.warm),
-        );
-    }
-    let table_row = |fields: &csv::StringRecord, label: String| -> String {
-        format!(
-            "{label:>6} │ {} │",
-            fields
-                .iter()
-                .skip(column)
-                .take(columns)
-                .map(|s| cell(s, field_width))
-                .collect::<Vec<_>>()
-                .join(" │ ")
-        )
-    };
-    writer.push(&table_row(&headers, "#".into()), style);
-    writer.newline();
-    writer.push(&"─".repeat(writer.width), Style::default().fg(theme.line));
-    writer.newline();
-    let mut rows = 0;
-    for record in reader.records() {
-        let record = record.map_err(|e| format!("Table: {e}"))?;
-        rows += 1;
-        if !writer.full() {
-            writer.push(
-                &table_row(&record, rows.to_string()),
-                Style::default().fg(if rows % 2 == 0 {
-                    theme.muted
-                } else {
-                    theme.text
-                }),
-            );
-            writer.newline();
-        }
-    }
-    // Keep row count visible at the top, even when output is capped.
-    writer.lines.insert(
-        0,
-        Line::styled(
-            if writer.locale == Locale::Vi {
-                format!("{rows} dòng dữ liệu · {count} cột")
-            } else {
-                format!("{rows} data rows · {count} columns")
-            },
-            style,
-        ),
-    );
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -786,6 +637,7 @@ mod tests {
                 Theme::new(false),
                 Locale::En,
                 0,
+                DataView::Primary,
             )
             .unwrap();
             let stats = result.stats.unwrap();
@@ -971,5 +823,393 @@ mod tests {
                 .unwrap()
                 .contains("界")
         );
+    }
+
+    #[test]
+    fn markdown_renders_local_png_svg_html_img_and_guards_remote_or_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let png_path = dir.path().join("sample.png");
+        let mut img = image::RgbaImage::new(16, 8);
+        for (x, y, px) in img.enumerate_pixels_mut() {
+            *px = image::Rgba([
+                (x * 15) as u8,
+                (y * 30) as u8,
+                180,
+                if x < 2 { 0 } else { 255 },
+            ]);
+        }
+        img.save(&png_path).unwrap();
+
+        let svg_path = dir.path().join("shape.svg");
+        std::fs::write(
+            &svg_path,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><rect x="1" y="1" width="8" height="8" fill="#22c55e"/><circle cx="15" cy="5" r="4" fill="orange"/></svg>"##,
+        )
+        .unwrap();
+
+        let doc_path = dir.path().join("doc.md");
+        let md = concat!(
+            "# Media\n\n",
+            "![Local PNG](sample.png)\n\n",
+            "![Local SVG](shape.svg)\n\n",
+            "<img src=\"sample.png\" alt=\"HTML Logo\">\n\n",
+            "![Remote](https://example.com/pic.png)\n\n",
+            "![Missing](missing.png)\n",
+        );
+
+        for width in [24, 60, 100] {
+            let content = render_content(
+                md,
+                Language::Markdown,
+                Some(&doc_path),
+                width,
+                Theme::new(false),
+                Locale::En,
+                0,
+                DataView::Primary,
+            )
+            .unwrap();
+            assert!(
+                content.lines.iter().all(|l| l.width() <= width),
+                "width {width} overflowed"
+            );
+            let stats = content.stats.unwrap();
+            assert_eq!(stats.images, 5);
+            let flat: String = content
+                .lines
+                .iter()
+                .flat_map(|l| l.spans.iter().map(|s| s.content.as_ref()))
+                .collect();
+            assert!(flat.contains("16×8 · PNG"), "PNG metadata missing");
+            if width >= 50 {
+                assert!(flat.contains("20×10 · SVG"), "SVG metadata missing");
+                assert!(flat.contains("REMOTE"), "remote guard missing");
+                assert!(flat.contains("NOT FOUND"), "missing file guard missing");
+            } else {
+                assert!(flat.contains("20×10"), "SVG dimensions missing");
+            }
+            assert!(flat.contains('▀'), "half-block image pixels missing");
+            assert!(flat.contains("HTML Logo"), "HTML img alt missing");
+        }
+
+        // Basic / monochrome theme uses shade blocks and no Color::Rgb.
+        let mono = render_content(
+            "![Mono](sample.png)\n",
+            Language::Markdown,
+            Some(&doc_path),
+            60,
+            Theme::new(true),
+            Locale::Vi,
+            0,
+            DataView::Primary,
+        )
+        .unwrap();
+        let has_rgb = mono.lines.iter().any(|l| {
+            l.spans.iter().any(|s| {
+                matches!(s.style.fg, Some(ratatui::style::Color::Rgb(_, _, _)))
+                    || matches!(s.style.bg, Some(ratatui::style::Color::Rgb(_, _, _)))
+            })
+        });
+        assert!(!has_rgb, "basic theme must not emit RGB image cells");
+        let flat_vi: String = mono
+            .lines
+            .iter()
+            .flat_map(|l| l.spans.iter().map(|s| s.content.as_ref()))
+            .collect();
+        assert!(flat_vi.contains("ẢNH · 16×8 · PNG"));
+    }
+
+    #[test]
+    fn markdown_renders_mermaid_dot_and_ascii_diagrams_within_width() {
+        let md = concat!(
+            "# Diagrams\n\n",
+            "```mermaid\n",
+            "flowchart TD\n",
+            "  subgraph Core\n",
+            "    A[Input] -->|parse| B{Valid?}\n",
+            "  end\n",
+            "  B -->|yes| C[(Save)]\n",
+            "  B -.->|no| D((Err))\n",
+            "```\n\n",
+            "```mermaid\n",
+            "flowchart LR\n",
+            "  S(Start) --> M[Process] --> E((Done))\n",
+            "```\n\n",
+            "```mermaid\n",
+            "sequenceDiagram\n",
+            "  participant U as User\n",
+            "  participant G as Guinea\n",
+            "  U->>G: Press F8\n",
+            "  G-->>U: Show Review\n",
+            "```\n\n",
+            "```mermaid\n",
+            "stateDiagram-v2\n",
+            "  [*] --> Idle\n",
+            "  Idle --> Editing : type\n",
+            "  Editing --> [*]\n",
+            "```\n\n",
+            "```mermaid\n",
+            "pie title Usage\n",
+            "  \"Rust\" : 70\n",
+            "  \"Python\" : 30\n",
+            "```\n\n",
+            "```mermaid\n",
+            "classDiagram\n",
+            "  class Document {\n",
+            "    +id: u64\n",
+            "    +insert()\n",
+            "  }\n",
+            "  Document --> Rope\n",
+            "```\n\n",
+            "```mermaid\n",
+            "erDiagram\n",
+            "  USER ||--o{ NOTE : owns\n",
+            "```\n\n",
+            "```dot\n",
+            "digraph G {\n",
+            "  rankdir=LR;\n",
+            "  A -> B [label=\"next\"];\n",
+            "}\n",
+            "```\n\n",
+            "```diagram\n",
+            "+-----+     +-----+\n",
+            "| CLI | --> | TUI |\n",
+            "+-----+     +-----+\n",
+            "```\n",
+        );
+
+        for width in [24, 50, 100] {
+            let content = render_content(
+                md,
+                Language::Markdown,
+                None,
+                width,
+                Theme::new(false),
+                Locale::En,
+                0,
+                DataView::Primary,
+            )
+            .unwrap();
+            assert!(
+                content.lines.iter().all(|l| l.width() <= width),
+                "diagram width {width} overflowed"
+            );
+            let stats = content.stats.unwrap();
+            assert_eq!(stats.diagrams, 9);
+            assert_eq!(stats.code_blocks, 0);
+            let flat: String = content
+                .lines
+                .iter()
+                .flat_map(|l| l.spans.iter().map(|s| s.content.as_ref()))
+                .collect();
+            let expected_list: &[&str] = if width >= 50 {
+                &[
+                    "Mermaid TD",
+                    "Mermaid LR",
+                    "Mermaid Sequence",
+                    "Mermaid State",
+                    "Usage",
+                    "Mermaid Class",
+                    "Mermaid ER",
+                    "DOT",
+                    "DIAGRAM",
+                    "Input",
+                    "Guinea",
+                    "70.0%",
+                    "Document",
+                    "USER",
+                ]
+            } else {
+                &["DIAGRAM", "Input", "Guinea", "70.0%", "Document", "USER"]
+            };
+            for expected in expected_list {
+                assert!(flat.contains(expected), "width {width}: missing {expected}");
+            }
+        }
+    }
+
+    #[test]
+    fn json_review_supports_formatted_tree_table_jsonl_and_outline() {
+        let array_json =
+            r#"[{"id":1,"name":"Việt","active":true},{"id":2,"name":"Note","active":false}]"#;
+        let formatted = render_content(
+            array_json,
+            Language::Json,
+            Some(std::path::Path::new("items.json")),
+            90,
+            Theme::new(false),
+            Locale::En,
+            0,
+            DataView::Primary,
+        )
+        .unwrap();
+        assert_eq!(formatted.outline.len(), 2);
+        assert!(formatted.outline[0].title.contains("Việt"));
+
+        let tree = render_content(
+            array_json,
+            Language::Json,
+            Some(std::path::Path::new("items.json")),
+            90,
+            Theme::new(false),
+            Locale::En,
+            0,
+            DataView::Tree,
+        )
+        .unwrap();
+        let tree_text: String = tree
+            .lines
+            .iter()
+            .flat_map(|l| l.spans.iter().map(|s| s.content.as_ref()))
+            .collect();
+        assert!(tree_text.contains("├─") || tree_text.contains("└─"));
+        assert!(tree_text.contains("tree view"));
+        assert!(!tree.outline.is_empty());
+
+        let table = render_content(
+            array_json,
+            Language::Json,
+            Some(std::path::Path::new("items.json")),
+            90,
+            Theme::new(false),
+            Locale::En,
+            0,
+            DataView::Table,
+        )
+        .unwrap();
+        let table_text: String = table
+            .lines
+            .iter()
+            .flat_map(|l| l.spans.iter().map(|s| s.content.as_ref()))
+            .collect();
+        assert!(table_text.contains("╭"));
+        assert!(table_text.contains("int"));
+        assert!(table_text.contains("bool"));
+        assert_eq!(table.outline.len(), 3);
+        assert_eq!(table.outline[2].column, Some(2));
+
+        let jsonl = "{\"k\":1}\n{\"k\":2}\n";
+        let jsonl_table = render_content(
+            jsonl,
+            Language::Json,
+            Some(std::path::Path::new("events.jsonl")),
+            80,
+            Theme::new(false),
+            Locale::Vi,
+            0,
+            DataView::Table,
+        )
+        .unwrap();
+        let jl_text: String = jsonl_table
+            .lines
+            .iter()
+            .flat_map(|l| l.spans.iter().map(|s| s.content.as_ref()))
+            .collect();
+        assert!(jl_text.contains("2 bản ghi"));
+        assert!(jl_text.contains("╭"));
+    }
+
+    #[test]
+    fn csv_review_infers_types_renders_boxed_table_cards_and_column_outline() {
+        let csv = "id,name,score,ok,date,note\n1,An,9.5,true,2026-11-29,\"line one\nline two\"\n2,Bình,8,false,2026-12-01,\n";
+        let table = render_content(
+            csv,
+            Language::Csv,
+            Some(std::path::Path::new("scores.csv")),
+            90,
+            Theme::new(false),
+            Locale::En,
+            0,
+            DataView::Primary,
+        )
+        .unwrap();
+        assert_eq!(table.outline.len(), 6);
+        assert_eq!(table.outline[0].column, Some(0));
+        assert!(table.outline[0].title.contains("int"));
+        assert!(table.outline[2].title.contains("num"));
+        assert!(table.outline[3].title.contains("bool"));
+        assert!(table.outline[4].title.contains("date"));
+        let table_text: String = table
+            .lines
+            .iter()
+            .flat_map(|l| l.spans.iter().map(|s| s.content.as_ref()))
+            .collect();
+        assert!(table_text.contains("╭"));
+        assert!(table_text.contains("2 data rows"));
+        assert!(table_text.contains('·'));
+
+        let cards = render_content(
+            csv,
+            Language::Csv,
+            Some(std::path::Path::new("scores.csv")),
+            90,
+            Theme::new(false),
+            Locale::Vi,
+            0,
+            DataView::Tree,
+        )
+        .unwrap();
+        assert_eq!(cards.outline.len(), 2);
+        assert_eq!(cards.outline[0].column, None);
+        let cards_text: String = cards
+            .lines
+            .iter()
+            .flat_map(|l| l.spans.iter().map(|s| s.content.as_ref()))
+            .collect();
+        assert!(cards_text.contains("Bản ghi #1"));
+        assert!(cards_text.contains("line one"));
+        assert!(cards_text.contains("line two"));
+    }
+
+    #[test]
+    fn xml_review_renders_summary_colorized_structure_tree_and_outline() {
+        let xml = "<?xml version=\"1.0\"?>\n<!-- demo -->\n<catalog xmlns:app=\"https://example.com\">\n  <book id=\"b1\"><title>Guinea</title><note><![CDATA[a < b]]></note></book>\n  <empty/>\n</catalog>";
+        let structure = render_content(
+            xml,
+            Language::Xml,
+            Some(std::path::Path::new("books.xml")),
+            100,
+            Theme::new(false),
+            Locale::En,
+            0,
+            DataView::Primary,
+        )
+        .unwrap();
+        let text: String = structure
+            .lines
+            .iter()
+            .flat_map(|l| l.spans.iter().map(|s| s.content.as_ref()))
+            .collect();
+        assert!(text.contains("<catalog>"));
+        assert!(text.contains("5 elements"));
+        assert!(text.contains("1 ns"));
+        assert!(text.contains("CDATA"));
+        assert!(
+            structure
+                .outline
+                .iter()
+                .any(|e| e.title.contains("book id=\"b1\""))
+        );
+
+        let tree = render_content(
+            xml,
+            Language::Xml,
+            Some(std::path::Path::new("books.xml")),
+            100,
+            Theme::new(false),
+            Locale::Vi,
+            0,
+            DataView::Tree,
+        )
+        .unwrap();
+        let tree_text: String = tree
+            .lines
+            .iter()
+            .flat_map(|l| l.spans.iter().map(|s| s.content.as_ref()))
+            .collect();
+        assert!(tree_text.contains("5 phần tử"));
+        assert!(tree_text.contains("├─ title: Guinea"));
+        assert!(tree_text.contains("book [id=b1]"));
+        assert!(tree_text.contains("CDATA: a < b"));
     }
 }

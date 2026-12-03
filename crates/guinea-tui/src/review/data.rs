@@ -167,7 +167,7 @@ pub(super) fn notebook(writer: &mut Writer, text: &str, theme: Theme) -> Result<
             theme,
         );
         if kind == "markdown" {
-            markdown(writer, &source, theme);
+            markdown(writer, &source, None, theme);
         } else {
             code(
                 writer,

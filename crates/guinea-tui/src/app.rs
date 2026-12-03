@@ -1242,6 +1242,15 @@ impl App {
                     && !key.modifiers.contains(KeyModifiers::CONTROL)
                     && !(key.modifiers == KeyModifiers::ALT
                         && matches!(key.code, KeyCode::Char('m' | 'M')))
+                    && !(matches!(key.code, KeyCode::Char('v' | 'V'))
+                        && !key.modifiers.contains(KeyModifiers::ALT)
+                        && matches!(
+                            document_language(self.document()),
+                            guinea_syntax::Language::Json
+                                | guinea_syntax::Language::Csv
+                                | guinea_syntax::Language::Tsv
+                                | guinea_syntax::Language::Xml
+                        ))
                     && !matches!(
                         key.code,
                         KeyCode::Up
@@ -1313,6 +1322,7 @@ impl App {
             self.tabs[self.active].follow_cursor = true;
         }
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
         let review = self.reading();
         if ctrl && review && matches!(key.code, KeyCode::Home | KeyCode::End) {
@@ -1332,11 +1342,13 @@ impl App {
         }
         if review {
             let height = self.page_height;
-            let table = matches!(
-                document_language(self.document()),
-                guinea_syntax::Language::Csv | guinea_syntax::Language::Tsv
-            );
+            let language = document_language(self.document());
             let review = &mut self.tabs[self.active].review;
+            let table = matches!(
+                language,
+                guinea_syntax::Language::Csv | guinea_syntax::Language::Tsv
+            ) || (language == guinea_syntax::Language::Json
+                && review.data_view == crate::review::DataView::Table);
             if self.hits.outline.width == 0 {
                 review.outline_focus = false;
             }
@@ -1368,8 +1380,14 @@ impl App {
                 return;
             }
             match key.code {
+                KeyCode::Char('v' | 'V') if !ctrl && !alt => {
+                    review.cycle_data_view(language);
+                }
                 KeyCode::Left if table => review.column = review.column.saturating_sub(1),
-                KeyCode::Right if table => review.column = review.column.saturating_add(1),
+                KeyCode::Right if table => {
+                    let next = review.column.saturating_add(1);
+                    review.column = review.max_column().map_or(next, |max| next.min(max));
+                }
                 KeyCode::Up => review.scroll(-1, height),
                 KeyCode::Down | KeyCode::Char('j') => review.scroll(1, height),
                 KeyCode::Char('k') => review.scroll(-1, height),
@@ -2790,5 +2808,50 @@ mod tests {
         a.handle(Event::Paste("cannot insert".into()));
         assert_eq!(a.document().text(), "");
         assert!(a.document().readonly);
+    }
+
+    #[test]
+    fn structured_review_cycles_data_views_and_navigates_outline_without_editing_source() {
+        use ratatui::{Terminal, backend::TestBackend};
+        let mut a = app();
+        let original = "id,name,city\n1,An,Hanoi\n2,Binh,Saigon\n";
+        a.tabs[0].document.path = Some("people.csv".into());
+        a.tabs[0].document.insert(original).unwrap();
+        a.command("review-tab");
+        let mut terminal = Terminal::new(TestBackend::new(110, 28)).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            terminal
+                .draw(|f| crate::workspace_render::draw(f, &mut a))
+                .unwrap();
+            a.poll_jobs();
+            if a.tabs[a.active].review.ready()
+                && !a.tabs[a.active].review.busy()
+                && a.hits.outline.width > 0
+            {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(
+            a.hits.outline.width > 0,
+            "CSV review tab shows Columns outline"
+        );
+        assert_eq!(a.tabs[a.active].review.outline().len(), 3);
+        // Tab into Columns outline, move to column 2 ("city"), Enter jumps horizontally.
+        a.handle(key(KeyCode::Tab));
+        a.handle(key(KeyCode::Down));
+        a.handle(key(KeyCode::Down));
+        a.handle(key(KeyCode::Enter));
+        assert_eq!(a.tabs[a.active].review.column, 2);
+        // Press 'v' to switch CSV Table -> Record Cards.
+        a.handle(key(KeyCode::Char('v')));
+        assert_eq!(
+            a.tabs[a.active].review.data_view,
+            crate::review::DataView::Tree
+        );
+        // Source remains untouched.
+        assert_eq!(a.tabs[0].document.text(), original);
     }
 }

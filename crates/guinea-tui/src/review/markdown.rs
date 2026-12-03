@@ -1,4 +1,4 @@
-use super::{MarkdownStats, OutlineEntry, Writer, code};
+use super::{MarkdownStats, OutlineEntry, Writer, code, diagram, media};
 use crate::{i18n::Locale, render::safe, theme::Theme, workspace_render::clipped};
 use guinea_syntax::{BasicSyntax, Language, SyntaxProvider};
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
@@ -6,7 +6,7 @@ use ratatui::{
     style::{Modifier, Style},
     text::{Line, Span},
 };
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::Path};
 use unicode_segmentation::UnicodeSegmentation;
 
 fn fg(color: ratatui::style::Color) -> Style {
@@ -51,6 +51,7 @@ impl Metadata {
             Event::Start(Tag::Heading { .. }) => self.stats.headings += 1,
             Event::Start(Tag::CodeBlock(_)) => self.stats.code_blocks += 1,
             Event::Start(Tag::Table(_)) => self.stats.tables += 1,
+            Event::Start(Tag::Image { .. }) => self.stats.images += 1,
             Event::TaskListMarker(done) => {
                 self.stats.tasks += 1;
                 self.stats.completed_tasks += usize::from(*done);
@@ -152,14 +153,140 @@ fn wrapped(line: Line<'static>, width: usize, locale: Locale) -> Vec<Line<'stati
     }
     writer.finish()
 }
+fn clip_line(line: Line<'static>, width: usize) -> Line<'static> {
+    if line.width() <= width {
+        return line;
+    }
+    let style = line.style;
+    let mut out = Vec::new();
+    let mut used = 0usize;
+    for span in line.spans {
+        if used >= width {
+            break;
+        }
+        let sw = Line::from(span.content.as_ref()).width();
+        if used + sw <= width {
+            used += sw;
+            out.push(span);
+        } else {
+            let rem = width - used;
+            out.push(Span::styled(clipped(&span.content, rem), span.style));
+            break;
+        }
+    }
+    Line::from(out).style(style)
+}
 fn box_line(writer: &mut Writer, line: Line<'static>, color: ratatui::style::Color, theme: Theme) {
     let width = writer.width.saturating_sub(4).max(1);
+    let line = clip_line(line, width);
     let used = line.width().min(width);
     let mut spans = vec![Span::styled("│ ", fg(color))];
     spans.extend(line.spans);
     spans.push(Span::raw(" ".repeat(width - used)));
     spans.push(Span::styled(" │", fg(color)));
     writer.row(Line::from(spans).style(Style::default().bg(theme.raised)));
+}
+fn diagram_card(writer: &mut Writer, alias: &str, raw: &str, theme: Theme) {
+    writer.blank();
+    let inner = writer.width.saturating_sub(4);
+    if writer.width < 12 {
+        let rendered =
+            diagram::render_diagram(alias, raw, writer.width.max(1), theme, writer.locale);
+        for row in rendered.rows {
+            writer.row(row);
+        }
+        writer.blank();
+        return;
+    }
+    let rendered = diagram::render_diagram(alias, raw, inner, theme, writer.locale);
+    border(writer, true, &rendered.title, theme.accent);
+    for row in rendered.rows {
+        if writer.full() {
+            break;
+        }
+        box_line(writer, row, theme.line, theme);
+    }
+    border(writer, false, "", theme.accent);
+    writer.blank();
+}
+fn image_card(
+    writer: &mut Writer,
+    dest_url: &str,
+    alt: Line<'static>,
+    doc_path: Option<&Path>,
+    theme: Theme,
+) {
+    writer.blank();
+    let inner = writer.width.saturating_sub(4);
+    let rendered = media::render_image(dest_url, doc_path, inner, theme, writer.locale);
+    if writer.width < 10 {
+        writer.push(&rendered.badge, bold(theme.secondary));
+        writer.newline();
+        writer.push(&clipped(dest_url, 512), fg(theme.muted));
+        writer.newline();
+        writer.blank();
+        return;
+    }
+    border(writer, true, &rendered.badge, theme.secondary);
+    for row in rendered.rows {
+        if writer.full() {
+            break;
+        }
+        box_line(writer, row, theme.line, theme);
+    }
+    if let Some(note) = rendered.note {
+        for line in wrapped(Line::styled(note, fg(theme.warm)), inner, writer.locale) {
+            box_line(writer, line, theme.line, theme);
+        }
+    }
+    if alt.width() > 0 {
+        for line in wrapped(alt, inner, writer.locale) {
+            box_line(writer, line, theme.line, theme);
+        }
+    }
+    for line in wrapped(
+        Line::styled(clipped(dest_url, 512), fg(theme.muted)),
+        inner,
+        writer.locale,
+    ) {
+        box_line(writer, line, theme.line, theme);
+    }
+    border(writer, false, "", theme.secondary);
+    writer.blank();
+}
+fn extract_html_images(html: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let lower = html.to_ascii_lowercase();
+    let mut cursor = 0;
+    while let Some(rel) = lower[cursor..].find("<img") {
+        let start = cursor + rel;
+        let Some(end_rel) = html[start..].find('>') else {
+            break;
+        };
+        let tag = &html[start..start + end_rel + 1];
+        if let Some(src) = html_attr(tag, "src") {
+            let alt = html_attr(tag, "alt").unwrap_or_default();
+            out.push((src, alt));
+        }
+        cursor = start + end_rel + 1;
+    }
+    out
+}
+fn html_attr(tag: &str, name: &str) -> Option<String> {
+    let lower = tag.to_ascii_lowercase();
+    let needle = format!("{name}=");
+    let pos = lower.find(&needle)?;
+    let rest = tag[pos + needle.len()..].trim_start();
+    let quote = rest.chars().next()?;
+    if quote == '"' || quote == '\'' {
+        let inner = &rest[quote.len_utf8()..];
+        let end = inner.find(quote)?;
+        return Some(inner[..end].to_string());
+    }
+    let end = rest
+        .find(|c: char| c.is_whitespace() || c == '>' || c == '/')
+        .unwrap_or(rest.len());
+    Some(rest[..end].to_string())
 }
 fn border(writer: &mut Writer, top: bool, title: &str, color: ratatui::style::Color) {
     let width = writer.width;
@@ -369,7 +496,7 @@ fn table(writer: &mut Writer, events: &[Event<'_>], theme: Theme, meta: &Metadat
     writer.blank();
 }
 
-pub(super) fn render(writer: &mut Writer, text: &str, theme: Theme) {
+pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, theme: Theme) {
     let options = Options::ENABLE_TABLES
         | Options::ENABLE_TASKLISTS
         | Options::ENABLE_STRIKETHROUGH
@@ -402,6 +529,7 @@ pub(super) fn render(writer: &mut Writer, text: &str, theme: Theme) {
                         level: level as usize,
                         title: clipped(&title, 180),
                         row: writer.lines.len(),
+                        column: None,
                     });
                 }
                 if level as usize == 1 && writer.width >= 20 {
@@ -454,7 +582,13 @@ pub(super) fn render(writer: &mut Writer, text: &str, theme: Theme) {
                         }
                     })
                     .collect::<String>();
-                code_card(writer, &raw, &alias, theme);
+                if diagram::is_diagram_fence(&alias, &raw) {
+                    meta.stats.code_blocks = meta.stats.code_blocks.saturating_sub(1);
+                    meta.stats.diagrams += 1;
+                    diagram_card(writer, &alias, &raw, theme);
+                } else {
+                    code_card(writer, &raw, &alias, theme);
+                }
             }
             Event::Start(Tag::Table(_)) => {
                 let contents = collect(&mut events, TagEnd::Table, &mut meta);
@@ -485,25 +619,7 @@ pub(super) fn render(writer: &mut Writer, text: &str, theme: Theme) {
             Event::Start(Tag::Image { dest_url, .. }) => {
                 let contents = collect(&mut events, TagEnd::Image, &mut meta);
                 let alt = inline(&contents, theme, &meta);
-                writer.blank();
-                border(
-                    writer,
-                    true,
-                    label(writer.locale, "IMAGE REFERENCE", "THAM CHIẾU ẢNH"),
-                    theme.secondary,
-                );
-                for line in wrapped(alt, writer.width.saturating_sub(4), writer.locale) {
-                    box_line(writer, line, theme.line, theme);
-                }
-                for line in wrapped(
-                    Line::styled(clipped(&dest_url, 512), fg(theme.muted)),
-                    writer.width.saturating_sub(4),
-                    writer.locale,
-                ) {
-                    box_line(writer, line, theme.line, theme);
-                }
-                border(writer, false, "", theme.secondary);
-                writer.blank();
+                image_card(writer, &dest_url, alt, doc_path, theme);
             }
             Event::Start(tag) => {
                 stack.push(style);
@@ -570,7 +686,22 @@ pub(super) fn render(writer: &mut Writer, text: &str, theme: Theme) {
                 if done { "[x] " } else { "[ ] " },
                 fg(if done { theme.accent } else { theme.warm }),
             ),
-            Event::Html(html) | Event::InlineHtml(html) => writer.push(&html, fg(theme.muted)),
+            Event::Html(html) | Event::InlineHtml(html) => {
+                let imgs = extract_html_images(&html);
+                if imgs.is_empty() {
+                    writer.push(&html, fg(theme.muted));
+                } else {
+                    for (src, alt) in imgs {
+                        meta.stats.images += 1;
+                        let alt_line = if alt.is_empty() {
+                            Line::default()
+                        } else {
+                            Line::styled(safe(&alt), fg(theme.text))
+                        };
+                        image_card(writer, &src, alt_line, doc_path, theme);
+                    }
+                }
+            }
             Event::FootnoteReference(name) => writer.push(&format!("[{name}]"), fg(theme.keyword)),
             _ => {}
         }

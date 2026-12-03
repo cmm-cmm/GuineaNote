@@ -280,6 +280,9 @@ impl Locale {
             }
             "Updating review…" => "Đang cập nhật bản xem…",
             "↑↓ Scroll · F8 View · Esc Source" => "↑↓ Cuộn · F8 Chế độ xem · Esc Về nguồn",
+            "↑↓ Scroll · v Switch view · Alt+M Structure · F8 View · Esc Source" => {
+                "↑↓ Cuộn · v Đổi kiểu xem · Alt+M Cấu trúc · F8 Chế độ · Esc Nguồn"
+            }
             "Review worker failed; source retained" => {
                 "Tác vụ xem trước gặp lỗi; nguồn được giữ nguyên"
             }
@@ -290,7 +293,9 @@ impl Locale {
             "[Y] Confirm     [N / Esc] Keep working" => {
                 "[Y] Xác nhận     [N / Esc] Tiếp tục làm việc"
             }
+            "JSON · formatted view\n" => "JSON · bản xem có định dạng\n",
             "JSON · formatted view\n\n" => "JSON · bản xem có định dạng\n\n",
+            "XML · structure view\n" => "XML · bản xem cấu trúc\n",
             "XML · structure view\n\n" => "XML · bản xem cấu trúc\n\n",
             "TOML · formatted view\n\n" => "TOML · bản xem có định dạng\n\n",
             "… Review limited to 100,000 display rows; source is complete." => {

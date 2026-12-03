@@ -1,0 +1,158 @@
+"""End-to-end PTY probe for Markdown image/diagram review and JSON/CSV/XML data review."""
+import os
+import shutil
+import tempfile
+from pathlib import Path
+from pty_smoke import ROOT, Session
+
+BINARY = ROOT / "target/release" / ("guinea.exe" if os.name == "nt" else "guinea")
+F8 = "\x1b[19~"
+
+
+def screen_text(session):
+    return "\n".join(session.screen.display)
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="guineanote-review-media-") as directory:
+        root = Path(directory)
+        prefs = root / "preferences.toml"
+
+        # Copy a real PNG from the repository so we test decoding a real screenshot.
+        src_png = ROOT / "docs/images/editor.png"
+        local_png = root / "shot.png"
+        shutil.copyfile(src_png, local_png)
+
+        md_file = root / "media.md"
+        md_content = (
+            "# Media and Diagrams\n\n"
+            "![Editor Shot](shot.png)\n\n"
+            "```mermaid\n"
+            "flowchart TD\n"
+            "  A[Start] -->|ok| B[Done]\n"
+            "```\n\n"
+            "```mermaid\n"
+            "sequenceDiagram\n"
+            "  participant U as User\n"
+            "  participant G as Guinea\n"
+            "  U->>G: Open\n"
+            "  G-->>U: Ready\n"
+            "```\n\n"
+            "```mermaid\n"
+            "pie title Share\n"
+            "  \"Rust\" : 75\n"
+            "  \"Other\" : 25\n"
+            "```\n"
+        )
+        md_file.write_text(md_content, encoding="utf-8")
+
+        json_file = root / "items.json"
+        json_content = '[{"id":1,"name":"Alpha","active":true},{"id":2,"name":"Beta","active":false}]\n'
+        json_file.write_text(json_content, encoding="utf-8")
+
+        csv_file = root / "scores.csv"
+        csv_content = 'id,name,score,ok,date,note\n1,An,9.5,true,2026-11-29,"first line\nsecond line"\n2,Binh,8,false,2026-12-01,\n'
+        csv_file.write_text(csv_content, encoding="utf-8")
+
+        xml_file = root / "books.xml"
+        xml_content = (
+            '<?xml version="1.0"?>\n'
+            '<catalog xmlns:app="https://example.com">\n'
+            '  <book id="b1"><title>Guinea</title><note><![CDATA[a < b]]></note></book>\n'
+            '</catalog>\n'
+        )
+        xml_file.write_text(xml_content, encoding="utf-8")
+
+        # 1. Markdown image & diagrams
+        s = Session([str(BINARY), "--language", "en", str(md_file)], colors=True, preferences_path=prefs)
+        try:
+            s.resize(44, 130)
+            s.wait("Opened")
+            s.send(F8)
+            s.wait("REVIEW OPTIONS")
+            s.send("2")
+            s.wait("MARKDOWN READER")
+            s.wait("PNG")
+            s.wait("▀")
+            s.wait("Images 1 · Diagrams 3")
+            s.send(" ")
+            s.wait("Mermaid TD")
+            s.send(" ")
+            s.wait("75.0%")
+            s.send("\x11")
+            s.wait("TERM_STATE_OK")
+            s.wait("CHILD_EXIT=0")
+        finally:
+            s.close()
+
+        # 2. JSON review: formatted -> tree -> table
+        s = Session([str(BINARY), "--language", "en", str(json_file)], colors=True, preferences_path=prefs)
+        try:
+            s.resize(36, 120)
+            s.wait("Opened")
+            s.send(F8)
+            s.wait("REVIEW OPTIONS")
+            s.send("2")
+            s.wait("JSON · formatted view")
+            s.wait("STRUCTURE")
+            s.send("v")
+            s.wait("tree view")
+            s.send("v")
+            s.wait("table view")
+            s.wait("Alpha")
+            s.send("\x11")
+            s.wait("TERM_STATE_OK")
+            s.wait("CHILD_EXIT=0")
+        finally:
+            s.close()
+
+        # 3. CSV review: boxed table + columns outline + record cards
+        s = Session([str(BINARY), "--language", "en", str(csv_file)], colors=True, preferences_path=prefs)
+        try:
+            s.resize(36, 120)
+            s.wait("Opened")
+            s.send(F8)
+            s.wait("REVIEW OPTIONS")
+            s.send("2")
+            s.wait("2 data rows")
+            s.wait("COLUMNS")
+            s.wait("╭")
+            s.send("v")
+            s.wait("Record #1")
+            s.wait("second line")
+            s.send("\x11")
+            s.wait("TERM_STATE_OK")
+            s.wait("CHILD_EXIT=0")
+        finally:
+            s.close()
+
+        # 4. XML review: colorized structure + element outline + compact tree
+        s = Session([str(BINARY), "--language", "en", str(xml_file)], colors=True, preferences_path=prefs)
+        try:
+            s.resize(36, 120)
+            s.wait("Opened")
+            s.send(F8)
+            s.wait("REVIEW OPTIONS")
+            s.send("2")
+            s.wait("XML · structure view")
+            s.wait("STRUCTURE")
+            s.wait('book id="b1"')
+            s.send("v")
+            s.wait("├─ title: Guinea")
+            s.wait("CDATA: a < b")
+            s.send("\x11")
+            s.wait("TERM_STATE_OK")
+            s.wait("CHILD_EXIT=0")
+        finally:
+            s.close()
+
+        # Source files remain untouched.
+        assert md_file.read_text(encoding="utf-8") == md_content
+        assert json_file.read_text(encoding="utf-8") == json_content
+        assert csv_file.read_text(encoding="utf-8") == csv_content
+        assert xml_file.read_text(encoding="utf-8") == xml_content
+        print("PASS: Markdown image/diagram review and JSON/CSV/XML data review (PTY)")
+
+
+if __name__ == "__main__":
+    main()
