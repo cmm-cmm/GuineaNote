@@ -1,16 +1,10 @@
 # Architecture
 
-Latest TUI extension: [terminal workflow](TERMINAL_WORKFLOW.md) and
-[Notion alignment](NOTION_ALIGNMENT.md). Project indexing/search use one
-cancellable worker per panel, shared CPU admission, bounded index/results and
-epoch-tagged publication. Disk results carry a fingerprint and are applied only
-to a clean matching source; no dirty-buffer replacement is implicit. Trace now
-measures main-loop input receipt to successful draw/flush, with grouped raw data.
-Ropey, save/recovery and the single state owner remain unchanged.
-
-Current checkpoint: risk mitigation, 2026-11-10. Research describes the previous
-source baseline and proposed evolution; this file describes implemented behavior.
-See [risk register](RISK_MITIGATION.md) for evidence and remaining limits.
+Guinea Note opens files into tabs through the CLI or file picker. The editor
+owns tab state and sends snapshots to workers for file I/O, search and preview.
+See the [terminal workflow](TERMINAL_WORKFLOW.md) and [risk register](RISK_MITIGATION.md)
+for behavior and validation, and [Notion alignment](NOTION_ALIGNMENT.md) for
+historical checkpoints.
 
 | Component | Responsibility |
 | --- | --- |
@@ -21,8 +15,9 @@ See [risk register](RISK_MITIGATION.md) for evidence and remaining limits.
 | guinea-service | Typed Agent operations, workspace/secret policy, bounded analysis, live revision/lease protocol |
 | guinea-agent | Separate JSON CLI and official rmcp stdio adapter; authenticated local IPC |
 
-Rust stable/native, Ropey, Ratatui and Crossterm remain. No Node runtime, storage
-rewrite, LSP runtime, new CI or package publication is introduced.
+The editor uses native Rust, Ropey, Ratatui and Crossterm. GitHub Actions runs
+checks on Windows and Linux. The [release workflow](RELEASE.md) builds native
+archives and packages them for distribution.
 
 ## Content and views
 

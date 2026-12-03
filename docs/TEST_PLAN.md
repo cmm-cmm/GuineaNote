@@ -1,5 +1,13 @@
 # Test plan and reproduction
 
+## Recovered draft tab names
+
+Run `python -X utf8 scripts/pty_recovery.py` after a release build. The probe
+crashes and reopens drafts with and without an original file path in English
+and Vietnamese. It saves each draft to a new file and checks that the tab bar
+and tab manager show the destination filename. It also checks the saved bytes,
+the original file, and recovery cleanup on normal exit.
+
 ## Folder features removed; key and mouse synchronization — 12/11/2026
 
 The directory explorer, open folder, project file/content search and folder

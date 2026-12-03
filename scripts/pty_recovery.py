@@ -41,35 +41,44 @@ def main():
     results = []
     with tempfile.TemporaryDirectory(prefix="guineanote-recovery-") as directory:
         root = Path(directory)
-        for locale in ["en", "vi"]:
-            case = root / locale
+        for locale, has_source in [("en", True), ("vi", True), ("en", False), ("vi", False)]:
+            case = root / f"{locale}-{'file' if has_source else 'untitled'}"
             case.mkdir()
             source = case / "Việt.txt"
             original = b"\xef\xbb\xbf" + "original e\u0301 👩‍💻\r\nsecond\n".encode()
-            source.write_bytes(original)
+            if has_source:
+                source.write_bytes(original)
             recovery = case / "recovery"
             preferences = case / "preferences.toml"
             env = {"GUINEANOTE_RECOVERY_DIR": str(recovery), "NO_COLOR": "1"}
             args = [str(BINARY), "--language", locale]
-            ui = Session([*args, str(source)], preferences_path=preferences, env=env)
+            ui = Session([*args, *([str(source)] if has_source else [])],
+                         preferences_path=preferences, env=env)
             try:
-                ui.wait("original")
-                ui.send("draft ")
+                if has_source:
+                    ui.wait("original")
+                    ui.send("draft ")
+                else:
+                    ui.wait("Welcome" if locale == "en" else "Chào bạn")
+                    ui.send("draft original e\u0301 👩‍💻")
                 ui.wait("draft original")
-                payload = b"draft " + original[3:]
+                payload = b"draft " + original[3:] if has_source else "draft original e\u0301 👩‍💻".encode()
                 wait_checkpoint(ui, recovery, payload)
-                assert source.read_bytes() == original
+                if has_source:
+                    assert source.read_bytes() == original
                 crash(ui)
                 ui = None
                 changed = b"external changes after crash\r\n"
-                source.write_bytes(changed)
+                if has_source:
+                    source.write_bytes(changed)
                 previous = set(checkpoints(recovery))
                 # Crash a second time after the recovered draft has been handed off.
                 ui = Session(args, preferences_path=preferences, env=env)
                 ui.wait("draft original")
                 ui.wait("Recovered" if locale == "en" else "Khôi phục")
                 wait_checkpoint(ui, recovery, payload, previous)
-                assert source.read_bytes() == changed
+                if has_source:
+                    assert source.read_bytes() == changed
                 crash(ui)
                 ui = Session(args, preferences_path=preferences, env=env)
                 ui.wait("draft original")
@@ -79,27 +88,39 @@ def main():
                 ui.send("save-as\r")
                 ui.wait("Save to NEW path" if locale == "en" else "Lưu")
                 ui.send(str(saved) + "\r")
-                deadline = time.monotonic() + 15
-                expected = b"\xef\xbb\xbf" + payload
-                while not saved.exists() or saved.read_bytes() != expected:
-                    if time.monotonic() > deadline:
-                        raise AssertionError("Save As did not preserve exact BOM/Unicode/newlines")
-                    ui.read(.02)
-                assert source.read_bytes() == changed
                 # Disk commit precedes delivery of the background-save receipt.
-                # Quit is only accepted after the editor owns that receipt.
-                ui.wait("● Saved" if locale == "en" else "● Đã lưu")
+                # Wait before reading the destination to avoid interfering
+                # with file replacement on Windows.
+                saved_status = "● Saved" if locale == "en" else "● Đã lưu"
+                ui.wait(saved_status, timeout=15)
+                assert saved.read_bytes() == (b"\xef\xbb\xbf" + payload if has_source else payload)
+                if has_source:
+                    assert source.read_bytes() == changed
+                else:
+                    assert not source.exists()
+                # The tab strip has a close marker beside its title. The
+                # filename in the editor header alone does not verify #3.
+                ui.wait_until(lambda rows: any("saved.txt" in row and " x " in row for row in rows))
+                ui.send("\x10")
+                ui.wait("OPEN TABS" if locale == "en" else "QUẢN LÝ THẺ")
+                ui.send("saved.txt")
+                manager_status = "SAVED" if locale == "en" else "ĐÃ LƯU"
+                ui.wait_until(lambda rows: any(
+                    "saved.txt" in row and manager_status in row for row in rows
+                ))
+                ui.send("\x1b")
                 ui.send("\x11")
                 ui.wait("TERM_STATE_OK")
                 ui.wait("CHILD_EXIT=0")
                 ui.close()
                 ui = None
                 assert not checkpoints(recovery), "normal exit must retire acknowledged drafts"
-                results.append({"locale": locale, "crashes": 2, "exact_bytes": True,
+                results.append({"locale": locale, "has_source": has_source,
+                                "tab_renamed": True, "crashes": 2, "exact_bytes": True,
                                 "source_untouched": True, "clean_exit": True})
             finally:
                 if ui is not None:
-                    (ROOT / f"target/pty-recovery-{locale}.log").write_bytes(ui.output)
+                    (ROOT / f"target/pty-recovery-{case.name}.log").write_bytes(ui.output)
                     ui.close()
     report = {"cases": results, "note": "Process kill after committed checkpoint; not power loss"}
     (ROOT / "target/recovery-validation.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

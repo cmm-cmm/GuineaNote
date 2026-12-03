@@ -154,15 +154,13 @@ impl Tab {
         }
     }
     pub fn title(&self, locale: Locale) -> String {
-        if let Some(title) = &self.title_override {
-            return title.clone();
-        }
         let name = self
             .document
             .path
             .as_ref()
             .and_then(|p| p.file_name())
             .map(|p| p.to_string_lossy().into_owned())
+            .or_else(|| self.title_override.clone())
             .unwrap_or_else(|| format!("{} {}", locale.tr("Untitled"), self.untitled));
         if self.review_source.is_some() {
             format!("{name} [Review]")
@@ -892,11 +890,7 @@ impl App {
                             .iter_mut()
                             .find(|t| t.review_source.is_none() && t.document.id == id)
                         {
-                            let recovered = tab.document.recovery_source.is_some();
                             tab.document.accept_saved_snapshot(&document);
-                            if recovered {
-                                tab.title_override = None;
-                            }
                         }
                         self.message = completed.warning.unwrap_or_else(|| "Saved".into());
                     }
@@ -1951,6 +1945,29 @@ mod tests {
         )));
         assert_eq!(a.tabs.len(), 3);
         assert!(a.document().path.is_none());
+    }
+
+    #[test]
+    fn saving_an_unnamed_recovered_draft_updates_its_tab_title() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Bản lưu.txt");
+        let mut a = app();
+        a.document_mut().insert("Bản nháp\r\n").unwrap();
+        a.document_mut().mark_recovered();
+        a.tabs[0].title_override = Some("Recovered · Untitled".into());
+        assert!(a.document().recovery_source.is_none());
+        assert_eq!(a.tabs[0].title(Locale::En), "Recovered · Untitled");
+
+        a.start_save(path.clone());
+        a.command("tabs");
+        drain_jobs(&mut a);
+        assert_eq!(std::fs::read(path).unwrap(), "Bản nháp\r\n".as_bytes());
+        assert_eq!(a.tabs[0].title(Locale::En), "Bản lưu.txt");
+        let Some(Modal::Tabs(manager)) = &a.modal else {
+            panic!("missing manager after save");
+        };
+        assert_eq!(manager.entries[0].title, "Bản lưu.txt");
+        assert!(!manager.entries[0].dirty);
     }
 
     #[test]

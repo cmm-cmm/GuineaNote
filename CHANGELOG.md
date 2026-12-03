@@ -4,6 +4,14 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 Release targets: Windows x64 and Linux x64 (static musl). macOS is not
 released.
 
+## Unreleased
+
+### Fixed
+- Saved recovery drafts use the destination filename in the tab bar and tab
+  manager, including drafts that never had an original path ([#3]).
+
+[#3]: https://github.com/cmm-cmm/GuineaNote/issues/3
+
 ## [0.1.4] — 2026-11-29
 
 ### Added
