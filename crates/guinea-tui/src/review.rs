@@ -11,6 +11,7 @@ use ratatui::{
     text::{Line, Span},
 };
 use std::{
+    path::{Path, PathBuf},
     sync::mpsc::{self, Receiver},
     thread,
     time::{Duration, Instant},
@@ -99,10 +100,17 @@ struct Content {
 struct Rendered {
     bytes: usize,
     key: Key,
+    markdown_path: Option<PathBuf>,
     lines: Vec<Line<'static>>,
     error: bool,
     outline: Vec<OutlineEntry>,
     stats: Option<MarkdownStats>,
+}
+
+impl Rendered {
+    fn matches(&self, key: Key, markdown_path: Option<&Path>) -> bool {
+        self.key == key && self.markdown_path.as_deref() == markdown_path
+    }
 }
 
 #[derive(Default)]
@@ -120,17 +128,42 @@ pub struct Review {
     cached: Option<Rendered>,
 }
 
-fn json_lines(document: &Document) -> bool {
+fn review_path(document: &Document) -> Option<&Path> {
     document
         .path
-        .as_ref()
-        .or(document.recovery_source.as_ref())
+        .as_deref()
+        .or(document.recovery_source.as_deref())
+}
+
+fn json_lines(document: &Document) -> bool {
+    review_path(document)
         .and_then(|p| p.extension())
         .and_then(|s| s.to_str())
         .is_some_and(|s| matches!(s.to_ascii_lowercase().as_str(), "jsonl" | "ndjson"))
 }
 
+fn markdown_path(document: &Document, language: Language) -> Option<&Path> {
+    if language == Language::Markdown {
+        review_path(document)
+    } else {
+        None
+    }
+}
+
 impl Review {
+    fn key(&self, document: &Document, locale: Locale) -> Key {
+        Key {
+            id: document.id,
+            revision: document.revision(),
+            width: self.width.max(1),
+            language: crate::app::document_language(document),
+            locale,
+            column: self.column,
+            json_lines: json_lines(document),
+            data_view: self.data_view,
+        }
+    }
+
     pub fn suspend(&mut self) {
         self.desired = None;
         // A rendezvous channel has no queued payload to destroy on the UI.
@@ -142,17 +175,8 @@ impl Review {
             || (self.mode != ViewMode::Source
                 && self.width > 0
                 && self.cached.as_ref().is_none_or(|cache| {
-                    cache.key
-                        != Key {
-                            id: document.id,
-                            revision: document.revision(),
-                            width: self.width,
-                            language: crate::app::document_language(document),
-                            locale,
-                            column: self.column,
-                            json_lines: json_lines(document),
-                            data_view: self.data_view,
-                        }
+                    let key = self.key(document, locale);
+                    !cache.matches(key, markdown_path(document, key.language))
                 }))
     }
     pub fn busy(&self) -> bool {
@@ -217,21 +241,13 @@ impl Review {
     }
     pub fn poll(&mut self, document: &Document, basic: bool, locale: Locale) -> bool {
         let mut redraw = false;
-        let key = Key {
-            id: document.id,
-            revision: document.revision(),
-            width: self.width.max(1),
-            language: crate::app::document_language(document),
-            locale,
-            column: self.column,
-            json_lines: json_lines(document),
-            data_view: self.data_view,
-        };
+        let key = self.key(document, locale);
+        let markdown_path = markdown_path(document, key.language);
         if let Some(receiver) = &self.pending {
             match receiver.try_recv() {
                 Ok(rendered) => {
                     self.pending = None;
-                    if rendered.key == key {
+                    if rendered.matches(key, markdown_path) {
                         self.cached = Some(rendered);
                         redraw = true;
                     }
@@ -241,6 +257,7 @@ impl Review {
                     self.cached = Some(Rendered {
                         bytes: 256,
                         key,
+                        markdown_path: markdown_path.map(Path::to_path_buf),
                         lines: vec![Line::from("Review worker failed; source retained")],
                         error: true,
                         outline: Vec::new(),
@@ -255,7 +272,11 @@ impl Review {
             self.desired = None;
             return redraw;
         }
-        if self.cached.as_ref().is_some_and(|cache| cache.key == key) {
+        if self
+            .cached
+            .as_ref()
+            .is_some_and(|cache| cache.matches(key, markdown_path))
+        {
             self.desired = None;
             return redraw;
         }
@@ -273,7 +294,7 @@ impl Review {
                 return redraw;
             };
             let buffer = document.snapshot_buffer();
-            let path = document.path.clone().or(document.recovery_source.clone());
+            let path = review_path(document).map(Path::to_path_buf);
             let (sender, receiver) = mpsc::sync_channel(0);
             self.pending = Some(receiver);
             thread::spawn(move || {
@@ -326,6 +347,7 @@ impl Review {
                 let _ = sender.send(Rendered {
                     bytes,
                     key,
+                    markdown_path: path.filter(|_| key.language == Language::Markdown),
                     lines: content.lines,
                     error,
                     outline: content.outline,
@@ -625,6 +647,46 @@ fn cell(text: &str, width: usize) -> String {
 mod tests {
     use super::*;
     use guinea_core::TextBuffer;
+    #[test]
+    fn markdown_review_resolves_relative_images_again_after_save_as() {
+        let dir = tempfile::tempdir().unwrap();
+        let original = dir.path().join("original");
+        let destination = dir.path().join("destination");
+        std::fs::create_dir(&original).unwrap();
+        std::fs::create_dir(&destination).unwrap();
+        std::fs::write(
+            destination.join("local.svg"),
+            r#"<svg width="8" height="8"><rect width="8" height="8" fill="red"/></svg>"#,
+        )
+        .unwrap();
+        let mut doc = Document::from_text("![Preview](local.svg)");
+        doc.path = Some(original.join("note.md"));
+        let mut review = Review {
+            mode: ViewMode::Review,
+            width: 60,
+            ..Review::default()
+        };
+        let mut settle = |doc: &Document| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while review.needs_poll(doc, Locale::En) {
+                review.poll(doc, false, Locale::En);
+                assert!(Instant::now() < deadline, "review did not finish");
+                thread::sleep(Duration::from_millis(2));
+            }
+            review
+                .lines()
+                .iter()
+                .flat_map(|line| line.spans.iter().map(|span| span.content.as_ref()))
+                .collect::<String>()
+        };
+        assert!(settle(&doc).contains("Local image file was not found"));
+        let revision = doc.revision();
+        guinea_io::save(&mut doc, &destination.join("note.md")).unwrap();
+        assert_eq!(doc.revision(), revision);
+        assert!(settle(&doc).contains("IMAGE · 8×8 · SVG"));
+        assert_eq!(doc.text(), "![Preview](local.svg)");
+    }
+
     #[test]
     fn rich_markdown_has_navigable_outline_cards_stats_and_bounded_unicode_tables() {
         let text = "# Title\n\n## Details\n\n- [x] done\n- [ ] todo\n\n> [!NOTE]\n> A useful note.\n\n```rust\nfn main() { let tên = \"Việt\"; }\n```\n\n| Name | Value |\n|---|---|\n| 界 | **bold** |\n\n[Read](https://example.com)\n";

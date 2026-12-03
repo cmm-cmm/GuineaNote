@@ -9,6 +9,7 @@ released.
 ### Fixed
 - Saved recovery drafts use the destination filename in the tab bar and tab
   manager, including drafts that never had an original path ([#3]).
+- Markdown previews resolve relative images from the new location after Save As.
 
 [#3]: https://github.com/cmm-cmm/GuineaNote/issues/3
 
