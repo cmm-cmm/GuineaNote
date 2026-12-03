@@ -1,5 +1,21 @@
 # Implementation status
 
+## Checkpoint 03/12/2026 (16) — Review and v0.1.5
+
+- Markdown Reader renders local images and diagrams. Structured Review adds
+  format-specific views and renders sparse JSON tables on demand.
+- Restored drafts display the saved filename after Save As.
+  [Issue #3](https://github.com/cmm-cmm/GuineaNote/issues/3)
+- The annotated tag `v0.1.5` points to `861f1f1`. GitHub Release ships Windows
+  x64 and Linux x64 musl, and both public archives passed checksum verification.
+  [Release](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.5)
+- CI passed on Windows and Ubuntu. The native Windows and Linux gates passed
+  with all measured PTY latency under 50 ms. The Windows system clipboard
+  probe was skipped. The Linux Xvfb clipboard probe passed.
+- Both website locales serve 0.1.5. npm returned `E404` for the first Linux
+  platform package publication, leaving the launcher on 0.1.4. The winget
+  job was skipped. [Release run](https://github.com/cmm-cmm/GuineaNote/actions/runs/47052253386)
+
 ## Checkpoint 29/11/2026 (15) — Settings view options, v0.1.4
 
 Owner request 29/11: add the two new options to the Settings dialog, bump the

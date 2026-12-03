@@ -5,7 +5,7 @@
 Key facts:
 
 - Platforms: Windows x64 (Windows Terminal, conhost; verified on Windows 11) and Linux x64 (static musl binary; Debian 11/12, Ubuntu 22.04, Alpine 3.20). macOS is not released. ARM64, SSH and tmux are not verified yet.
-- Install on Windows or Linux x64 with Node.js 18+: `npx guinea-note notes.md`, or `npm install -g guinea-note` then `guinea notes.md`. npm packages: `guinea-note` (launcher) and the respective platform package (`@cmm_cmm/guinea-note-win32-x64` or `@cmm_cmm/guinea-note-linux-x64`). If npm still serves an older version, use the release archive.
+- npm currently serves 0.1.4 for Windows x64. With Node.js 18+, run `npx guinea-note notes.md` or `npm install -g guinea-note`. Use the GitHub release archives for 0.1.5 while npm publication is pending.
 - Install on Windows without Node.js: download `guinea-0.1.5-x86_64-pc-windows-msvc.zip` from GitHub Releases, check it against the release's SHA256SUMS, unpack it and add the folder to PATH. Portable; no administrator rights or Visual C++ runtime needed.
 - Install on Linux: `guinea-0.1.5-x86_64-unknown-linux-musl.tar.gz` from GitHub Releases, check with `sha256sum --ignore-missing -c SHA256SUMS`, copy `guinea` to `~/.local/bin`.
 - winget: package `cmm-cmm.GuineaNote` (`winget install cmm-cmm.GuineaNote`) is submitted and in review; it does not work yet.
