@@ -106,13 +106,18 @@ def main():
                 # filename in the editor header alone does not verify #3.
                 ui.wait_until(lambda rows: any("saved.txt" in row and " x " in row for row in rows))
                 ui.send("\x10")
-                ui.wait("OPEN TABS" if locale == "en" else "QUẢN LÝ THẺ")
+                manager = "OPEN TABS" if locale == "en" else "QUẢN LÝ THẺ"
+                ui.wait(manager)
                 ui.send("saved.txt")
+                ui.wait("› saved.txt")
                 manager_status = "SAVED" if locale == "en" else "ĐÃ LƯU"
                 ui.wait_until(lambda rows: any(
                     "saved.txt" in row and manager_status in row for row in rows
                 ))
                 ui.send("\x1b")
+                # On a native PTY, an immediate Ctrl+Q can be decoded as
+                # Alt+Ctrl+Q while the terminal disambiguates Escape.
+                ui.wait_until(lambda rows: not any(manager in row for row in rows))
                 ui.send("\x11")
                 ui.wait("TERM_STATE_OK")
                 ui.wait("CHILD_EXIT=0")
