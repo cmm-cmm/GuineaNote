@@ -12,9 +12,10 @@
 - CI passed on Windows and Ubuntu. The native Windows and Linux gates passed
   with all measured PTY latency under 50 ms. The Windows system clipboard
   probe was skipped. The Linux Xvfb clipboard probe passed.
-- Both website locales serve 0.1.5. npm returned `E404` for the first Linux
-  platform package publication, leaving the launcher on 0.1.4. The winget
-  job was skipped. [Release run](https://github.com/cmm-cmm/GuineaNote/actions/runs/47052253386)
+- Both website locales serve 0.1.5. Independent npm jobs published the Windows
+  package and launcher from the original 0.1.5 artifact. The Linux npm
+  package awaits its first publication.
+  [npm publish run](https://github.com/cmm-cmm/GuineaNote/actions/runs/47067665698)
 
 ## Checkpoint 29/11/2026 (15) — Settings view options, v0.1.4
 

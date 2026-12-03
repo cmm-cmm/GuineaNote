@@ -30,10 +30,10 @@ npm install -g guinea-note        # install the guinea command
 guinea notes.md
 ```
 
-The registry currently serves 0.1.4 via `guinea-note` and
+The registry serves 0.1.5 for Windows x64 via `guinea-note` and
 `@cmm_cmm/guinea-note-win32-x64`. Update with `npm install -g guinea-note@latest`.
-Remove with `npm uninstall -g guinea-note`. Use the GitHub release archives
-for 0.1.5 while npm publication is pending.
+Remove with `npm uninstall -g guinea-note`. Use the static GitHub release
+archive on Linux x64 while its npm package is pending.
 
 ### Windows: portable zip (no Node.js, no administrator rights)
 

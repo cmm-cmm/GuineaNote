@@ -121,7 +121,7 @@ same steps with copy buttons):
 
 | You have | Run | Version |
 | --- | --- | --- |
-| Windows x64 with Node.js 18+ | `npx guinea-note notes.md`, or `npm install -g guinea-note` for the `guinea` command ([details](#install-with-npm)) | 0.1.4 |
+| Windows x64 with Node.js 18+ | `npx guinea-note notes.md`, or `npm install -g guinea-note` for the `guinea` command ([details](#install-with-npm)) | 0.1.5 |
 | Windows x64, nothing else | [Download the zip](https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.5/guinea-0.1.5-x86_64-pc-windows-msvc.zip), unpack it, add it to PATH ([commands](#download-a-release)) | 0.1.5 |
 | Linux x64 | [Download the static archive](https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.5/guinea-0.1.5-x86_64-unknown-linux-musl.tar.gz), copy `guinea` to `~/.local/bin` ([commands](#download-a-release)) | 0.1.5 |
 | Rust 1.98+ (developers) | `cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.5 --locked guineanote` ([details](#install-with-cargo-developers)) | 0.1.5 |
@@ -138,7 +138,7 @@ Every channel installs the same binaries as the GitHub Release archives
 | --- | --- | --- | --- | --- |
 | GitHub Releases | [`guinea-0.1.5-x86_64-pc-windows-msvc.zip`](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.5) | 0.1.5 (latest) | Windows x64 | [Download a release](#download-a-release) |
 | GitHub Releases | [`guinea-0.1.5-x86_64-unknown-linux-musl.tar.gz`](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.5) | 0.1.5 | Linux x64 | [Download a release](#download-a-release) |
-| npm | [`guinea-note`](https://www.npmjs.com/package/guinea-note) (launcher) and `@cmm_cmm/guinea-note-win32-x64` | 0.1.4 | Windows x64 | `npx guinea-note` ([details](#install-with-npm)) |
+| npm | [`guinea-note`](https://www.npmjs.com/package/guinea-note) (launcher) and `@cmm_cmm/guinea-note-win32-x64` | 0.1.5 | Windows x64 | `npx guinea-note` ([details](#install-with-npm)) |
 | winget | `cmm-cmm.GuineaNote` | 0.1.3, [in review](https://github.com/microsoft/winget-pkgs/pull/480530) | Windows x64 | `winget install cmm-cmm.GuineaNote` once accepted |
 | Cargo (developers) | builds from the Git tag | 0.1.5 | Windows x64, Linux x64 | [Install with Cargo](#install-with-cargo-developers) |
 
@@ -185,9 +185,8 @@ npx guinea-note notes.md          # run once
 npm install -g guinea-note        # then: guinea notes.md
 ```
 
-The npm registry currently serves 0.1.4 for Windows x64. Use the GitHub
-release archives for 0.1.5 on Windows and Linux while npm publication is
-pending. The winget package (`cmm-cmm.GuineaNote`) is under review. See the
+npm serves 0.1.5 for Windows x64. On Linux x64, use the static GitHub
+release archive while the Linux npm package is pending. The winget package (`cmm-cmm.GuineaNote`) is under review. See the
 [release plan](docs/RELEASE.md).
 
 ### Install with Cargo (developers)

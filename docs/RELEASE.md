@@ -35,16 +35,14 @@ planned.
 | GitHub Releases | **v0.1.5 is Latest for Windows x64 and Linux x64 musl**. The annotated tag points to `861f1f1`. Both public archives and their contents matched `SHA256SUMS` and the manifest. [Release](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.5) · [Workflow](https://github.com/cmm-cmm/GuineaNote/actions/runs/47052253386) |
 | `cargo install --git` | **Available from v0.1.1**: `cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.1 --locked guineanote` (plus `guinea-agent`); verified from the tag in a clean `rust:1.98-bookworm` container and from GitHub on Windows. Git installs use the user's toolchain defaults (dynamic VC runtime on Windows, glibc on Linux) |
 | winget `cmm-cmm.GuineaNote` | **In review:** [microsoft/winget-pkgs#480530](https://github.com/microsoft/winget-pkgs/pull/480530) from the `cmm-cmm` fork, opened 15/11 for 0.1.2 and moved to the **0.1.3** manifest (schema 1.28.0, commit `88ea79a`; one version per PR). Automated validation steps 01–06 pass; waiting for the owner's Microsoft CLA (the bot asked at 05:16 UTC) and a moderator. `winget install` works only after the merge |
-| npm / npx `guinea-note` | **Live: 0.1.4 (latest), 0.1.3 and 0.1.2, published by `release.yml` through Trusted Publishing** with signed SLSA provenance. The first try on 29/11 got `E404` until the owner added a Trusted Publisher to both packages (user `cmm-cmm`, repository `GuineaNote`, workflow `release.yml`, environment `release`, "Allow npm publish" only); rerunning the failed job of run 46239877036 published both, and the registry served 0.1.4 about three minutes later. `npx guinea-note@0.1.4 --version` prints 0.1.4. Platform packages are scoped (`@cmm_cmm/guinea-note-win32-x64`; npm refused the unscoped name as spam) and the `guinea-note` launcher stays unscoped (win32 only; says so on Linux). npm held each new version for review for a while (serving `0.0.0-stage`) and then released it. Checked from the registry: `npx guinea-note --version` prints 0.1.3, the installed `guinea.exe` has the release SHA-256, and the npm page shows the GitHub README of v0.1.3 with the repository description and topics |
+| npm / npx `guinea-note` | **0.1.5 is available for Windows x64.** `guinea-note` and `@cmm_cmm/guinea-note-win32-x64` were published independently through Trusted Publishing with provenance. The Linux platform package is pending its first publication. [npm publish run](https://github.com/cmm-cmm/GuineaNote/actions/runs/47067665698) |
 | Homebrew tap | Deferred (macOS is not released; few Homebrew users on Linux) |
 
-On 3 December 2026, npm returned `E404` on the first publication of
-`@cmm_cmm/guinea-note-linux-x64@0.1.5` in the release workflow. The launcher
-and Windows npm package still serve 0.1.4. A maintainer with access to the
-npm scope can publish the Linux tarball from the run's `release-0.1.5`
-artifact, configure its Trusted Publisher for future releases, and rerun the
-failed job. The winget job was skipped. Both website locales serve 0.1.5.
-[Release run](https://github.com/cmm-cmm/GuineaNote/actions/runs/47052253386)
+The original 0.1.5 release run published both GitHub archives. The first
+Linux npm package publication returned `E404`. The dedicated npm run then
+published just the Windows package and launcher from the original artifact.
+Winget remains in review. Both website locales serve 0.1.5.
+[Original release run](https://github.com/cmm-cmm/GuineaNote/actions/runs/47052253386)
 
 Evidence: `docs/diagnostics/release-0.1.4-gate/` (v0.1.4, Windows only),
 `docs/diagnostics/release-0.1.3/` and `release-0.1.3-gate/`
