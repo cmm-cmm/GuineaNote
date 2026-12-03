@@ -121,13 +121,13 @@ same steps with copy buttons):
 
 | You have | Run | Version |
 | --- | --- | --- |
-| Windows x64 with Node.js 18+ | `npx guinea-note notes.md`, or `npm install -g guinea-note` for the `guinea` command ([details](#install-with-npm)) | 0.1.4 |
-| Windows x64, nothing else | [Download the zip](https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.4/guinea-0.1.4-x86_64-pc-windows-msvc.zip), unpack it, add it to PATH ([commands](#download-a-release)) | 0.1.4 |
-| Linux x64 | [Download the static archive](https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.1/guinea-0.1.1-x86_64-unknown-linux-musl.tar.gz), copy `guinea` to `~/.local/bin` ([commands](#download-a-release)) | 0.1.1 |
-| Rust 1.98+ (developers) | `cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.4 --locked guineanote` ([details](#install-with-cargo-developers)) | 0.1.4 |
+| Windows or Linux x64 with Node.js 18+ | `npx guinea-note notes.md`, or `npm install -g guinea-note` for the `guinea` command ([details](#install-with-npm)) | Registry latest |
+| Windows x64, nothing else | [Download the zip](https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.5/guinea-0.1.5-x86_64-pc-windows-msvc.zip), unpack it, add it to PATH ([commands](#download-a-release)) | 0.1.5 |
+| Linux x64 | [Download the static archive](https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.5/guinea-0.1.5-x86_64-unknown-linux-musl.tar.gz), copy `guinea` to `~/.local/bin` ([commands](#download-a-release)) | 0.1.5 |
+| Rust 1.98+ (developers) | `cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.5 --locked guineanote` ([details](#install-with-cargo-developers)) | 0.1.5 |
 
-Then check it: `guinea --version` prints `guinea 0.1.4` (`guinea 0.1.1` on
-Linux). winget (`cmm-cmm.GuineaNote`) is in review.
+Check the installation with `guinea --version`. Version 0.1.5 prints
+`guinea 0.1.5` on both platforms. winget (`cmm-cmm.GuineaNote`) is in review.
 
 ### Published packages
 
@@ -136,11 +136,11 @@ Every channel installs the same binaries as the GitHub Release archives
 
 | Channel | Package | Version | Platforms | Install |
 | --- | --- | --- | --- | --- |
-| GitHub Releases | [`guinea-0.1.4-x86_64-pc-windows-msvc.zip`](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.4) | 0.1.4 (latest) | Windows x64 | [Download a release](#download-a-release) |
-| GitHub Releases | [`guinea-0.1.1-x86_64-unknown-linux-musl.tar.gz`](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.1) | 0.1.1 | Linux x64 | [Download a release](#download-a-release) |
-| npm | [`guinea-note`](https://www.npmjs.com/package/guinea-note) (launcher) and [`@cmm_cmm/guinea-note-win32-x64`](https://www.npmjs.com/package/@cmm_cmm/guinea-note-win32-x64) | 0.1.4 | Windows x64 | `npx guinea-note` ([details](#install-with-npm)) |
+| GitHub Releases | [`guinea-0.1.5-x86_64-pc-windows-msvc.zip`](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.5) | 0.1.5 (latest) | Windows x64 | [Download a release](#download-a-release) |
+| GitHub Releases | [`guinea-0.1.5-x86_64-unknown-linux-musl.tar.gz`](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.5) | 0.1.5 | Linux x64 | [Download a release](#download-a-release) |
+| npm | [`guinea-note`](https://www.npmjs.com/package/guinea-note) (launcher), `@cmm_cmm/guinea-note-win32-x64` and `@cmm_cmm/guinea-note-linux-x64` | Registry latest | Windows x64, Linux x64 | `npx guinea-note` ([details](#install-with-npm)) |
 | winget | `cmm-cmm.GuineaNote` | 0.1.3, [in review](https://github.com/microsoft/winget-pkgs/pull/480530) | Windows x64 | `winget install cmm-cmm.GuineaNote` once accepted |
-| Cargo (developers) | builds from the Git tag | 0.1.4 | Windows x64, Linux x64 | [Install with Cargo](#install-with-cargo-developers) |
+| Cargo (developers) | builds from the Git tag | 0.1.5 | Windows x64, Linux x64 | [Install with Cargo](#install-with-cargo-developers) |
 
 ### Download a release
 
@@ -151,26 +151,25 @@ contains:
 - `guineanote-agent` and `guineanote-mcp`, for Agent access;
 - `LICENSE` and `THIRD_PARTY_NOTICES.txt`.
 
-**Linux x64** (static: Debian 11+, Ubuntu 22.04+, Alpine and others). Versions
-0.1.2 to 0.1.4 were released for Windows only, so Linux stays on 0.1.1 for now:
+**Linux x64** (static: Debian 11+, Ubuntu 22.04+, Alpine and others).
 
 ```sh
-curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.1/guinea-0.1.1-x86_64-unknown-linux-musl.tar.gz
-curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.1/SHA256SUMS
+curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.5/guinea-0.1.5-x86_64-unknown-linux-musl.tar.gz
+curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.5/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
-tar -xzf guinea-0.1.1-x86_64-unknown-linux-musl.tar.gz
-install -m 755 guinea-0.1.1-x86_64-unknown-linux-musl/guinea ~/.local/bin/
+tar -xzf guinea-0.1.5-x86_64-unknown-linux-musl.tar.gz
+install -m 755 guinea-0.1.5-x86_64-unknown-linux-musl/guinea ~/.local/bin/
 ```
 
 **Windows x64** (PowerShell; no Visual C++ redistributable needed):
 
 ```powershell
-Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.4/guinea-0.1.4-x86_64-pc-windows-msvc.zip -OutFile guinea.zip
-Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.4/SHA256SUMS -OutFile SHA256SUMS
+Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.5/guinea-0.1.5-x86_64-pc-windows-msvc.zip -OutFile guinea.zip
+Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.5/SHA256SUMS -OutFile SHA256SUMS
 (Get-FileHash guinea.zip -Algorithm SHA256).Hash -eq ((Select-String windows-msvc.zip SHA256SUMS).Line -split ' ')[0]   # must print True
 Expand-Archive guinea.zip -DestinationPath "$env:LOCALAPPDATA\GuineaNote"
 # add the folder to your user PATH, then open a new terminal
-[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$env:LOCALAPPDATA\GuineaNote\guinea-0.1.4-x86_64-pc-windows-msvc", "User")
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$env:LOCALAPPDATA\GuineaNote\guinea-0.1.5-x86_64-pc-windows-msvc", "User")
 ```
 
 The binaries are not code-signed yet, so SmartScreen may warn about a browser
@@ -186,10 +185,10 @@ npx guinea-note notes.md          # run once
 npm install -g guinea-note        # then: guinea notes.md
 ```
 
-The `guinea-note` launcher depends on one platform package per OS, such as
-`@cmm_cmm/guinea-note-win32-x64`. Version 0.1.4 is published for Windows x64
-only; on Linux use the 0.1.1 archive above. A winget package
-(`cmm-cmm.GuineaNote`) is under review; see the [release plan](docs/RELEASE.md).
+The `guinea-note` launcher uses a platform package for Windows or Linux x64.
+If npm still serves an older version, use the release archive for your
+platform. The winget package (`cmm-cmm.GuineaNote`) is under review. See the
+[release plan](docs/RELEASE.md).
 
 ### Install with Cargo (developers)
 
@@ -198,9 +197,9 @@ with Rust 1.98 or newer (and the MSVC build tools on Windows), Cargo can
 build and install a tagged release from source instead:
 
 ```sh
-cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.4 --locked guineanote
+cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.5 --locked guineanote
 # Agent access (optional): guineanote-agent and guineanote-mcp
-cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.4 --locked guinea-agent
+cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.5 --locked guinea-agent
 ```
 
 The binaries go to `~/.cargo/bin` (`%USERPROFILE%\.cargo\bin` on Windows).
@@ -405,8 +404,8 @@ editable. See the [Agent guide](docs/AGENT_USAGE.md) (Vietnamese) and
 
 | Platform | Status |
 | --- | --- |
-| Windows x64 (Windows Terminal, conhost) | Released (latest 0.1.4); verified on Windows 11 with ConPTY, and by CI on an elevated runner |
-| Linux x64 (static musl) | Released up to 0.1.1, verified in a Debian 12 container, runs on Debian 11/12, Ubuntu 22.04, Alpine 3.20. 0.1.2 to 0.1.4 are Windows only while the Linux build checks are paused; CI still runs the tests on Linux |
+| Windows x64 (Windows Terminal, conhost) | Released (latest 0.1.5); verified on Windows 11 with ConPTY, and by CI on an elevated runner |
+| Linux x64 (static musl) | Released (latest 0.1.5). Verified in a Debian 12 container and runs on Debian 11/12, Ubuntu 22.04 and Alpine 3.20. |
 | macOS | Not released and not verified |
 | ARM64, real Linux terminal emulators, Wayland clipboard, SSH/tmux | Not yet verified |
 

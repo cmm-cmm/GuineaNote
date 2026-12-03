@@ -53,7 +53,7 @@
       "@type": "WebPage", "@id": "https://guineanote.konexforge.com/#page",
       "url": "https://guineanote.konexforge.com/", "inLanguage": "en",
       "name": "Guinea Note — Notepad++-style text editor for the terminal",
-      "datePublished": "2026-11-15", "dateModified": "2026-11-29",
+      "datePublished": "2026-11-15", "dateModified": "2026-12-03",
       "isPartOf": { "@id": "https://guineanote.konexforge.com/#site" },
       "about": { "@id": "https://guineanote.konexforge.com/#app" },
       "primaryImageOfPage": "https://guineanote.konexforge.com/images/editor.webp"
@@ -68,11 +68,11 @@
       "applicationCategory": "DeveloperApplication",
       "applicationSubCategory": "Text editor",
       "operatingSystem": "Windows x64, Linux x64",
-      "softwareVersion": "0.1.4",
-      "datePublished": "2026-11-29",
-      "downloadUrl": "https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.4/guinea-0.1.4-x86_64-pc-windows-msvc.zip",
+      "softwareVersion": "0.1.5",
+      "datePublished": "2026-12-03",
+      "downloadUrl": "https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.5/guinea-0.1.5-x86_64-pc-windows-msvc.zip",
       "installUrl": "https://guineanote.konexforge.com/#install",
-      "releaseNotes": "https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.4",
+      "releaseNotes": "https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.5",
       "license": "https://opensource.org/licenses/MIT",
       "isAccessibleForFree": true,
       "inLanguage": ["en", "vi"],
@@ -128,9 +128,9 @@
         { "@type": "Question", "name": "What is Guinea Note?",
           "acceptedAnswer": { "@type": "Answer", "text": "Guinea Note is a free, open-source text editor for the terminal, written in Rust. It works like Notepad++: tabs, one Find/Replace panel with regular expressions, line tools, bookmarks and session restore, with no modes to learn. The command is guinea." } },
         { "@type": "Question", "name": "How do I install Guinea Note on Windows?",
-          "acceptedAnswer": { "@type": "Answer", "text": "With Node.js 18 or newer, run npx guinea-note notes.md, or npm install -g guinea-note to get the guinea command. Without Node.js, download guinea-0.1.4-x86_64-pc-windows-msvc.zip from GitHub Releases, check its SHA-256, unpack it and add the folder to your PATH. A winget package, cmm-cmm.GuineaNote, is in review." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "With Node.js 18 or newer, run npx guinea-note notes.md, or npm install -g guinea-note to get the guinea command. Without Node.js, download guinea-0.1.5-x86_64-pc-windows-msvc.zip from GitHub Releases, check its SHA-256, unpack it and add the folder to your PATH. A winget package, cmm-cmm.GuineaNote, is in review." } },
         { "@type": "Question", "name": "How do I install Guinea Note on Linux?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Download guinea-0.1.1-x86_64-unknown-linux-musl.tar.gz and SHA256SUMS from GitHub Releases, check them with sha256sum --ignore-missing -c SHA256SUMS, unpack the archive and copy guinea into ~/.local/bin. The static binary runs on Debian 11 and 12, Ubuntu 22.04, Alpine 3.20 and other x64 distributions. Versions 0.1.2 to 0.1.4 were released for Windows only, so Linux stays on 0.1.1 for now." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "Download guinea-0.1.5-x86_64-unknown-linux-musl.tar.gz and SHA256SUMS from GitHub Releases, check them with sha256sum --ignore-missing -c SHA256SUMS, unpack the archive and copy guinea into ~/.local/bin. The static binary runs on Debian 11 and 12, Ubuntu 22.04, Alpine 3.20 and other x64 distributions." } },
         { "@type": "Question", "name": "Do I need Rust or Node.js to use Guinea Note?",
           "acceptedAnswer": { "@type": "Answer", "text": "No. The release archives are self-contained native binaries. Node.js 18 or newer is needed only to install through npm, and Rust 1.98 or newer only to build from source with cargo install." } },
         { "@type": "Question", "name": "Is Guinea Note free?",
@@ -158,7 +158,7 @@
     <a class="brand" href="/" aria-label="Guinea Note home">
       <img src="/assets/mascot-96.png" width="36" height="36" alt="">
       <span>Guinea <b>Note</b></span>
-      <span class="ver">v0.1.4</span>
+      <span class="ver">v0.1.5</span>
     </a>
     <nav class="nav" aria-label="Main">
       <a href="#install">Install</a>
@@ -237,12 +237,12 @@
 
       <div class="panel" role="tabpanel" id="install-npm" aria-labelledby="tab-npm">
         <div>
-          <h3>npm / npx <span class="tag">Windows x64</span></h3>
+          <h3>npm / npx <span class="tag">Windows / Linux x64</span></h3>
           <p class="sub">If you have Node.js, npm fetches the native editor for you. Nothing is compiled on your machine.</p>
           <ol class="how">
             <li><b>Check that Node.js is 18 or newer</b>
               <div class="cmd"><pre><span class="p">&gt; </span>node --version</pre></div>
-              <p>No Node.js? Use the <a href="#install-zip">Windows .zip</a> instead — it needs nothing else.</p></li>
+              <p>Without Node.js, use the <a href="#install-zip">Windows .zip</a> or <a href="#install-linux">Linux archive</a>.</p></li>
             <li><b>Run Guinea Note once, without installing</b>
               <div class="cmd"><pre><span class="p">&gt; </span>npx guinea-note notes.md</pre></div></li>
             <li><b>Or install the <code>guinea</code> command for good</b>
@@ -254,13 +254,13 @@
         <aside class="facts" aria-label="npm package facts">
           <h4>At a glance</h4>
           <dl>
-            <dt>Version</dt><dd>0.1.4</dd>
-            <dt>Packages</dt><dd><a href="https://www.npmjs.com/package/guinea-note">guinea-note</a> + <a href="https://www.npmjs.com/package/@cmm_cmm/guinea-note-win32-x64">@cmm_cmm/…-win32-x64</a></dd>
+            <dt>Version</dt><dd>0.1.5</dd>
+            <dt>Packages</dt><dd><a href="https://www.npmjs.com/package/guinea-note">guinea-note</a> + <a href="https://www.npmjs.com/package/@cmm_cmm/guinea-note-win32-x64">@cmm_cmm/…-win32-x64</a> / <code>@cmm_cmm/…-linux-x64</code></dd>
             <dt>Needs</dt><dd>Node.js 18+</dd>
             <dt>Update</dt><dd><code>npm install -g guinea-note@latest</code></dd>
             <dt>Remove</dt><dd><code>npm uninstall -g guinea-note</code></dd>
           </dl>
-          <p class="note">On Linux the npm package of 0.1.4 has no binary yet; use the <a href="#install-linux">Linux archive</a>.</p>
+          <p class="note">If npm still serves an older version, use the <a href="#install-zip">Windows .zip</a> or <a href="#install-linux">Linux archive</a>.</p>
         </aside>
       </div>
 
@@ -269,15 +269,15 @@
           <h3>Windows .zip <span class="tag">portable</span></h3>
           <p class="sub">One folder with <code>guinea.exe</code>. No installer, no administrator rights, no Visual C++ runtime.</p>
           <ol class="how">
-            <li><b>Download the archive</b> (PowerShell), or <a href="https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.4/guinea-0.1.4-x86_64-pc-windows-msvc.zip">download it in the browser</a>
-              <div class="cmd"><pre><span class="p">PS&gt; </span>Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.4/guinea-0.1.4-x86_64-pc-windows-msvc.zip -OutFile guinea.zip</pre></div></li>
+            <li><b>Download the archive</b> (PowerShell), or <a href="https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.5/guinea-0.1.5-x86_64-pc-windows-msvc.zip">download it in the browser</a>
+              <div class="cmd"><pre><span class="p">PS&gt; </span>Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.5/guinea-0.1.5-x86_64-pc-windows-msvc.zip -OutFile guinea.zip</pre></div></li>
             <li><b>Check the SHA-256</b> — it must print <code>True</code>
-              <div class="cmd"><pre><span class="p">PS&gt; </span>Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.4/SHA256SUMS -OutFile SHA256SUMS
+              <div class="cmd"><pre><span class="p">PS&gt; </span>Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.5/SHA256SUMS -OutFile SHA256SUMS
 <span class="p">PS&gt; </span>(Get-FileHash guinea.zip -Algorithm SHA256).Hash -eq ((Select-String windows-msvc.zip SHA256SUMS).Line -split ' ')[0]</pre></div></li>
             <li><b>Unpack it</b>
               <div class="cmd"><pre><span class="p">PS&gt; </span>Expand-Archive guinea.zip -DestinationPath "$env:LOCALAPPDATA\GuineaNote"</pre></div></li>
             <li><b>Add it to your PATH</b> (current user only)
-              <div class="cmd"><pre><span class="p">PS&gt; </span>[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$env:LOCALAPPDATA\GuineaNote\guinea-0.1.4-x86_64-pc-windows-msvc", "User")</pre></div>
+              <div class="cmd"><pre><span class="p">PS&gt; </span>[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$env:LOCALAPPDATA\GuineaNote\guinea-0.1.5-x86_64-pc-windows-msvc", "User")</pre></div>
               <p>Then open a new terminal window so it sees the new PATH.</p></li>
             <li><b>Start editing</b>
               <div class="cmd"><pre><span class="p">PS&gt; </span>guinea notes.md</pre></div></li>
@@ -286,7 +286,7 @@
         <aside class="facts" aria-label="Windows archive facts">
           <h4>At a glance</h4>
           <dl>
-            <dt>Version</dt><dd>0.1.4</dd>
+            <dt>Version</dt><dd>0.1.5</dd>
             <dt>Contains</dt><dd>guinea.exe, guineanote-agent.exe, guineanote-mcp.exe</dd>
             <dt>Terminals</dt><dd>Windows Terminal, conhost</dd>
             <dt>Remove</dt><dd>Delete the folder and its PATH entry</dd>
@@ -301,24 +301,22 @@
           <p class="sub">One static (musl) binary that runs on any x64 distribution, with no dependencies.</p>
           <ol class="how">
             <li><b>Download the archive and the checksums</b>
-              <div class="cmd"><pre><span class="p">$ </span>curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.1/guinea-0.1.1-x86_64-unknown-linux-musl.tar.gz
-<span class="p">$ </span>curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.1/SHA256SUMS</pre></div></li>
+              <div class="cmd"><pre><span class="p">$ </span>curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.5/guinea-0.1.5-x86_64-unknown-linux-musl.tar.gz
+<span class="p">$ </span>curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.5/SHA256SUMS</pre></div></li>
             <li><b>Check them</b> — the line must end in <code>OK</code>
               <div class="cmd"><pre><span class="p">$ </span>sha256sum --ignore-missing -c SHA256SUMS</pre></div></li>
             <li><b>Unpack and install</b>
-              <div class="cmd"><pre><span class="p">$ </span>tar -xzf guinea-0.1.1-x86_64-unknown-linux-musl.tar.gz
-<span class="p">$ </span>install -m 755 guinea-0.1.1-x86_64-unknown-linux-musl/guinea ~/.local/bin/</pre></div>
+              <div class="cmd"><pre><span class="p">$ </span>tar -xzf guinea-0.1.5-x86_64-unknown-linux-musl.tar.gz
+<span class="p">$ </span>install -m 755 guinea-0.1.5-x86_64-unknown-linux-musl/guinea ~/.local/bin/</pre></div>
               <p>If <code>guinea</code> is not found afterwards, add <code>~/.local/bin</code> to your PATH.</p></li>
             <li><b>Start editing</b>
               <div class="cmd"><pre><span class="p">$ </span>guinea notes.md</pre></div></li>
           </ol>
-          <p class="note"><strong>Linux is on version 0.1.1.</strong> Versions 0.1.2 to 0.1.4 were released for Windows only while the Linux build checks are paused; the Linux archive moves forward when they resume.</p>
         </div>
         <aside class="facts" aria-label="Linux archive facts">
           <h4>At a glance</h4>
           <dl>
-            <dt>Version</dt><dd>0.1.1</dd>
-            <dt>Size</dt><dd>7.3 MB</dd>
+            <dt>Version</dt><dd>0.1.5</dd>
             <dt>Tested on</dt><dd>Debian 11/12, Ubuntu 22.04, Alpine 3.20</dd>
             <dt>Clipboard</dt><dd>wl-clipboard, xclip or xsel (optional)</dd>
             <dt>Remove</dt><dd><code>rm ~/.local/bin/guinea</code></dd>
@@ -354,9 +352,9 @@
           <p class="sub">For Rust developers: Cargo builds a tagged release with your own toolchain (Rust 1.98 or newer; on Windows also the MSVC build tools).</p>
           <ol class="how">
             <li><b>Build and install the editor</b>
-              <div class="cmd"><pre><span class="p">$ </span>cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.4 --locked guineanote</pre></div></li>
+              <div class="cmd"><pre><span class="p">$ </span>cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.5 --locked guineanote</pre></div></li>
             <li><b>Optional: Agent access</b> (<code>guineanote-agent</code>, <code>guineanote-mcp</code>)
-              <div class="cmd"><pre><span class="p">$ </span>cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.4 --locked guinea-agent</pre></div></li>
+              <div class="cmd"><pre><span class="p">$ </span>cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.5 --locked guinea-agent</pre></div></li>
           </ol>
         </div>
         <aside class="facts" aria-label="Cargo facts">
@@ -376,15 +374,15 @@
         <table class="stack">
           <thead><tr><th scope="col">Way</th><th scope="col">Best for</th><th scope="col">You need</th><th scope="col">Platforms</th><th scope="col">Version</th></tr></thead>
           <tbody>
-            <tr><td data-label="Way"><span><a href="#install-npm">npm / npx</a></span></td><td data-label="Best for"><span>Developers who already have Node.js</span></td><td data-label="You need"><span>Node.js 18+</span></td><td data-label="Platforms"><span>Windows x64</span></td><td data-label="Version"><span><span class="yes">0.1.4</span></span></td></tr>
-            <tr><td data-label="Way"><span><a href="#install-zip">Windows .zip</a></span></td><td data-label="Best for"><span>Any Windows PC; offline, no admin rights</span></td><td data-label="You need"><span><span class="no">Nothing</span></span></td><td data-label="Platforms"><span>Windows x64</span></td><td data-label="Version"><span><span class="yes">0.1.4</span></span></td></tr>
-            <tr><td data-label="Way"><span><a href="#install-linux">Linux archive</a></span></td><td data-label="Best for"><span>Any x64 distribution, servers, containers</span></td><td data-label="You need"><span><span class="no">Nothing</span></span></td><td data-label="Platforms"><span>Linux x64</span></td><td data-label="Version"><span>0.1.1</span></td></tr>
+            <tr><td data-label="Way"><span><a href="#install-npm">npm / npx</a></span></td><td data-label="Best for"><span>Developers who already have Node.js</span></td><td data-label="You need"><span>Node.js 18+</span></td><td data-label="Platforms"><span>Windows, Linux x64</span></td><td data-label="Version"><span>Registry latest</span></td></tr>
+            <tr><td data-label="Way"><span><a href="#install-zip">Windows .zip</a></span></td><td data-label="Best for"><span>Any Windows PC; offline, no admin rights</span></td><td data-label="You need"><span><span class="no">Nothing</span></span></td><td data-label="Platforms"><span>Windows x64</span></td><td data-label="Version"><span><span class="yes">0.1.5</span></span></td></tr>
+            <tr><td data-label="Way"><span><a href="#install-linux">Linux archive</a></span></td><td data-label="Best for"><span>Any x64 distribution, servers, containers</span></td><td data-label="You need"><span><span class="no">Nothing</span></span></td><td data-label="Platforms"><span>Linux x64</span></td><td data-label="Version"><span>0.1.5</span></td></tr>
             <tr><td data-label="Way"><span><a href="#install-winget">winget</a></span></td><td data-label="Best for"><span>Windows users who manage apps with winget</span></td><td data-label="You need"><span>winget</span></td><td data-label="Platforms"><span>Windows x64</span></td><td data-label="Version"><span><span class="wait">in review</span></span></td></tr>
-            <tr><td data-label="Way"><span><a href="#install-cargo">Cargo</a></span></td><td data-label="Best for"><span>Rust developers building from source</span></td><td data-label="You need"><span>Rust 1.98+</span></td><td data-label="Platforms"><span>Windows, Linux</span></td><td data-label="Version"><span><span class="yes">0.1.4</span></span></td></tr>
+            <tr><td data-label="Way"><span><a href="#install-cargo">Cargo</a></span></td><td data-label="Best for"><span>Rust developers building from source</span></td><td data-label="You need"><span>Rust 1.98+</span></td><td data-label="Platforms"><span>Windows, Linux</span></td><td data-label="Version"><span><span class="yes">0.1.5</span></span></td></tr>
           </tbody>
         </table>
       </div>
-      <p class="note ok"><strong>Check that it works:</strong> <code>guinea --version</code> prints <code>guinea 0.1.4</code> (<code>guinea 0.1.1</code> on Linux).</p>
+      <p class="note ok"><strong>Check that it works:</strong> <code>guinea --version</code> prints <code>guinea 0.1.5</code>.</p>
     </div>
   </div>
 </section>
@@ -504,8 +502,8 @@
       <table class="stack bare">
         <thead><tr><th scope="col">Platform</th><th scope="col">Status</th></tr></thead>
         <tbody>
-          <tr><td data-label="Platform"><span>Windows x64 (Windows Terminal, conhost)</span></td><td data-label="Status"><span><span class="yes">Released, 0.1.4.</span> Verified on Windows 11 with ConPTY, and by CI on an elevated runner.</span></td></tr>
-          <tr><td data-label="Platform"><span>Linux x64 (static musl)</span></td><td data-label="Status"><span><span class="yes">Released, 0.1.1.</span> Verified in a Debian 12 container; runs on Debian 11/12, Ubuntu 22.04 and Alpine 3.20. CI runs the tests on Linux for every change.</span></td></tr>
+          <tr><td data-label="Platform"><span>Windows x64 (Windows Terminal, conhost)</span></td><td data-label="Status"><span><span class="yes">Released, 0.1.5.</span> Verified on Windows 11 with ConPTY, and by CI on an elevated runner.</span></td></tr>
+          <tr><td data-label="Platform"><span>Linux x64 (static musl)</span></td><td data-label="Status"><span><span class="yes">Released, 0.1.5.</span> Verified in a Debian 12 container; runs on Debian 11/12, Ubuntu 22.04 and Alpine 3.20. CI runs the tests on Linux for every change.</span></td></tr>
           <tr><td data-label="Platform"><span>macOS</span></td><td data-label="Status"><span><span class="no">Not released and not tested.</span></span></td></tr>
           <tr><td data-label="Platform"><span>ARM64, real Linux terminal emulators, SSH and tmux</span></td><td data-label="Status"><span><span class="wait">Not verified yet.</span></span></td></tr>
         </tbody>
@@ -524,9 +522,9 @@
       <details open><summary>What is Guinea Note?</summary>
         <p>Guinea Note is a free, open-source text editor for the terminal, written in Rust. It works like Notepad++: tabs, one Find/Replace panel with regular expressions, line tools, bookmarks and session restore, with no modes to learn. The command is <code>guinea</code>.</p></details>
       <details><summary>How do I install Guinea Note on Windows?</summary>
-        <p>With Node.js 18 or newer, run <code>npx guinea-note notes.md</code>, or <code>npm install -g guinea-note</code> to get the <code>guinea</code> command. Without Node.js, download <code>guinea-0.1.4-x86_64-pc-windows-msvc.zip</code> from GitHub Releases, check its SHA-256, unpack it and add the folder to your PATH (<a href="#install-zip">step by step</a>). A winget package, <code>cmm-cmm.GuineaNote</code>, is in review.</p></details>
+        <p>With Node.js 18 or newer, run <code>npx guinea-note notes.md</code>, or <code>npm install -g guinea-note</code> to get the <code>guinea</code> command. Without Node.js, download <code>guinea-0.1.5-x86_64-pc-windows-msvc.zip</code> from GitHub Releases, check its SHA-256, unpack it and add the folder to your PATH (<a href="#install-zip">step by step</a>). A winget package, <code>cmm-cmm.GuineaNote</code>, is in review.</p></details>
       <details><summary>How do I install Guinea Note on Linux?</summary>
-        <p>Download <code>guinea-0.1.1-x86_64-unknown-linux-musl.tar.gz</code> and <code>SHA256SUMS</code> from GitHub Releases, check them with <code>sha256sum --ignore-missing -c SHA256SUMS</code>, unpack the archive and copy <code>guinea</code> into <code>~/.local/bin</code> (<a href="#install-linux">step by step</a>). The static binary runs on Debian 11 and 12, Ubuntu 22.04, Alpine 3.20 and other x64 distributions. Versions 0.1.2 to 0.1.4 were released for Windows only, so Linux stays on 0.1.1 for now.</p></details>
+        <p>Download <code>guinea-0.1.5-x86_64-unknown-linux-musl.tar.gz</code> and <code>SHA256SUMS</code> from GitHub Releases, check them with <code>sha256sum --ignore-missing -c SHA256SUMS</code>, unpack the archive and copy <code>guinea</code> into <code>~/.local/bin</code> (<a href="#install-linux">step by step</a>). The static binary runs on Debian 11 and 12, Ubuntu 22.04, Alpine 3.20 and other x64 distributions.</p></details>
       <details><summary>Do I need Rust or Node.js to use Guinea Note?</summary>
         <p>No. The release archives are self-contained native binaries. Node.js 18 or newer is needed only to install through npm, and Rust 1.98 or newer only to build from source with <code>cargo install</code>.</p></details>
       <details><summary>Is Guinea Note free?</summary>
@@ -554,7 +552,7 @@
       <a class="btn btn-ghost" href="https://github.com/cmm-cmm/GuineaNote/releases/latest">All releases</a>
       <a class="btn btn-ghost" href="https://github.com/cmm-cmm/GuineaNote#readme">Read the full guide</a>
     </div>
-    <p class="updated">Version 0.1.4 · released 29 November 2026 · page updated 29 November 2026</p>
+    <p class="updated">Version 0.1.5 · released 3 December 2026 · page updated 3 December 2026</p>
   </div>
 </section>
 </main>

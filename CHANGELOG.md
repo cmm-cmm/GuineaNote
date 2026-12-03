@@ -6,6 +6,13 @@ released.
 
 ## Unreleased
 
+## [0.1.5] — 2026-12-03
+
+### Added
+- Markdown Reader previews local images and renders supported diagrams.
+- Review adds formatted, tree and table views for JSON and JSONL, table
+  and record-card views for CSV and TSV, and structure and tree views for XML.
+
 ### Fixed
 - Saved recovery drafts use the destination filename in the tab bar and tab
   manager, including drafts that never had an original path ([#3]).
@@ -16,6 +23,9 @@ released.
 - Native verification returns a failing exit code for failed checks and
   reports latency from the current run. Release planning stops if the tag
   lookup fails, and release builds run the recovery and Review PTY checks.
+
+### Release
+- Linux x64 static musl archives return alongside Windows x64.
 
 [#3]: https://github.com/cmm-cmm/GuineaNote/issues/3
 
@@ -211,6 +221,7 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.1.5]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.5
 [0.1.4]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.4
 [0.1.3]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.3
 [0.1.2]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.2
