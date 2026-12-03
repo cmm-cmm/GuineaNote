@@ -196,5 +196,8 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.1.4]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.4
+[0.1.3]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.3
+[0.1.2]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.2
 [0.1.1]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.1
 [0.1.0]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.0

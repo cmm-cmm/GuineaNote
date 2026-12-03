@@ -2,17 +2,20 @@
 #
 # Owner decision 15/11/2026: merging to main publishes automatically, but only
 # when the [workspace.package] version in Cargo.toml is new (no vX.Y.Z tag);
-# other merges only run CI. Windows x64 only while the Linux build checks are
-# paused. Steps (docs/RELEASE.md):
-#   plan    -> version, tag missing?, CHANGELOG section present?
-#   check   -> the CI workflow (fmt, Clippy, tests on Windows and Linux)
-#   build   -> build from the commit with --locked, package, check imports,
-#              --version and the PTY smoke test on the archived guinea.exe,
-#              stage npm tarballs, write release notes and winget manifests
-#   publish -> annotated tag, GitHub Release, anonymous SHA256SUMS check,
-#              npm (Trusted Publishing, OIDC: no token is stored)
-#   winget  -> wingetcreate submit, once cmm-cmm.GuineaNote is in winget-pkgs
-#              and the WINGET_TOKEN secret exists; otherwise skipped
+# other merges only run CI. Builds both Windows x64 (static CRT) and Linux x64
+# (static musl). Steps (docs/RELEASE.md):
+#   plan          -> version, tag missing?, CHANGELOG section present?
+#   check         -> the CI workflow (fmt, Clippy, tests on Windows and Linux)
+#   build-windows -> build Windows x64 with --locked, check PE imports,
+#                    --version and the PTY smoke test
+#   build-linux   -> build static Linux x64 musl with --locked, check static
+#                    linkage, --version and the PTY smoke test
+#   package       -> generate third-party notices, pack Windows + Linux archives,
+#                    stage npm tarballs, release notes and winget manifests
+#   publish       -> annotated tag, GitHub Release, anonymous SHA256SUMS check,
+#                    npm (Trusted Publishing, OIDC: no token is stored)
+#   winget        -> wingetcreate submit, once cmm-cmm.GuineaNote is in winget-pkgs
+#                    and the WINGET_TOKEN secret exists; otherwise skipped
 # The website is not deployed here: Cloudflare Workers Builds deploys site/
 # on every push to main (see wrangler.toml).
 # Re-running failed jobs is safe: every publish step skips what already exists.
@@ -81,7 +84,7 @@ jobs:
     if: needs.plan.outputs.build == 'true'
     uses: ./.github/workflows/ci.yml
 
-  build:
+  build-windows:
     name: build (Windows x64)
     needs: [plan, check]
     runs-on: windows-latest
@@ -94,51 +97,142 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
           persist-credentials: false
       - name: Install Rust ${{ env.RUST_TOOLCHAIN }}
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
           rustup default "$RUST_TOOLCHAIN"
           rustc --version
-      - name: Tag the commit locally (the scripts read files at the tag)
-        # Local only (-f moves an existing tag in a dry run); publish pushes it.
-        run: git tag -f "v$VERSION" "$GITHUB_SHA"
       - name: Build
         run: cargo build --workspace --release --locked
-      - name: Third-party notices
-        run: python -X utf8 scripts/release/notices.py
-      - name: Package
-        run: >
-          python -X utf8 scripts/release/package.py --tag "v$VERSION"
-          --windows-dir target/release
-          --notices target/release-notices/THIRD_PARTY_NOTICES.txt
-          --out "target/dist/v$VERSION"
-      - name: Check the archived binaries
+      - name: Check the Windows binaries
         run: |
-          folder="guinea-$VERSION-x86_64-pc-windows-msvc"
-          python -X utf8 -c "import zipfile, sys; zipfile.ZipFile(sys.argv[1]).extractall('target/check')" "target/dist/v$VERSION/$folder.zip"
-          cd "target/check/$folder"
-          python -X utf8 ../../../scripts/release/pe_imports.py guinea.exe guineanote-agent.exe guineanote-mcp.exe
+          python -X utf8 scripts/release/pe_imports.py target/release/guinea.exe target/release/guineanote-agent.exe target/release/guineanote-mcp.exe
           for name in guinea guineanote-agent guineanote-mcp; do
-            printed=$("./$name.exe" --version | tr -d '\r')
+            printed=$("target/release/$name.exe" --version | tr -d '\r')
             echo "$printed"
             [ "$printed" = "$name $VERSION" ] || { echo "::error::$name --version printed '$printed'"; exit 1; }
           done
-      - name: PTY smoke test on the archived guinea.exe
+      - name: PTY smoke test on guinea.exe
         run: |
           python -m pip install --quiet --target target/pty-tools pywinpty==3.1.2 psutil==7.2.2 pyte==0.8.2
-          python -X utf8 scripts/pty_smoke.py --binary "target/check/guinea-$VERSION-x86_64-pc-windows-msvc/guinea.exe"
+          python -X utf8 scripts/pty_smoke.py --binary target/release/guinea.exe
+      - name: Stage Windows binaries
+        run: |
+          mkdir -p target/windows-bin
+          cp target/release/guinea.exe target/release/guineanote-agent.exe target/release/guineanote-mcp.exe target/windows-bin/
+          rustc --version > target/windows-bin/rustc.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-bin-${{ env.VERSION }}
+          path: target/windows-bin
+          if-no-files-found: error
+          retention-days: 7
+
+  build-linux:
+    name: build (Linux x64 musl)
+    needs: [plan, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install musl tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends musl-tools file
+      - name: Install Rust ${{ env.RUST_TOOLCHAIN }} (musl)
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target x86_64-unknown-linux-musl
+          rustup default "$RUST_TOOLCHAIN"
+          rustc --version
+      - name: Build and verify static musl binaries
+        run: |
+          bash scripts/release/linux-musl.sh
+          for name in guinea guineanote-agent guineanote-mcp; do
+            printed=$("target/x86_64-unknown-linux-musl/release/$name" --version | tr -d '\r')
+            echo "$printed"
+            [ "$printed" = "$name $VERSION" ] || { echo "::error::$name --version printed '$printed'"; exit 1; }
+          done
+      - name: PTY smoke test on static Linux guinea
+        run: |
+          python3 -m pip install --quiet --break-system-packages --target target/pty-tools psutil==7.2.2 pyte==0.8.2
+          python3 -X utf8 scripts/pty_smoke.py --binary target/x86_64-unknown-linux-musl/release/guinea
+      - name: Stage Linux binaries
+        run: |
+          mkdir -p target/linux-bin
+          cp target/x86_64-unknown-linux-musl/release/guinea \
+             target/x86_64-unknown-linux-musl/release/guineanote-agent \
+             target/x86_64-unknown-linux-musl/release/guineanote-mcp \
+             target/linux-bin/
+          rustc --version > target/linux-bin/rustc.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-bin-${{ env.VERSION }}
+          path: target/linux-bin
+          if-no-files-found: error
+          retention-days: 7
+
+  package:
+    name: package (Windows + Linux)
+    needs: [plan, build-windows, build-linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-bin-${{ env.VERSION }}
+          path: target/windows-bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-bin-${{ env.VERSION }}
+          path: target/linux-bin
+      - name: Restore executable permissions on Linux binaries
+        run: chmod +x target/linux-bin/guinea target/linux-bin/guineanote-agent target/linux-bin/guineanote-mcp
+      - name: Install Rust ${{ env.RUST_TOOLCHAIN }} (for notices)
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+          cargo fetch --locked
+      - name: Tag the commit locally (the scripts read files at the tag)
+        # Local only (-f moves an existing tag in a dry run); publish pushes it.
+        run: git tag -f "v$VERSION" "$GITHUB_SHA"
+      - name: Third-party notices
+        run: python3 -X utf8 scripts/release/notices.py
+      - name: Package Windows and Linux archives
+        run: >
+          python3 -X utf8 scripts/release/package.py --tag "v$VERSION"
+          --windows-dir target/windows-bin
+          --linux-dir target/linux-bin
+          --notices target/release-notices/THIRD_PARTY_NOTICES.txt
+          --out "target/dist/v$VERSION"
+      - name: Verify packed archives
+        run: |
+          (cd "target/dist/v$VERSION" && sha256sum -c SHA256SUMS)
+          mkdir -p target/check-linux
+          tar -xzf "target/dist/v$VERSION/guinea-$VERSION-x86_64-unknown-linux-musl.tar.gz" -C target/check-linux
+          folder="target/check-linux/guinea-$VERSION-x86_64-unknown-linux-musl"
+          file "$folder/guinea" | grep -Eq "static-pie linked|statically linked"
+          "$folder/guinea" --version
       - name: Stage npm packages, release notes and winget manifests
         run: |
-          python -X utf8 scripts/release/npm.py --tag "v$VERSION" --dist "target/dist/v$VERSION" --out "target/npm/v$VERSION"
-          python -X utf8 scripts/release/winget.py --dist "target/dist/v$VERSION" --date "$(date -u +%F)"
+          python3 -X utf8 scripts/release/npm.py --tag "v$VERSION" --dist "target/dist/v$VERSION" --out "target/npm/v$VERSION"
+          python3 -X utf8 scripts/release/winget.py --dist "target/dist/v$VERSION" --date "$(date -u +%F)"
           out=target/release-out
           mkdir -p "$out/dist" "$out/npm" "$out/winget"
           cp "target/dist/v$VERSION"/* "$out/dist/"
           cp "target/npm/v$VERSION"/*.tgz "target/npm/v$VERSION/npm-manifest.json" "$out/npm/"
           cp "packaging/winget/manifests/c/cmm-cmm/GuineaNote/$VERSION"/*.yaml "$out/winget/"
-          python -X utf8 scripts/release/notes.py --dist "target/dist/v$VERSION" --out "$out/notes.md"
+          python3 -X utf8 scripts/release/notes.py --dist "target/dist/v$VERSION" --out "$out/notes.md"
           ls -R "$out"
       - uses: actions/upload-artifact@v4
         with:
@@ -149,7 +243,7 @@ jobs:
 
   publish:
     name: publish (GitHub Release, npm)
-    needs: [plan, build]
+    needs: [plan, package]
     if: needs.plan.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30

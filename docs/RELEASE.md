@@ -140,17 +140,26 @@ separate decision (npm needs the owner's login).
    nothing). Otherwise `scripts/release/notes.py` requires a
    `## [X.Y.Z]` section in `CHANGELOG.md`.
 2. **check** calls `ci.yml` (fmt, Clippy, tests on Windows and Linux).
-3. **build** (windows-latest) builds the commit with `--locked`, generates
-   notices, packs with `package.py` (Windows only), checks the archived
-   binaries (`pe_imports.py`: no C runtime DLLs; `--version`; `pty_smoke.py`),
-   stages npm tarballs (`npm.py`), winget manifests (`winget.py`) and the
-   release notes, and uploads them as the `release-X.Y.Z` artifact.
-4. **publish** (environment `release`) creates the annotated tag on the
-   commit, the GitHub Release (Latest) with the archive, `SHA256SUMS` and
-   `release-manifest.json`, downloads it anonymously to re-check the sums,
-   then publishes the platform package and the launcher to npm through
+3. **build-windows** (`windows-latest`) and **build-linux** (`ubuntu-latest`)
+   run in parallel: Windows builds with `--locked`, checks PE imports
+   (`pe_imports.py`: no C runtime DLLs), `--version` and `pty_smoke.py`;
+   Linux installs `musl-tools` and `x86_64-unknown-linux-musl`, runs
+   `scripts/release/linux-musl.sh` (static linkage + `--version`) and
+   `pty_smoke.py`.
+4. **package** (`ubuntu-latest`) downloads both binary sets, generates
+   third-party notices (`notices.py`), packs both archives with `package.py`,
+   checks `SHA256SUMS` and static Linux archive extraction, stages both npm
+   platform packages (`@cmm_cmm/guinea-note-win32-x64`,
+   `@cmm_cmm/guinea-note-linux-x64`) plus `guinea-note` (`npm.py`), winget
+   manifests (`winget.py`) and release notes (`notes.py`), and uploads them
+   as the `release-X.Y.Z` artifact. (Note: npm Trusted Publishing needs a
+   Trusted Publisher entry for `@cmm_cmm/guinea-note-linux-x64` as well.)
+5. **publish** (environment `release`) creates the annotated tag on the
+   commit, the GitHub Release (Latest) with the archives, `SHA256SUMS` and
+   `release-manifest.json`, downloads them anonymously to re-check the sums,
+   then publishes the platform packages and the launcher to npm through
    Trusted Publishing (OIDC, npm 11.5.1+, provenance).
-5. **winget** submits the manifests with `wingetcreate submit` (token from
+6. **winget** submits the manifests with `wingetcreate submit` (token from
    the `WINGET_TOKEN` secret), only when `cmm-cmm.GuineaNote` already exists
    in winget-pkgs; otherwise it is skipped with a notice.
 

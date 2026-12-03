@@ -130,9 +130,13 @@ def main():
         "commit": commit,
         "source_date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(stamp)),
         "rustc": {
-            WINDOWS: subprocess.run(["rustc", "--version"], capture_output=True,
-                                    text=True).stdout.strip(),
-            # Written next to the binaries by scripts/release/linux-build.sh.
+            WINDOWS: (
+                (args.windows_dir / "rustc.txt").read_text(encoding="utf-8").strip()
+                if (args.windows_dir / "rustc.txt").is_file()
+                else subprocess.run(["rustc", "--version"], capture_output=True,
+                                    text=True).stdout.strip()
+            ),
+            # Written next to the binaries by scripts/release/linux-build.sh or release.yml.
             **({LINUX: (args.linux_dir / "rustc.txt").read_text(encoding="utf-8").strip()}
                if args.linux_dir else {}),
         },
