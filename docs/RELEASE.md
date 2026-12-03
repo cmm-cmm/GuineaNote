@@ -82,7 +82,8 @@ not). Channels that need popularity or long reviews wait.
    environment `release`) to both `guinea-note` and
    `@cmm_cmm/guinea-note-win32-x64`; create a classic token with the
    `public_repo` scope and store it as the `WINGET_TOKEN` repository secret.
-   Without them the npm step fails and the winget step is skipped.
+   A missing Trusted Publisher affects its npm package. Winget checks its
+   own secret and package registration separately.
 3. **Linux:** resume Docker/WSL, run `scripts/linux/run.sh` and the musl
    build, then add the Linux build to `release.yml` (and its npm package).
 4. Update the README install section only after each channel works.
@@ -164,10 +165,12 @@ separate decision (npm needs the owner's login).
    Trusted Publisher entry for `@cmm_cmm/guinea-note-linux-x64` as well.)
 5. **publish** (environment `release`) creates the annotated tag on the
    commit, the GitHub Release (Latest) with the archives, `SHA256SUMS` and
-   `release-manifest.json`, downloads them anonymously to re-check the sums,
-   then publishes the platform packages and the launcher to npm through
-   Trusted Publishing (OIDC, npm 11.5.1+, provenance).
-6. **winget** submits the manifests with `wingetcreate submit` (token from
+   `release-manifest.json` and downloads them anonymously to re-check the sums.
+6. **publish npm** runs one job per package through Trusted Publishing.
+   The launcher waits for at least one matching platform package to become
+   visible on npm. Automated releases skip an unregistered Linux package.
+   The Windows package and launcher can publish while Linux is deferred.
+7. **winget** submits the manifests with `wingetcreate submit` (token from
    the `WINGET_TOKEN` secret), only when `cmm-cmm.GuineaNote` already exists
    in winget-pkgs; otherwise it is skipped with a notice.
 
@@ -181,6 +184,25 @@ Pages, `guinea-note`, Deployments.
 Every publish step skips what already exists, so "Re-run failed jobs" is
 safe. **Run workflow** with `dry_run` (the default) builds and checks any
 branch without tagging or publishing.
+
+### Publish selected npm packages for an existing release
+
+Dispatch the same `release.yml` workflow on `main` with `dry_run=false`,
+the released version and the run ID that produced its `release-X.Y.Z`
+artifact. Choose `windows-and-launcher`, `windows`, `launcher` or `linux`.
+The jobs compare the staged release manifest with the public one and
+publish the selected tarballs. They skip versions already visible on npm.
+
+```sh
+gh workflow run release.yml --ref main -f dry_run=false \
+  -f npm_version=0.1.5 -f npm_source_run=47052253386 -f npm_target=windows-and-launcher
+```
+
+For the first Linux publication, an npm maintainer with access to
+`@cmm_cmm` can publish the Linux tarball from that artifact and configure
+Trusted Publishing for the package. The launcher pins the Linux package as
+an optional dependency, so it can resolve the matching version once npm
+makes that package available.
 
 To release: on `dev`, bump the version (`Cargo.toml`, `Cargo.lock`), add the
 CHANGELOG section, update the website (`site/index.html`, `site/vi/index.html`,

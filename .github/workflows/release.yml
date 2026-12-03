@@ -12,8 +12,8 @@
 #                    linkage, --version and the PTY smoke, recovery and Review tests
 #   package       -> generate third-party notices, pack Windows + Linux archives,
 #                    stage npm tarballs, release notes and winget manifests
-#   publish       -> annotated tag, GitHub Release, anonymous SHA256SUMS check,
-#                    npm (Trusted Publishing, OIDC: no token is stored)
+#   publish       -> annotated tag, GitHub Release, anonymous SHA256SUMS check
+#   publish-npm   -> independent npm jobs via Trusted Publishing
 #   winget        -> wingetcreate submit, once cmm-cmm.GuineaNote is in winget-pkgs
 #                    and the WINGET_TOKEN secret exists; otherwise skipped
 # The website is not deployed here: Cloudflare Workers Builds deploys site/
@@ -32,6 +32,17 @@ on:
         description: "Build and check only; never tag or publish"
         type: boolean
         default: true
+      npm_version:
+        description: "Already released version to publish on npm, without v"
+        type: string
+      npm_source_run:
+        description: "Release workflow run ID containing the staged npm tarballs"
+        type: string
+      npm_target:
+        description: "Packages to publish from that run"
+        type: choice
+        default: windows-and-launcher
+        options: [windows-and-launcher, windows, linux, launcher]
 
 permissions:
   contents: read
@@ -47,22 +58,53 @@ env:
 jobs:
   plan:
     name: plan
-    if: github.ref == 'refs/heads/main' || inputs.dry_run
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.plan.outputs.version }}
       release: ${{ steps.plan.outputs.release }}
       build: ${{ steps.plan.outputs.build }}
+      npm_run: ${{ steps.plan.outputs.npm_run }}
+      npm_targets: ${{ steps.plan.outputs.npm_targets }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - id: plan
-        name: Is this version new?
+        name: Plan release or npm publication
         shell: bash
         env:
           DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+          NPM_VERSION: ${{ inputs.npm_version }}
+          NPM_SOURCE_RUN: ${{ inputs.npm_source_run }}
+          NPM_TARGET: ${{ inputs.npm_target }}
         run: |
+          if [ -n "$NPM_VERSION$NPM_SOURCE_RUN" ]; then
+            if [[ "$GITHUB_REF" != refs/heads/main || "$DRY_RUN" != false ||
+                  ! "$NPM_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || ! "$NPM_SOURCE_RUN" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::npm publication needs main, dry_run=false, a release version and a source run ID"
+              exit 1
+            fi
+            case "$NPM_TARGET" in
+              windows-and-launcher) npm_targets='["windows","launcher"]' ;;
+              windows) npm_targets='["windows"]' ;;
+              linux) npm_targets='["linux"]' ;;
+              launcher) npm_targets='["launcher"]' ;;
+              *) echo "::error::Unknown npm package selection"; exit 1 ;;
+            esac
+            {
+              echo "version=$NPM_VERSION"
+              echo "npm_run=$NPM_SOURCE_RUN"
+              echo "npm_targets=$npm_targets"
+              echo "release=false"
+              echo "build=false"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$GITHUB_REF" != refs/heads/main && "$DRY_RUN" != true ]]; then
+            echo "::error::Publishing requires main"
+            exit 1
+          fi
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
           echo "version=$version" >> "$GITHUB_OUTPUT"
           python3 -X utf8 scripts/release/notes.py --version "$version"
@@ -83,6 +125,7 @@ jobs:
           fi
           echo "release=$release" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo 'npm_targets=["windows","linux","launcher"]' >> "$GITHUB_OUTPUT"
 
   check:
     needs: plan
@@ -252,7 +295,7 @@ jobs:
           retention-days: 90
 
   publish:
-    name: publish (GitHub Release, npm)
+    name: publish (GitHub Release)
     needs: [plan, package]
     if: needs.plan.outputs.release == 'true'
     runs-on: ubuntu-latest
@@ -260,7 +303,6 @@ jobs:
     environment: release
     permissions:
       contents: write
-      id-token: write
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       GH_TOKEN: ${{ github.token }}
@@ -300,6 +342,55 @@ jobs:
           sha256sum -c SHA256SUMS
           curl -fsSLO "$base/release-manifest.json"
           cmp release-manifest.json ../out/dist/release-manifest.json
+  publish-npm:
+    name: publish npm (${{ matrix.target }})
+    needs: [plan, publish]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' &&
+        (needs.publish.result == 'success' ||
+        (needs.publish.result == 'skipped' && needs.plan.outputs.npm_run != '')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.npm_targets || '["windows","linux","launcher"]') }}
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      SOURCE_RUN: ${{ needs.plan.outputs.npm_run || github.run_id }}
+      NPM_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-${{ env.VERSION }}
+          path: out
+          run-id: ${{ env.SOURCE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Match the artifact to the public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > source-run.json
+          python3 - <<'PY'
+          import json
+          with open("source-run.json") as file:
+              run = json.load(file)
+          with open("out/dist/release-manifest.json") as file:
+              manifest = json.load(file)
+          if (run["path"] != ".github/workflows/release.yml" or run["head_branch"] != "main"
+                  or run["head_sha"] != manifest["commit"]):
+              raise SystemExit("Artifact must come from the release workflow on main at the released commit")
+          PY
+          curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/release-manifest.json" -o public-manifest.json
+          cmp public-manifest.json out/dist/release-manifest.json
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -308,25 +399,14 @@ jobs:
         run: |
           npm install -g "npm@>=11.5.1 <12"
           npm --version
-      - name: Publish to npm (platform packages first, then the launcher)
+      - name: Publish selected npm package
         run: |
-          publish() {
-            name=$(tar -xOzf "$1" package/package.json | python3 -c 'import json, sys; print(json.load(sys.stdin)["name"])')
-            if [ "$(npm view "$name@$VERSION" version 2> /dev/null)" = "$VERSION" ]; then
-              echo "$name@$VERSION is already on npm"
-            else
-              npm publish "$1" --access public
-            fi
-          }
-          for tgz in out/npm/*.tgz; do
-            case "$(basename "$tgz")" in guinea-note-[0-9]*) ;; *) publish "$tgz" ;; esac
-          done
-          publish out/npm/guinea-note-"$VERSION".tgz
-      - name: npm registry state
-        run: |
-          # npm may hold new versions for review and serve a 0.0.0-stage
-          # placeholder for a while; this only reports what the registry has.
-          npm view guinea-note dist-tags versions --json || true
+          args=()
+          if [ "$SOURCE_RUN" = "$GITHUB_RUN_ID" ]; then
+            args+=(--defer-unregistered-linux)
+          fi
+          python3 -X utf8 scripts/release/npm_publish.py "$NPM_TARGET" \
+            --version "$VERSION" --artifacts out "${args[@]}"
 
   winget:
     name: winget (wingetcreate)
