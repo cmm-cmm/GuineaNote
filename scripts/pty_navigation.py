@@ -36,6 +36,7 @@ def main():
     parser.add_argument('--unprepared-runs',type=int,default=4)
     parser.add_argument('--affinity',help='comma-separated CPU indices for the editor process')
     parser.add_argument('--fixtures',help='comma-separated fixture labels to run')
+    parser.add_argument('--report', type=Path, help='also write JSON to this path')
     args=parser.parse_args()
     assert args.cold_runs>0
     completions=[]
@@ -133,10 +134,13 @@ def main():
                   'profile':'release','trace_enabled':args.trace,'affinity':args.affinity,
                   'fixtures':[f[0] for f in fixtures],
                   'limits':['First process/category is not cold OS disk cache','Main-loop receipt after decode, not adapter queue or pixels','Finite samples; no universal SLA']}
-        (trace_dir/'report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+        report_json = json.dumps(report, indent=2)
+        (trace_dir/'report.json').write_text(report_json, encoding='utf-8')
+        if args.report is not None:
+            args.report.write_text(report_json, encoding='utf-8')
         (ROOT/'target/navigation-latest-path.txt').write_text(str(trace_dir),encoding='utf-8')
-        (ROOT / "target/navigation-responsiveness.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-        print(json.dumps(report, indent=2))
+        (ROOT / "target/navigation-responsiveness.json").write_text(report_json, encoding="utf-8")
+        print(report_json)
         assert not any(t['dropped_samples'] for t in traces),'Dropped trace rows'
         if not args.record_only:
             assert not report["failures"] and not investigations, "Navigation response >50 ms requires investigation"

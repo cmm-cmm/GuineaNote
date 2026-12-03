@@ -3,6 +3,7 @@
 Only owned temporary source/preferences/recovery files are touched.
 Requires the same optional PTY tools as pty_smoke.py and a release build.
 """
+import argparse
 import json
 import os
 from pathlib import Path
@@ -26,10 +27,10 @@ def wait_checkpoint(ui, root, payload, previous=()):
     raise AssertionError("No committed checkpoint containing the exact draft")
 
 
-def crash(ui):
+def crash(ui, binary):
     import psutil
     editor = next(p for p in psutil.Process(ui.pid).children(recursive=True)
-                  if p.name().casefold() == BINARY.name.casefold())
+                  if p.name().casefold() == binary.name.casefold())
     editor.kill()
     editor.wait(timeout=10)
     # The forced kill intentionally bypasses the editor's normal cleanup.
@@ -38,6 +39,9 @@ def crash(ui):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, default=BINARY)
+    binary = parser.parse_args().binary.resolve()
     results = []
     with tempfile.TemporaryDirectory(prefix="guineanote-recovery-") as directory:
         root = Path(directory)
@@ -51,7 +55,7 @@ def main():
             recovery = case / "recovery"
             preferences = case / "preferences.toml"
             env = {"GUINEANOTE_RECOVERY_DIR": str(recovery), "NO_COLOR": "1"}
-            args = [str(BINARY), "--language", locale]
+            args = [str(binary), "--language", locale]
             ui = Session([*args, *([str(source)] if has_source else [])],
                          preferences_path=preferences, env=env)
             try:
@@ -66,7 +70,7 @@ def main():
                 wait_checkpoint(ui, recovery, payload)
                 if has_source:
                     assert source.read_bytes() == original
-                crash(ui)
+                crash(ui, binary)
                 ui = None
                 changed = b"external changes after crash\r\n"
                 if has_source:
@@ -79,7 +83,7 @@ def main():
                 wait_checkpoint(ui, recovery, payload, previous)
                 if has_source:
                     assert source.read_bytes() == changed
-                crash(ui)
+                crash(ui, binary)
                 ui = Session(args, preferences_path=preferences, env=env)
                 ui.wait("draft original")
                 saved = case / "saved.txt"
@@ -102,13 +106,18 @@ def main():
                 # filename in the editor header alone does not verify #3.
                 ui.wait_until(lambda rows: any("saved.txt" in row and " x " in row for row in rows))
                 ui.send("\x10")
-                ui.wait("OPEN TABS" if locale == "en" else "QUẢN LÝ THẺ")
+                manager = "OPEN TABS" if locale == "en" else "QUẢN LÝ THẺ"
+                ui.wait(manager)
                 ui.send("saved.txt")
+                ui.wait("› saved.txt")
                 manager_status = "SAVED" if locale == "en" else "ĐÃ LƯU"
                 ui.wait_until(lambda rows: any(
                     "saved.txt" in row and manager_status in row for row in rows
                 ))
                 ui.send("\x1b")
+                # On a native PTY, an immediate Ctrl+Q can be decoded as
+                # Alt+Ctrl+Q while the terminal disambiguates Escape.
+                ui.wait_until(lambda rows: not any(manager in row for row in rows))
                 ui.send("\x11")
                 ui.wait("TERM_STATE_OK")
                 ui.wait("CHILD_EXIT=0")

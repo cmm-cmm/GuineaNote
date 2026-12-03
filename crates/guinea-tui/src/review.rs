@@ -1172,6 +1172,53 @@ mod tests {
     }
 
     #[test]
+    fn sparse_json_tables_keep_late_columns_and_rows_reachable() {
+        let keys = (0..129)
+            .map(|col| format!(r#""k{col:03}":"value{col:03}""#))
+            .collect::<Vec<_>>()
+            .join(",");
+        let first = format!("{{{keys}}}");
+        let last = r#"{"k127":"late"}"#;
+        let overflow = r#"{"k127":"past-row-limit"}"#;
+        let array = format!("[{first},{}{last},{overflow}]", "{},".repeat(9_998));
+        let jsonl = format!("{first}\n{}{last}\n{overflow}", "{}\n".repeat(9_998));
+        let object = format!(r#"{{"items":{array}}}"#);
+        for (text, filename) in [
+            (&array, "items.json"),
+            (&jsonl, "items.jsonl"),
+            (&object, "nested.json"),
+        ] {
+            let rendered = render_content(
+                text,
+                Language::Json,
+                Some(std::path::Path::new(filename)),
+                80,
+                Theme::new(false),
+                Locale::En,
+                127,
+                DataView::Table,
+            )
+            .unwrap();
+            assert_eq!(rendered.outline.len(), 128);
+            assert_eq!(rendered.outline[127].column, Some(127));
+            let rows: Vec<String> = rendered
+                .lines
+                .iter()
+                .map(|line| {
+                    line.spans
+                        .iter()
+                        .map(|span| span.content.as_ref())
+                        .collect()
+                })
+                .collect();
+            assert!(rows.iter().any(|row| row.contains("value127")));
+            assert!(rows.iter().any(|row| row.contains("│     2 │ ·")));
+            assert!(rows.iter().any(|row| row.contains("│ 10000 │ late")));
+            assert!(!rows.iter().any(|row| row.starts_with("│ 10001 │")));
+        }
+    }
+
+    #[test]
     fn csv_review_infers_types_renders_boxed_table_cards_and_column_outline() {
         let csv = "id,name,score,ok,date,note\n1,An,9.5,true,2026-11-29,\"line one\nline two\"\n2,Bình,8,false,2026-12-01,\n";
         let table = render_content(
@@ -1225,7 +1272,7 @@ mod tests {
 
     #[test]
     fn xml_review_renders_summary_colorized_structure_tree_and_outline() {
-        let xml = "<?xml version=\"1.0\"?>\n<!-- demo -->\n<catalog xmlns:app=\"https://example.com\">\n  <book id=\"b1\"><title>Guinea</title><note><![CDATA[a < b]]></note></book>\n  <empty/>\n</catalog>";
+        let xml = "<?xml version=\"1.0\"?>\n<?demo before?>\n<!-- demo -->\n<catalog xmlns:app=\"https://example.com\">\n  <book id=\"b1\"><title>Guinea</title><note><![CDATA[a < b]]>&amp;</note></book>\n  <empty/>\n</catalog>\n<!-- after --><?demo after?>";
         let structure = render_content(
             xml,
             Language::Xml,
@@ -1273,5 +1320,35 @@ mod tests {
         assert!(tree_text.contains("├─ title: Guinea"));
         assert!(tree_text.contains("book [id=b1]"));
         assert!(tree_text.contains("CDATA: a < b"));
+    }
+
+    #[test]
+    fn xml_review_rejects_content_outside_the_root() {
+        for (xml, invalid_content) in [
+            ("<![CDATA[outside]]><root/>", "CDATA"),
+            ("<root/><![CDATA[]]>", "CDATA"),
+            ("&#32;<root/>", "entity reference"),
+            ("<root/>&amp;", "entity reference"),
+            ("<root/>\u{a0}", "text"),
+        ] {
+            for view in [DataView::Primary, DataView::Tree] {
+                let error = render_content(
+                    xml,
+                    Language::Xml,
+                    None,
+                    100,
+                    Theme::new(false),
+                    Locale::En,
+                    0,
+                    view,
+                )
+                .err()
+                .expect("content outside the XML root must fail");
+                assert_eq!(
+                    error,
+                    format!("XML: {invalid_content} outside the root element")
+                );
+            }
+        }
     }
 }

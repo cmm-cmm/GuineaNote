@@ -10,6 +10,12 @@ released.
 - Saved recovery drafts use the destination filename in the tab bar and tab
   manager, including drafts that never had an original path ([#3]).
 - Markdown previews resolve relative images from the new location after Save As.
+- JSON and JSONL tables render sparse records without allocating a cell for
+  every empty field.
+- XML Review rejects CDATA and entity references outside the root element.
+- Native verification returns a failing exit code for failed checks and
+  reports latency from the current run. Release planning stops if the tag
+  lookup fails, and release builds run the recovery and Review PTY checks.
 
 [#3]: https://github.com/cmm-cmm/GuineaNote/issues/3
 

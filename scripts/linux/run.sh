@@ -18,4 +18,3 @@ MSYS_NO_PATHCONV=1 docker run --rm \
   -v "$HOST/target/linux-out:/out" \
   -v "$HOST/scripts/linux:/scripts:ro" \
   guinea-linux-verify bash -c 'tr -d "\r" < /scripts/verify.sh > /tmp/verify.sh && bash /tmp/verify.sh'
-cat target/linux-out/summary.txt

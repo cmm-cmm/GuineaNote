@@ -7,9 +7,9 @@
 #   plan          -> version, tag missing?, CHANGELOG section present?
 #   check         -> the CI workflow (fmt, Clippy, tests on Windows and Linux)
 #   build-windows -> build Windows x64 with --locked, check PE imports,
-#                    --version and the PTY smoke test
+#                    --version and the PTY smoke, recovery and Review tests
 #   build-linux   -> build static Linux x64 musl with --locked, check static
-#                    linkage, --version and the PTY smoke test
+#                    linkage, --version and the PTY smoke, recovery and Review tests
 #   package       -> generate third-party notices, pack Windows + Linux archives,
 #                    stage npm tarballs, release notes and winget manifests
 #   publish       -> annotated tag, GitHub Release, anonymous SHA256SUMS check,
@@ -73,6 +73,11 @@ jobs:
             release=false; build=false
             echo "::notice::v$version is already tagged; nothing to publish"
           else
+            status=$?
+            if [ "$status" -ne 2 ]; then
+              echo "::error::Could not look up tag v$version on origin (git exit $status)"
+              exit "$status"
+            fi
             release=true; build=true
             echo "::notice::publishing v$version from ${GITHUB_SHA::7}"
           fi
@@ -113,10 +118,12 @@ jobs:
             echo "$printed"
             [ "$printed" = "$name $VERSION" ] || { echo "::error::$name --version printed '$printed'"; exit 1; }
           done
-      - name: PTY smoke test on guinea.exe
+      - name: PTY checks on guinea.exe
         run: |
           python -m pip install --quiet --target target/pty-tools pywinpty==3.1.2 psutil==7.2.2 pyte==0.8.2
           python -X utf8 scripts/pty_smoke.py --binary target/release/guinea.exe
+          python -X utf8 scripts/pty_recovery.py --binary target/release/guinea.exe
+          python -X utf8 scripts/pty_review_media_data.py --binary target/release/guinea.exe
       - name: Stage Windows binaries
         run: |
           mkdir -p target/windows-bin
@@ -157,10 +164,13 @@ jobs:
             echo "$printed"
             [ "$printed" = "$name $VERSION" ] || { echo "::error::$name --version printed '$printed'"; exit 1; }
           done
-      - name: PTY smoke test on static Linux guinea
+      - name: PTY checks on static Linux guinea
         run: |
           python3 -m pip install --quiet --break-system-packages --target target/pty-tools psutil==7.2.2 pyte==0.8.2
-          python3 -X utf8 scripts/pty_smoke.py --binary target/x86_64-unknown-linux-musl/release/guinea
+          binary=target/x86_64-unknown-linux-musl/release/guinea
+          python3 -X utf8 scripts/pty_smoke.py --binary "$binary"
+          python3 -X utf8 scripts/pty_recovery.py --binary "$binary"
+          python3 -X utf8 scripts/pty_review_media_data.py --binary "$binary"
       - name: Stage Linux binaries
         run: |
           mkdir -p target/linux-bin

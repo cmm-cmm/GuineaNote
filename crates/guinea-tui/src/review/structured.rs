@@ -11,11 +11,14 @@ use ratatui::{
     style::{Color, Modifier, Style},
     text::{Line, Span},
 };
-use std::collections::{BTreeSet, HashMap};
+use serde_json::Value;
+use std::{borrow::Cow, collections::BTreeSet};
 
 const MAX_OUTLINE: usize = 2000;
 const MAX_TREE_DEPTH: usize = 48;
 const MAX_TABLE_SAMPLE: usize = 256;
+const MAX_JSON_TABLE_ROWS: usize = 10_000;
+const MAX_JSON_TABLE_COLUMNS: usize = 128;
 
 fn fg(color: Color) -> Style {
     Style::default().fg(color)
@@ -91,81 +94,109 @@ fn json_value_summary(value: &serde_json::Value) -> (String, bool) {
     }
 }
 
-fn json_cell_text(value: Option<&serde_json::Value>) -> String {
+fn json_cell_text(value: Option<&Value>) -> Cow<'_, str> {
     match value {
         None | Some(serde_json::Value::Null) => "·".into(),
-        Some(serde_json::Value::Bool(b)) => b.to_string(),
-        Some(serde_json::Value::Number(n)) => n.to_string(),
-        Some(serde_json::Value::String(s)) => s.clone(),
-        Some(serde_json::Value::Array(a)) => format!("[{}]", a.len()),
-        Some(serde_json::Value::Object(m)) => format!("{{{}}}", m.len()),
+        Some(Value::Bool(true)) => "true".into(),
+        Some(Value::Bool(false)) => "false".into(),
+        Some(Value::Number(n)) => n.to_string().into(),
+        Some(Value::String(s)) => s.as_str().into(),
+        Some(Value::Array(a)) => format!("[{}]", a.len()).into(),
+        Some(Value::Object(m)) => format!("{{{}}}", m.len()).into(),
     }
 }
 
-fn json_tabular_rows(value: &serde_json::Value) -> Option<(Vec<String>, Vec<Vec<String>>)> {
+fn render_json_table(writer: &mut Writer, value: &Value, theme: Theme, column: usize) -> bool {
     let items = match value {
-        serde_json::Value::Array(arr) if !arr.is_empty() => arr.as_slice(),
-        serde_json::Value::Object(map) => {
-            // If an object has a single primary array of objects (e.g. {"items": [...]}),
-            // expose it cleanly in Table mode too; otherwise tabulate key/type/value pairs.
-            if let Some(arr) = map.values().find_map(|v| {
-                v.as_array()
-                    .filter(|a| !a.is_empty() && a.iter().all(|x| x.is_object()))
-            }) {
-                arr.as_slice()
+        Value::Array(items) => items,
+        Value::Object(map) => {
+            // Prefer the first array of objects. Other objects get key/type/value rows.
+            if let Some(items) = map
+                .values()
+                .filter_map(Value::as_array)
+                .find(|items| !items.is_empty() && items.iter().all(Value::is_object))
+            {
+                items
             } else {
-                let headers = vec!["key".into(), "type".into(), "value".into()];
-                let rows = map
-                    .iter()
-                    .take(10_000)
-                    .map(|(k, v)| {
-                        let kind = match v {
-                            serde_json::Value::Null => "null",
-                            serde_json::Value::Bool(_) => "bool",
-                            serde_json::Value::Number(_) => "number",
-                            serde_json::Value::String(_) => "string",
-                            serde_json::Value::Array(_) => "array",
-                            serde_json::Value::Object(_) => "object",
-                        };
-                        vec![k.clone(), kind.into(), json_cell_text(Some(v))]
-                    })
-                    .collect();
-                return Some((headers, rows));
+                let entries: Vec<_> = map.iter().take(MAX_JSON_TABLE_ROWS).collect();
+                render_boxed_table(
+                    writer,
+                    "JSON",
+                    &["key", "type", "value"],
+                    entries.len(),
+                    |row, col| {
+                        let (key, value) = entries[row];
+                        match col {
+                            0 => key.as_str().into(),
+                            1 => match value {
+                                Value::Null => "null",
+                                Value::Bool(_) => "bool",
+                                Value::Number(_) => "number",
+                                Value::String(_) => "string",
+                                Value::Array(_) => "array",
+                                Value::Object(_) => "object",
+                            }
+                            .into(),
+                            _ => json_cell_text(Some(value)),
+                        }
+                    },
+                    theme,
+                    column,
+                );
+                return true;
             }
         }
-        _ => return None,
+        _ => return false,
     };
-
-    if !items.iter().all(|v| v.is_object()) {
-        return None;
+    if !items.iter().all(Value::is_object) {
+        return false;
     }
-    let mut columns: Vec<String> = Vec::new();
-    let mut seen: HashMap<String, usize> = HashMap::new();
-    for item in items.iter().take(MAX_TABLE_SAMPLE) {
-        if let Some(map) = item.as_object() {
-            for k in map.keys() {
-                if !seen.contains_key(k) && columns.len() < 128 {
-                    seen.insert(k.clone(), columns.len());
-                    columns.push(k.clone());
+    render_json_records_table(
+        writer,
+        "JSON",
+        items.len(),
+        |row| &items[row],
+        theme,
+        column,
+    )
+}
+
+fn render_json_records_table<'a>(
+    writer: &mut Writer,
+    format_name: &str,
+    row_count: usize,
+    record: impl Fn(usize) -> &'a Value,
+    theme: Theme,
+    column: usize,
+) -> bool {
+    let row_count = row_count.min(MAX_JSON_TABLE_ROWS);
+    let mut columns = Vec::new();
+    let mut seen = BTreeSet::new();
+    'sample: for row in 0..row_count.min(MAX_TABLE_SAMPLE) {
+        if let Some(map) = record(row).as_object() {
+            for key in map.keys().map(String::as_str) {
+                if seen.insert(key) {
+                    columns.push(key);
+                    if columns.len() == MAX_JSON_TABLE_COLUMNS {
+                        break 'sample;
+                    }
                 }
             }
         }
     }
     if columns.is_empty() {
-        return None;
+        return false;
     }
-    let mut rows = Vec::with_capacity(items.len().min(10_000));
-    for item in items.iter().take(10_000) {
-        let Some(map) = item.as_object() else {
-            continue;
-        };
-        let row = columns
-            .iter()
-            .map(|col| json_cell_text(map.get(col)))
-            .collect();
-        rows.push(row);
-    }
-    Some((columns, rows))
+    render_boxed_table(
+        writer,
+        format_name,
+        &columns,
+        row_count,
+        |row, col| json_cell_text(record(row).get(columns[col])),
+        theme,
+        column,
+    );
+    true
 }
 
 fn push_json_tree(
@@ -313,18 +344,21 @@ pub(super) fn json(
         writer.row(Line::styled(clipped(&header, writer.width), title));
         writer.blank();
 
-        if view == DataView::Table {
-            let arr = serde_json::Value::Array(
-                records
-                    .iter()
-                    .take(10_000)
-                    .map(|(_, v)| v.clone())
-                    .collect(),
-            );
-            if let Some((cols, rows)) = json_tabular_rows(&arr) {
-                render_boxed_table(writer, "JSONL", &cols, &rows, theme, column);
-                return Ok(());
-            }
+        if view == DataView::Table
+            && records
+                .iter()
+                .take(MAX_JSON_TABLE_ROWS)
+                .all(|(_, value)| value.is_object())
+            && render_json_records_table(
+                writer,
+                "JSONL",
+                records.len(),
+                |row| &records[row].1,
+                theme,
+                column,
+            )
+        {
+            return Ok(());
         }
 
         for (record_no, value) in &records {
@@ -397,8 +431,7 @@ pub(super) fn json(
             fg(theme.secondary),
         ));
         writer.blank();
-        if let Some((cols, rows)) = json_tabular_rows(&value) {
-            render_boxed_table(writer, "JSON", &cols, &rows, theme, column);
+        if render_json_table(writer, &value, theme, column) {
             return Ok(());
         }
         writer.row(Line::styled(
@@ -571,20 +604,18 @@ fn merge_kind(a: ColumnKind, b: ColumnKind) -> ColumnKind {
     }
 }
 
-fn infer_columns(headers: &[String], rows: &[Vec<String>]) -> Vec<(ColumnKind, usize)> {
-    let count = headers.len();
-    let mut kinds = vec![ColumnKind::Empty; count];
-    let mut filled = vec![0usize; count];
-    let sample_n = rows.len().min(MAX_TABLE_SAMPLE);
-    for row in rows.iter().take(sample_n) {
-        for (i, val) in row.iter().take(count).enumerate() {
-            if !val.trim().is_empty() {
-                filled[i] += 1;
-            }
-            kinds[i] = merge_kind(kinds[i], classify_cell(val));
-        }
-    }
-    kinds.into_iter().zip(filled).collect()
+fn infer_columns<'a>(
+    count: usize,
+    row_count: usize,
+    cell_at: impl Fn(usize, usize) -> Cow<'a, str>,
+) -> Vec<ColumnKind> {
+    (0..count)
+        .map(|col| {
+            (0..row_count.min(MAX_TABLE_SAMPLE)).fold(ColumnKind::Empty, |kind, row| {
+                merge_kind(kind, classify_cell(&cell_at(row, col)))
+            })
+        })
+        .collect()
 }
 
 fn cell_aligned(text: &str, width: usize, right: bool) -> String {
@@ -599,11 +630,12 @@ fn cell_aligned(text: &str, width: usize, right: bool) -> String {
     }
 }
 
-fn render_boxed_table(
+fn render_boxed_table<'a>(
     writer: &mut Writer,
     format_name: &str,
-    headers: &[String],
-    rows: &[Vec<String>],
+    headers: &[impl AsRef<str>],
+    row_count: usize,
+    cell_at: impl Fn(usize, usize) -> Cow<'a, str>,
     theme: Theme,
     column: usize,
 ) {
@@ -612,13 +644,16 @@ fn render_boxed_table(
     if count == 0 {
         return;
     }
-    let stats = infer_columns(headers, rows);
+    let stats = infer_columns(count, row_count, &cell_at);
     // Populate column outline so Alt+M / Tab jumps horizontally to any column!
     for (idx, name) in headers.iter().enumerate().take(MAX_OUTLINE) {
-        let kind = stats[idx].0.tag();
+        let kind = stats[idx].tag();
         writer.outline.push(OutlineEntry {
             level: 1,
-            title: clipped(&format!("{}. {} ({kind})", idx + 1, safe(name)), 120),
+            title: clipped(
+                &format!("{}. {} ({kind})", idx + 1, safe(name.as_ref())),
+                120,
+            ),
             row: 0,
             column: Some(idx),
         });
@@ -626,7 +661,7 @@ fn render_boxed_table(
 
     let col_start = column.min(count.saturating_sub(1));
     let style = bold(theme.accent);
-    let idx_w = rows.len().max(1).to_string().len().max(3);
+    let idx_w = row_count.max(1).to_string().len().max(3);
     // Compute optimal widths for visible columns starting at `col_start`
     let avail = writer.width.saturating_sub(idx_w + 5);
     let mut widths: Vec<usize> = Vec::new();
@@ -635,12 +670,12 @@ fn render_boxed_table(
         if widths.len() >= 12 {
             break;
         }
-        let mut w = Line::from(safe(header).as_str()).width().clamp(3, 36);
-        for row in rows.iter().take(MAX_TABLE_SAMPLE) {
-            if let Some(val) = row.get(col_idx) {
-                let vw = Line::from(safe(val).as_str()).width();
-                w = w.max(vw.min(36));
-            }
+        let mut w = Line::from(safe(header.as_ref()).as_str())
+            .width()
+            .clamp(3, 36);
+        for row in 0..row_count.min(MAX_TABLE_SAMPLE) {
+            let vw = Line::from(safe(&cell_at(row, col_idx)).as_str()).width();
+            w = w.max(vw.min(36));
         }
         let needed = w + 3; // " │ "
         if !widths.is_empty() && used + needed > avail {
@@ -704,7 +739,7 @@ fn render_boxed_table(
     ];
     for (off, &w) in widths.iter().enumerate() {
         let col_idx = col_start + off;
-        let text = cell(&headers[col_idx], w);
+        let text = cell(headers[col_idx].as_ref(), w);
         hspans.push(Span::raw(" "));
         hspans.push(Span::styled(text, style));
         hspans.push(Span::styled(" │", fg(theme.line)));
@@ -722,7 +757,7 @@ fn render_boxed_table(
     ];
     for (off, &w) in widths.iter().enumerate() {
         let col_idx = col_start + off;
-        let tag = stats[col_idx].0.tag();
+        let tag = stats[col_idx].tag();
         tspans.push(Span::raw(" "));
         tspans.push(Span::styled(cell(tag, w), fg(theme.faint)));
         tspans.push(Span::styled(" │", fg(theme.line)));
@@ -738,7 +773,7 @@ fn render_boxed_table(
     ));
 
     // Data rows
-    for (row_idx, row) in rows.iter().enumerate() {
+    for row_idx in 0..row_count {
         if writer.full() {
             break;
         }
@@ -754,19 +789,19 @@ fn render_boxed_table(
         ];
         for (off, &w) in widths.iter().enumerate() {
             let col_idx = col_start + off;
-            let raw = row.get(col_idx).map(String::as_str).unwrap_or("");
-            let kind = stats[col_idx].0;
+            let raw = cell_at(row_idx, col_idx);
+            let kind = stats[col_idx];
             let (display, color) = if raw.trim().is_empty() {
                 (cell("·", w), theme.faint)
             } else {
-                let cell_kind = classify_cell(raw);
+                let cell_kind = classify_cell(&raw);
                 let color = match cell_kind {
                     ColumnKind::Integer | ColumnKind::Number => theme.warm,
                     ColumnKind::Boolean => theme.keyword,
                     ColumnKind::Date => theme.secondary,
                     _ => theme.text,
                 };
-                (cell_aligned(raw, w, kind.numeric()), color)
+                (cell_aligned(&raw, w, kind.numeric()), color)
             };
             rspans.push(Span::raw(" "));
             rspans.push(Span::styled(display, fg(color)));
@@ -844,9 +879,12 @@ pub(super) fn table(
         fg(theme.secondary),
     ));
 
+    let cell_at = |row: usize, col: usize| {
+        Cow::Borrowed(display_rows[row].get(col).map_or("", String::as_str))
+    };
     if view == DataView::Tree {
         // Record Cards mode: full untruncated multiline fields per row!
-        let stats = infer_columns(&headers, &display_rows);
+        let stats = infer_columns(count, display_rows.len(), cell_at);
         let key_w = headers
             .iter()
             .map(|h| Line::from(safe(h).as_str()).width())
@@ -880,7 +918,7 @@ pub(super) fn table(
                     break;
                 }
                 let raw = row.get(c).map(String::as_str).unwrap_or("");
-                let tag = stats[c].0.tag();
+                let tag = stats[c].tag();
                 let key_label = format!("{:>key_w$}", clipped(&safe(col_name), key_w));
                 let mut first_line = true;
                 for val_line in if raw.is_empty() {
@@ -926,7 +964,15 @@ pub(super) fn table(
         return Ok(());
     }
 
-    render_boxed_table(writer, format_name, &headers, &display_rows, theme, column);
+    render_boxed_table(
+        writer,
+        format_name,
+        &headers,
+        display_rows.len(),
+        cell_at,
+        theme,
+        column,
+    );
     Ok(())
 }
 
@@ -1042,20 +1088,21 @@ pub(super) fn xml(
                 }
             }
             Xml::Text(e) => {
+                if depth == 0 && !e.as_ref().trim_matches([' ', '\t', '\n', '\r']).is_empty() {
+                    return Err("XML: text outside the root element".into());
+                }
                 let trimmed = e.as_ref().trim();
-                if !trimmed.is_empty() {
-                    if depth == 0 {
-                        return Err("XML: text outside the root element".into());
-                    }
-                    if items.len() < MAX_ITEMS {
-                        items.push(XmlItem::Text {
-                            depth,
-                            value: trimmed.to_string(),
-                        });
-                    }
+                if !trimmed.is_empty() && items.len() < MAX_ITEMS {
+                    items.push(XmlItem::Text {
+                        depth,
+                        value: trimmed.to_string(),
+                    });
                 }
             }
             Xml::CData(e) => {
+                if depth == 0 {
+                    return Err("XML: CDATA outside the root element".into());
+                }
                 if items.len() < MAX_ITEMS {
                     items.push(XmlItem::CData {
                         depth,
@@ -1076,11 +1123,16 @@ pub(super) fn xml(
                     items.push(XmlItem::DocType);
                 }
             }
-            Xml::GeneralRef(e) if items.len() < MAX_ITEMS => {
-                items.push(XmlItem::GeneralRef {
-                    depth,
-                    value: e.as_ref().to_string(),
-                });
+            Xml::GeneralRef(e) => {
+                if depth == 0 {
+                    return Err("XML: entity reference outside the root element".into());
+                }
+                if items.len() < MAX_ITEMS {
+                    items.push(XmlItem::GeneralRef {
+                        depth,
+                        value: e.as_ref().to_string(),
+                    });
+                }
             }
             _ => {}
         }
