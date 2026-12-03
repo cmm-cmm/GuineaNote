@@ -364,9 +364,11 @@ Since 15/11/2026 GitHub Actions runs a check-only workflow
 (`.github/workflows/ci.yml`: fmt, Clippy, tests on windows-latest and
 ubuntu-latest). It does not replace the local gates: run the required gates,
 native PTY/panic probes and dependency audit locally. `release.yml` runs the
-same checks again before publishing a new version from `main`, then checks the
-packed archive on windows-latest (DLL imports with `scripts/release/pe_imports.py`,
-`--version`, `pty_smoke.py --binary`); the latency gate is not run there.
+same checks again before publishing a new version from `main`. Its Windows
+and Linux release builds run the smoke, recovery and Review PTY probes against
+the release binaries. The workflow also checks Windows DLL imports, static
+Linux linkage, version output and archive checksums. Run the latency gate
+locally.
 Windows/Linux/macOS native runs remain separate verification evidence.
 At the initial checkpoint cargo-deny was unavailable; license metadata was reviewed with
 `cargo tree --locked --workspace --prefix none --format '{p} {l}'` at the initial
@@ -402,8 +404,11 @@ These checks do not link or execute native binaries.
 order, the latency corpus with and without trace, navigation on 12/2/1 CPUs
 and, last, `pty_clipboard.py --use-system-clipboard` (restores the previous
 clipboard text; `SKIP_SYSTEM_CLIPBOARD=1` skips it). Each step's exit code
-and duration go to `OUT/summary.txt`, reports to `OUT/*-report.json`. Nothing
-else may build or probe meanwhile.
+and duration go to `OUT/summary.txt`. The runner continues through independent
+checks and returns a nonzero exit code if any required check fails. It writes
+latency reports from the current run to `OUT/*-report.json`, including reports
+with outliers. Inspect those reports when a latency check fails. Nothing else
+may build or probe meanwhile.
 
 ### Native Linux x86_64 in a container
 
@@ -419,7 +424,8 @@ history into the `guinea-linux-work` volume, and runs `scripts/linux/verify.sh`:
 fmt, strict Clippy, workspace tests, release build, then every PTY probe in the
 Windows order plus `pty_clipboard.py` against a private Xvfb X server, the
 interaction-latency corpus with and without trace, and navigation on 12/2/1
-CPUs. Results land in `target/linux-out/`. Do not run it while Windows probes
+CPUs. Results land in `target/linux-out/`, and a failed required check returns
+a nonzero exit code to the host. Do not run it while Windows probes
 are measuring latency: the container shares the CPUs.
 
 Scope: a Linux kernel (WSL2 6.6 under Docker Desktop) driven through Python's

@@ -1,4 +1,5 @@
 """End-to-end PTY probe for Markdown image/diagram review and JSON/CSV/XML data review."""
+import argparse
 import os
 import shutil
 import tempfile
@@ -14,6 +15,9 @@ def screen_text(session):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, default=BINARY)
+    binary = parser.parse_args().binary.resolve()
     with tempfile.TemporaryDirectory(prefix="guineanote-review-media-") as directory:
         root = Path(directory)
         prefs = root / "preferences.toml"
@@ -62,9 +66,11 @@ def main():
             '</catalog>\n'
         )
         xml_file.write_text(xml_content, encoding="utf-8")
+        invalid_xml = root / "invalid.xml"
+        invalid_xml.write_text("<![CDATA[outside]]><root/>", encoding="utf-8")
 
         # 1. Markdown image & diagrams
-        s = Session([str(BINARY), "--language", "en", str(md_file)], colors=True, preferences_path=prefs)
+        s = Session([str(binary), "--language", "en", str(md_file)], colors=True, preferences_path=prefs)
         try:
             s.resize(44, 130)
             s.wait("Opened")
@@ -86,7 +92,7 @@ def main():
             s.close()
 
         # 2. JSON review: formatted -> tree -> table
-        s = Session([str(BINARY), "--language", "en", str(json_file)], colors=True, preferences_path=prefs)
+        s = Session([str(binary), "--language", "en", str(json_file)], colors=True, preferences_path=prefs)
         try:
             s.resize(36, 120)
             s.wait("Opened")
@@ -107,7 +113,7 @@ def main():
             s.close()
 
         # 3. CSV review: boxed table + columns outline + record cards
-        s = Session([str(BINARY), "--language", "en", str(csv_file)], colors=True, preferences_path=prefs)
+        s = Session([str(binary), "--language", "en", str(csv_file)], colors=True, preferences_path=prefs)
         try:
             s.resize(36, 120)
             s.wait("Opened")
@@ -127,7 +133,7 @@ def main():
             s.close()
 
         # 4. XML review: colorized structure + element outline + compact tree
-        s = Session([str(BINARY), "--language", "en", str(xml_file)], colors=True, preferences_path=prefs)
+        s = Session([str(binary), "--language", "en", str(xml_file)], colors=True, preferences_path=prefs)
         try:
             s.resize(36, 120)
             s.wait("Opened")
@@ -140,6 +146,19 @@ def main():
             s.send("v")
             s.wait("├─ title: Guinea")
             s.wait("CDATA: a < b")
+            s.send("\x11")
+            s.wait("TERM_STATE_OK")
+            s.wait("CHILD_EXIT=0")
+        finally:
+            s.close()
+
+        s = Session([str(binary), "--language", "en", str(invalid_xml)], colors=True, preferences_path=prefs)
+        try:
+            s.wait("Opened")
+            s.send(F8)
+            s.wait("REVIEW OPTIONS")
+            s.send("2")
+            s.wait("XML: CDATA outside the root element")
             s.send("\x11")
             s.wait("TERM_STATE_OK")
             s.wait("CHILD_EXIT=0")

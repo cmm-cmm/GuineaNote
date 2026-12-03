@@ -44,7 +44,12 @@ def source_hash():
 
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('--no-trace',action='store_true');parser.add_argument('--iterations',type=int,default=100)
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--no-trace', action='store_true')
+    parser.add_argument('--iterations', type=int, default=100)
+    parser.add_argument('--report', type=Path, help='also write JSON to this path')
+    parser.add_argument('--require-within-budget', action='store_true',
+                        help='fail on application warnings or PTY feedback above 50 ms')
     args=parser.parse_args()
     assert args.iterations>=20
     out=ROOT/'target'/('interaction-'+str(time.time_ns()));out.mkdir()
@@ -133,10 +138,17 @@ def main():
             'pty_investigations':[r for r in RESULTS if r['ms']>50],
             'limits':['Start is main-loop receipt after decode, excludes adapter queue','Cold is first category per document in process, not cold disk',
                       'No physical-paint measurement','Finite samples and trace overhead; p99 is descriptive','No universal latency SLA claimed']}
-    (out/'report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+    report_json = json.dumps(report, indent=2)
+    (out/'report.json').write_text(report_json, encoding='utf-8')
+    if args.report is not None:
+        args.report.write_text(report_json, encoding='utf-8')
     (ROOT/'target/interaction-latest-path.txt').write_text(str(out),encoding='utf-8')
     print(json.dumps({'report':str(out/'report.json'),'groups':summary,'dropped':dropped,'warnings':len(report['warnings'])},indent=2))
     assert dropped==0,'Trace dropped rows; run is not valid for acceptance'
+    if args.require_within_budget:
+        assert not report['warnings'] and not report['pty_investigations'], (
+            'Interaction latency requires investigation; see the report'
+        )
 
 
 if __name__=='__main__':main()
