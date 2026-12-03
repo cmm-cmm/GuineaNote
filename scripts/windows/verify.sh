@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Native Windows/ConPTY verification (Git Bash), the counterpart of
-# scripts/linux/run.sh. Run from the repository root with nothing else
+# scripts/linux/run.sh. Start Git Bash from the MSVC developer environment
+# and run from the repository root with nothing else
 # building or probing:  bash scripts/windows/verify.sh [OUT]   (default target/windows-out)
 # Release build, then every PTY probe and the latency probes sequentially.
 # The clipboard probe uses the real clipboard and restores its previous text;
@@ -8,6 +9,11 @@
 set -eu
 OUT="${1:-target/windows-out}"
 source scripts/verify_steps.sh
+# Git Bash can put its own link.exe ahead of the MSVC tools inherited from VsDevCmd.
+if [[ -n ${VCToolsInstallDir:-} && -n ${VSCMD_ARG_HOST_ARCH:-} && -n ${VSCMD_ARG_TGT_ARCH:-} ]]; then
+  msvc_dir="$(cygpath -u "$VCToolsInstallDir")/bin/Host$VSCMD_ARG_HOST_ARCH/$VSCMD_ARG_TGT_ARCH"
+  export PATH="$msvc_dir:$PATH"
+fi
 step build cargo build --workspace --release --locked
 if (( step_status != 0 )); then
   finish

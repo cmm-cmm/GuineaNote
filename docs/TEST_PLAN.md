@@ -399,9 +399,10 @@ These checks do not link or execute native binaries.
 
 ### Full native Windows suite
 
-`bash scripts/windows/verify.sh [OUT]` (Git Bash, default
-`target/windows-out`) builds the release binaries and runs every PTY probe in
-order, the latency corpus with and without trace, navigation on 12/2/1 CPUs
+Start Git Bash from the x64 MSVC developer environment and run
+`bash scripts/windows/verify.sh [OUT]` from the repository root. The runner
+defaults to `target/windows-out`. It builds the release binaries and runs
+the PTY probes, the latency corpus with and without trace, navigation on 12/2/1 CPUs
 and, last, `pty_clipboard.py --use-system-clipboard` (restores the previous
 clipboard text; `SKIP_SYSTEM_CLIPBOARD=1` skips it). Each step's exit code
 and duration go to `OUT/summary.txt`. The runner continues through independent
