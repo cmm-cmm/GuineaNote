@@ -30,7 +30,7 @@ undo history. Fix invalid data in source/split to refresh the review. JSON
 preserves object insertion order and arbitrary-precision number representations;
 duplicate object keys follow the parser's last-value behavior. XML text is
 shown as structure and can normalize display indentation; source stays exact.
-DTD/external entities are never loaded. Markdown HTML stays literal (except local `<img>` preview cards); remote links and images are never opened or downloaded, and code is never executed. Local image previews are read offline with strict size/dimension limits (10 MiB / 8192×8192 for raster, 2 MiB for SVG).
+DTD/external entities are never loaded. Markdown HTML stays literal (except local `<img>` preview cards); remote links and images are never opened or downloaded, and code is never executed. Local image previews are read offline with strict size/dimension limits (10 MiB / 8192×8192 for raster, 2 MiB for SVG; per document at most 64 distinct files and 64 MiB, and a repeated image is read once). UNC, device and `file://host` paths (`//host/…`, `\\host\…`, also percent-encoded) count as remote, so Windows never opens an SMB connection for a preview.
 
 CSV/TSV table cells clip with an ellipsis (48 cells maximum per field). Full
 review Left/Right shifts the first displayed column, exposing columns beyond

@@ -12,6 +12,19 @@ timings. This corrects the measurement predicate; it is not an editor speedup.
 The [ASCII pause checkpoint](performance/ASCII_LAYOUT_PAUSE.md) retains earlier
 results, failed samples and RAM trade-offs. Historical measurements remain intact.
 
+## Open and save, 2026-12-05
+
+Linux x86_64, 4 vCPU without SHA extensions, 10 MiB CRLF/Unicode file, warm
+cache: SHA-256 (~200 MB/s in software) was the largest stage of both open
+(hash + rope in sequence) and save (three hashes in sequence). Opening now
+hashes on a thread beside rope building, and saving verifies the original and
+hashes the new bytes beside the temporary-file write; the last check before
+the replace is unchanged. Open 88–97 → 64–67 ms, save 181–192 → 133–150 ms;
+`cargo bench` p50 at 100 MiB: open 804 ms, save 1,317 ms, absent search
+67.6 ms. Details and further proposals (fingerprint hash, parallel rope
+build): [research 10](research/10_PERFORMANCE_AND_FEATURE_PROPOSALS.md).
+Windows was not re-measured.
+
 ## Current interaction targets — 2026-11-10
 
 The adopted goals are p50 <=10 ms, p95 <=20 ms and p99 <=50 ms per operation,

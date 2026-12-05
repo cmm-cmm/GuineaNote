@@ -6,6 +6,29 @@ released.
 
 ## Unreleased
 
+### Security
+- Markdown image previews treat UNC, device and `file://host` paths
+  (`\\host\share`, `//host/share`, also percent-encoded) as remote and
+  never open them, so a Markdown file cannot make Windows connect to another
+  machine over SMB and send the user's credentials.
+
+### Changed
+- Opening and saving large files is faster where SHA-256 runs in software
+  (CPUs without SHA extensions): opening hashes beside building the document,
+  and saving checks the original and hashes the new bytes while writing.
+  10 MiB: open about 29 % and save about 24 % faster; the same checks run.
+
+### Fixed
+- One Markdown document previews at most 64 distinct local images (64 MiB);
+  repeated references to the same image are read and decoded once.
+- `file:///path` image links resolve to the absolute path.
+- Mermaid pie charts ignore non-finite values instead of showing `NaN%`.
+- The npm launcher no longer depends on platform packages that are not on
+  npm; on a platform without one it links the GitHub release, and the message
+  for an omitted platform package no longer suggests installing it directly.
+- Clippy is clean on Rust 1.99 (deprecated `fetch_update` replaced) while the
+  1.98 minimum still builds.
+
 ## [0.1.5] — 2026-12-03
 
 ### Added

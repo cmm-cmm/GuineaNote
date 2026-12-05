@@ -11,6 +11,7 @@ use ratatui::{
     text::{Line, Span},
 };
 use std::{
+    collections::HashMap,
     fs,
     io::Cursor,
     path::{Path, PathBuf},
@@ -21,7 +22,22 @@ const MAX_SVG_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_IMAGE_DIM: u32 = 8192;
 const MAX_PREVIEW_COLS: usize = 96;
 const MAX_PREVIEW_ROWS: usize = 24;
+/// Distinct local files one document may read for previews; repeats of the
+/// same file reuse the first result and do not count.
+const MAX_IMAGES_PER_DOCUMENT: usize = 64;
+/// Total bytes of local image files one document may read for previews.
+const MAX_IMAGE_BYTES_PER_DOCUMENT: u64 = 64 * 1024 * 1024;
 
+/// Per-render budget and cache for local image previews, so a document that
+/// references many (or the same large) images stays bounded.
+#[derive(Default)]
+pub(super) struct ImageBudget {
+    files: usize,
+    bytes: u64,
+    cache: HashMap<PathBuf, RenderedImage>,
+}
+
+#[derive(Clone)]
 pub(super) struct RenderedImage {
     pub badge: String,
     pub rows: Vec<Line<'static>>,
@@ -82,25 +98,79 @@ fn hex(b: u8) -> Option<u8> {
     }
 }
 
-fn resolve_local_path(dest_url: &str, doc_path: Option<&Path>) -> Result<PathBuf, &'static str> {
+#[derive(Debug, PartialEq, Eq)]
+enum Unresolved {
+    /// A relative path in a document that has no folder yet.
+    Unsaved,
+    /// A UNC, device or `file://host` path: opening it could contact another
+    /// machine (on Windows, SMB sends the user's NTLM credentials).
+    Network,
+}
+
+/// Two leading separators (`//`, `\\`, `/\`, `\/`) start a UNC or device path
+/// on Windows; reject them on every platform so behavior is the same.
+fn is_network_path(path: &str) -> bool {
+    let mut chars = path.chars();
+    matches!(
+        (chars.next(), chars.next()),
+        (Some('/' | '\\'), Some('/' | '\\'))
+    )
+}
+
+fn resolve_local_path(dest_url: &str, doc_path: Option<&Path>) -> Result<PathBuf, Unresolved> {
     let cleaned = strip_query_fragment(dest_url.trim());
     let cleaned = cleaned
         .strip_prefix('<')
         .and_then(|s| s.strip_suffix('>'))
         .unwrap_or(cleaned);
-    let cleaned = cleaned
-        .strip_prefix("file:///")
-        .or_else(|| cleaned.strip_prefix("file://"))
-        .unwrap_or(cleaned);
     let decoded = percent_decode(cleaned);
-    let candidate = PathBuf::from(&decoded);
+    let path = match decoded.get(..7) {
+        Some(scheme) if scheme.eq_ignore_ascii_case("file://") => {
+            // file:///path and file://localhost/path are local; any other
+            // host names a remote share.
+            let rest = &decoded[7..];
+            let host_end = rest.find(['/', '\\']).unwrap_or(rest.len());
+            let host = &rest[..host_end];
+            if !host.is_empty() && !host.eq_ignore_ascii_case("localhost") {
+                return Err(Unresolved::Network);
+            }
+            let path = &rest[host_end..];
+            // file:///C:/dir/a.png names a drive path on Windows.
+            match path.get(1..3) {
+                Some(drive) if drive.ends_with(':') && path.as_bytes()[1].is_ascii_alphabetic() => {
+                    path[1..].to_string()
+                }
+                _ => path.to_string(),
+            }
+        }
+        _ => decoded,
+    };
+    if is_network_path(&path) {
+        return Err(Unresolved::Network);
+    }
+    let candidate = PathBuf::from(&path);
     if candidate.is_absolute() {
         return Ok(candidate);
     }
     if let Some(base) = doc_path.and_then(Path::parent) {
         return Ok(base.join(&candidate));
     }
-    Err("unsaved")
+    Err(Unresolved::Unsaved)
+}
+
+fn remote_image(locale: Locale) -> RenderedImage {
+    RenderedImage {
+        badge: label(locale, "IMAGE · REMOTE", "ẢNH · TỪ XA").into(),
+        rows: vec![],
+        note: Some(
+            label(
+                locale,
+                "Remote URL is not fetched offline; link kept in card.",
+                "Không tải ảnh từ xa khi ngoại tuyến; đường dẫn được giữ nguyên.",
+            )
+            .into(),
+        ),
+    }
 }
 
 pub(super) fn render_image(
@@ -109,25 +179,16 @@ pub(super) fn render_image(
     max_width: usize,
     theme: Theme,
     locale: Locale,
+    budget: &mut ImageBudget,
 ) -> RenderedImage {
     if is_remote_url(dest_url) {
-        return RenderedImage {
-            badge: label(locale, "IMAGE · REMOTE", "ẢNH · TỪ XA").into(),
-            rows: vec![],
-            note: Some(
-                label(
-                    locale,
-                    "Remote URL is not fetched offline; link kept in card.",
-                    "Không tải ảnh từ xa khi ngoại tuyến; đường dẫn được giữ nguyên.",
-                )
-                .into(),
-            ),
-        };
+        return remote_image(locale);
     }
 
     let resolved = match resolve_local_path(dest_url, doc_path) {
         Ok(path) => path,
-        Err(_) => {
+        Err(Unresolved::Network) => return remote_image(locale),
+        Err(Unresolved::Unsaved) => {
             return RenderedImage {
                 badge: label(locale, "IMAGE · RELATIVE", "ẢNH · TƯƠNG ĐỐI").into(),
                 rows: vec![],
@@ -143,7 +204,22 @@ pub(super) fn render_image(
         }
     };
 
-    let meta = match fs::metadata(&resolved) {
+    if let Some(cached) = budget.cache.get(&resolved) {
+        return cached.clone();
+    }
+    let rendered = render_local(&resolved, max_width, theme, locale, budget);
+    budget.cache.insert(resolved, rendered.clone());
+    rendered
+}
+
+fn render_local(
+    resolved: &Path,
+    max_width: usize,
+    theme: Theme,
+    locale: Locale,
+    budget: &mut ImageBudget,
+) -> RenderedImage {
+    let meta = match fs::metadata(resolved) {
         Ok(m) if m.is_file() => m,
         Ok(_) => {
             return RenderedImage {
@@ -175,6 +251,23 @@ pub(super) fn render_image(
         }
     };
 
+    if budget.files >= MAX_IMAGES_PER_DOCUMENT
+        || budget.bytes.saturating_add(meta.len()) > MAX_IMAGE_BYTES_PER_DOCUMENT
+    {
+        return RenderedImage {
+            badge: label(locale, "IMAGE · LIMIT", "ẢNH · GIỚI HẠN").into(),
+            rows: vec![],
+            note: Some(
+                label(
+                    locale,
+                    "This document already previews 64 images or 64 MiB; later images are not read.",
+                    "Tài liệu đã xem trước 64 ảnh hoặc 64 MiB; các ảnh sau không được đọc.",
+                )
+                .into(),
+            ),
+        };
+    }
+
     let is_svg = resolved
         .extension()
         .and_then(|e| e.to_str())
@@ -195,7 +288,9 @@ pub(super) fn render_image(
                 ),
             };
         }
-        return render_svg(&resolved, max_width, theme, locale);
+        budget.files += 1;
+        budget.bytes += meta.len();
+        return render_svg(resolved, max_width, theme, locale);
     }
 
     if meta.len() > MAX_IMAGE_BYTES {
@@ -213,7 +308,9 @@ pub(super) fn render_image(
         };
     }
 
-    let bytes = match fs::read(&resolved) {
+    budget.files += 1;
+    budget.bytes += meta.len();
+    let bytes = match fs::read(resolved) {
         Ok(b) => b,
         Err(_) => {
             return RenderedImage {
@@ -709,5 +806,105 @@ fn parse_color(raw: &str) -> Option<[u8; 4]> {
         "orange" => Some([235, 145, 55, 255]),
         "gray" | "grey" => Some([140, 145, 155, 255]),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn network_and_device_paths_are_never_opened() {
+        let doc = Path::new("/docs/readme.md");
+        for url in [
+            "//host/share/a.png",
+            r"\\host\share\a.png",
+            r"/\host\share\a.png",
+            r"\/host/share/a.png",
+            "%2F%2Fhost/share/a.png",
+            "%5C%5Chost%5Cshare%5Ca.png",
+            r"\\?\UNC\host\share\a.png",
+            r"\\.\pipe\name",
+            "file://host/share/a.png",
+            "FILE://host/share/a.png",
+            r"file:///\\host\share\a.png",
+            "file:////host/share/a.png",
+            "<//host/share/a.png>",
+        ] {
+            assert_eq!(
+                resolve_local_path(url, Some(doc)),
+                Err(Unresolved::Network),
+                "{url} must be treated as remote"
+            );
+        }
+    }
+
+    #[test]
+    fn local_paths_still_resolve() {
+        let doc = Path::new("/docs/readme.md");
+        let ok = |url| resolve_local_path(url, Some(doc)).unwrap();
+        assert_eq!(ok("img/a.png"), Path::new("/docs/img/a.png"));
+        assert_eq!(ok("my%20pic.png?v=1#x"), Path::new("/docs/my pic.png"));
+        assert_eq!(ok("<a b.png>"), Path::new("/docs/a b.png"));
+        assert_eq!(ok("file:///docs/a.png"), Path::new("/docs/a.png"));
+        assert_eq!(ok("file://localhost/docs/a.png"), Path::new("/docs/a.png"));
+        assert_eq!(
+            resolve_local_path("img/a.png", None),
+            Err(Unresolved::Unsaved)
+        );
+    }
+
+    #[test]
+    fn remote_badge_is_shown_for_network_paths() {
+        let mut budget = ImageBudget::default();
+        let rendered = render_image(
+            r"\\host\share\a.png",
+            Some(Path::new("/docs/readme.md")),
+            40,
+            Theme::new(false),
+            Locale::En,
+            &mut budget,
+        );
+        assert_eq!(rendered.badge, "IMAGE · REMOTE");
+        assert_eq!(budget.files, 0);
+    }
+
+    #[test]
+    fn repeated_images_are_read_once_and_distinct_ones_are_capped() {
+        let dir = tempfile::tempdir().unwrap();
+        let doc = dir.path().join("doc.md");
+        let mut img = RgbaImage::new(4, 2);
+        img.fill(200);
+        for i in 0..=MAX_IMAGES_PER_DOCUMENT {
+            img.save(dir.path().join(format!("{i}.png"))).unwrap();
+        }
+        let mut budget = ImageBudget::default();
+        let theme = Theme::new(false);
+        for _ in 0..500 {
+            let r = render_image("0.png", Some(&doc), 40, theme, Locale::En, &mut budget);
+            assert!(r.badge.contains("PNG"), "{}", r.badge);
+        }
+        assert_eq!(budget.files, 1, "a repeated image is decoded once");
+        for i in 1..MAX_IMAGES_PER_DOCUMENT {
+            let r = render_image(
+                &format!("{i}.png"),
+                Some(&doc),
+                40,
+                theme,
+                Locale::En,
+                &mut budget,
+            );
+            assert!(r.badge.contains("PNG"), "{}", r.badge);
+        }
+        let over = render_image(
+            &format!("{MAX_IMAGES_PER_DOCUMENT}.png"),
+            Some(&doc),
+            40,
+            theme,
+            Locale::En,
+            &mut budget,
+        );
+        assert_eq!(over.badge, "IMAGE · LIMIT");
+        assert_eq!(budget.files, MAX_IMAGES_PER_DOCUMENT);
     }
 }

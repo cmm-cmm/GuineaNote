@@ -28,8 +28,11 @@ let binary;
 try {
   binary = path.join(path.dirname(require.resolve(`${target.pkg}/package.json`)), "bin", target.exe);
 } catch {
-  console.error(`guinea-note: ${target.pkg} is not installed (optional dependencies disabled?).`);
-  console.error(`Reinstall with optional dependencies, or: npm install ${target.pkg}`);
+  // npm skips the platform package when optional dependencies are omitted
+  // (--omit=optional) or when it could not install it.
+  console.error(`guinea-note: the native package ${target.pkg}@${version} is not installed.`);
+  console.error(`Reinstall with optional dependencies: npm install guinea-note@${version} --include=optional`);
+  console.error(`Or download the ${key} build: https://github.com/cmm-cmm/GuineaNote/releases/tag/v${version}`);
   process.exit(1);
 }
 if (process.platform !== "win32") {

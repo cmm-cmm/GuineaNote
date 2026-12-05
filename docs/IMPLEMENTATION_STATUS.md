@@ -1,5 +1,21 @@
 # Implementation status
 
+## Checkpoint 05/12/2026 (17) — 0.1.5 review fixes, faster open/save
+
+- PR #5 fixes from the 0.1.5 review: Markdown image previews never open UNC,
+  device or `file://host` paths (Windows SMB credential leak); at most 64
+  local images / 64 MiB per document; non-finite Mermaid pie values ignored;
+  the npm launcher leaves out platform packages npm does not serve; Clippy
+  clean on Rust 1.99.
+- Opening hashes on a thread beside rope building; saving checks the
+  original and hashes the new bytes beside the temporary-file write. 10 MiB
+  on a CPU without SHA extensions: open 88–97 → 64–67 ms, save 181–192 →
+  133–150 ms. Same checks, same hook order; two new `guinea-io` tests.
+- [Research 10](research/10_PERFORMANCE_AND_FEATURE_PROPOSALS.md): fingerprint
+  hash decision (PF1), parallel rope build (PF2), and features N1–N10 (EOL
+  conversion, recent files, line tools, change-history margin, Find in Files,
+  word completion, compare, macros, other encodings, column mode).
+
 ## Checkpoint 03/12/2026 (16) — Review and v0.1.5
 
 - Markdown Reader renders local images and diagrams. Structured Review adds
@@ -279,6 +295,7 @@ samples, max 6.9 ms, application max 6.2 ms, 0 above 50 ms. Windows not re-run.
 | --- | --- |
 | Block edits | Indent/comment rewrite the block in one pass (433 → 30 ms, 328 → 17 ms on 10 MiB); line tools use borrowed slices (sort 111 → 54 ms); line tools, case and comment above 1 Mi scalars run on the compute worker |
 | Up/Down | Goal column from a bounded prefix or cached index (133 → 0.01 ms into a 10 MiB Unicode line); queued while the caret line's index is built, never overtaking later input |
+| Research | [10 — open/save performance and next features](research/10_PERFORMANCE_AND_FEATURE_PROPOSALS.md): SHA-256 overlapped with rope building and writing (open −29 %, save −24 % at 10 MiB), PF1–PF4, N1–N10 |
 | Research | [09 — responsiveness and editing proposals](research/09_RESPONSIVENESS_AND_EDITING_PROPOSALS.md): input dropped during background jobs (P1), app-wide job pause (P2), Undo charged twice (P3) |
 
 Verification on 82d46f5 (Linux x86_64 cloud container, Python PTY + pyte):

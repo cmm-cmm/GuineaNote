@@ -165,9 +165,12 @@ separate decision (npm needs the owner's login).
    commit, the GitHub Release (Latest) with the archives, `SHA256SUMS` and
    `release-manifest.json` and downloads them anonymously to re-check the sums.
 6. **publish npm** runs one job per package through Trusted Publishing.
-   The launcher waits for at least one matching platform package to become
-   visible on npm. Automated releases skip an unregistered Linux package.
-   The Windows package and launcher can publish while Linux is deferred.
+   The launcher waits (up to 10 minutes) for the matching platform packages
+   to become visible on npm and is repacked without any that npm does not
+   serve (an unregistered package, or one whose publish failed), so it never
+   pins a missing version; on that platform it then points to the GitHub
+   release. Automated releases skip an unregistered Linux package. The
+   Windows package and launcher can publish while Linux is deferred.
 7. **winget** submits the manifests with `wingetcreate submit` (token from
    the `WINGET_TOKEN` secret), only when `cmm-cmm.GuineaNote` already exists
    in winget-pkgs; otherwise it is skipped with a notice.
@@ -200,7 +203,10 @@ For the first Linux publication, an npm maintainer with access to
 `@cmm_cmm` can publish the Linux tarball from that artifact and configure
 Trusted Publishing for the package. The launcher pins the Linux package as
 an optional dependency, so it can resolve the matching version once npm
-makes that package available.
+makes that package available. (0.1.5 is the last launcher published that
+way: until the Linux package exists, `npx guinea-note@0.1.5` on Linux stops
+with a message that links the release. Later launchers leave out platform
+packages npm does not serve.)
 
 To release: on `dev`, bump the version (`Cargo.toml`, `Cargo.lock`), add the
 CHANGELOG section, update the website (`site/index.html`, `site/vi/index.html`,
