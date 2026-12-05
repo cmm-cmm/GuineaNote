@@ -12,6 +12,12 @@ released.
   never open them, so a Markdown file cannot make Windows connect to another
   machine over SMB and send the user's credentials.
 
+### Changed
+- Opening and saving large files is faster where SHA-256 runs in software
+  (CPUs without SHA extensions): opening hashes beside building the document,
+  and saving checks the original and hashes the new bytes while writing.
+  10 MiB: open about 29 % and save about 24 % faster; the same checks run.
+
 ### Fixed
 - One Markdown document previews at most 64 distinct local images (64 MiB);
   repeated references to the same image are read and decoded once.

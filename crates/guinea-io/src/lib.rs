@@ -5,6 +5,11 @@ use std::{
     fs::{self, File, Metadata},
     io::{self, BufRead, BufReader, BufWriter, Read, Write},
     path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    thread,
 };
 
 use guinea_core::{ContentSnapshot, Document, Fingerprint};
@@ -72,16 +77,71 @@ fn metadata(path: &Path) -> Result<Option<Metadata>, FileError> {
     }
 }
 
-struct CheckedReader<R> {
+/// Bytes handed to the hashing thread at a time while opening.
+const HASH_BATCH: usize = 256 * 1024;
+
+/// SHA-256 on its own thread: the reader (or writer) passes byte batches and
+/// keeps building the document meanwhile, so opening and saving take about
+/// the longer of hashing and rope work instead of their sum. Without the
+/// SHA extensions (many x86 CPUs before 2019) SHA-256 runs near 200 MB/s and
+/// is the larger part.
+struct Hasher {
+    batch: Vec<u8>,
+    sender: Option<mpsc::SyncSender<Vec<u8>>>,
+}
+impl Hasher {
+    fn spawn<'scope>(
+        scope: &'scope thread::Scope<'scope, '_>,
+    ) -> (Self, thread::ScopedJoinHandle<'scope, [u8; 32]>) {
+        let (sender, receiver) = mpsc::sync_channel::<Vec<u8>>(8);
+        let handle = scope.spawn(move || {
+            let mut digest = Sha256::new();
+            for batch in receiver {
+                digest.update(&batch);
+            }
+            digest.finalize().into()
+        });
+        (
+            Self {
+                batch: Vec::with_capacity(HASH_BATCH),
+                sender: Some(sender),
+            },
+            handle,
+        )
+    }
+    fn update(&mut self, bytes: &[u8]) {
+        self.batch.extend_from_slice(bytes);
+        if self.batch.len() >= HASH_BATCH {
+            self.send();
+        }
+    }
+    fn send(&mut self) {
+        let batch = std::mem::replace(&mut self.batch, Vec::with_capacity(HASH_BATCH));
+        if let Some(sender) = &self.sender
+            && sender.send(batch).is_err()
+        {
+            self.sender = None;
+        }
+    }
+    /// Sends the last batch and closes the channel; joining the thread then
+    /// returns the digest.
+    fn finish(mut self) {
+        if !self.batch.is_empty() {
+            self.send();
+        }
+    }
+}
+
+struct CheckedReader<'a, R> {
     input: R,
-    digest: Sha256,
+    hasher: &'a mut Hasher,
     size: u64,
     nul: bool,
 }
-impl<R: Read> Read for CheckedReader<R> {
+impl<R: Read> Read for CheckedReader<'_, R> {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
         let n = self.input.read(out)?;
-        self.digest.update(&out[..n]);
+        self.hasher.update(&out[..n]);
         self.size += n as u64;
         self.nul |= out[..n].contains(&0);
         if self.nul {
@@ -120,24 +180,31 @@ pub fn open(path: &Path, readonly: bool, limit: u64) -> Result<Document, FileErr
         return Err(FileError::Encoding);
     }
     let bom = prefix.starts_with(BOM);
-    let mut reader = CheckedReader {
-        input,
-        digest: Sha256::new(),
-        size: 0,
-        nul: false,
-    };
-    if bom {
-        let mut prefix = [0; 3];
-        reader.read_exact(&mut prefix)?;
+    let (result, size, nul, sha256) = thread::scope(|scope| {
+        let (mut hasher, digest) = Hasher::spawn(scope);
+        let mut reader = CheckedReader {
+            input,
+            hasher: &mut hasher,
+            size: 0,
+            nul: false,
+        };
+        let result = if bom {
+            let mut prefix = [0; 3];
+            reader
+                .read_exact(&mut prefix)
+                .and_then(|()| Document::from_utf8_reader(&mut reader))
+        } else {
+            Document::from_utf8_reader(&mut reader)
+        };
+        let (size, nul) = (reader.size, reader.nul);
+        hasher.finish();
+        let sha256 = digest.join().expect("hashing thread");
+        (result, size, nul, sha256)
+    });
+    if size > limit {
+        return Err(FileError::LargeFile { size, limit });
     }
-    let result = Document::from_utf8_reader(&mut reader);
-    if reader.size > limit {
-        return Err(FileError::LargeFile {
-            size: reader.size,
-            limit,
-        });
-    }
-    if reader.nul {
+    if nul {
         return Err(FileError::Binary);
     }
     let mut document = result.map_err(|e| {
@@ -149,7 +216,7 @@ pub fn open(path: &Path, readonly: bool, limit: u64) -> Result<Document, FileErr
     })?;
     let after = file.metadata()?;
     if !same_metadata(&opened, &after)
-        || after.len() != reader.size
+        || after.len() != size
         || !platform::same_object(&path, identity).unwrap_or(false)
     {
         return Err(FileError::UnstableRead);
@@ -158,19 +225,39 @@ pub fn open(path: &Path, readonly: bool, limit: u64) -> Result<Document, FileErr
     document.bom = bom;
     document.readonly = readonly || after.permissions().readonly();
     document.fingerprint = Some(Fingerprint {
-        size: reader.size,
+        size,
         modified: after.modified().ok(),
-        sha256: reader.digest.finalize().into(),
+        sha256,
         identity: Some(identity),
     });
     document.mark_saved();
     Ok(document)
 }
 
+/// An existing destination whose identity, links and metadata match the
+/// fingerprint; its content is checked separately ([`verify_content`]).
+struct Destination {
+    file: File,
+    identity: [u64; 2],
+    before: Metadata,
+    expected: Fingerprint,
+}
+
 fn validate_destination(
     path: &Path,
     expected: Option<&Fingerprint>,
 ) -> Result<Option<File>, FileError> {
+    let destination = open_destination(path, expected)?;
+    if let Some(destination) = &destination {
+        verify_content(path, destination)?;
+    }
+    Ok(destination.map(|d| d.file))
+}
+
+fn open_destination(
+    path: &Path,
+    expected: Option<&Fingerprint>,
+) -> Result<Option<Destination>, FileError> {
     let current = metadata(path)?;
     match (current, expected) {
         (None, None) => Ok(None),
@@ -192,29 +279,46 @@ fn validate_destination(
             if before.len() != expected.size || before.modified().ok() != expected.modified {
                 return Err(FileError::Conflict);
             }
-            let mut input = (&file).take(expected.size.saturating_add(1));
-            let mut digest = Sha256::new();
-            let mut chunk = [0; 64 * 1024];
-            let mut size = 0;
-            loop {
-                let n = input.read(&mut chunk)?;
-                if n == 0 {
-                    break;
-                }
-                digest.update(&chunk[..n]);
-                size += n as u64;
-            }
-            let after = file.metadata()?;
-            if !same_metadata(&before, &after)
-                || size != expected.size
-                || <[u8; 32]>::from(digest.finalize()) != expected.sha256
-                || !platform::same_object(path, identity).unwrap_or(false)
-            {
-                return Err(FileError::Conflict);
-            }
-            Ok(Some(file))
+            Ok(Some(Destination {
+                file,
+                identity,
+                before,
+                expected: expected.clone(),
+            }))
         }
     }
+}
+
+/// Reads the destination through its open handle and compares the bytes with
+/// the fingerprint, then checks that nothing changed meanwhile.
+fn verify_content(path: &Path, destination: &Destination) -> Result<(), FileError> {
+    let Destination {
+        file,
+        identity,
+        before,
+        expected,
+    } = destination;
+    let mut input = file.take(expected.size.saturating_add(1));
+    let mut digest = Sha256::new();
+    let mut chunk = vec![0; 64 * 1024];
+    let mut size = 0;
+    loop {
+        let n = input.read(&mut chunk)?;
+        if n == 0 {
+            break;
+        }
+        digest.update(&chunk[..n]);
+        size += n as u64;
+    }
+    let after = file.metadata()?;
+    if !same_metadata(before, &after)
+        || size != expected.size
+        || <[u8; 32]>::from(digest.finalize()) != expected.sha256
+        || !platform::same_object(path, *identity).unwrap_or(false)
+    {
+        return Err(FileError::Conflict);
+    }
+    Ok(())
 }
 
 /// Stream immutable UTF-8 bytes without a full String or output Vec.
@@ -223,11 +327,38 @@ pub fn write_content(
     bom: bool,
     out: &mut impl Write,
 ) -> Result<(u64, [u8; 32]), FileError> {
-    let mut digest = Sha256::new();
+    // The snapshot is immutable, so a second thread hashes the same bytes
+    // while this one writes them.
+    let cancel = AtomicBool::new(false);
+    thread::scope(|scope| {
+        let digest = scope.spawn(|| {
+            let mut digest = Sha256::new();
+            if bom {
+                digest.update(BOM);
+            }
+            snapshot.visit_chunks(&mut |chunk| {
+                digest.update(chunk.as_bytes());
+                !cancel.load(Ordering::Relaxed)
+            });
+            <[u8; 32]>::from(digest.finalize())
+        });
+        let written = write_chunks(snapshot, bom, out);
+        if written.is_err() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        let digest = digest.join().expect("hashing thread");
+        written.map(|size| (size, digest))
+    })
+}
+
+fn write_chunks(
+    snapshot: &ContentSnapshot,
+    bom: bool,
+    out: &mut impl Write,
+) -> Result<u64, FileError> {
     let mut size = 0u64;
     if bom {
         out.write_all(BOM)?;
-        digest.update(BOM);
         size += 3;
     }
     let mut result: Result<(), FileError> = Ok(());
@@ -240,12 +371,10 @@ pub fn write_content(
             result = Err(error.into());
             return false;
         }
-        digest.update(chunk.as_bytes());
         size += chunk.len() as u64;
         true
     });
-    result?;
-    Ok((size, digest.finalize().into()))
+    result.map(|()| size)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -257,41 +386,29 @@ enum Stage {
     Replace,
 }
 
-pub fn save(document: &mut Document, target: &Path) -> Result<SaveReport, FileError> {
-    save_with_hook(document, target, |_| Ok(()))
-}
-
-fn save_with_hook(
-    document: &mut Document,
+/// Creates the temporary file beside `target`, applies the original's
+/// metadata before any bytes are copied, and writes the snapshot.
+fn write_temporary(
+    document: &Document,
     target: &Path,
-    mut hook: impl FnMut(Stage) -> io::Result<()>,
-) -> Result<SaveReport, FileError> {
-    if document.readonly {
-        return Err(FileError::ReadOnly);
-    }
-    let target = absolute_path(target)?;
-    let same_path = document.path.as_ref() == Some(&target);
-    let expected = if same_path {
-        document.fingerprint.as_ref()
-    } else {
-        None
-    };
-    let original = validate_destination(&target, expected)?;
-    let parent = target.parent().ok_or(FileError::SpecialFile)?;
+    parent: &Path,
+    original: Option<&File>,
+    hook: &mut impl FnMut(Stage) -> io::Result<()>,
+) -> Result<(NamedTempFile, u64, [u8; 32]), FileError> {
     hook(Stage::Create)?;
     let mut temp = NamedTempFile::new_in(parent)?;
     // Draft bytes must never inherit a broader ACL than the original file.
     // Newly created files start owner-only; replacement metadata is applied
     // before any original or edited bytes are copied into the temporary file.
     platform::private(temp.path(), false)?;
-    if let Some(original) = &original {
-        platform::preserve(original, &target, temp.as_file(), temp.path())?;
+    if let Some(original) = original {
+        platform::preserve(original, target, temp.as_file(), temp.path())?;
     }
     #[cfg(windows)]
     if original.is_some() {
         // std CopyFileEx copies NTFS alternate streams. Only truncate the main
         // stream afterwards; original bytes remain untouched until persist.
-        fs::copy(&target, temp.path())
+        fs::copy(target, temp.path())
             .map_err(|e| io::Error::new(e.kind(), format!("Preserving file streams: {e}")))?;
         temp.as_file().set_len(0).map_err(|e| {
             io::Error::new(e.kind(), format!("Resetting temporary main stream: {e}"))
@@ -334,7 +451,7 @@ fn save_with_hook(
             document.bom,
             &mut Progress {
                 out: &mut out,
-                hook: &mut hook,
+                hook,
                 written: 0,
                 midpoint,
                 called: &mut called,
@@ -347,6 +464,51 @@ fn save_with_hook(
         out.flush()?;
         result
     };
+    Ok((temp, size, sha256))
+}
+
+pub fn save(document: &mut Document, target: &Path) -> Result<SaveReport, FileError> {
+    save_with_hook(document, target, |_| Ok(()))
+}
+
+fn save_with_hook(
+    document: &mut Document,
+    target: &Path,
+    mut hook: impl FnMut(Stage) -> io::Result<()>,
+) -> Result<SaveReport, FileError> {
+    if document.readonly {
+        return Err(FileError::ReadOnly);
+    }
+    let target = absolute_path(target)?;
+    let same_path = document.path.as_ref() == Some(&target);
+    let expected = if same_path {
+        document.fingerprint.as_ref()
+    } else {
+        None
+    };
+    let destination = open_destination(&target, expected)?;
+    let parent = target.parent().ok_or(FileError::SpecialFile)?;
+    // The destination's bytes are compared with the fingerprint on another
+    // thread while the temporary file is written; the result is awaited
+    // before anything is synced or replaced, and a conflict discards the
+    // temporary file exactly as before.
+    let (temp, size, sha256) = thread::scope(|scope| {
+        let check = destination
+            .as_ref()
+            .map(|destination| scope.spawn(|| verify_content(&target, destination)));
+        let written = write_temporary(
+            document,
+            &target,
+            parent,
+            destination.as_ref().map(|d| &d.file),
+            &mut hook,
+        );
+        if let Some(check) = check {
+            check.join().expect("verification thread")?;
+        }
+        written
+    })?;
+    let original = destination.map(|d| d.file);
     if let Some(original) = &original {
         platform::preserve(original, &target, temp.as_file(), temp.path())
             .map_err(|e| io::Error::new(e.kind(), format!("Preserving security metadata: {e}")))?;
@@ -788,6 +950,49 @@ mod tests {
         assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
         save(&mut document, &path).unwrap();
         assert!(!document.is_dirty());
+    }
+
+    #[test]
+    fn fingerprints_hash_the_exact_file_bytes_across_batches() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("large.txt");
+        // BOM, CRLF and multi-byte scalars, over several hashing batches.
+        let mut bytes = BOM.to_vec();
+        while bytes.len() < 3 * HASH_BATCH + 17 {
+            bytes.extend_from_slice("Việt e\u{301} 👩‍💻\r\nline\n".as_bytes());
+        }
+        fs::write(&path, &bytes).unwrap();
+        let mut document = open(&path, false, u64::MAX).unwrap();
+        let fingerprint = document.fingerprint.clone().unwrap();
+        assert_eq!(fingerprint.size, bytes.len() as u64);
+        assert_eq!(fingerprint.sha256, <[u8; 32]>::from(Sha256::digest(&bytes)));
+        document.insert("x").unwrap();
+        save(&mut document, &path).unwrap();
+        let saved = fs::read(&path).unwrap();
+        let fingerprint = document.fingerprint.clone().unwrap();
+        assert_eq!(fingerprint.size, saved.len() as u64);
+        assert_eq!(fingerprint.sha256, <[u8; 32]>::from(Sha256::digest(&saved)));
+        assert!(saved.starts_with(BOM));
+    }
+
+    #[test]
+    fn same_size_and_time_content_change_is_still_a_conflict() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("safe");
+        fs::write(&path, "original text").unwrap();
+        let mut d = open(&path, false, 100).unwrap();
+        d.insert("edit ").unwrap();
+        let modified = fs::metadata(&path).unwrap().modified().unwrap();
+        // Rewrite in place (same inode, same size) and restore the time, so
+        // only the content comparison can notice.
+        let mut file = fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.write_all(b"external text").unwrap();
+        file.set_modified(modified).unwrap();
+        drop(file);
+        assert!(matches!(save(&mut d, &path), Err(FileError::Conflict)));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "external text");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert!(d.is_dirty());
     }
 
     #[test]
