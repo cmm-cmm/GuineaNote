@@ -8,13 +8,34 @@ static ACTIVE: AtomicUsize = AtomicUsize::new(0);
 pub struct Permit;
 impl Permit {
     pub fn acquire() -> Option<Self> {
-        ACTIVE
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-                (n < 2).then_some(n + 1)
-            })
-            .ok()
-            .map(|_| Self)
+        // Construct the permit only after the increment: dropping an unused
+        // `Permit` would decrement the counter.
+        if increment_below(&ACTIVE, 2) {
+            Some(Self)
+        } else {
+            None
+        }
     }
+}
+
+/// Atomically increments `counter` if it is below `limit`; returns whether it
+/// did. A compare-exchange loop works on every supported toolchain (the
+/// `fetch_update` name is deprecated from Rust 1.99, `try_update` is newer
+/// than the 1.98 minimum).
+pub fn increment_below(counter: &AtomicUsize, limit: usize) -> bool {
+    let mut current = counter.load(Ordering::Acquire);
+    while current < limit {
+        match counter.compare_exchange_weak(
+            current,
+            current + 1,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) => return true,
+            Err(actual) => current = actual,
+        }
+    }
+    false
 }
 impl Drop for Permit {
     fn drop(&mut self) {
@@ -45,4 +66,18 @@ pub fn reclaim<T: Send + 'static>(item: T) -> Result<(), T> {
             Err(_) => unreachable!("original cache type"),
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn increment_below_stops_at_the_limit() {
+        let counter = AtomicUsize::new(0);
+        assert!(increment_below(&counter, 2));
+        assert!(increment_below(&counter, 2));
+        assert!(!increment_below(&counter, 2));
+        assert_eq!(counter.load(Ordering::Acquire), 2);
+    }
 }

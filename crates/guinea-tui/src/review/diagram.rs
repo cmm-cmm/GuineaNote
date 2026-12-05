@@ -1197,6 +1197,7 @@ fn parse_mermaid_pie(raw: &str) -> Option<PieChart> {
         if let Some((lhs, rhs)) = line.split_once(':') {
             let name = lhs.trim().trim_matches('"').to_string();
             if let Ok(val) = rhs.trim().parse::<f64>()
+                && val.is_finite()
                 && val >= 0.0
                 && !name.is_empty()
             {
@@ -1468,4 +1469,22 @@ fn render_ascii_diagram(raw: &str, width: usize, theme: Theme) -> Vec<Line<'stat
         out.push(Line::from(spans));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pie_ignores_non_finite_and_negative_slices() {
+        let pie = parse_mermaid_pie("pie\n  \"A\": inf\n  \"B\": NaN\n  \"C\": -1\n  \"D\": 3\n")
+            .unwrap();
+        assert_eq!(pie.slices, vec![("D".to_string(), 3.0)]);
+        assert!(parse_mermaid_pie("pie\n  \"A\": infinity\n").is_none());
+        let text: String = render_pie(&pie, 60, Theme::new(false))
+            .iter()
+            .flat_map(|l| l.spans.iter().map(|s| s.content.to_string()))
+            .collect();
+        assert!(text.contains("100.0%") && !text.contains("NaN"));
+    }
 }

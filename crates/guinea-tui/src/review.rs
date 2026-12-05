@@ -370,6 +370,7 @@ struct Writer {
     locale: Locale,
     outline: Vec<OutlineEntry>,
     stats: Option<MarkdownStats>,
+    images: media::ImageBudget,
 }
 impl Writer {
     fn new(width: usize, locale: Locale) -> Self {
@@ -378,6 +379,7 @@ impl Writer {
             allocated: 0,
             outline: vec![],
             stats: None,
+            images: Default::default(),
             lines: vec![],
             spans: vec![],
             cell: 0,

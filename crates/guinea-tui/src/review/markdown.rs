@@ -218,7 +218,14 @@ fn image_card(
 ) {
     writer.blank();
     let inner = writer.width.saturating_sub(4);
-    let rendered = media::render_image(dest_url, doc_path, inner, theme, writer.locale);
+    let rendered = media::render_image(
+        dest_url,
+        doc_path,
+        inner,
+        theme,
+        writer.locale,
+        &mut writer.images,
+    );
     if writer.width < 10 {
         writer.push(&rendered.badge, bold(theme.secondary));
         writer.newline();

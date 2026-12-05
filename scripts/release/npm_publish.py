@@ -1,9 +1,11 @@
 """Publish one staged npm tarball from the GitHub release workflow."""
 
 import argparse
+import io
 import json
 import subprocess
 import tarfile
+import tempfile
 import time
 from pathlib import Path
 from urllib.error import HTTPError
@@ -38,17 +40,55 @@ def registry_versions(name):
         raise
 
 
-def wait_for_native(packages, version):
-    print(f"Waiting for a native package at {version} to become available on npm", flush=True)
-    deadline = time.monotonic() + 600
-    while True:
-        for name in packages:
+def available_native(packages, version, timeout=600):
+    """Return the native packages that npm serves at `version`.
+
+    Packages that npm does not know at all (never published) are dropped at
+    once; the others get `timeout` seconds to show the version, since their
+    publish jobs run in parallel with the launcher's.
+    """
+    pending = {name for name in packages if registry_versions(name) is not None}
+    for name in sorted(set(packages) - pending):
+        print(f"::notice::{name} is not registered on npm; the launcher leaves it out", flush=True)
+    print(f"Waiting for {', '.join(sorted(pending)) or 'nothing'} at {version} on npm", flush=True)
+    available = set()
+    deadline = time.monotonic() + timeout
+    while pending:
+        for name in sorted(pending):
             if version in (registry_versions(name) or {}):
                 print(f"{name}@{version} is available on npm", flush=True)
-                return
-        if time.monotonic() >= deadline:
-            raise SystemExit(f"No native package for {version} is visible on npm yet")
+                available.add(name)
+        pending -= available
+        if not pending or time.monotonic() >= deadline:
+            break
         time.sleep(10)
+    for name in sorted(pending):
+        print(f"::warning::{name}@{version} is not on npm; the launcher leaves it out", flush=True)
+    return available
+
+
+def without_dependencies(tarball, missing, folder):
+    """Repack the staged launcher without optional dependencies npm cannot serve.
+
+    A launcher that pins a missing platform package installs cleanly but then
+    fails on that platform; without the entry it says the version has no
+    binary there and points to the GitHub release instead.
+    """
+    repacked = Path(folder) / tarball.name
+    with tarfile.open(tarball, "r:gz") as source, tarfile.open(repacked, "w:gz") as target:
+        for member in source.getmembers():
+            if not member.isfile():
+                target.addfile(member)
+                continue
+            data = source.extractfile(member).read()
+            if member.name == "package/package.json":
+                metadata = json.loads(data)
+                for name in missing:
+                    del metadata["optionalDependencies"][name]
+                data = (json.dumps(metadata, indent=2) + "\n").encode("utf-8")
+                member.size = len(data)
+            target.addfile(member, io.BytesIO(data))
+    return repacked
 
 
 def main():
@@ -99,9 +139,15 @@ def main():
     if args.target == "linux" and versions is None and args.defer_unregistered_linux:
         print(f"::notice::{name} is not registered on npm; Linux publication is deferred", flush=True)
         return
-    if args.target == "launcher":
-        wait_for_native(native, version)
-    subprocess.run(["npm", "publish", str(tarball), "--access", "public"], check=True)
+    with tempfile.TemporaryDirectory() as folder:
+        if args.target == "launcher":
+            available = available_native(native, version)
+            if not available:
+                raise SystemExit(f"No native package for {version} is available on npm")
+            missing = sorted(set(native) - available)
+            if missing:
+                tarball = without_dependencies(tarball, missing, folder)
+        subprocess.run(["npm", "publish", str(tarball), "--access", "public"], check=True)
 
 
 if __name__ == "__main__":

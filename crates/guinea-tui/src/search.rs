@@ -424,12 +424,7 @@ impl Search {
         let Some(permit) = crate::work::Permit::acquire() else {
             return;
         };
-        if WORKERS
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-                (n < 2).then_some(n + 1)
-            })
-            .is_err()
-        {
+        if !crate::work::increment_below(&WORKERS, 2) {
             return;
         }
         let guard = Worker { _permit: permit };
@@ -567,12 +562,7 @@ impl Search {
             let Some(permit) = crate::work::Permit::acquire() else {
                 return (changed, None);
             };
-            if WORKERS
-                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-                    (n < 2).then_some(n + 1)
-                })
-                .is_ok()
-            {
+            if crate::work::increment_below(&WORKERS, 2) {
                 let guard = Worker { _permit: permit };
                 let snapshot = document.worker_snapshot();
                 let query = self.query.clone();
