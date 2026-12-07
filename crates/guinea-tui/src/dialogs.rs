@@ -70,6 +70,80 @@ fn surface(
 fn text(frame: &mut Frame<'_>, area: Rect, value: impl Into<Line<'static>>, style: Style) {
     frame.render_widget(Paragraph::new(value.into()).style(style), area);
 }
+/// Draws the F9 fields from `info.top`, starting `first` rows into `body`,
+/// and returns how many rows the list has (the page size for scrolling).
+/// The label column fits the longest label (up to a third of the width, or
+/// more while values keep 40 cells);
+/// when that leaves too little room for values, each label sits above its
+/// value. A blank row separates fields only when every field then fits.
+fn file_info_fields(
+    frame: &mut Frame<'_>,
+    info: &crate::file_info::FileInfo,
+    details: &crate::file_info::Details,
+    body: Rect,
+    first: u16,
+    locale: Locale,
+    theme: Theme,
+) -> usize {
+    let top = body.y + first;
+    let end = body.bottom().saturating_sub(2);
+    let rows = end.saturating_sub(top);
+    let inner = body.width.saturating_sub(4);
+    let label_width = details
+        .fields
+        .iter()
+        .map(|f| Line::from(tr(locale, f.en, f.vi)).width() as u16)
+        .max()
+        .unwrap_or(0)
+        .min((inner / 3).max(inner.saturating_sub(42)));
+    let stacked = inner.saturating_sub(label_width + 2) < 24;
+    let (label_width, value_x, value_width) = if stacked {
+        (inner, 4, inner.saturating_sub(2).max(1))
+    } else {
+        (label_width, label_width + 4, inner - label_width - 2)
+    };
+    let value_rows = |field: &crate::file_info::Field| {
+        (Line::from(safe(&field.value))
+            .width()
+            .div_ceil(value_width as usize)
+            .clamp(1, 4)) as u16
+    };
+    let field_rows = |field| value_rows(field) + u16::from(stacked);
+    let needed: u16 = details.fields.iter().skip(info.top).map(field_rows).sum();
+    let count = details.fields.len().saturating_sub(info.top) as u16;
+    let gap = u16::from(needed + count.saturating_sub(1) <= rows);
+    let mut y = top;
+    for field in details.fields.iter().skip(info.top) {
+        if y >= end {
+            break;
+        }
+        text(
+            frame,
+            Rect::new(body.x + 2, y, label_width.min(inner), 1),
+            Line::from(clipped(
+                tr(locale, field.en, field.vi),
+                label_width as usize,
+            )),
+            fg(theme.muted),
+        );
+        if stacked {
+            y += 1;
+            if y >= end {
+                break;
+            }
+        }
+        let height = value_rows(field).min(end - y);
+        frame.render_widget(
+            Paragraph::new(safe(&field.value))
+                .style(fg(theme.text))
+                .wrap(Wrap { trim: false }),
+            Rect::new(body.x + value_x, y, value_width, height),
+        );
+        y += height + gap;
+    }
+    rows.max(1) as usize
+}
+
 fn row(area: Rect, offset: u16, height: u16) -> Rect {
     Rect::new(
         area.x + 2,
@@ -1440,8 +1514,10 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
             text(
                 frame,
                 Rect::new(body.x + 12, parent.y, body.width.saturating_sub(14), 1),
-                Line::from(clipped(
-                    &picker.root.to_string_lossy(),
+                // As the user would type it (no `\\?\` on Windows), keeping
+                // the end: the current folder matters more than the drive.
+                Line::from(input_tail(
+                    &crate::paths::text(&picker.root),
                     body.width.saturating_sub(14) as usize,
                 )),
                 fg(theme.muted),
@@ -1617,10 +1693,17 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 theme,
                 hits,
             );
-            if body.height < 8 {
+            if body.height < 3 {
                 return true;
             }
-            if let Some(details) = &info.details {
+            // Small terminals drop the name/summary header and list the
+            // fields from the top, so F9 still shows its content at 30×9.
+            let header = body.height >= 16;
+            if let Some(details) = &info.details
+                && !header
+            {
+                info.height = file_info_fields(frame, info, details, body, 1, locale, theme);
+            } else if let Some(details) = &info.details {
                 text(
                     frame,
                     row(body, 1, 1),
@@ -1657,35 +1740,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                         .fg(theme.accent)
                         .add_modifier(Modifier::BOLD),
                 );
-                let mut y = body.y + 7;
-                let end = body.bottom().saturating_sub(2);
-                info.height = end.saturating_sub(y).max(1) as usize;
-                for field in details.fields.iter().skip(info.top) {
-                    if y >= end {
-                        break;
-                    }
-                    let label = tr(locale, field.en, field.vi);
-                    text(
-                        frame,
-                        Rect::new(body.x + 2, y, 23.min(body.width), 1),
-                        Line::from(label),
-                        fg(theme.muted),
-                    );
-                    let width = body.width.saturating_sub(28).max(1);
-                    let height = ((Line::from(safe(&field.value))
-                        .width()
-                        .div_ceil(width as usize))
-                    .max(1) as u16)
-                        .min(4)
-                        .min(end - y);
-                    frame.render_widget(
-                        Paragraph::new(safe(&field.value))
-                            .style(fg(theme.text))
-                            .wrap(Wrap { trim: false }),
-                        Rect::new(body.x + 26, y, width, height),
-                    );
-                    y += height + 1;
-                }
+                info.height = file_info_fields(frame, info, details, body, 7, locale, theme);
             } else {
                 text(
                     frame,
@@ -1707,7 +1762,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 Line::from(tr(
                     locale,
                     "↑↓ / PgUp PgDn Scroll · Snapshot at open · Esc Close",
-                    "↑↓ / PgUp PgDn Cuộn · Thống kê lúc mở dialog · Esc Đóng",
+                    "↑↓ / PgUp PgDn Cuộn · Thống kê lúc mở hộp thoại · Esc Đóng",
                 )),
                 fg(theme.secondary),
             );

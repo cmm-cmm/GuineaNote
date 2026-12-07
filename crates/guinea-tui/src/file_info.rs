@@ -173,7 +173,7 @@ fn inspect(document: &Document, locale: Locale, history: guinea_core::HistorySta
                 );
                 if let Some(matches) = digests.matches_fingerprint {
                     add(
-                        "Disk matches last open/save",
+                        "Matches last open/save",
                         "Đĩa khớp lần mở/lưu",
                         if matches { yes } else { no }.into(),
                     );
@@ -303,7 +303,7 @@ mod tests {
             inspect(doc, Locale::En, doc.history_status())
                 .fields
                 .into_iter()
-                .find(|f| f.en == "Disk matches last open/save")
+                .find(|f| f.en == "Matches last open/save")
                 .unwrap()
                 .value
         };

@@ -85,15 +85,20 @@ fn hint_line(
 }
 
 pub(crate) fn panel(title: &str, theme: Theme, focused: bool) -> Block<'static> {
-    Block::default()
+    let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(text_style(if focused { theme.accent } else { theme.line }))
-        .style(Style::default().bg(theme.panel).fg(theme.text))
-        .title(Line::styled(
-            format!(" {title} "),
-            bold(if focused { theme.accent } else { theme.muted }),
-        ))
+        .style(Style::default().bg(theme.panel).fg(theme.text));
+    // An empty title would still draw "  " before any title added later
+    // (dialogs add their own), leaving a gap after the corner.
+    if title.is_empty() {
+        return block;
+    }
+    block.title(Line::styled(
+        format!(" {title} "),
+        bold(if focused { theme.accent } else { theme.muted }),
+    ))
 }
 
 fn header(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {

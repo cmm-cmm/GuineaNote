@@ -316,6 +316,118 @@ mod tests {
         }
     }
 
+    fn screen(terminal: &Terminal<TestBackend>) -> Vec<String> {
+        let buffer = terminal.backend().buffer();
+        (0..buffer.area.height)
+            .map(|y| {
+                (0..buffer.area.width)
+                    .map(|x| buffer[(x, y)].symbol())
+                    .collect::<String>()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn file_details_show_whole_labels_and_fields_at_every_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("việt.md");
+        std::fs::write(&path, "Việt\r\n").unwrap();
+        for locale in [crate::i18n::Locale::En, crate::i18n::Locale::Vi] {
+            for size in [(30, 9), (40, 28), (80, 24), (100, 30)] {
+                let mut app = App::new(
+                    vec![],
+                    false,
+                    Config {
+                        language: locale,
+                        ..Config::default()
+                    },
+                );
+                app.tabs[0].document = guinea_io::open(&path, false, u64::MAX).unwrap();
+                app.command("file-info");
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                while let Some(crate::app::Modal::FileInfo(info)) = app.modal.as_mut()
+                    && info.details.is_none()
+                {
+                    info.poll();
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "details never arrived"
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                let mut terminal = Terminal::new(TestBackend::new(size.0, size.1)).unwrap();
+                terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+                let rows = screen(&terminal);
+                let text = rows.join("\n");
+                let first = if locale == crate::i18n::Locale::En {
+                    "Full path"
+                } else {
+                    "Đường dẫn"
+                };
+                assert!(text.contains(first), "{locale:?} {size:?}:\n{text}");
+                // The dialog title follows its corner directly.
+                assert!(
+                    rows.iter().any(|row| row.contains("╭ ")
+                        && (row.contains("FILE") || row.contains("THÔNG TIN"))),
+                    "{size:?}:\n{text}"
+                );
+                assert!(!text.contains("╭  ─"), "{size:?}:\n{text}");
+                if size.0 >= 80 {
+                    // Scroll to the end: the longest labels are shown whole.
+                    if let Some(crate::app::Modal::FileInfo(info)) = app.modal.as_mut() {
+                        info.top = info.details.as_ref().unwrap().fields.len() - 4;
+                    }
+                    terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+                    let text = screen(&terminal).join("\n");
+                    let (label, value) = if locale == crate::i18n::Locale::En {
+                        ("Matches last open/save", "Yes")
+                    } else {
+                        ("Đĩa khớp lần mở/lưu", "Có")
+                    };
+                    assert!(text.contains(label), "{locale:?} {size:?}:\n{text}");
+                    assert!(text.contains(value), "{locale:?} {size:?}:\n{text}");
+                    if let Some(crate::app::Modal::FileInfo(info)) = app.modal.as_mut() {
+                        info.top = 0;
+                        let undo = info
+                            .details
+                            .as_ref()
+                            .unwrap()
+                            .fields
+                            .iter()
+                            .position(|f| f.en == "Undo / Redo steps")
+                            .unwrap();
+                        info.top = undo;
+                    }
+                    terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+                    let text = screen(&terminal).join("\n");
+                    let undo = if locale == crate::i18n::Locale::En {
+                        "Undo / Redo steps"
+                    } else {
+                        "Số bước Hoàn tác / Làm lại"
+                    };
+                    assert!(text.contains(undo), "{locale:?} {size:?}:\n{text}");
+                }
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn open_file_dialog_shows_folders_without_the_verbatim_prefix() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::new(vec![], false, Config::default());
+        app.root = dir.path().canonicalize().unwrap();
+        assert!(app.root.to_string_lossy().starts_with(r"\\?\"));
+        app.command("open");
+        let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+        terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+        let text = screen(&terminal).join("\n");
+        assert!(!text.contains(r"\\?\"), "{text}");
+        let shown = crate::paths::text(&app.root);
+        let tail = &shown[shown.len().saturating_sub(20)..];
+        assert!(text.contains(tail), "{text}");
+    }
+
     #[test]
     fn keyboard_guide_scrolls_to_the_last_line_in_a_small_terminal() {
         use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
