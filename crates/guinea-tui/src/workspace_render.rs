@@ -133,12 +133,17 @@ fn header(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     }
     // Labelled buttons whenever they fit next to the help hints; keys come
     // from the keymap and are drawn as the accent part of each button.
-    const ACTIONS: [(&str, &str, &str, &str); 5] = [
-        ("open", "Open file", "Open", "Open"),
-        ("find", "Find/Replace", "Find/Replace", "Find/Replace"),
-        ("preview", "Review", "View", "View"),
-        ("settings", "Settings", "Settings", ""),
-        ("file-info", "Info", "Info", ""),
+    // Variants from widest to narrowest; at 80 columns "Find" keeps the
+    // Settings and Info labels, which are bare keys only below that.
+    const ACTIONS: [(&str, [&str; 4]); 5] = [
+        ("open", ["Open file", "Open", "Open", "Open"]),
+        (
+            "find",
+            ["Find/Replace", "Find/Replace", "Find", "Find/Replace"],
+        ),
+        ("preview", ["Review", "View", "View", "View"]),
+        ("settings", ["Settings", "Settings", "Settings", ""]),
+        ("file-info", ["Info", "Info", "Info", ""]),
     ];
     let help = hint_line(
         &[("help", "Help"), ("commands", "Commands")],
@@ -160,20 +165,21 @@ fn header(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         ACTIONS
             .iter()
             .map(|action| {
-                let label = [action.1, action.2, action.3][variant];
-                let (text, key) = button(label, action.0);
+                let (text, key) = button(action.1[variant], action.0);
                 Line::from(format!(" {text}{key} ").as_str()).width() as u16 + 1
             })
             .sum::<u16>()
             + 1
     };
-    let variant = (0..3)
-        .find(|&v| total(v) + help_width <= area.width)
-        .unwrap_or(2);
+    // `total` ends with the gap after the last button; the right-aligned
+    // hints start with a blank cell, so that gap may overlap it.
+    let variant = (0..4)
+        .find(|&v| total(v) + help_width <= area.width + 1)
+        .unwrap_or(3);
     let mut x = area.x + 1;
     for action in ACTIONS {
         let command = action.0;
-        let (text, key) = button([action.1, action.2, action.3][variant], command);
+        let (text, key) = button(action.1[variant], command);
         let line = Line::from(vec![
             Span::raw(" "),
             Span::styled(text, text_style(theme.text)),
@@ -192,7 +198,7 @@ fn header(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         app.hits.actions.push((rect, command));
         x += width + 1;
     }
-    if area.right().saturating_sub(x) >= help_width {
+    if area.right().saturating_sub(x) + 1 >= help_width {
         frame.render_widget(
             Paragraph::new(help).alignment(Alignment::Right),
             Rect::new(area.right() - help_width, actions_y, help_width - 1, 1),

@@ -411,6 +411,50 @@ mod tests {
         }
     }
 
+    #[test]
+    fn header_keeps_every_action_label_at_80_columns() {
+        for (locale, expected) in [
+            (
+                crate::i18n::Locale::En,
+                [
+                    "Open ^O",
+                    "Find ^F",
+                    "View F8",
+                    "Settings F10",
+                    "Info F9",
+                    "F2 Commands",
+                ],
+            ),
+            (
+                crate::i18n::Locale::Vi,
+                [
+                    "Mở ^O",
+                    "Tìm ^F",
+                    "Xem F8",
+                    "Thiết lập F10",
+                    "Chi tiết F9",
+                    "F2 Lệnh",
+                ],
+            ),
+        ] {
+            let mut app = App::new(
+                vec![],
+                false,
+                Config {
+                    language: locale,
+                    ..Config::default()
+                },
+            );
+            let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+            terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+            let rows = screen(&terminal);
+            let header = rows.iter().find(|row| row.contains("^O")).unwrap();
+            for label in expected {
+                assert!(header.contains(label), "{locale:?}: {header}");
+            }
+        }
+    }
+
     #[cfg(windows)]
     #[test]
     fn open_file_dialog_shows_folders_without_the_verbatim_prefix() {
