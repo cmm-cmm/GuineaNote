@@ -25,10 +25,18 @@ fn main() {
     }
     std::fs::write(&path, &text).unwrap();
     println!("corpus {} bytes, rss start {} KiB", text.len(), rss_kib());
+    // Each save writes a new file. On Windows the virus scanner reads such a
+    // file in full on its first open, so "open" (the file just saved) can be
+    // several times "reopen" (the same file again), which is the editor's own
+    // cost. Report both.
     for run in 0..3 {
         let start = Instant::now();
         let document = guinea_io::open(&path, false, u64::MAX).unwrap();
         let open = start.elapsed();
+        drop(document);
+        let start = Instant::now();
+        let document = guinea_io::open(&path, false, u64::MAX).unwrap();
+        let reopen = start.elapsed();
         let start = Instant::now();
         document.prepare_view(4);
         let prepare = start.elapsed();
@@ -37,8 +45,9 @@ fn main() {
         let start = Instant::now();
         guinea_io::save(&mut document, &path).unwrap();
         println!(
-            "run {run}: open {:.1} ms, prepare_view {:.1} ms, save {:.1} ms",
+            "run {run}: open {:.1} ms, reopen {:.1} ms, prepare_view {:.1} ms, save {:.1} ms",
             open.as_secs_f64() * 1e3,
+            reopen.as_secs_f64() * 1e3,
             prepare.as_secs_f64() * 1e3,
             start.elapsed().as_secs_f64() * 1e3
         );
