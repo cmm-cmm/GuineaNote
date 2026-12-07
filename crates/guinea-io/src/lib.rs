@@ -74,9 +74,11 @@ fn metadata(path: &Path) -> Result<Option<Metadata>, FileError> {
     }
 }
 
-/// Files up to this size are read whole and built on several threads; larger
-/// ones are streamed so the peak memory stays near the document's own size.
-const IN_MEMORY_OPEN_BYTES: u64 = 256 * 1024 * 1024;
+/// Files up to this size are read whole and built on several threads, which
+/// briefly needs the file's size again in memory (released once the document
+/// is built); larger ones are streamed so the peak stays near the document's
+/// own size. This caps the extra memory while opening at 128 MiB.
+const IN_MEMORY_OPEN_BYTES: u64 = 128 * 1024 * 1024;
 
 /// The fingerprint content hash: XXH3-128 of the exact file bytes. It runs at
 /// several GB/s on every x86-64/ARM CPU, so open and save no longer depend on
@@ -950,6 +952,61 @@ mod tests {
         assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
         save(&mut document, &path).unwrap();
         assert!(!document.is_dirty());
+    }
+
+    #[test]
+    fn whole_and_streaming_reads_agree_on_content_hash_and_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("paths.txt");
+        let mut bom_text = BOM.to_vec();
+        bom_text.extend_from_slice(
+            "Việt e\u{301} 👩‍💻\r\nline\nlone cr\r"
+                .repeat(4000)
+                .as_bytes(),
+        );
+        let cases: Vec<(&str, Vec<u8>)> = vec![
+            ("bom crlf unicode", bom_text),
+            ("plain", b"a\nb\n".to_vec()),
+            ("empty", Vec::new()),
+            ("nul", b"text\0more".to_vec()),
+            ("invalid utf-8", b"ok \xff\xfe bad".to_vec()),
+            ("utf-16", b"\xff\xfea\0b\0".to_vec()),
+        ];
+        for (name, bytes) in cases {
+            fs::write(&path, &bytes).unwrap();
+            let file = File::open(&path).unwrap();
+            let whole = read_whole(&file, bytes.len() as u64, u64::MAX);
+            let file = File::open(&path).unwrap();
+            let streamed = read_streaming(&file, u64::MAX);
+            match (whole, streamed) {
+                (Ok((a, size_a, hash_a, bom_a)), Ok((b, size_b, hash_b, bom_b))) => {
+                    assert_eq!(a.text(), b.text(), "{name}");
+                    assert_eq!((size_a, hash_a, bom_a), (size_b, hash_b, bom_b), "{name}");
+                    assert_eq!(size_a, bytes.len() as u64, "{name}");
+                    assert_eq!(hash_a, content_hash(&bytes), "{name}");
+                }
+                (Err(a), Err(b)) => {
+                    assert_eq!(
+                        std::mem::discriminant(&a),
+                        std::mem::discriminant(&b),
+                        "{name}: {a:?} vs {b:?}"
+                    );
+                }
+                (a, b) => panic!("{name}: paths disagree: {:?} vs {:?}", a.err(), b.err()),
+            }
+        }
+        // A limit below the size is LargeFile on both paths.
+        fs::write(&path, b"0123456789").unwrap();
+        let file = File::open(&path).unwrap();
+        assert!(matches!(
+            read_whole(&file, 10, 4),
+            Err(FileError::LargeFile { size: 5, limit: 4 })
+        ));
+        let file = File::open(&path).unwrap();
+        assert!(matches!(
+            read_streaming(&file, 4),
+            Err(FileError::LargeFile { size: 5, limit: 4 })
+        ));
     }
 
     #[test]
