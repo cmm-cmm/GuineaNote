@@ -74,9 +74,124 @@ impl From<&str> for RopeyBuffer {
     }
 }
 
+/// Line-ending counts gathered while building a buffer: `\r` and `\n` bytes
+/// and `\r\n` pairs. They decide the document's newline policy.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct NewlineCounts {
+    pub cr: usize,
+    pub lf: usize,
+    pub pairs: usize,
+}
+impl NewlineCounts {
+    pub(crate) fn of(text: &str) -> Self {
+        let mut counts = Self::default();
+        counts.extend(text, 0);
+        counts
+    }
+    /// Counts `text`, given the byte that preceded it; returns the last byte.
+    pub(crate) fn extend(&mut self, text: &str, mut previous: u8) -> u8 {
+        for byte in text.bytes() {
+            self.cr += usize::from(byte == b'\r');
+            self.lf += usize::from(byte == b'\n');
+            self.pairs += usize::from(previous == b'\r' && byte == b'\n');
+            previous = byte;
+        }
+        previous
+    }
+    fn add(self, other: Self) -> Self {
+        Self {
+            cr: self.cr + other.cr,
+            lf: self.lf + other.lf,
+            pairs: self.pairs + other.pairs,
+        }
+    }
+}
+
+/// Inputs shorter than this are built on the calling thread.
+const PARALLEL_MIN_BYTES: usize = 4 * 1024 * 1024;
+/// Smallest piece handed to one thread.
+const PARALLEL_PIECE_BYTES: usize = 2 * 1024 * 1024;
+const PARALLEL_MAX_THREADS: usize = 8;
+
+/// Splits `text` into at most about `parts` pieces, each ending right after
+/// a `\n`, so no boundary falls inside a `\r\n` pair or a character. A stretch
+/// without newlines stays in one piece.
+fn split_at_newlines(text: &str, parts: usize) -> Vec<&str> {
+    let bytes = text.as_bytes();
+    let target = text.len().div_ceil(parts.max(1)).max(1);
+    let mut pieces = Vec::with_capacity(parts);
+    let mut start = 0;
+    while start < text.len() {
+        let wanted = start.saturating_add(target);
+        if wanted >= text.len() {
+            pieces.push(&text[start..]);
+            break;
+        }
+        match bytes[wanted..].iter().position(|&b| b == b'\n') {
+            Some(offset) => {
+                let end = wanted + offset + 1;
+                pieces.push(&text[start..end]);
+                start = end;
+            }
+            None => {
+                pieces.push(&text[start..]);
+                break;
+            }
+        }
+    }
+    pieces
+}
+
 impl RopeyBuffer {
     pub(crate) fn from_reader(reader: impl std::io::Read) -> std::io::Result<Self> {
         Rope::from_reader(reader).map(Self)
+    }
+    /// Builds the buffer and counts line endings. Large inputs are split at
+    /// newlines, built on several threads and joined in order; the text is
+    /// the same as a single `Rope::from_str`.
+    pub(crate) fn from_str_counted(text: &str) -> (Self, NewlineCounts) {
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+        Self::build_counted(
+            text,
+            PARALLEL_MIN_BYTES,
+            PARALLEL_PIECE_BYTES,
+            cores.min(PARALLEL_MAX_THREADS),
+        )
+    }
+    fn build_counted(
+        text: &str,
+        min_bytes: usize,
+        piece_bytes: usize,
+        max_threads: usize,
+    ) -> (Self, NewlineCounts) {
+        let threads = max_threads.min(text.len() / piece_bytes.max(1));
+        let pieces = if text.len() < min_bytes || threads < 2 {
+            Vec::new()
+        } else {
+            split_at_newlines(text, threads)
+        };
+        if pieces.len() < 2 {
+            return (Self(Rope::from_str(text)), NewlineCounts::of(text));
+        }
+        let built: Vec<(Rope, NewlineCounts)> = std::thread::scope(|scope| {
+            let handles: Vec<_> = pieces
+                .iter()
+                .map(|piece| scope.spawn(move || (Rope::from_str(piece), NewlineCounts::of(piece))))
+                .collect();
+            handles
+                .into_iter()
+                .map(|handle| handle.join().expect("rope building thread"))
+                .collect()
+        });
+        // Every piece but the last ends with `\n`, so no `\r\n` pair spans two
+        // pieces and the per-piece pair counts add up exactly.
+        let mut parts = built.into_iter();
+        let (mut rope, mut counts) = parts.next().expect("at least two pieces");
+        for (piece, piece_counts) in parts {
+            rope.append(piece);
+            counts = counts.add(piece_counts);
+        }
+        (Self(rope), counts)
     }
     pub(crate) fn content_snapshot(&self) -> ContentSnapshot {
         ContentSnapshot(self.clone())
@@ -169,6 +284,72 @@ impl TextBuffer for RopeyBuffer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sequential(text: &str) -> (RopeyBuffer, NewlineCounts) {
+        (RopeyBuffer(Rope::from_str(text)), NewlineCounts::of(text))
+    }
+
+    #[test]
+    fn pieces_end_after_a_newline_and_join_back_exactly() {
+        let text = "a\r\nb\rc\nđ 👩‍💻\r\n\r\nlast line without newline";
+        for parts in 1..12 {
+            let pieces = split_at_newlines(text, parts);
+            assert_eq!(pieces.concat(), text, "{parts}");
+            for piece in &pieces[..pieces.len() - 1] {
+                assert!(piece.ends_with('\n'), "{parts}: {piece:?}");
+            }
+        }
+        assert_eq!(
+            split_at_newlines("no newline at all", 4),
+            ["no newline at all"]
+        );
+        assert!(split_at_newlines("", 4).is_empty());
+    }
+
+    #[test]
+    fn parallel_build_matches_a_single_rope_on_a_large_text() {
+        let mut text = String::new();
+        let lines = ["việt e\u{301} 👩‍💻\r\n", "plain\n", "lone cr\r", "\r\n", "x"];
+        let mut i = 0;
+        while text.len() < 9 * 1024 * 1024 {
+            text.push_str(lines[i % lines.len()]);
+            i += 1;
+        }
+        let (parallel, counts) = RopeyBuffer::build_counted(&text, 4 << 20, 1 << 20, 8);
+        let (single, expected) = sequential(&text);
+        assert_eq!(parallel.0.len_bytes(), single.0.len_bytes());
+        assert_eq!(parallel.0.len_chars(), single.0.len_chars());
+        assert_eq!(parallel.0.len_lines(), single.0.len_lines());
+        assert_eq!(parallel, single);
+        assert_eq!(counts, expected);
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn parallel_build_matches_a_single_rope(
+            parts in proptest::collection::vec(
+                proptest::prop_oneof![
+                    proptest::strategy::Just("\r\n".to_string()),
+                    proptest::strategy::Just("\r".to_string()),
+                    proptest::strategy::Just("\n".to_string()),
+                    proptest::strategy::Just("e\u{301}".to_string()),
+                    proptest::strategy::Just("👩‍💻".to_string()),
+                    "[a-zđ ]{0,6}",
+                ],
+                0..80,
+            ),
+            piece in 1usize..24,
+            threads in 2usize..9,
+        ) {
+            let text = parts.concat();
+            let (parallel, counts) = RopeyBuffer::build_counted(&text, 0, piece, threads);
+            let (single, expected) = sequential(&text);
+            proptest::prop_assert_eq!(parallel.0.to_string(), text.clone());
+            proptest::prop_assert_eq!(parallel.0.len_lines(), single.0.len_lines());
+            proptest::prop_assert_eq!(parallel.0.len_chars(), single.0.len_chars());
+            proptest::prop_assert_eq!(counts, expected);
+        }
+    }
     use proptest::prelude::*;
 
     #[test]

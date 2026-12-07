@@ -6,7 +6,9 @@ use std::{
     time::SystemTime,
 };
 
-use crate::{EditError, RopeyBuffer, TextBuffer, ViewState, coordinates::CharIndex};
+use crate::{
+    EditError, RopeyBuffer, TextBuffer, ViewState, buffer::NewlineCounts, coordinates::CharIndex,
+};
 use unicode_segmentation::UnicodeSegmentation;
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
@@ -187,22 +189,26 @@ impl Document {
     pub fn from_utf8_reader(reader: impl std::io::Read) -> std::io::Result<Self> {
         RopeyBuffer::from_reader(reader).map(Self::from_buffer)
     }
+    /// Builds a document from text already in memory. Texts of 4 MiB and more
+    /// are built on several threads; the content and newline policy are the
+    /// same as [`Document::from_text`].
+    pub fn from_utf8_text(text: &str) -> Self {
+        let (buffer, counts) = RopeyBuffer::from_str_counted(text);
+        Self::from_counted(buffer, counts)
+    }
     fn from_buffer(buffer: RopeyBuffer) -> Self {
-        let mut cr = 0usize;
-        let mut lf = 0usize;
-        let mut pairs = 0usize;
+        let mut counts = NewlineCounts::default();
         let mut previous = 0u8;
         buffer
             .visit_chunks(0..buffer.len_chars(), &mut |chunk| {
-                for byte in chunk.bytes() {
-                    cr += usize::from(byte == b'\r');
-                    lf += usize::from(byte == b'\n');
-                    pairs += usize::from(previous == b'\r' && byte == b'\n');
-                    previous = byte;
-                }
+                previous = counts.extend(chunk, previous);
                 true
             })
             .expect("full range");
+        Self::from_counted(buffer, counts)
+    }
+    fn from_counted(buffer: RopeyBuffer, counts: NewlineCounts) -> Self {
+        let NewlineCounts { cr, lf, pairs } = counts;
         let newline_policy = if cr > pairs || (pairs > 0 && lf > pairs) {
             LineEnding::Mixed
         } else if pairs > 0 {
@@ -1120,6 +1126,22 @@ fn byte_is_grapheme_boundary(text: &str, byte: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_built_in_parallel_keeps_content_and_newline_policy() {
+        for line in ["a\r\n", "a\n", "a\r", "a\r\nb\n"] {
+            let mut text = String::new();
+            while text.len() < 5 * 1024 * 1024 {
+                text.push_str(line);
+                text.push_str("việt 👩‍💻 ");
+            }
+            let parallel = Document::from_utf8_text(&text);
+            let single = Document::from_text(&text);
+            assert_eq!(parallel.newline_policy, single.newline_policy, "{line:?}");
+            assert_eq!(parallel.buffer().len_lines(), single.buffer().len_lines());
+            assert_eq!(parallel.text(), text);
+        }
+    }
 
     #[test]
     fn worker_snapshot_is_history_free_and_preserves_original_access_and_selection() {
