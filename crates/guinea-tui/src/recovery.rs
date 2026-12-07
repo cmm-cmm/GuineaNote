@@ -1,5 +1,6 @@
 //! A single bounded recovery worker. The UI captures shared roots, never bytes.
 use crate::app::Tab;
+use guinea_core::TextBuffer;
 use guinea_io::recovery::{Checkpoint, Recovered, Store};
 use std::{
     path::PathBuf,
@@ -27,6 +28,29 @@ enum Reply {
     Stopped(Result<(), String>),
 }
 type Key = (u64, u64, bool, bool, Option<PathBuf>);
+
+/// Drafts up to this size are checkpointed at most once a second.
+const SMALL_DRAFT: u64 = 1024 * 1024;
+/// At this size (the largest draft the store accepts) the interval reaches
+/// its maximum.
+const LARGE_DRAFT: u64 = guinea_io::recovery::MAX_DRAFT_BYTES;
+const MIN_INTERVAL: Duration = Duration::from_secs(1);
+const MAX_INTERVAL: Duration = Duration::from_secs(30);
+
+/// Shortest time between two checkpoints that rewrite `bytes` of drafts.
+/// Every checkpoint rewrites, hashes and syncs each changed draft in full, so
+/// a large document edited continuously used to be written once a second
+/// (64 MiB: about 4 GB a minute, each new file scanned again by antivirus
+/// software). The interval grows linearly from 1 s at 1 MiB to 30 s at
+/// 64 MiB; small drafts keep the one-second window.
+pub(crate) fn checkpoint_interval(bytes: u64) -> Duration {
+    if bytes <= SMALL_DRAFT {
+        return MIN_INTERVAL;
+    }
+    let span = (LARGE_DRAFT - SMALL_DRAFT) as f64;
+    let share = ((bytes.min(LARGE_DRAFT) - SMALL_DRAFT) as f64 / span).clamp(0.0, 1.0);
+    MIN_INTERVAL + (MAX_INTERVAL - MIN_INTERVAL).mul_f64(share)
+}
 pub struct Recovery {
     sender: Option<SyncSender<Request>>,
     receiver: Option<Receiver<Reply>>,
@@ -157,7 +181,7 @@ impl Recovery {
         result
     }
     pub fn checkpoint(&mut self, tabs: &[Tab]) {
-        if !self.enabled || self.pending || self.last.elapsed() < Duration::from_secs(1) {
+        if !self.enabled || self.pending || self.last.elapsed() < MIN_INTERVAL {
             return;
         }
         let sources = tabs
@@ -177,6 +201,17 @@ impl Recovery {
             })
             .collect::<Vec<_>>();
         if key == self.key {
+            return;
+        }
+        // Only dirty documents that changed since the last checkpoint are
+        // rewritten; the store skips the others.
+        let changed: u64 = sources
+            .iter()
+            .zip(&key)
+            .filter(|(tab, entry)| tab.document.is_dirty() && !self.key.contains(entry))
+            .map(|(tab, _)| tab.document.buffer().len_bytes() as u64)
+            .sum();
+        if self.last.elapsed() < checkpoint_interval(changed) {
             return;
         }
         let Some(sender) = &self.sender else {
@@ -217,5 +252,31 @@ impl Recovery {
             worker.join().map_err(|_| "Recovery worker panicked")?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checkpoint_interval_grows_with_the_bytes_rewritten() {
+        const MIB: u64 = 1024 * 1024;
+        assert_eq!(checkpoint_interval(0), Duration::from_secs(1));
+        assert_eq!(checkpoint_interval(MIB), Duration::from_secs(1));
+        let ten = checkpoint_interval(10 * MIB);
+        assert!(
+            ten > Duration::from_secs(4) && ten < Duration::from_secs(6),
+            "{ten:?}"
+        );
+        assert_eq!(checkpoint_interval(64 * MIB), Duration::from_secs(30));
+        // Larger drafts are refused by the store; the interval stays capped.
+        assert_eq!(checkpoint_interval(u64::MAX), Duration::from_secs(30));
+        let mut previous = Duration::ZERO;
+        for mib in 0..=64 {
+            let interval = checkpoint_interval(mib * MIB);
+            assert!(interval >= previous);
+            previous = interval;
+        }
     }
 }

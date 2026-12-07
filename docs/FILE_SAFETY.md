@@ -83,8 +83,14 @@ checks as Ctrl+O. `session = false` disables both reading and writing.
 ## Crash recovery
 
 Enabled by default; set recovery = false in explicit TOML to disable it.
-A separate worker captures dirty source tabs about once per second after changes
-and commits private, versioned, SHA-256-checked snapshots. It never writes the
+A separate worker captures dirty source tabs after changes: at most once per
+second while the changed drafts total up to 1 MiB, then less often in
+proportion to their size, up to every 30 s at 64 MiB (the largest draft
+accepted). Each checkpoint rewrites, hashes and syncs every changed draft in
+full, so this bounds the background writes of a large edited file (64 MiB once
+a second was about 4 GB a minute). The edits that can be lost in a crash grow
+the same way: about 1 s for small files, up to 30 s for a 64 MiB file. It
+commits private, versioned, SHA-256-checked snapshots. It never writes the
 source path. Windows root defaults to %LOCALAPPDATA%/GuineaNote/recovery;
 Unix uses $XDG_STATE_HOME/GuineaNote/recovery or ~/.local/state/GuineaNote/recovery.
 GUINEANOTE_RECOVERY_DIR overrides the root. An explicit GUINEANOTE_PREFERENCES

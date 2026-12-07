@@ -295,8 +295,9 @@ The complete keymap, terminal conflicts and alternatives are in
   - If another program changed the file, saving stops with a conflict. You can
     then reload (F2 → `reload`), save to a new path or cancel.
   - Saving runs in the background, so you can keep typing.
-- **Crash recovery.** Unsaved tabs are checkpointed about once per second
-  into a private local store and come back as drafts after a crash. Drafts
+- **Crash recovery.** Unsaved tabs are checkpointed into a private local
+  store about once per second (large files less often: up to every 30 s at
+  64 MiB) and come back as drafts after a crash. Drafts
   never overwrite the source file. Set `recovery = false` to turn this off.
 - **Session restore.** A normal exit records the open file tabs, each caret
   and the active tab. Running `guinea` without files reopens them. Set

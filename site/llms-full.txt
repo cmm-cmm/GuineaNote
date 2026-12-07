@@ -129,7 +129,7 @@ The mouse is optional: click tabs, buttons and text, drag or Shift-click to sele
 - Only UTF-8 is edited. The BOM and the original LF/CRLF/mixed newline bytes are preserved; Enter uses CRLF only in files that use CRLF throughout.
 - Invalid encodings, binary/NUL content and symlinked files are refused rather than damaged.
 - Saves are atomic. If another program changed the file, saving stops with a conflict; you can reload, save to a new path or cancel. Saving runs in the background.
-- Crash recovery: unsaved tabs are checkpointed about once per second into a private local store and come back as drafts after a crash. Drafts never overwrite the source file (`recovery = false` turns this off).
+- Crash recovery: unsaved tabs are checkpointed into a private local store about once per second (large files less often, up to every 30 s at 64 MiB) and come back as drafts after a crash. Drafts never overwrite the source file (`recovery = false` turns this off).
 - Opening a file above 10 MiB asks first. Undo history keeps up to 2,048 steps and 64 MiB of edit data.
 - Not included: bounded-memory editing of huge files, LSP, plugins, Git integration and folder browsing.
 

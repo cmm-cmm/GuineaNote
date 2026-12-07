@@ -116,7 +116,8 @@ opt-in and its overhead is separate from an untraced performance run.
 
 See [file safety](FILE_SAFETY.md) for commit boundaries, metadata and races.
 Recovery runs on one worker with a one-request queue; UI captures shared roots
-about once per second when state changes. A versioned checksummed private store
+when state changes, at most once per second for small drafts and up to every
+30 s for a 64 MiB draft (`recovery::checkpoint_interval`). A versioned checksummed private store
 reopens committed drafts as dirty independent tabs, requiring deliberate Save As.
 Normal acknowledged quit/discard removes checkpoints; crash/disconnect preserves
 them. Unseen or corrupt drafts are retained. The checkpoint is not a backup of
