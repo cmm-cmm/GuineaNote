@@ -1,0 +1,89 @@
+{
+  "created": "2026-12-07",
+  "purpose": "Windows verification of PR #5 (0b4592a: network image paths, bounded previews, faster open/save), which was verified only on Linux before.",
+  "machine": "Windows 11 Pro x64, 12th Gen Intel Core i5-12400 (SHA extensions), Rust 1.98.1 MSVC, static CRT, ConPTY via pywinpty.",
+  "results": [
+    "cargo fmt/clippy -D warnings clean; cargo test --workspace 257/257 in three consecutive runs.",
+    "scripts/windows/verify.sh: 25/25 steps; PTY max 26.4/26.8 ms (trace on/off), navigation max 22.9/21.3/24.8 ms on 12/2/1 CPUs; no interaction above 50 ms (suite/).",
+    "scripts/pty_review_network.py: v0.1.5 (a4eceeb) opened 192.0.2.12:445 SYN_SENT from the System process for the percent-encoded UNC image; PR #5 opened no connection and shows the images as IMAGE · REMOTE.",
+    "io_profile (10 MiB), alternating builds; rounds 1-2 ran right after builds and are slower for both. Quiet rounds 3-6: v0.1.5 open 237-274 ms, save 35-42 ms; PR #5 open 239-269 ms, save 26-35 ms. With SHA extensions hashing is cheap, so opening is unchanged and saving is about 25% faster."
+  ],
+  "notes": [
+    "An earlier one-off measurement (save 87-168 ms for PR #5) was taken while Windows was busy after the builds; the alternating runs show both versions slowed equally then. It is not a regression.",
+    "Opening 10 MiB takes about 240 ms on this Windows machine versus 64-67 ms in the Linux container; the cause is not investigated here."
+  ],
+  "files": {
+    "io_profile.txt": {
+      "sha256": "6f2b3295fccaf1c6aa4225cfe43654e4563c7df3dd3f54592715e200b2852e52",
+      "bytes": 2318
+    },
+    "review-network-pr5.txt": {
+      "sha256": "356b929a1c435292e4b50218a7170d6807000f5bce8bb8b10ea7d30929e6f1f4",
+      "bytes": 193
+    },
+    "review-network-v0.1.5.txt": {
+      "sha256": "ca96f0ac96a118a38952bbb7042d361f027fa868d0488144f8faa67496e596f0",
+      "bytes": 310
+    },
+    "suite/binary.sha256": {
+      "sha256": "73790a8729ecf8d4d4c96752f1ad5b4ead75775d8d0cefca80a016225cafaabe",
+      "bytes": 294
+    },
+    "suite/clipboard.txt": {
+      "sha256": "af988b42b9dcd2d62f6320f95ee892ad199555253d96570742649b29f31cbdd9",
+      "bytes": 162
+    },
+    "suite/git-status.txt": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "suite/head.txt": {
+      "sha256": "49ec9e1b21b6155fd4ad695faf49ff0a2070a76cd94d3fce045f0793d8a62822",
+      "bytes": 41
+    },
+    "suite/latency-no-trace-report.json": {
+      "sha256": "857ac8a3cb704338d72bc2f70d760dd6804ee250d3f21d7f16d0a275a5291347",
+      "bytes": 302083
+    },
+    "suite/latency-trace-report.json": {
+      "sha256": "818bbcabb9144af091b470cca7349fd745067ecf2bc0683cb58710954f61c042",
+      "bytes": 316813
+    },
+    "suite/navigation-all-report.json": {
+      "sha256": "dd8c5475cb073d31eaa1cb10fc074c4b05e36750edda439fd3e7220c822d7ed9",
+      "bytes": 64426
+    },
+    "suite/navigation-unprepared-1cpu-report.json": {
+      "sha256": "5f4b4a3409ac97e230b45d46c0a19b3054cfc7463bcb5ce59a3153036e72ea7e",
+      "bytes": 35483
+    },
+    "suite/navigation-unprepared-2cpu-report.json": {
+      "sha256": "5beb33a4877ea21b6127b8a66e7303549056fedf061a5bc2491fdf77ff359f8a",
+      "bytes": 35437
+    },
+    "suite/recovery.txt": {
+      "sha256": "dc9faf5fc5c9fe39370eed844d034fc46183cfd471c38d7e43f1f597f74bd643",
+      "bytes": 900
+    },
+    "suite/review-media-data.txt": {
+      "sha256": "4a02cbb752f4888ed492b566fa537a60400fd1c06a3b1113c86b8d7dcd803f34",
+      "bytes": 72
+    },
+    "suite/session.txt": {
+      "sha256": "2b352f2f9de4af7eb9ce5655792721fe93128b492fe055db630cb8797ac62f5d",
+      "bytes": 386
+    },
+    "suite/summary.txt": {
+      "sha256": "c627c9a2810452e718d84242ddace756d5554d6a2b204524745fb96fff694397",
+      "bytes": 728
+    },
+    "suite/typeahead.txt": {
+      "sha256": "30880b8ffaa5afd97961e621eaa1f73f1804567a4bd60e6a1ea4b86d8fa82f75",
+      "bytes": 142
+    },
+    "suite/view.txt": {
+      "sha256": "48d2aa1368b9c92ed639cfcfd54ce6e467bf10d1a74815da1e61a0bb234a60bc",
+      "bytes": 3470
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "cases": [
+    {
+      "locale": "en",
+      "has_source": true,
+      "tab_renamed": true,
+      "crashes": 2,
+      "exact_bytes": true,
+      "source_untouched": true,
+      "clean_exit": true
+    },
+    {
+      "locale": "vi",
+      "has_source": true,
+      "tab_renamed": true,
+      "crashes": 2,
+      "exact_bytes": true,
+      "source_untouched": true,
+      "clean_exit": true
+    },
+    {
+      "locale": "en",
+      "has_source": false,
+      "tab_renamed": true,
+      "crashes": 2,
+      "exact_bytes": true,
+      "source_untouched": true,
+      "clean_exit": true
+    },
+    {
+      "locale": "vi",
+      "has_source": false,
+      "tab_renamed": true,
+      "crashes": 2,
+      "exact_bytes": true,
+      "source_untouched": true,
+      "clean_exit": true
+    }
+  ],
+  "note": "Process kill after committed checkpoint; not power loss"
+}

@@ -1,5 +1,20 @@
 # Implementation status
 
+## Checkpoint 07/12/2026 (18) — PR #5 verified on Windows
+
+PR #5 had been verified only on Linux; the owner asked for a Windows check.
+Windows 11, i5-12400, Rust 1.98.1:
+- **Checks:** fmt and Clippy clean; 257/257 tests in three runs.
+- **Full suite:** `scripts/windows/verify.sh` 25/25 steps. PTY max 26.8 ms,
+  navigation max 24.8 ms, no interaction above 50 ms.
+- **Network image paths (new `scripts/pty_review_network.py`, now part of
+  the Windows suite):** v0.1.5 opened an SMB connection (`192.0.2.12:445`
+  from the System process) for a percent-encoded UNC image. PR #5 opened
+  none, so the credential leak was real on Windows and is fixed.
+- **Open/save (PF4):** open unchanged (~240 ms); save 35–42 → 26–35 ms.
+
+Evidence: [pr5-windows](diagnostics/pr5-windows/manifest.json).
+
 ## Checkpoint 05/12/2026 (17) — 0.1.5 review fixes, faster open/save
 
 - PR #5 fixes from the 0.1.5 review: Markdown image previews never open UNC,

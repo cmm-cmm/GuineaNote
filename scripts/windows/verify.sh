@@ -43,6 +43,7 @@ run dialog-mouse scripts/pty_dialog_mouse.py
 run agent scripts/pty_agent.py
 run recovery scripts/pty_recovery.py
 run review-media-data scripts/pty_review_media_data.py
+run review-network scripts/pty_review_network.py
 run session scripts/pty_session.py
 run mark scripts/pty_mark.py
 run regex scripts/pty_regex.py

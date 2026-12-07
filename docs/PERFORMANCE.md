@@ -25,6 +25,25 @@ the replace is unchanged. Open 88–97 → 64–67 ms, save 181–192 → 133–
 build): [research 10](research/10_PERFORMANCE_AND_FEATURE_PROPOSALS.md).
 Windows was not re-measured.
 
+## Open and save on Windows, 2026-12-07
+
+Windows 11 x64, Intel Core i5-12400 (with SHA extensions), 10 MiB corpus,
+`io_profile` built from v0.1.5 (`a4eceeb`) and PR #5 (`0b4592a`), run
+alternately. The first two rounds ran right after the builds and were slow
+for both versions (save 134–173 ms), so only quiet rounds 3–6 count:
+
+| Build | Open | Save |
+| --- | --- | --- |
+| v0.1.5 | 237–274 ms | 35–42 ms |
+| PR #5 | 239–269 ms | 26–35 ms |
+
+Hardware SHA-256 makes hashing cheap here, so opening is unchanged and
+saving is about 25 % faster (the new bytes are hashed beside the write).
+Opening takes about 240 ms on this machine against 64–67 ms in the Linux
+container; the cause is not investigated yet. The full Windows suite on PR #5
+passed with no interaction above 50 ms. Raw output:
+[pr5-windows](diagnostics/pr5-windows/manifest.json).
+
 ## Current interaction targets — 2026-11-10
 
 The adopted goals are p50 <=10 ms, p95 <=20 ms and p99 <=50 ms per operation,

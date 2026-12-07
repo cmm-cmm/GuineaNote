@@ -1,0 +1,14 @@
+# io_profile, alternating; rounds 1-2 warm-up after builds, 3-6 quiet
+12th Gen Intel(R) Core(TM) i5-12400
+round 1 v0.1.5: run 0: open 377.1 ms, prepare_view 0.0 ms, save 167.9 ms;run 1: open 258.4 ms, prepare_view 0.0 ms, save 163.2 ms;run 2: open 259.1 ms, prepare_view 0.0 ms, save 144.2 ms;
+round 1 pr5: run 0: open 262.7 ms, prepare_view 0.0 ms, save 150.8 ms;run 1: open 252.3 ms, prepare_view 0.0 ms, save 146.4 ms;run 2: open 261.1 ms, prepare_view 0.0 ms, save 134.4 ms;
+round 2 v0.1.5: run 0: open 318.0 ms, prepare_view 0.0 ms, save 172.5 ms;run 1: open 272.3 ms, prepare_view 0.0 ms, save 151.5 ms;run 2: open 257.1 ms, prepare_view 0.0 ms, save 141.2 ms;
+round 2 pr5: run 0: open 250.1 ms, prepare_view 0.0 ms, save 74.0 ms;run 1: open 271.3 ms, prepare_view 0.0 ms, save 28.8 ms;run 2: open 265.1 ms, prepare_view 0.0 ms, save 30.0 ms;
+round 3 v0.1.5: run 0: open 274.1 ms, prepare_view 0.0 ms, save 41.6 ms;run 1: open 259.2 ms, prepare_view 0.0 ms, save 37.0 ms;run 2: open 260.0 ms, prepare_view 0.0 ms, save 41.1 ms;
+round 3 pr5: run 0: open 268.9 ms, prepare_view 0.0 ms, save 27.8 ms;run 1: open 258.2 ms, prepare_view 0.0 ms, save 34.1 ms;run 2: open 254.8 ms, prepare_view 0.0 ms, save 31.0 ms;
+round 4 v0.1.5: run 0: open 256.6 ms, prepare_view 0.0 ms, save 42.1 ms;run 1: open 256.3 ms, prepare_view 0.0 ms, save 37.0 ms;run 2: open 264.6 ms, prepare_view 0.0 ms, save 39.3 ms;
+round 4 pr5: run 0: open 263.3 ms, prepare_view 0.0 ms, save 29.6 ms;run 1: open 249.2 ms, prepare_view 0.0 ms, save 27.8 ms;run 2: open 261.5 ms, prepare_view 0.0 ms, save 28.8 ms;
+round 5 v0.1.5: run 0: open 257.4 ms, prepare_view 0.0 ms, save 36.9 ms;run 1: open 247.7 ms, prepare_view 0.0 ms, save 41.1 ms;run 2: open 256.5 ms, prepare_view 0.0 ms, save 40.4 ms;
+round 5 pr5: run 0: open 240.5 ms, prepare_view 0.0 ms, save 29.1 ms;run 1: open 252.4 ms, prepare_view 0.0 ms, save 35.3 ms;run 2: open 241.5 ms, prepare_view 0.0 ms, save 27.0 ms;
+round 6 v0.1.5: run 0: open 254.9 ms, prepare_view 0.0 ms, save 37.0 ms;run 1: open 248.9 ms, prepare_view 0.0 ms, save 39.5 ms;run 2: open 236.6 ms, prepare_view 0.0 ms, save 34.7 ms;
+round 6 pr5: run 0: open 241.5 ms, prepare_view 0.0 ms, save 26.4 ms;run 1: open 238.8 ms, prepare_view 0.0 ms, save 28.4 ms;run 2: open 242.8 ms, prepare_view 0.0 ms, save 26.6 ms;

@@ -1,5 +1,20 @@
 # Test plan and reproduction
 
+## Network image paths in previews — 2026-12-07
+
+`python -X utf8 scripts/pty_review_network.py` (after a release build; part
+of `scripts/windows/verify.sh`) opens a Markdown file whose images point at
+TEST-NET-1 hosts in every network form:
+- `\\host\share`, `//host/share`;
+- percent-encoded `%5C%5Chost`;
+- `file://host/…`, `\\?\UNC\…`, and an HTML `<img>`.
+
+It shows the Reader and watches all TCP sockets for 8 s. It fails on any
+connection to those hosts, or if no image is badged `IMAGE · REMOTE`.
+v0.1.5 failed: SMB `192.0.2.12:445` from the System process for the
+percent-encoded case. PR #5 passes. Evidence:
+`docs/diagnostics/pr5-windows/`.
+
 ## Recovered draft tab names
 
 Run `python -X utf8 scripts/pty_recovery.py` after a release build. The probe

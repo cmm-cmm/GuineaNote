@@ -1,0 +1,162 @@
+{
+  "report": "D:\\03 Project_demo\\GuineaNote\\target\\view-1796605227005461300\\report.json",
+  "failed_checks": [],
+  "pty_groups": [
+    {
+      "action": "delete:prose",
+      "n": 30,
+      "p50_ms": 3.27,
+      "p95_ms": 4.693,
+      "p99_ms": 5.098,
+      "max_ms": 5.098,
+      "over_50ms": 0
+    },
+    {
+      "action": "delete:unicode-long-line",
+      "n": 30,
+      "p50_ms": 11.043,
+      "p95_ms": 12.334,
+      "p99_ms": 12.405,
+      "max_ms": 12.405,
+      "over_50ms": 0
+    },
+    {
+      "action": "document-end:numbered",
+      "n": 1,
+      "p50_ms": 4.874,
+      "p95_ms": 4.874,
+      "p99_ms": 4.874,
+      "max_ms": 4.874,
+      "over_50ms": 0
+    },
+    {
+      "action": "long-end:unicode-long-line",
+      "n": 30,
+      "p50_ms": 3.659,
+      "p95_ms": 4.469,
+      "p99_ms": 5.949,
+      "max_ms": 5.949,
+      "over_50ms": 0
+    },
+    {
+      "action": "long-home:unicode-long-line",
+      "n": 30,
+      "p50_ms": 3.17,
+      "p95_ms": 4.747,
+      "p99_ms": 5.428,
+      "max_ms": 5.428,
+      "over_50ms": 0
+    },
+    {
+      "action": "map-click:numbered",
+      "n": 60,
+      "p50_ms": 15.586,
+      "p95_ms": 16.252,
+      "p99_ms": 16.519,
+      "max_ms": 16.519,
+      "over_50ms": 0
+    },
+    {
+      "action": "scroll-down:numbered",
+      "n": 30,
+      "p50_ms": 15.221,
+      "p95_ms": 15.722,
+      "p99_ms": 15.843,
+      "max_ms": 15.843,
+      "over_50ms": 0
+    },
+    {
+      "action": "scroll-up:numbered",
+      "n": 30,
+      "p50_ms": 15.574,
+      "p95_ms": 16.093,
+      "p99_ms": 16.252,
+      "max_ms": 16.252,
+      "over_50ms": 0
+    },
+    {
+      "action": "toggle-map:prose",
+      "n": 60,
+      "p50_ms": 12.295,
+      "p95_ms": 17.559,
+      "p99_ms": 19.838,
+      "max_ms": 19.838,
+      "over_50ms": 0
+    },
+    {
+      "action": "toggle-wrap:prose",
+      "n": 60,
+      "p50_ms": 10.279,
+      "p95_ms": 14.59,
+      "p99_ms": 19.66,
+      "max_ms": 19.66,
+      "over_50ms": 0
+    },
+    {
+      "action": "typing:prose",
+      "n": 30,
+      "p50_ms": 3.793,
+      "p95_ms": 4.576,
+      "p99_ms": 5.962,
+      "max_ms": 5.962,
+      "over_50ms": 0
+    },
+    {
+      "action": "typing:unicode-long-line",
+      "n": 30,
+      "p50_ms": 11.665,
+      "p95_ms": 14.343,
+      "p99_ms": 15.305,
+      "max_ms": 15.305,
+      "over_50ms": 0
+    },
+    {
+      "action": "wheel:numbered",
+      "n": 60,
+      "p50_ms": 15.416,
+      "p95_ms": 16.156,
+      "p99_ms": 16.595,
+      "max_ms": 16.595,
+      "over_50ms": 0
+    },
+    {
+      "action": "wrap-down:prose",
+      "n": 30,
+      "p50_ms": 7.603,
+      "p95_ms": 21.662,
+      "p99_ms": 21.828,
+      "max_ms": 21.828,
+      "over_50ms": 0
+    },
+    {
+      "action": "wrap-down:unicode-long-line",
+      "n": 30,
+      "p50_ms": 15.258,
+      "p95_ms": 17.478,
+      "p99_ms": 18.691,
+      "max_ms": 18.691,
+      "over_50ms": 0
+    },
+    {
+      "action": "wrap-up:prose",
+      "n": 30,
+      "p50_ms": 1.844,
+      "p95_ms": 2.837,
+      "p99_ms": 3.573,
+      "max_ms": 3.573,
+      "over_50ms": 0
+    },
+    {
+      "action": "wrap-up:unicode-long-line",
+      "n": 30,
+      "p50_ms": 1.99,
+      "p95_ms": 2.933,
+      "p99_ms": 2.962,
+      "max_ms": 2.962,
+      "over_50ms": 0
+    }
+  ],
+  "application_over_50ms": 0,
+  "pty_over_50ms": 0,
+  "dropped": 0
+}

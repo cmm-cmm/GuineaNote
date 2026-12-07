@@ -1,0 +1,8 @@
+FAIL: the preview contacted a network host
+{
+  "binary": "C:\\Users\\minhpham\\AppData\\Local\\Temp\\claude\\ca02a2508d3e5b3c\\0a51e63e-a615-4bf6-828f-d75404c0e2b5\\scratchpad\\guinea-dev.exe",
+  "connections_during_preview": [
+    "192.0.2.12:445 SYN_SENT pid=4"
+  ],
+  "remote_badges_on_screen": 0
+}

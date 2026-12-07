@@ -10,7 +10,9 @@ released.
 - Markdown image previews treat UNC, device and `file://host` paths
   (`\\host\share`, `//host/share`, also percent-encoded) as remote and
   never open them, so a Markdown file cannot make Windows connect to another
-  machine over SMB and send the user's credentials.
+  machine over SMB and send the user's credentials. Verified on Windows:
+  v0.1.5 opened an SMB connection for a percent-encoded UNC image; this
+  version opens none (`scripts/pty_review_network.py`).
 
 ### Changed
 - Opening and saving large files is faster where SHA-256 runs in software
