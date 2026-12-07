@@ -1,0 +1,12 @@
+== sha2 with SHA extensions (i5-12400)
+10 MiB: sha256 8.23 ms, xxh3-128 1.06 ms
+10 MiB: sha256 10.44 ms, xxh3-128 0.75 ms
+10 MiB: sha256 6.35 ms, xxh3-128 1.73 ms
+10 MiB: sha256 6.35 ms, xxh3-128 0.71 ms
+10 MiB: sha256 5.54 ms, xxh3-128 0.59 ms
+== sha2 force-soft (as on CPUs without SHA extensions)
+10 MiB: sha256 41.53 ms, xxh3-128 0.71 ms
+10 MiB: sha256 31.57 ms, xxh3-128 0.78 ms
+10 MiB: sha256 36.22 ms, xxh3-128 0.77 ms
+10 MiB: sha256 55.50 ms, xxh3-128 0.82 ms
+10 MiB: sha256 33.19 ms, xxh3-128 0.60 ms

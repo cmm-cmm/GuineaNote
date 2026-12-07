@@ -1,0 +1,6 @@
+   Compiling guinea-io v0.1.5 (D:\03 Project_demo\GuineaNote\crates\guinea-io)
+   Compiling guinea-service v0.1.5 (D:\03 Project_demo\GuineaNote\crates\guinea-service)
+   Compiling guinea-agent v0.1.5 (D:\03 Project_demo\GuineaNote\crates\guinea-agent)
+   Compiling guinea-tui v0.1.5 (D:\03 Project_demo\GuineaNote\crates\guinea-tui)
+   Compiling guineanote v0.1.5 (D:\03 Project_demo\GuineaNote)
+    Finished `release` profile [optimized] target(s) in 18.73s

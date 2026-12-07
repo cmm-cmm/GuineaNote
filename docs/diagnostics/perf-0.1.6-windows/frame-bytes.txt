@@ -1,0 +1,15 @@
+total 15477 bytes
+SGR (colors/styles): 534 sequences, 12397 bytes (80%)
+cursor moves: 104 sequences, 767 bytes (4%)
+text: 2301 bytes (14%)
+fg+bg pairs that could be one sequence: 0 (saves 0 bytes)
+runs of resets: 2, 38 bytes
+most frequent SGR:
+   110 x b'\x1b[38;2;248;245;236;48;2;13;20;34m'
+    67 x b'\x1b[1m'
+    67 x b'\x1b[22m'
+    66 x b'\x1b[38;2;187;182;165;48;2;13;20;34m'
+    38 x b'\x1b[38;2;186;214;138;48;2;13;20;34m'
+    30 x b'\x1b[38;2;219;173;91;48;2;13;20;34m'
+    24 x b'\x1b[38;2;134;211;138;48;2;13;20;34m'
+    20 x b'\x1b[3m'

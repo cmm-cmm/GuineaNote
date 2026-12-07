@@ -1,0 +1,6 @@
+{
+  "report": "D:\\03 Project_demo\\GuineaNote\\target\\interaction-1796608897506509300\\report.json",
+  "groups": [],
+  "dropped": 0,
+  "warnings": 0
+}

@@ -1,0 +1,7 @@
+== guinea-dev.exe (v0.1.5, dev a4eceeb)
+100 MiB run 0: launch to opened 2567 ms, RSS 125.1 MiB
+100 MiB run 1: launch to opened 1201 ms, RSS 125.1 MiB
+== target/release/guinea.exe (54cc013)
+100 MiB run 0: launch to opened 766 ms, RSS 126.1 MiB
+100 MiB run 1: launch to opened 671 ms, RSS 126.6 MiB
+Note: measured while Chrome and a game used 25-95 % of the CPU; launch-to-opened times are noisy, RSS is not.

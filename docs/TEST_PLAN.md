@@ -1,5 +1,24 @@
 # Test plan and reproduction
 
+## Open/save and recovery measurements on Windows — 2026-12-07
+
+Run them sequentially on a quiet machine (no build, probe or heavy
+application running); alternate the builds being compared.
+
+- `cargo run --release -p guinea-io --example io_profile`: prints `open`
+  (a file just written, so it includes the virus scan on Windows), `reopen`
+  (the same file again) and `save` for 10 MiB.
+- `cargo run --release -p guinea-io --example open_stages`: read, NUL scan,
+  UTF-8 check, rope build, hash and `guinea_io::open` timed separately.
+- `python -X utf8 scripts/pty_recovery_io.py [--binary PATH] [--seconds 30]
+  [--mib 10 40]` (after a release build): types one character every 200 ms
+  into a large file and reports the bytes the editor wrote (recovery
+  checkpoints) and its peak memory. Recovery, session and preferences go to
+  a temporary folder.
+- `GUINEANOTE_BENCH_SIZES=10485760,104857600 cargo bench --bench editor`.
+
+Evidence: `docs/diagnostics/perf-0.1.6-windows/`.
+
 ## Network image paths in previews — 2026-12-07
 
 `python -X utf8 scripts/pty_review_network.py` (after a release build; part

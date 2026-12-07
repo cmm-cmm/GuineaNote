@@ -1,0 +1,6 @@
+{
+  "binary": "D:\\03 Project_demo\\GuineaNote\\target\\release\\guinea.exe",
+  "connections_during_preview": [],
+  "remote_badges_on_screen": 4
+}
+PASS: network image paths stay unopened

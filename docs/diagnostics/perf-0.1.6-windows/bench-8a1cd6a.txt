@@ -1,0 +1,15 @@
+bytes,operation,p50_ms,p95_ms
+10485760,open_warm_cache,15.568,20.813
+10485760,save,26.176,45.481
+10485760,random_line_edit_undo_dirty,0.005,0.008
+10485760,scroll_100_lines,0.098,0.121
+10485760,search_absent,6.243,6.870
+10485760,long_line_right_left_at_start,0.001,0.001
+10485760,long_line_cell_at_start,0.000,0.000
+104857600,open_warm_cache,139.591,146.146
+104857600,save,185.369,191.306
+104857600,random_line_edit_undo_dirty,0.009,0.025
+104857600,scroll_100_lines,0.101,0.165
+104857600,search_absent,58.037,62.113
+104857600,long_line_right_left_at_start,0.001,0.001
+104857600,long_line_cell_at_start,0.000,0.000

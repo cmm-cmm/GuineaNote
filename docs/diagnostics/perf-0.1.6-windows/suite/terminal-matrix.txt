@@ -1,0 +1,76 @@
+{
+  "observer_platform": "Windows-11-10.0.26300-SP0",
+  "transport": "local PTY",
+  "tmux_requested": false,
+  "cases": [
+    {
+      "case": "truecolor",
+      "status": "PASS",
+      "viewport": [
+        100,
+        28
+      ],
+      "exact_paste_save": true,
+      "cursor_output_bytes_observed": 109,
+      "elapsed_ms": 164.78
+    },
+    {
+      "case": "80x24",
+      "status": "PASS",
+      "viewport": [
+        80,
+        24
+      ],
+      "exact_paste_save": true,
+      "cursor_output_bytes_observed": 67,
+      "elapsed_ms": 167.73
+    },
+    {
+      "case": "40x12",
+      "status": "PASS",
+      "viewport": [
+        40,
+        12
+      ],
+      "exact_paste_save": true,
+      "cursor_output_bytes_observed": 67,
+      "elapsed_ms": 162.513
+    },
+    {
+      "case": "monochrome",
+      "status": "PASS",
+      "viewport": [
+        80,
+        24
+      ],
+      "exact_paste_save": true,
+      "cursor_output_bytes_observed": 34,
+      "elapsed_ms": 172.07
+    },
+    {
+      "case": "ansi16",
+      "status": "PASS",
+      "viewport": [
+        80,
+        24
+      ],
+      "exact_paste_save": true,
+      "cursor_output_bytes_observed": 51,
+      "elapsed_ms": 182.002
+    },
+    {
+      "case": "keyboard-only",
+      "status": "PASS",
+      "viewport": [
+        80,
+        24
+      ],
+      "exact_paste_save": true,
+      "cursor_output_bytes_observed": 67,
+      "elapsed_ms": 177.081
+    }
+  ],
+  "github_actions": false,
+  "coverage_note": "Only the selected runtime/transport is exercised; no cross-platform certification.",
+  "status": "PASS"
+}

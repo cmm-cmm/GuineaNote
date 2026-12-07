@@ -44,6 +44,54 @@ container; the cause is not investigated yet. The full Windows suite on PR #5
 passed with no interaction above 50 ms. Raw output:
 [pr5-windows](diagnostics/pr5-windows/manifest.json).
 
+Update, same day: the ~240 ms is Windows Defender scanning a file that was
+just written (`io_profile` saves, then opens the new file). Opening the same
+file again took 42–76 ms. See the next section.
+
+## Performance plan for 0.1.6 on Windows, 2026-12-07
+
+Windows 11 x64, Intel Core i5-12400 (SHA extensions), Defender real-time
+protection on. Branch `perf/v0.1.6`. The machine was shared with a browser
+and a game that used 25–95 % of the CPU at times; figures below come from
+quiet periods or from runs that alternate the two builds, and a benchmark
+run made while the CPU was saturated was discarded.
+
+| Change | Measure | Before | After |
+| --- | --- | --- | --- |
+| P1 recovery interval grows with the changed drafts (1 s up to 1 MiB, 30 s at 64 MiB) | drafts written while typing for 30 s (`scripts/pty_recovery_io.py`) | 10 MiB: 600 MiB/min · 40 MiB: 2,400 MiB/min (v0.1.5) | 120 · 80 MiB/min |
+| P3 files up to 128 MiB read whole and built on up to 8 threads; P4 fingerprint XXH3-128 instead of SHA-256 | `io_profile` 10 MiB, alternating, 12 runs each (median) | reopen 37.1 ms · save 30.5 ms (`c45facb`) | reopen 16.4 ms · save 23.6 ms |
+| same | `cargo bench` p50, 10 MiB / 100 MiB (not alternated: `dev` at 08:39, this branch after the suite) | open 33 / 338 ms · save 33 / 252 ms · absent search 6.3 / 60 ms | open 16 / 140 ms · save 26 / 185 ms · search 6.2 / 58 ms |
+| same | steady RSS with a 100 MiB file | 125.1 MiB | 126.1–126.6 MiB |
+
+- First opens of a just-written 10 MiB file stay at 250–280 ms for both
+  builds: Defender scans the new file before the editor can read it, and no
+  editor change avoids that.
+- SHA-256 of 10 MiB here: 5.5–10 ms with the SHA extensions, 32–56 ms in
+  software (`sha2` with `force-soft`, as on CPUs without them); XXH3-128
+  takes 0.6–1.7 ms. The gain is therefore larger on CPUs without SHA
+  extensions than the table shows.
+- Reading a file whole briefly holds a second copy, so only files up to
+  128 MiB take that path; larger ones stream as before. The steady memory is
+  unchanged.
+- Full Windows suite (`scripts/windows/verify.sh`) on `8a1cd6a`: 26/26 steps,
+  PTY max 24.9 ms, navigation max 27.5 ms, no interaction above 50 ms.
+
+Not done, with the reason:
+
+- **P2 — skip the main-stream copy when saving on Windows** (9–16 ms of a
+  10 MiB save). The copy (`CopyFileEx`) is what keeps alternate data
+  streams. Skipping it needs `FindFirstStreamW`, which only `unsafe` FFI can
+  call (forbidden in this workspace); no safe crate enumerates streams.
+- **P5 — final check beside `fsync`.** With XXH3 the final re-read and hash
+  of a 10 MiB destination costs about 4 ms of a ~24 ms save (estimate), and
+  moving it would weaken the change-before-replace guarantee.
+- **P6 — fewer bytes per frame on ConPTY.** A full redraw is ~15 KB, 80 % of
+  it colour sequences; foreground and background are already combined, and
+  colours repeat because syntax colours really alternate. The application
+  part of an interaction stays under 6 ms; the rest is ConPTY.
+
+Raw output: [perf-0.1.6-windows](diagnostics/perf-0.1.6-windows/manifest.json).
+
 ## Current interaction targets — 2026-11-10
 
 The adopted goals are p50 <=10 ms, p95 <=20 ms and p99 <=50 ms per operation,

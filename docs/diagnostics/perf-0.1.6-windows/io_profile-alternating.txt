@@ -1,0 +1,32 @@
+== round 1 c45facb (SHA-256, streamed open)
+run 0: open 294.4 ms, reopen 35.7 ms, prepare_view 0.0 ms, save 54.4 ms
+run 1: open 303.3 ms, reopen 36.1 ms, prepare_view 0.0 ms, save 41.4 ms
+run 2: open 295.2 ms, reopen 36.3 ms, prepare_view 0.0 ms, save 27.1 ms
+== round 1 HEAD (XXH3, whole-file parallel open)
+run 0: open 263.2 ms, reopen 16.7 ms, prepare_view 0.0 ms, save 24.3 ms
+run 1: open 256.0 ms, reopen 16.0 ms, prepare_view 0.0 ms, save 21.3 ms
+run 2: open 262.9 ms, reopen 15.1 ms, prepare_view 0.0 ms, save 22.8 ms
+== round 2 c45facb (SHA-256, streamed open)
+run 0: open 288.5 ms, reopen 43.4 ms, prepare_view 0.0 ms, save 32.1 ms
+run 1: open 278.6 ms, reopen 37.2 ms, prepare_view 0.0 ms, save 31.2 ms
+run 2: open 282.2 ms, reopen 37.0 ms, prepare_view 0.0 ms, save 30.3 ms
+== round 2 HEAD (XXH3, whole-file parallel open)
+run 0: open 271.2 ms, reopen 15.9 ms, prepare_view 0.0 ms, save 29.0 ms
+run 1: open 255.4 ms, reopen 16.1 ms, prepare_view 0.0 ms, save 22.7 ms
+run 2: open 247.5 ms, reopen 16.1 ms, prepare_view 0.0 ms, save 21.3 ms
+== round 3 c45facb (SHA-256, streamed open)
+run 0: open 274.4 ms, reopen 36.0 ms, prepare_view 0.0 ms, save 29.8 ms
+run 1: open 275.6 ms, reopen 36.7 ms, prepare_view 0.0 ms, save 26.8 ms
+run 2: open 277.6 ms, reopen 40.6 ms, prepare_view 0.0 ms, save 27.0 ms
+== round 3 HEAD (XXH3, whole-file parallel open)
+run 0: open 277.4 ms, reopen 18.2 ms, prepare_view 0.0 ms, save 25.7 ms
+run 1: open 267.5 ms, reopen 15.6 ms, prepare_view 0.0 ms, save 23.9 ms
+run 2: open 270.6 ms, reopen 17.9 ms, prepare_view 0.0 ms, save 24.2 ms
+== round 4 c45facb (SHA-256, streamed open)
+run 0: open 312.1 ms, reopen 41.3 ms, prepare_view 0.0 ms, save 30.7 ms
+run 1: open 284.4 ms, reopen 37.7 ms, prepare_view 0.0 ms, save 28.2 ms
+run 2: open 271.1 ms, reopen 40.2 ms, prepare_view 0.0 ms, save 35.7 ms
+== round 4 HEAD (XXH3, whole-file parallel open)
+run 0: open 273.9 ms, reopen 19.8 ms, prepare_view 0.0 ms, save 23.4 ms
+run 1: open 269.2 ms, reopen 18.8 ms, prepare_view 0.0 ms, save 22.0 ms
+run 2: open 275.0 ms, reopen 17.7 ms, prepare_view 0.0 ms, save 25.8 ms

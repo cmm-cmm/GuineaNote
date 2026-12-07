@@ -44,3 +44,5 @@ docs/diagnostics/view-wrap-map/** -text -whitespace
 docs/diagnostics/release-0.1.4-gate/** -text -whitespace
 # Windows verification of PR #5.
 docs/diagnostics/pr5-windows/** -text -whitespace
+# Performance plan for 0.1.6 (07/12/2026).
+docs/diagnostics/perf-0.1.6-windows/** -text -whitespace

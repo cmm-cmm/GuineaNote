@@ -1,0 +1,8 @@
+{
+  "pty": "PASS",
+  "panic": false,
+  "idle_wall_seconds": 2.011,
+  "idle_cpu_seconds": 0.03125,
+  "idle_output_bytes": 31,
+  "rss_bytes": 8892416
+}

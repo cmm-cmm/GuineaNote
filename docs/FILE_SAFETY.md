@@ -15,9 +15,14 @@ Parent directories resolve first; final symlink/reparse and non-regular files
 are refused, including Windows alternate-stream path syntax. The final handle
 uses NOFOLLOW/OPEN_REPARSE_POINT. The I/O adapter captures volume+file-index on
 Windows or dev+inode on Unix, compares metadata around streaming reads, and
-rechecks that the path still names that object. Reads use a 64 KiB buffer into
-Ropey's strict UTF-8 builder, hashing original BOM+payload without full input
-Vec/String copies. The size limit reads at most limit+1 bytes to detect growth.
+rechecks that the path still names that object. Files up to 128 MiB are read
+whole (at most limit+1 bytes, to detect growth), checked in the same order as
+before (size, UTF-16 BOM, NUL, strict UTF-8) and built on several threads; the
+extra copy is released once the document is built. Larger files stream through
+a 64 KiB buffer into Ropey's strict UTF-8 builder. Both paths hash the original
+BOM+payload with XXH3-128 (the conflict fingerprint; it detects changes, it is
+not a security hash) and a test requires them to agree on text, size, hash and
+errors.
 Above the default 10 MiB threshold requires explicit confirmation; this is not
 a bounded-memory large-file backend. Missing paths are created only on save.
 
@@ -26,8 +31,11 @@ a bounded-memory large-file backend. Missing paths are created only on save.
 1. Reject readonly buffers/targets, unrelated existing Save As destinations,
    deleted or externally changed originals, links and hard-linked destinations.
    Hard links require Save As rather than silently breaking other names.
-2. Pin a regular handle and verify identity, size, modification time and streamed
-   SHA-256. A replacement object with identical bytes/time is still a conflict.
+2. Pin a regular handle and verify identity, size, modification time and the
+   streamed XXH3-128 content hash (SHA-256 before 0.1.6). A replacement object
+   with identical bytes/time is still a conflict. F9 file details read the file
+   again on a worker and show its SHA-256 and whether it still matches the last
+   open/save.
 3. Create a same-directory named temp with private initial permissions. Apply
    existing metadata before copying original/edited bytes. On Windows std file
    copy retains alternate streams, then only the temporary main stream is reset.

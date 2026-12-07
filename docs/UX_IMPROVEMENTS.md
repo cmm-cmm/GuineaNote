@@ -105,4 +105,5 @@ config directory; no source/config file is rewritten. F2 language-vi/en remains
 session-only. GUINEANOTE_PREFERENCES overrides the preference path for isolated
 testing. File picker lists at most 10,000 shallow entries; full paths remain
 available. Details is an immutable snapshot of the active buffer and disk
-metadata; its fingerprint is the last verified open/save hash, not a fresh hash.
+metadata. Its disk SHA-256 is computed on the details worker when F9 opens,
+with a "matches last open/save" line comparing the file with the fingerprint.

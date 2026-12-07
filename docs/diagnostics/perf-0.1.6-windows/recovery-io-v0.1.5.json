@@ -1,0 +1,18 @@
+{
+  "binary": "guinea-dev.exe (v0.1.5, dev a4eceeb)",
+  "seconds": 30.0,
+  "results": {
+    "10 MiB": {
+      "typed": 146,
+      "written_mib": 300.0,
+      "written_mib_per_min": 600.0,
+      "peak_mib": 20.8
+    },
+    "40 MiB": {
+      "typed": 146,
+      "written_mib": 1200.0,
+      "written_mib_per_min": 2400.0,
+      "peak_mib": 55.6
+    }
+  }
+}

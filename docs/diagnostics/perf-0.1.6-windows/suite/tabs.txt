@@ -1,0 +1,12 @@
+D:\03 Project_demo\GuineaNote\target\previews\tab-toolbar-overflow.png
+D:\03 Project_demo\GuineaNote\target\previews\tab-dirty-document.png
+D:\03 Project_demo\GuineaNote\target\previews\tab-manager-all.png
+D:\03 Project_demo\GuineaNote\target\previews\tab-close-confirmation.png
+D:\03 Project_demo\GuineaNote\target\previews\tab-manager-filtered.png
+D:\03 Project_demo\GuineaNote\target\previews\tab-manager-vi.png
+{
+  "sample_count": 26,
+  "max_ms": 20.839,
+  "failures": []
+}
+PASS: mouse new/save/switch/close, overflow filter, dirty cancel, review close, last blank, VI/EN, disk integrity

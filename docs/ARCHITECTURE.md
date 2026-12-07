@@ -9,7 +9,7 @@ historical checkpoints.
 | Component | Responsibility |
 | --- | --- |
 | guinea-core | Private Ropey storage, checked coordinates, Document transactions/history, opaque ContentSnapshot, detachable ViewState |
-| guinea-io | Streaming strict UTF-8/BOM reads/writes, stable identity and conflict checks, platform metadata, private recovery store |
+| guinea-io | Strict UTF-8/BOM reads (whole and built in parallel up to 128 MiB, streamed above) and streamed writes, stable identity and XXH3-128 conflict checks, platform metadata, private recovery store |
 | guinea-tui | Sole application state owner; commands, tabs, viewport, dialogs, input and rendering |
 | guinea-syntax | Filename/content detection and revision-tagged basic lexer with multi-line `LineState` |
 | guinea-service | Typed Agent operations, workspace/secret policy, bounded analysis, live revision/lease protocol |

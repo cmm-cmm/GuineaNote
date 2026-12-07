@@ -17,7 +17,8 @@ not re-measured.
 | R1 | **Done**: SHA-256 runs beside rope building when opening |
 | R2 | **Done**: the destination check and the content hash run beside the temporary-file write when saving |
 | R3 | **Done** (PR #5): 0.1.5 review fixes (UNC image paths, preview budget, npm launcher, Rust 1.99 Clippy) |
-| PF1–PF3 | Proposed: owner decision on the fingerprint hash, parallel rope build, final check beside fsync |
+| PF1–PF2 | **Done 07/12** on `perf/v0.1.6`: XXH3-128 conflict fingerprint (F9 shows the disk SHA-256 on demand), parallel rope build for files up to 128 MiB |
+| PF3 | **Declined 07/12**: with XXH3 the final check costs ~4 ms of a 10 MiB save; not worth weakening change-before-replace |
 | N1–N10 | Proposed features, below |
 
 ## 1. Findings
@@ -101,7 +102,7 @@ Replace).
 | PF1 | **Owner decision: fingerprint hash.** Keep SHA-256 for what users see (F9 file details, recovery headers) but use BLAKE3 (or xxh3-128) for the open/save conflict fingerprint. BLAKE3 runs at several GB/s with SSE4.1/AVX2 and needs no SHA extensions. | 100 MiB open ≈ 800 → 250 ms, save ≈ 1.3 → 0.4 s on CPUs without SHA-NI | New dependency (CC0/Apache-2.0; `cargo deny`), recovery files from older versions must still verify (version the header field) | Same conflict tests with the new hash; recovery drafts from 0.1.5 still restore; F9 still shows SHA-256 (computed on demand on a worker) |
 | PF2 | **Parallel rope build.** Read the file into memory, split it at line ends into one piece per core, build the pieces in parallel and append them. | 10 MiB rope build 36 → ~12 ms; the gain shows on CPUs with SHA-NI or after PF1 | Peak memory +1× file size while opening (limit already asks above 10 MiB) | Byte-identical rope (CRLF never split), same newline policy, peak RSS recorded |
 | PF3 | **Last check beside `fsync`.** Run the final destination re-check on a thread while the temporary file syncs. | min(fsync, hash): small on SSDs, larger on slow or network disks | Hook order (Sync, Replace) must stay meaningful for the kill tests | Kill-at-stage and change-before-replace tests unchanged |
-| PF4 | **Re-measure Windows** open/save/search with this branch (`cargo bench`, `io_profile`) and refresh `PERFORMANCE.md`. | Evidence | S | **Done 07/12** for open/save (`io_profile`): open unchanged, save ~25 % faster on an i5-12400 with SHA extensions; Windows open (~240 ms) is slower than Linux and still unexplained. `cargo bench` and search not re-run |
+| PF4 | **Re-measure Windows** open/save/search with this branch (`cargo bench`, `io_profile`) and refresh `PERFORMANCE.md`. | Evidence | S | **Done 07/12**: open unchanged, save ~25 % faster on an i5-12400 with SHA extensions. The ~240 ms Windows open is Windows Defender scanning a just-written file (a second open took 42–76 ms). `cargo bench` re-run for the 0.1.6 plan ([PERFORMANCE](../PERFORMANCE.md)) |
 
 ## 4. Feature proposals
 
@@ -131,8 +132,11 @@ N5, then N6–N8. N9 and N10 need their own design notes first.
 
 ## 5. Owner decisions
 
-1. **PF1**: keep SHA-256 for conflict fingerprints, or switch them to a
-   faster hash while F9 and recovery keep SHA-256.
+1. **PF1** — decided 07/12/2026: switch the conflict fingerprint to a fast
+   hash. XXH3-128 was chosen over BLAKE3 because BLAKE3's `arrayref`
+   dependency is BSD-2-Clause, which `deny.toml` does not allow. F9 computes
+   the disk SHA-256 when it opens; recovery headers keep their
+   `source_sha256` field as null so 0.1.5 still reads new drafts.
 2. **Feature order**: confirm N1–N3 as the next release, or pick other items.
 3. **Rust toolchain**: CI pins 1.98.1; 1.99 is clean after PR #5. Raise the
    pin (and `rust-version`) when convenient.
@@ -147,3 +151,12 @@ cargo test -p guinea-io fingerprints_hash_the_exact_file_bytes_across_batches
 cargo test -p guinea-io same_size_and_time_content_change_is_still_a_conflict
 grep -o -m1 -w sha_ni /proc/cpuinfo   # empty: software SHA-256
 ```
+
+## 7. Outcome on Windows (2026-12-07)
+
+The owner approved a Windows performance plan (P0–P6) for 0.1.6. P0 tools
+(`io_profile` reopen, `open_stages`, `scripts/pty_recovery_io.py`), P1
+(recovery interval by draft size), P3 (= PF2) and P4 (= PF1) are done; P2
+(skip the Windows main-stream copy), P5 (= PF3) and P6 (fewer frame bytes on
+ConPTY) were measured and declined. Figures and reasons:
+[PERFORMANCE](../PERFORMANCE.md#performance-plan-for-016-on-windows-2026-12-07).

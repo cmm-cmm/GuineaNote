@@ -1,0 +1,4 @@
+   Compiling guinea-io v0.1.5 (D:\03 Project_demo\GuineaNote\crates\guinea-io)
+   Compiling guinea-service v0.1.5 (D:\03 Project_demo\GuineaNote\crates\guinea-service)
+   Compiling guinea-tui v0.1.5 (D:\03 Project_demo\GuineaNote\crates\guinea-tui)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 8.60s

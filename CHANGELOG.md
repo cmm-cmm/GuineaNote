@@ -19,8 +19,28 @@ released.
   (CPUs without SHA extensions): opening hashes beside building the document,
   and saving checks the original and hashes the new bytes while writing.
   10 MiB: open about 29 % and save about 24 % faster; the same checks run.
+- The open/save conflict fingerprint uses XXH3-128 instead of SHA-256, and
+  files up to 128 MiB are read whole and built on several threads. Opening
+  10 MiB again on Windows: 42–76 → about 15 ms. The same conflict checks run.
+- F9 file details show the SHA-256 of the file on disk (computed when F9
+  opens) and whether it still matches the last open/save, instead of the
+  SHA-256 recorded at the last open/save.
+- Crash recovery checkpoints large drafts less often: every second up to
+  1 MiB of changed drafts, then up to every 30 s at 64 MiB. Typing in a
+  40 MiB file wrote 2,400 MiB a minute of drafts; it now writes about 80.
+  Recovery drafts keep their format; 0.1.5 can still read them.
 
 ### Fixed
+- Dialog titles follow their corner; an empty title drew a gap before them.
+- Open file shows folders without the Windows `\\?\` prefix and keeps the
+  end of a long path.
+- F9 file details: the label column fits the longest label (the Vietnamese
+  Undo/Redo label was cut), fields are listed without blank rows when they
+  do not all fit, and the dialog is no longer empty in a 30x9 terminal.
+- At 80 columns the header keeps the Settings and Info labels (it showed
+  bare `F10` and `F9`), and Find/Replace keeps `Esc Close` in its hints.
+- Find/Replace shows no replacement preview before a query is typed; the
+  Review mode cards pad their descriptions.
 - One Markdown document previews at most 64 distinct local images (64 MiB);
   repeated references to the same image are read and decoded once.
 - `file:///path` image links resolve to the absolute path.

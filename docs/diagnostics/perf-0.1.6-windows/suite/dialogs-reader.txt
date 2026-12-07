@@ -1,0 +1,8 @@
+D:\03 Project_demo\GuineaNote\target\previews\settings-en.png
+D:\03 Project_demo\GuineaNote\target\previews\open-file-picker.png
+D:\03 Project_demo\GuineaNote\target\previews\file-details.png
+D:\03 Project_demo\GuineaNote\target\previews\review-options.png
+D:\03 Project_demo\GuineaNote\target\previews\markdown-split.png
+D:\03 Project_demo\GuineaNote\target\previews\markdown-review-tab.png
+D:\03 Project_demo\GuineaNote\target\previews\markdown-code-card.png
+PASS: settings persist/cancel, picker, details, split/tab review, outline, read-only history, live updates, exact save

@@ -84,7 +84,7 @@ def main():
             path.read_bytes()
             results[f"{mib} MiB"] = run(args.binary.resolve(), path, args.seconds, root)
             print(f"{mib} MiB: {results[f'{mib} MiB']}", file=sys.stderr)
-    print(json.dumps({"binary": str(args.binary), "seconds": args.seconds, "results": results}, indent=2))
+    print(json.dumps({"binary": args.binary.name, "seconds": args.seconds, "results": results}, indent=2))
 
 
 if __name__ == "__main__":

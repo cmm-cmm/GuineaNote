@@ -1,0 +1,193 @@
+{
+  "created": "2026-12-07",
+  "purpose": "Windows measurements for the 0.1.6 performance plan (P0-P6) on branch perf/v0.1.6.",
+  "machine": "Windows 11 Pro x64, 12th Gen Intel Core i5-12400 (SHA extensions), Defender real-time protection on, Rust 1.98.1 MSVC, ConPTY via pywinpty.",
+  "results": [
+    "recovery-io-*.json: typing 30 s (one key per 200 ms) wrote 600 -> 120 MiB/min at 10 MiB and 2,400 -> 80 MiB/min at 40 MiB (v0.1.5 build vs 8a1cd6a).",
+    "io_profile-alternating.txt: c45facb (SHA-256, streamed open) vs HEAD, 4 rounds x 3 runs each; medians reopen 37.1 -> 16.4 ms, save 30.5 -> 23.6 ms, first open 283 -> 268 ms (Defender scan of a just-written file).",
+    "bench-dev-73e46d3.txt vs bench-8a1cd6a.txt (cargo bench p50, not alternated): open 10/100 MiB 33.3/338.3 -> 15.6/139.6 ms, save 32.5/252.0 -> 26.2/185.4 ms, absent search 6.3/59.5 -> 6.2/58.0 ms.",
+    "hash-10mib.txt: SHA-256 5.5-10.4 ms with SHA extensions, 31.6-55.5 ms in software (sha2 force-soft); XXH3-128 0.6-1.7 ms.",
+    "memory-100mib.txt: steady RSS with a 100 MiB file 125.1 MiB (v0.1.5, a4eceeb) vs 126.1-126.6 MiB; launch times noisy (busy CPU).",
+    "frame-bytes.txt: a full redraw is ~15 KB, 80 % colour sequences, fg+bg already combined (P6 declined).",
+    "suite/: scripts/windows/verify.sh on 8a1cd6a, 26/26 steps, PTY max 24.9 ms, navigation max 27.5 ms, no interaction above 50 ms."
+  ],
+  "notes": [
+    "The machine was shared with a browser and a game (25-95 % CPU at times). A cargo bench run made while the CPU was saturated (both builds 3-5x slower) was discarded and is not included.",
+    "Linux is verified by another person, not on this machine.",
+    "The binary field of recovery-io-*.json was reduced to the binary name and commit (it held a local temporary path)."
+  ],
+  "files": {
+    "bench-8a1cd6a.txt": {
+      "sha256": "aa40f88399ecf8b007baa1563da02e20a411297be04f2e558854a11f9c907ce1",
+      "bytes": 613
+    },
+    "bench-dev-73e46d3.txt": {
+      "sha256": "db21aafb54e64e752c0bc88d69c9e1250ce99e94ae6e7e1f437445b53641b363",
+      "bytes": 613
+    },
+    "frame-bytes.txt": {
+      "sha256": "b8be48ebe4f4caba10bfc93ce3731cd99e422e1f60d562ca5a53350c28b7956a",
+      "bytes": 549
+    },
+    "hash-10mib.txt": {
+      "sha256": "d4b51495937c4422bee43711cc666c20ffc069735e48042a8387f1c7858431d2",
+      "bytes": 510
+    },
+    "io_profile-alternating.txt": {
+      "sha256": "c6439a057c258f3e8d7f10a90f48efcc37a3942895a4890b3ac338f8517c19a3",
+      "bytes": 2100
+    },
+    "memory-100mib.txt": {
+      "sha256": "2798ddc785955cb39c33b2196334867751658a0f128f74b8527b80d5d7a429ca",
+      "bytes": 407
+    },
+    "recovery-io-perf.json": {
+      "sha256": "2db172f2732dd6dcc5958547e78c84b639305278520c9b445b10d51a8025c63b",
+      "bytes": 349
+    },
+    "recovery-io-v0.1.5.json": {
+      "sha256": "e03b127a2edbd34cfd5383fb6775b147927220955f3552baffd09c8e85a847f8",
+      "bytes": 355
+    },
+    "suite/agent.txt": {
+      "sha256": "c1d9c9f5ba251ebbd5ab7d8287b2d9368339ed92122e02637718b255fd7089de",
+      "bytes": 467
+    },
+    "suite/binary.sha256": {
+      "sha256": "d8d3289e28f908537d1259a9d449c0e37ca993a44c75407b7958d64ffe0388dd",
+      "bytes": 294
+    },
+    "suite/build-panic.txt": {
+      "sha256": "4ed9d7a65148c89456fd8255bbb80984bf53b410e51a3dc105d1d9a2d73de470",
+      "bytes": 321
+    },
+    "suite/build.txt": {
+      "sha256": "994b748e5d0d9da9ccbb91e1719a0e8998601d261437ea437fd2125a3d58b56a",
+      "bytes": 460
+    },
+    "suite/clipboard.txt": {
+      "sha256": "af988b42b9dcd2d62f6320f95ee892ad199555253d96570742649b29f31cbdd9",
+      "bytes": 162
+    },
+    "suite/dialog-mouse.txt": {
+      "sha256": "5c616870c08be90471f6fc068045ddcbb85ca07f24685332c423ca6180d5bcba",
+      "bytes": 293
+    },
+    "suite/dialogs-reader.txt": {
+      "sha256": "d104abe7af9a19e57b5824dd264e787178792d8889bfe22460f5b4fd27071953",
+      "bytes": 588
+    },
+    "suite/git-status.txt": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "suite/head.txt": {
+      "sha256": "6c453cb8240fcf9fb67a522cc3eae24765fde6de2c65f34e7c13a5e17b75bbf8",
+      "bytes": 41
+    },
+    "suite/keyboard.txt": {
+      "sha256": "16836aa164f40155cf752c08aa137186dd0812e5b36893705851c917d1975b21",
+      "bytes": 1183
+    },
+    "suite/latency-no-trace-report.json": {
+      "sha256": "592fbe53f1b838e36d43be961211d0e7cbd936ad34d529eff439878527e928ed",
+      "bytes": 302389
+    },
+    "suite/latency-no-trace.txt": {
+      "sha256": "7c3cdbb3c47e4f72a893f515d363bb5e2af09059911ba69e0978eed06652feb2",
+      "bytes": 159
+    },
+    "suite/latency-trace-report.json": {
+      "sha256": "98aef8d77de1d1ddb1e16b1d7e71dc551fb3cf0c02e555eafd7eff3a15f4ba12",
+      "bytes": 317042
+    },
+    "suite/latency-trace.txt": {
+      "sha256": "65f5322f3a7384f2455e72f7575756920bce324920a0b9c1b17b0dc8742f3d8e",
+      "bytes": 14863
+    },
+    "suite/mark.txt": {
+      "sha256": "c992b5944b55d9bf7523da1f3ca97715d1c7f29449a3a122c5ac6a1d531417e6",
+      "bytes": 64
+    },
+    "suite/navigation-all-report.json": {
+      "sha256": "405bdd2c156ad40997d627fdbf245bb9f8f6a97ea5e9569899b75e0ea97a86e0",
+      "bytes": 64465
+    },
+    "suite/navigation-all.txt": {
+      "sha256": "140796bfb99688a4a37a25b50c8a702cc4cea384db5dc4c6e9cf263b0d526ee8",
+      "bytes": 64467
+    },
+    "suite/navigation-unprepared-1cpu-report.json": {
+      "sha256": "f920267b124be3d3907a3d6712e36883910464a0fd710236676eb665d7907083",
+      "bytes": 35510
+    },
+    "suite/navigation-unprepared-1cpu.txt": {
+      "sha256": "3c4c1ff0330c888bf3d169100b9cfb7efbdc4f267f0045d91aa8976f4ee58055",
+      "bytes": 35512
+    },
+    "suite/navigation-unprepared-2cpu-report.json": {
+      "sha256": "049e14dc9491f75bad4672ff4c79fecbaa968c84054762e4e1ccdb0e573093b5",
+      "bytes": 35474
+    },
+    "suite/navigation-unprepared-2cpu.txt": {
+      "sha256": "ca56cfa61001facd8c1a7b6bab21fd9b6dab048ed7e35accf685651440e1a058",
+      "bytes": 35476
+    },
+    "suite/panic-cleanup.txt": {
+      "sha256": "9b58c67c0047973dc3cb24e7075fce85b76d97e3927d62707435f2a7474c4ee5",
+      "bytes": 41
+    },
+    "suite/recovery.txt": {
+      "sha256": "dc9faf5fc5c9fe39370eed844d034fc46183cfd471c38d7e43f1f597f74bd643",
+      "bytes": 900
+    },
+    "suite/regex.txt": {
+      "sha256": "3923f02279f57e7aa953d627a60afa3e269ecb39558803993f8f23ed612264b9",
+      "bytes": 92
+    },
+    "suite/review-media-data.txt": {
+      "sha256": "4a02cbb752f4888ed492b566fa537a60400fd1c06a3b1113c86b8d7dcd803f34",
+      "bytes": 72
+    },
+    "suite/review-network.txt": {
+      "sha256": "356b929a1c435292e4b50218a7170d6807000f5bce8bb8b10ea7d30929e6f1f4",
+      "bytes": 193
+    },
+    "suite/search.txt": {
+      "sha256": "3b9cf4194331fb99c0cb7b51b1534c2bc977452642cb46ff118a5c094201ed11",
+      "bytes": 12301
+    },
+    "suite/session.txt": {
+      "sha256": "2b352f2f9de4af7eb9ce5655792721fe93128b492fe055db630cb8797ac62f5d",
+      "bytes": 386
+    },
+    "suite/smoke.txt": {
+      "sha256": "72399b8ff50c0693b23f44fc0633d185fa5940ccf3d32a52bdc19e11f01713fc",
+      "bytes": 158
+    },
+    "suite/summary.txt": {
+      "sha256": "73bde6a54008a6f33a132af181664bc177f8a2acc842c0c228488d5ed3788a5b",
+      "bytes": 758
+    },
+    "suite/tabs.txt": {
+      "sha256": "404f751c0a2021f4cfa6ff5a285c11060e50359c83fe18db048842ca9000c353",
+      "bytes": 604
+    },
+    "suite/terminal-matrix.txt": {
+      "sha256": "813d36bc0e57295932f281b24d96e56779fe300e9a689b57523d34d69792de82",
+      "bytes": 1656
+    },
+    "suite/typeahead.txt": {
+      "sha256": "30880b8ffaa5afd97961e621eaa1f73f1804567a4bd60e6a1ea4b86d8fa82f75",
+      "bytes": 142
+    },
+    "suite/unittest-observer.txt": {
+      "sha256": "383a12fba9b5b327054a24ce7e5739569c4f0b6621facd981f2d6a4271063b3c",
+      "bytes": 106
+    },
+    "suite/view.txt": {
+      "sha256": "218550d37b601250eaf23fd2d9a79a177674ba23eefc00c188369aebbabf1f9c",
+      "bytes": 3471
+    }
+  }
+}
