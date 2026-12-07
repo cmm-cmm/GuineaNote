@@ -455,6 +455,54 @@ mod tests {
         }
     }
 
+    #[test]
+    fn find_hints_keep_escape_and_review_cards_are_padded_at_80_columns() {
+        for locale in [crate::i18n::Locale::En, crate::i18n::Locale::Vi] {
+            let en = locale == crate::i18n::Locale::En;
+            let mut app = App::new(
+                vec![],
+                false,
+                Config {
+                    language: locale,
+                    ..Config::default()
+                },
+            );
+            let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+            app.command("find");
+            terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+            let text = screen(&terminal).join(
+                "
+",
+            );
+            assert!(
+                text.contains(if en { "Esc Close" } else { "Esc Đóng" }),
+                "{text}"
+            );
+            // No replacement preview before there is a query.
+            assert!(
+                !text.contains(if en {
+                    "(empty: delete)"
+                } else {
+                    "(trống: xóa)"
+                }),
+                "{text}"
+            );
+            app.modal = None;
+            app.command("preview");
+            terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+            let text = screen(&terminal).join(
+                "
+",
+            );
+            let description = if en {
+                "│ Source + review"
+            } else {
+                "│ Nguồn + bản xem"
+            };
+            assert!(text.contains(description), "{text}");
+        }
+    }
+
     #[cfg(windows)]
     #[test]
     fn open_file_dialog_shows_folders_without_the_verbatim_prefix() {

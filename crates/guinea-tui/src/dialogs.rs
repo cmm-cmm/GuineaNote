@@ -420,6 +420,9 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     } else {
                         format!("Replaced {count} matches · Ctrl+Z undoes after closing")
                     }
+                } else if search.query.is_empty() {
+                    // Nothing to preview until there is a query.
+                    String::new()
                 } else {
                     format!(
                         "{} → {}",
@@ -567,14 +570,25 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 x += width + 1;
             }
             if !compact {
+                // Drop "/ Shift+Tab" before the line would lose Esc at its end.
+                let full = tr(
+                    locale,
+                    "Tab / Shift+Tab Focus · Enter Act · F3 Next · ^R Replace · Alt+A All · Esc Close",
+                    "Tab / Shift+Tab Chọn · Enter Chạy · F3 Sau · ^R Thay · Alt+A Tất cả · Esc Đóng",
+                );
+                let hint = if Line::from(full).width() <= body.width.saturating_sub(4) as usize {
+                    full
+                } else {
+                    tr(
+                        locale,
+                        "Tab Focus · Enter Act · F3 Next · ^R Replace · Alt+A All · Esc Close",
+                        "Tab Chọn · Enter Chạy · F3 Sau · ^R Thay · Alt+A Tất cả · Esc Đóng",
+                    )
+                };
                 text(
                     frame,
                     row(body, body.height - 1, 1),
-                    Line::from(tr(
-                        locale,
-                        "Tab / Shift+Tab Focus · Enter Act · F3 Next · ^R Replace · Alt+A All · Esc Close",
-                        "Tab / Shift+Tab Chọn · Enter Chạy · F3 Sau · ^R Thay · Alt+A Tất cả · Esc Đóng",
-                    )),
+                    Line::from(hint),
                     fg(theme.muted),
                 );
             } else {
@@ -1477,7 +1491,14 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 let block = panel(title, theme, *selected == index);
                 let inner = block.inner(rect);
                 frame.render_widget(block, rect);
-                text(frame, inner, Line::from(description), fg(theme.muted));
+                // One cell of padding, aligned with the card title.
+                let padded = Rect::new(
+                    inner.x + 1,
+                    inner.y,
+                    inner.width.saturating_sub(2),
+                    inner.height,
+                );
+                text(frame, padded, Line::from(description), fg(theme.muted));
                 hits.modal_actions.push((rect, action));
             }
             text(
