@@ -5,10 +5,6 @@ use std::{
     fs::{self, File, Metadata},
     io::{self, BufRead, BufReader, BufWriter, Read, Write},
     path::{Path, PathBuf},
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    },
     thread,
 };
 
@@ -18,6 +14,7 @@ pub mod recovery;
 use sha2::{Digest, Sha256};
 use tempfile::NamedTempFile;
 use thiserror::Error;
+use xxhash_rust::xxh3::Xxh3;
 
 const BOM: &[u8] = b"\xef\xbb\xbf";
 
@@ -77,68 +74,24 @@ fn metadata(path: &Path) -> Result<Option<Metadata>, FileError> {
     }
 }
 
-/// Bytes handed to the hashing thread at a time while opening.
-const HASH_BATCH: usize = 256 * 1024;
+/// Files up to this size are read whole and built on several threads; larger
+/// ones are streamed so the peak memory stays near the document's own size.
+const IN_MEMORY_OPEN_BYTES: u64 = 256 * 1024 * 1024;
 
-/// SHA-256 on its own thread: the reader (or writer) passes byte batches and
-/// keeps building the document meanwhile, so opening and saving take about
-/// the longer of hashing and rope work instead of their sum. Without the
-/// SHA extensions (many x86 CPUs before 2019) SHA-256 runs near 200 MB/s and
-/// is the larger part.
-struct Hasher {
-    batch: Vec<u8>,
-    sender: Option<mpsc::SyncSender<Vec<u8>>>,
-}
-impl Hasher {
-    fn spawn<'scope>(
-        scope: &'scope thread::Scope<'scope, '_>,
-    ) -> (Self, thread::ScopedJoinHandle<'scope, [u8; 32]>) {
-        let (sender, receiver) = mpsc::sync_channel::<Vec<u8>>(8);
-        let handle = scope.spawn(move || {
-            let mut digest = Sha256::new();
-            for batch in receiver {
-                digest.update(&batch);
-            }
-            digest.finalize().into()
-        });
-        (
-            Self {
-                batch: Vec::with_capacity(HASH_BATCH),
-                sender: Some(sender),
-            },
-            handle,
-        )
-    }
-    fn update(&mut self, bytes: &[u8]) {
-        self.batch.extend_from_slice(bytes);
-        if self.batch.len() >= HASH_BATCH {
-            self.send();
-        }
-    }
-    fn send(&mut self) {
-        let batch = std::mem::replace(&mut self.batch, Vec::with_capacity(HASH_BATCH));
-        if let Some(sender) = &self.sender
-            && sender.send(batch).is_err()
-        {
-            self.sender = None;
-        }
-    }
-    /// Sends the last batch and closes the channel; joining the thread then
-    /// returns the digest.
-    fn finish(mut self) {
-        if !self.batch.is_empty() {
-            self.send();
-        }
-    }
+/// The fingerprint content hash: XXH3-128 of the exact file bytes. It runs at
+/// several GB/s on every x86-64/ARM CPU, so open and save no longer depend on
+/// SHA extensions (software SHA-256 is about 200 MB/s).
+fn content_hash(bytes: &[u8]) -> [u8; 16] {
+    xxhash_rust::xxh3::xxh3_128(bytes).to_be_bytes()
 }
 
-struct CheckedReader<'a, R> {
+struct CheckedReader<R> {
     input: R,
-    hasher: &'a mut Hasher,
+    hasher: Xxh3,
     size: u64,
     nul: bool,
 }
-impl<R: Read> Read for CheckedReader<'_, R> {
+impl<R: Read> Read for CheckedReader<R> {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
         let n = self.input.read(out)?;
         self.hasher.update(&out[..n]);
@@ -152,6 +105,113 @@ impl<R: Read> Read for CheckedReader<'_, R> {
 }
 fn same_metadata(a: &Metadata, b: &Metadata) -> bool {
     a.len() == b.len() && a.modified().ok() == b.modified().ok()
+}
+
+/// Reads the file whole, then checks and builds it: the hash and the NUL and
+/// UTF-8 checks run over one buffer and the rope is built on several threads.
+fn read_whole(
+    file: &File,
+    expected: u64,
+    limit: u64,
+) -> Result<(Document, u64, [u8; 16], bool), FileError> {
+    let capacity = usize::try_from(expected.min(limit).saturating_add(1)).unwrap_or(0);
+    let mut bytes = Vec::with_capacity(capacity);
+    file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+    let size = bytes.len() as u64;
+    if size > limit {
+        return Err(FileError::LargeFile { size, limit });
+    }
+    if bytes.starts_with(b"\xff\xfe") || bytes.starts_with(b"\xfe\xff") {
+        return Err(FileError::Encoding);
+    }
+    if bytes.contains(&0) {
+        return Err(FileError::Binary);
+    }
+    let bom = bytes.starts_with(BOM);
+    let text = std::str::from_utf8(&bytes[if bom { BOM.len() } else { 0 }..])
+        .map_err(|_| FileError::Encoding)?;
+    let document = Document::from_utf8_text(text);
+    Ok((document, size, content_hash(&bytes), bom))
+}
+
+/// Streams a very large file through the rope builder (peak memory stays
+/// near the document's size), hashing as it reads.
+fn read_streaming(file: &File, limit: u64) -> Result<(Document, u64, [u8; 16], bool), FileError> {
+    let mut input = BufReader::with_capacity(64 * 1024, file.take(limit.saturating_add(1)));
+    let prefix = input.fill_buf()?;
+    if prefix.starts_with(b"\xff\xfe") || prefix.starts_with(b"\xfe\xff") {
+        return Err(FileError::Encoding);
+    }
+    let bom = prefix.starts_with(BOM);
+    let mut reader = CheckedReader {
+        input,
+        hasher: Xxh3::new(),
+        size: 0,
+        nul: false,
+    };
+    let result = if bom {
+        let mut prefix = [0; 3];
+        reader
+            .read_exact(&mut prefix)
+            .and_then(|()| Document::from_utf8_reader(&mut reader))
+    } else {
+        Document::from_utf8_reader(&mut reader)
+    };
+    let size = reader.size;
+    if size > limit {
+        return Err(FileError::LargeFile { size, limit });
+    }
+    if reader.nul {
+        return Err(FileError::Binary);
+    }
+    let document = result.map_err(|e| {
+        if e.kind() == io::ErrorKind::InvalidData {
+            FileError::Encoding
+        } else {
+            e.into()
+        }
+    })?;
+    Ok((document, size, reader.hasher.digest128().to_be_bytes(), bom))
+}
+
+/// Digests of a file as it is on disk now, for file details (F9).
+pub struct DiskDigests {
+    pub sha256: [u8; 32],
+    /// Whether the bytes still equal the fingerprint of the last open/save.
+    pub matches_fingerprint: Option<bool>,
+}
+
+/// Reads `path` once and returns its SHA-256 and whether its content still
+/// matches `fingerprint`. Runs on a worker; files over `limit` are skipped.
+pub fn disk_digests(
+    path: &Path,
+    fingerprint: Option<&Fingerprint>,
+    limit: u64,
+) -> io::Result<Option<DiskDigests>> {
+    let file = platform::open_file(path)?;
+    if !file.metadata()?.is_file() || file.metadata()?.len() > limit {
+        return Ok(None);
+    }
+    let mut input = BufReader::with_capacity(256 * 1024, file);
+    let mut sha256 = Sha256::new();
+    let mut xxh3 = Xxh3::new();
+    let mut size = 0u64;
+    loop {
+        let chunk = input.fill_buf()?;
+        if chunk.is_empty() {
+            break;
+        }
+        sha256.update(chunk);
+        xxh3.update(chunk);
+        size += chunk.len() as u64;
+        let n = chunk.len();
+        input.consume(n);
+    }
+    Ok(Some(DiskDigests {
+        sha256: sha256.finalize().into(),
+        matches_fingerprint: fingerprint
+            .map(|f| f.size == size && f.hash == xxh3.digest128().to_be_bytes()),
+    }))
 }
 
 pub fn open(path: &Path, readonly: bool, limit: u64) -> Result<Document, FileError> {
@@ -174,46 +234,11 @@ pub fn open(path: &Path, readonly: bool, limit: u64) -> Result<Document, FileErr
     if !same_metadata(&before, &opened) {
         return Err(FileError::UnstableRead);
     }
-    let mut input = BufReader::with_capacity(64 * 1024, (&file).take(limit.saturating_add(1)));
-    let prefix = input.fill_buf()?;
-    if prefix.starts_with(b"\xff\xfe") || prefix.starts_with(b"\xfe\xff") {
-        return Err(FileError::Encoding);
-    }
-    let bom = prefix.starts_with(BOM);
-    let (result, size, nul, sha256) = thread::scope(|scope| {
-        let (mut hasher, digest) = Hasher::spawn(scope);
-        let mut reader = CheckedReader {
-            input,
-            hasher: &mut hasher,
-            size: 0,
-            nul: false,
-        };
-        let result = if bom {
-            let mut prefix = [0; 3];
-            reader
-                .read_exact(&mut prefix)
-                .and_then(|()| Document::from_utf8_reader(&mut reader))
-        } else {
-            Document::from_utf8_reader(&mut reader)
-        };
-        let (size, nul) = (reader.size, reader.nul);
-        hasher.finish();
-        let sha256 = digest.join().expect("hashing thread");
-        (result, size, nul, sha256)
-    });
-    if size > limit {
-        return Err(FileError::LargeFile { size, limit });
-    }
-    if nul {
-        return Err(FileError::Binary);
-    }
-    let mut document = result.map_err(|e| {
-        if e.kind() == io::ErrorKind::InvalidData {
-            FileError::Encoding
-        } else {
-            e.into()
-        }
-    })?;
+    let (mut document, size, hash, bom) = if opened.len() <= IN_MEMORY_OPEN_BYTES {
+        read_whole(&file, opened.len(), limit)?
+    } else {
+        read_streaming(&file, limit)?
+    };
     let after = file.metadata()?;
     if !same_metadata(&opened, &after)
         || after.len() != size
@@ -227,7 +252,7 @@ pub fn open(path: &Path, readonly: bool, limit: u64) -> Result<Document, FileErr
     document.fingerprint = Some(Fingerprint {
         size,
         modified: after.modified().ok(),
-        sha256,
+        hash,
         identity: Some(identity),
     });
     document.mark_saved();
@@ -299,7 +324,7 @@ fn verify_content(path: &Path, destination: &Destination) -> Result<(), FileErro
         expected,
     } = destination;
     let mut input = file.take(expected.size.saturating_add(1));
-    let mut digest = Sha256::new();
+    let mut digest = Xxh3::new();
     let mut chunk = vec![0; 64 * 1024];
     let mut size = 0;
     loop {
@@ -313,7 +338,7 @@ fn verify_content(path: &Path, destination: &Destination) -> Result<(), FileErro
     let after = file.metadata()?;
     if !same_metadata(before, &after)
         || size != expected.size
-        || <[u8; 32]>::from(digest.finalize()) != expected.sha256
+        || digest.digest128().to_be_bytes() != expected.hash
         || !platform::same_object(path, *identity).unwrap_or(false)
     {
         return Err(FileError::Conflict);
@@ -321,44 +346,18 @@ fn verify_content(path: &Path, destination: &Destination) -> Result<(), FileErro
     Ok(())
 }
 
-/// Stream immutable UTF-8 bytes without a full String or output Vec.
+/// Stream immutable UTF-8 bytes without a full String or output Vec, and
+/// return their size and content hash (computed in the same pass).
 pub fn write_content(
     snapshot: &ContentSnapshot,
     bom: bool,
     out: &mut impl Write,
-) -> Result<(u64, [u8; 32]), FileError> {
-    // The snapshot is immutable, so a second thread hashes the same bytes
-    // while this one writes them.
-    let cancel = AtomicBool::new(false);
-    thread::scope(|scope| {
-        let digest = scope.spawn(|| {
-            let mut digest = Sha256::new();
-            if bom {
-                digest.update(BOM);
-            }
-            snapshot.visit_chunks(&mut |chunk| {
-                digest.update(chunk.as_bytes());
-                !cancel.load(Ordering::Relaxed)
-            });
-            <[u8; 32]>::from(digest.finalize())
-        });
-        let written = write_chunks(snapshot, bom, out);
-        if written.is_err() {
-            cancel.store(true, Ordering::Relaxed);
-        }
-        let digest = digest.join().expect("hashing thread");
-        written.map(|size| (size, digest))
-    })
-}
-
-fn write_chunks(
-    snapshot: &ContentSnapshot,
-    bom: bool,
-    out: &mut impl Write,
-) -> Result<u64, FileError> {
+) -> Result<(u64, [u8; 16]), FileError> {
+    let mut digest = Xxh3::new();
     let mut size = 0u64;
     if bom {
         out.write_all(BOM)?;
+        digest.update(BOM);
         size += 3;
     }
     let mut result: Result<(), FileError> = Ok(());
@@ -371,10 +370,11 @@ fn write_chunks(
             result = Err(error.into());
             return false;
         }
+        digest.update(chunk.as_bytes());
         size += chunk.len() as u64;
         true
     });
-    result.map(|()| size)
+    result.map(|()| (size, digest.digest128().to_be_bytes()))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -394,7 +394,7 @@ fn write_temporary(
     parent: &Path,
     original: Option<&File>,
     hook: &mut impl FnMut(Stage) -> io::Result<()>,
-) -> Result<(NamedTempFile, u64, [u8; 32]), FileError> {
+) -> Result<(NamedTempFile, u64, [u8; 16]), FileError> {
     hook(Stage::Create)?;
     let mut temp = NamedTempFile::new_in(parent)?;
     // Draft bytes must never inherit a broader ACL than the original file.
@@ -418,7 +418,7 @@ fn write_temporary(
     let snapshot = document.snapshot_buffer();
     let midpoint = (snapshot.len_bytes() + usize::from(document.bom) * 3) / 2;
     let mut called = false;
-    let (size, sha256) = {
+    let (size, hash) = {
         struct Progress<'a, W, H> {
             out: &'a mut W,
             hook: &'a mut H,
@@ -464,7 +464,7 @@ fn write_temporary(
         out.flush()?;
         result
     };
-    Ok((temp, size, sha256))
+    Ok((temp, size, hash))
 }
 
 pub fn save(document: &mut Document, target: &Path) -> Result<SaveReport, FileError> {
@@ -492,7 +492,7 @@ fn save_with_hook(
     // thread while the temporary file is written; the result is awaited
     // before anything is synced or replaced, and a conflict discards the
     // temporary file exactly as before.
-    let (temp, size, sha256) = thread::scope(|scope| {
+    let (temp, size, hash) = thread::scope(|scope| {
         let check = destination
             .as_ref()
             .map(|destination| scope.spawn(|| verify_content(&target, destination)));
@@ -519,7 +519,7 @@ fn save_with_hook(
         .map_err(|e| io::Error::new(e.kind(), format!("Syncing temporary file: {e}")))?;
     let saved_fingerprint = Fingerprint {
         size,
-        sha256,
+        hash,
         modified: temp.as_file().metadata()?.modified().ok(),
         identity: Some(platform::identity(temp.as_file())?),
     };
@@ -958,20 +958,20 @@ mod tests {
         let path = dir.path().join("large.txt");
         // BOM, CRLF and multi-byte scalars, over several hashing batches.
         let mut bytes = BOM.to_vec();
-        while bytes.len() < 3 * HASH_BATCH + 17 {
+        while bytes.len() < 3 * 256 * 1024 + 17 {
             bytes.extend_from_slice("Việt e\u{301} 👩‍💻\r\nline\n".as_bytes());
         }
         fs::write(&path, &bytes).unwrap();
         let mut document = open(&path, false, u64::MAX).unwrap();
         let fingerprint = document.fingerprint.clone().unwrap();
         assert_eq!(fingerprint.size, bytes.len() as u64);
-        assert_eq!(fingerprint.sha256, <[u8; 32]>::from(Sha256::digest(&bytes)));
+        assert_eq!(fingerprint.hash, content_hash(&bytes));
         document.insert("x").unwrap();
         save(&mut document, &path).unwrap();
         let saved = fs::read(&path).unwrap();
         let fingerprint = document.fingerprint.clone().unwrap();
         assert_eq!(fingerprint.size, saved.len() as u64);
-        assert_eq!(fingerprint.sha256, <[u8; 32]>::from(Sha256::digest(&saved)));
+        assert_eq!(fingerprint.hash, content_hash(&saved));
         assert!(saved.starts_with(BOM));
     }
 

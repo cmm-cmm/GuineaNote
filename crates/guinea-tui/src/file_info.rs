@@ -37,6 +37,9 @@ fn timestamp(value: std::io::Result<SystemTime>) -> String {
         })
         .unwrap_or_else(|| "—".into())
 }
+/// Files larger than this get no SHA-256 in file details.
+const MAX_DIGEST_BYTES: u64 = 1024 * 1024 * 1024;
+
 pub fn bytes(size: usize) -> String {
     if size >= 1024 * 1024 {
         format!("{:.2} MiB", size as f64 / (1024. * 1024.))
@@ -154,16 +157,40 @@ fn inspect(document: &Document, locale: Locale, history: guinea_core::HistorySta
             Err(e) => add("Disk status", "Trạng thái đĩa", e.to_string()),
         }
     }
-    if let Some(fingerprint) = &document.fingerprint {
-        add(
-            "Last verified SHA-256",
-            "SHA-256 lần mở/lưu",
-            fingerprint
-                .sha256
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect::<String>(),
-        );
+    // Read once on this worker: the SHA-256 shown to the user, and whether
+    // the bytes still match the fingerprint of the last open/save.
+    if let Some(path) = &document.path {
+        match guinea_io::disk_digests(path, document.fingerprint.as_ref(), MAX_DIGEST_BYTES) {
+            Ok(Some(digests)) => {
+                add(
+                    "Disk SHA-256",
+                    "SHA-256 trên đĩa",
+                    digests
+                        .sha256
+                        .iter()
+                        .map(|byte| format!("{byte:02x}"))
+                        .collect::<String>(),
+                );
+                if let Some(matches) = digests.matches_fingerprint {
+                    add(
+                        "Disk matches last open/save",
+                        "Đĩa khớp lần mở/lưu",
+                        if matches { yes } else { no }.into(),
+                    );
+                }
+            }
+            Ok(None) => add(
+                "Disk SHA-256",
+                "SHA-256 trên đĩa",
+                if locale == Locale::Vi {
+                    "Không tính (tệp quá lớn hoặc không phải tệp thường)"
+                } else {
+                    "Not computed (file too large or not a regular file)"
+                }
+                .into(),
+            ),
+            Err(_) => {}
+        }
     }
     Details {
         name: document
@@ -254,5 +281,34 @@ mod tests {
                 .any(|f| f.en == "Disk bytes" && f.value == "4")
         );
         assert_eq!(std::fs::read(&path).unwrap(), b"disk");
+        let sha = details
+            .fields
+            .iter()
+            .find(|f| f.en == "Disk SHA-256")
+            .unwrap();
+        // SHA-256 of "disk".
+        assert_eq!(
+            sha.value,
+            "1044dec7206e8d7c9fbb4ae8f766668406d2567fc7fc1a160a9d4700fcf8f8e9"
+        );
+    }
+
+    #[test]
+    fn disk_digest_reports_whether_the_file_still_matches_the_last_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("note.txt");
+        std::fs::write(&path, "Việt\r\n").unwrap();
+        let doc = guinea_io::open(&path, false, u64::MAX).unwrap();
+        let matches = |doc: &Document| {
+            inspect(doc, Locale::En, doc.history_status())
+                .fields
+                .into_iter()
+                .find(|f| f.en == "Disk matches last open/save")
+                .unwrap()
+                .value
+        };
+        assert_eq!(matches(&doc), "Yes");
+        std::fs::write(&path, "changed\r\n").unwrap();
+        assert_eq!(matches(&doc), "No");
     }
 }

@@ -86,7 +86,11 @@ impl Checkpoint {
                     .as_deref()
                     .or(document.recovery_source.as_deref())
                     .map(StoredPath::capture),
-                source_sha256: document.fingerprint.as_ref().map(|f| f.sha256),
+                // Informational only and never verified. Kept (as null) so
+                // drafts stay readable by 0.1.5, whose header has this field
+                // and denies unknown ones; the fingerprint is no longer
+                // SHA-256.
+                source_sha256: None,
                 anchor: selection.anchor,
                 head: selection.head,
             },

@@ -60,7 +60,10 @@ impl LineEnding {
 pub struct Fingerprint {
     pub size: u64,
     pub modified: Option<SystemTime>,
-    pub sha256: [u8; 32],
+    /// XXH3-128 of the exact file bytes (BOM included). It detects external
+    /// changes between open/save and the next save; it is not a security
+    /// hash (F9 shows the file's SHA-256, computed on demand).
+    pub hash: [u8; 16],
     /// Stable filesystem object identity when supplied by the I/O adapter.
     pub identity: Option<[u64; 2]>,
 }
