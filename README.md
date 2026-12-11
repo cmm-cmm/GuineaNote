@@ -78,13 +78,13 @@ install guide and copy buttons.
 - **Readable previews** for Markdown (with a contents sidebar), JSON, CSV/TSV,
   XML, TOML, YAML, INI/ENV and notebooks, as a split view or a linked
   read-only tab.
-- **Word wrap, scrollbars and a page map.**
+- **Word wrap and scrollbars.**
   - Alt+Z wraps long lines at word boundaries; Up/Down then follow the rows
     on screen.
   - Scrollbars on the panel border, Ctrl+Up/Ctrl+Down and the wheel scroll
     without moving the caret.
-  - Alt+P shows a miniature of the whole document beside the text; click or
-    drag it to jump. Both options are remembered.
+  - With wrap off, drag a text selection to either horizontal edge to keep
+    selecting as the editor scrolls.
 - **Keyboard first.** Every mouse action has a key, and the key labels on
   screen come from the keymap itself. Mouse support is optional.
 - **Opt-in Agent access.** A JSON CLI and an MCP server let a local coding
@@ -262,9 +262,9 @@ size is 100×28 or larger, and the layout still works down to small windows.
 | F6 / F7, Ctrl+PageUp / Ctrl+PageDown | Previous / next tab |
 | F12 or Ctrl+P | Tab manager |
 | F8 | Split preview or linked review tab |
-| F9 / F10 | File details / Settings (language, word wrap, page map) |
+| F9 / F10 | File details / Settings (language, word wrap) |
 | F11 or Shift+F11 | Focus mode |
-| Alt+Z / Alt+P | Word wrap / page map on or off |
+| Alt+Z | Word wrap on or off |
 | Ctrl+Up / Ctrl+Down, Alt+PageUp / Alt+PageDown | Scroll the view up/down a row, left/right half a screen (caret stays) |
 | F1 / F2 | Keyboard guide / action list |
 | Esc | Close a dialog, cancel a large tool |
@@ -280,7 +280,7 @@ The complete keymap, terminal conflicts and alternatives are in
 - click tabs, buttons and the text;
 - drag or Shift-click to select;
 - the wheel scrolls, and Shift+wheel scrolls sideways;
-- drag the scrollbars on the panel border, or click and drag the page map;
+- drag the scrollbars on the panel border;
 - middle-click closes a tab.
 
 ## Working with files
@@ -359,17 +359,14 @@ clipboard = "auto"               # "auto", "system", "osc52" or "internal"
 recovery = true
 session = true
 wrap = false                     # word wrap (Alt+Z)
-page_map = false                 # page map beside the text (Alt+P)
 ```
 
-- **Word wrap and page map.** Alt+Z and Alt+P toggle them and remember the
-  choice in `view.toml` next to `preferences.toml`; `wrap` / `page_map` in a
-  `--config` file take precedence. The page map shows when the editor is at
-  least 50 columns wide.
+- **Word wrap.** Alt+Z toggles it and remembers the choice in `view.toml`
+  next to `preferences.toml`. An explicit `wrap` in a `--config` file
+  takes precedence.
 
-- **Language and view.** F10 opens Settings: ↑↓ choose the language, word
-  wrap or the page map, ← → or Space change it, Enter applies. All three are
-  remembered.
+- **Language and view.** In F10 Settings, use ↑↓ to choose language or word
+  wrap, ← → or Space to change it, and Enter to apply and remember both.
   Preferences are saved to `%APPDATA%\GuineaNote\preferences.toml` on Windows,
   or `$XDG_CONFIG_HOME/guineanote/preferences.toml` (default
   `~/.config/guineanote/`) on Linux.

@@ -12,7 +12,7 @@ Key facts:
 - Developers: `cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.5 --locked guineanote` (Rust 1.98+). End users never need Rust.
 - Not modal: Ctrl+S save, Ctrl+F / Ctrl+H Find/Replace, Ctrl+Z undo, Ctrl+Q quit, F2 lists every action with its key, F1 keyboard guide.
 - Interface languages: English and Vietnamese (`guinea --language vi`, or F10 Settings).
-- View: optional word wrap (Alt+Z), a page map (Alt+P), and scrolling that leaves the caret in place (Ctrl+Up / Ctrl+Down, Alt+PageUp / Alt+PageDown); F10 Settings sets both options.
+- View: Alt+Z or F10 Settings toggles word wrap. Ctrl+Up / Ctrl+Down and Alt+PageUp / Alt+PageDown scroll the view and leave the caret in place.
 - Files: edits UTF-8 only; refuses other encodings, binary files and symlinks instead of damaging them; atomic saves with conflict detection; checksummed crash-recovery drafts.
 - Optional local AI agent access: `guinea --agent` with the `guineanote-agent` JSON CLI or the `guineanote-mcp` MCP server; off by default, edits only with `--agent-write`.
 

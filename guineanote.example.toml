@@ -16,8 +16,6 @@ clipboard = "auto"
 
 # Wrap long lines at the editor width (Alt+Z toggles; remembered in view.toml).
 wrap = false
-# Page map: a miniature of the whole document beside the text (Alt+P).
-page_map = false
 
 # Private periodic draft checkpoints; source files still save explicitly.
 recovery = true

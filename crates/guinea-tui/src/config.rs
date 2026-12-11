@@ -22,8 +22,9 @@ pub struct Config {
     pub clipboard: crate::clipboard::Mode,
     /// Wrap long lines at the editor width instead of scrolling sideways.
     pub wrap: bool,
-    /// Show the page map (a miniature of the whole document) beside the text.
-    pub page_map: bool,
+    /// Accepted so configs from releases with Page Map still load.
+    #[serde(rename = "page_map")]
+    pub _page_map: Option<bool>,
 }
 
 impl Default for Config {
@@ -45,7 +46,7 @@ impl Default for Config {
                 .is_ok_and(|term| matches!(term.as_str(), "linux" | "vt100" | "vt102" | "ansi")),
             clipboard: crate::clipboard::Mode::from_env().unwrap_or_default(),
             wrap: false,
-            page_map: false,
+            _page_map: None,
         }
     }
 }
@@ -57,7 +58,6 @@ impl Config {
                 let value: toml::Value = toml::from_str(&fs::read_to_string(path)?)?;
                 let explicit_language = value.get("language").is_some();
                 let explicit_wrap = value.get("wrap").is_some();
-                let explicit_map = value.get("page_map").is_some();
                 let mut config: Self = value.try_into()?;
                 if !explicit_language && let Some(language) = crate::preferences::load()? {
                     config.language = language;
@@ -65,9 +65,6 @@ impl Config {
                 let view = crate::preferences::load_view();
                 if !explicit_wrap && let Some(wrap) = view.wrap {
                     config.wrap = wrap;
-                }
-                if !explicit_map && let Some(page_map) = view.page_map {
-                    config.page_map = page_map;
                 }
                 config
             }
@@ -78,7 +75,6 @@ impl Config {
                 }
                 let view = crate::preferences::load_view();
                 config.wrap = view.wrap.unwrap_or(config.wrap);
-                config.page_map = view.page_map.unwrap_or(config.page_map);
                 config
             }
         };
@@ -105,12 +101,12 @@ mod tests {
         assert_eq!(config.tab_width, 8);
         assert_eq!(config.large_file_warning_bytes, 10 * 1024 * 1024);
         assert!(toml::from_str::<Config>("unknown_key = true").is_err());
-        assert!(!config.wrap && !config.page_map, "both views start off");
+        assert!(!config.wrap);
         let view: Config = toml::from_str(
             "wrap = true
 page_map = true",
         )
         .unwrap();
-        assert!(view.wrap && view.page_map);
+        assert!(view.wrap);
     }
 }

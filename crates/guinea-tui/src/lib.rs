@@ -9,7 +9,6 @@ mod i18n;
 mod input;
 mod keyboard;
 mod layout_worker;
-mod page_map;
 mod paths;
 mod preferences;
 mod recovery;
@@ -172,6 +171,7 @@ pub fn run_with_agent(
             let _span = trace::span("input_replay");
             app.replay_ready_input();
         }
+        app.poll_selection_scroll(Instant::now());
         if app.redraw {
             let _draw = trace::span("draw_total");
             terminal.draw(|frame| {
@@ -192,12 +192,10 @@ pub fn run_with_agent(
         }
         // File/compute workers start once the frame announcing them is out.
         app.start_workers();
-        // At most four idle wakeups/sec, no redraw without state changes.
-        if let Some(event) = input.read(Duration::from_millis(if app.background_work() {
-            8
-        } else {
-            250
-        }))? {
+        // At most four idle wakeups/sec when there is no active drag.
+        let timeout = Duration::from_millis(if app.background_work() { 8 } else { 250 });
+        let timeout = timeout.min(app.selection_scroll_delay(Instant::now()));
+        if let Some(event) = input.read(timeout)? {
             let geometry_change = matches!(
                 event,
                 crossterm::event::Event::Resize(..) | crossterm::event::Event::Mouse(_)

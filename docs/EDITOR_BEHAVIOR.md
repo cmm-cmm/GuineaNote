@@ -52,17 +52,12 @@ and the horizontal one on its bottom border (without wrap, when a visible line
 is wider than the panel); clicking a track jumps there and dragging follows the
 mouse. The next caret movement scrolls the caret back into view.
 
-The page map (Alt+P, `page_map = true`) is a 14-column miniature of the whole
-document beside the text, shown when the editor is at least 50 columns wide.
-Each map cell stacks two sampled lines as half blocks (▀ ▄ █); each column
-summarizes six text cells. The visible part is highlighted and the caret's map
-row uses the accent color. Clicking or dragging the map centers that part of the
-document. Its cost is bounded by the map size (one sampled line per half row,
-at most 84 cells read per line) and the result is cached per document revision.
+With wrap off, drag a selection to either horizontal edge and hold the mouse
+there to scroll and extend the selection. Move back into the editor or release
+the button to stop. The selection anchor stays in place.
 
-Both view options are remembered in `view.toml` beside `preferences.toml`
-(older releases keep reading `preferences.toml` unchanged); explicit `wrap` /
-`page_map` keys in a `--config` file win over the remembered values.
+Word wrap is remembered in `view.toml` beside `preferences.toml`. An explicit
+`wrap` in a `--config` file takes precedence.
 
 The original newline insertion policy is captured on load: exclusively CRLF
 uses CRLF; LF, mixed, bare-CR and empty input use LF. Existing endings are never
@@ -191,5 +186,5 @@ The sidebar auto-hides below 66 columns and the minimum compact layout is 30×9.
 
 `Ctrl+P` opens the tab manager, with name/path filtering and switch/save/close.
 Configuration is read only when explicitly supplied with `--config`; F10 Settings
-(language, word wrap, page map; applied only on Enter) are stored separately. Unknown TOML fields,
+(language and word wrap, applied on Enter) are stored separately. Unknown TOML fields,
 invalid tab widths and zero warning thresholds are errors before terminal setup.

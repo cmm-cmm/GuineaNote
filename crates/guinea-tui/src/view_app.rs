@@ -1,14 +1,12 @@
-//! View commands: word wrap, the page map, and scrolling the editor without
-//! moving the caret (keys, wheel, scrollbars, page map).
+//! Word wrap and scrolling the editor without moving the caret.
 use super::*;
 
 impl App {
-    /// Remember both view options for the next run (`view.toml`).
+    /// Remember word wrap for the next run (`view.toml`).
     fn save_view(&mut self) {
         self.preferences
             .request_view(crate::preferences::ViewPrefs {
                 wrap: Some(self.config.wrap),
-                page_map: Some(self.config.page_map),
             });
     }
 
@@ -25,19 +23,6 @@ impl App {
             "Word wrap on: long lines continue on the next row"
         } else {
             "Word wrap off: long lines scroll sideways"
-        }
-        .into();
-    }
-
-    pub(super) fn toggle_page_map(&mut self) {
-        self.config.page_map = !self.config.page_map;
-        self.save_view();
-        self.message = if !self.config.page_map {
-            "Page map off"
-        } else if self.pane_width < crate::page_map::MIN_EDITOR_WIDTH {
-            "Page map on; it shows when the editor is at least 50 columns wide"
-        } else {
-            "Page map on: click or drag it to scroll"
         }
         .into();
     }
@@ -83,17 +68,11 @@ impl App {
         (self.text_width.max(2) / 2) as isize
     }
 
-    /// Show `line` at the top, or centred (page map clicks).
-    pub(crate) fn scroll_to_line(&mut self, line: usize, center: bool) {
-        let visible = self.visible_lines.max(1);
+    /// Show `line` at the top of the editor.
+    pub(crate) fn scroll_to_line(&mut self, line: usize) {
         let tab = &mut self.tabs[self.active];
         let last = tab.document.buffer().len_lines().saturating_sub(1);
-        let line = line.min(last);
-        tab.top = if center {
-            line.saturating_sub(visible / 2)
-        } else {
-            line
-        };
+        tab.top = line.min(last);
         tab.top_row = 0;
         tab.follow_cursor = false;
         self.redraw = true;
@@ -218,7 +197,6 @@ mod tests {
                     Config {
                         language: locale,
                         wrap: true,
-                        page_map: true,
                         ..Config::default()
                     },
                 );
@@ -259,13 +237,7 @@ mod tests {
                     }) || size.0 < 80,
                     "{size:?}: status shows the wrap mode"
                 );
-                let map_shown = !app.hits.page_map.is_empty();
-                assert_eq!(
-                    map_shown,
-                    size.0 >= crate::page_map::MIN_EDITOR_WIDTH + 4,
-                    "{size:?}: the map needs a wide editor"
-                );
-                for rect in [app.hits.vscroll, app.hits.hscroll, app.hits.page_map] {
+                for rect in [app.hits.vscroll, app.hits.hscroll] {
                     assert!(rect.right() <= size.0 && rect.bottom() <= size.1);
                 }
                 assert!(
@@ -370,22 +342,20 @@ mod tests {
     }
 
     #[test]
-    fn scrollbars_and_page_map_scroll_with_click_and_drag() {
+    fn scrollbars_scroll_with_click_and_drag() {
         let mut text = (0..500).map(|i| format!("line {i}")).collect::<Vec<_>>();
         text[0] = "w".repeat(400);
         let mut app = app_with(
             &text.join("\n"),
             Config {
-                page_map: true,
                 ..Config::default()
             },
         );
         let mut terminal = Terminal::new(TestBackend::new(120, 32)).unwrap();
         let screen = draw(&mut app, &mut terminal);
-        let (v, h, map) = (app.hits.vscroll, app.hits.hscroll, app.hits.page_map);
-        assert!(!v.is_empty() && !h.is_empty() && !map.is_empty());
+        let (v, h) = (app.hits.vscroll, app.hits.hscroll);
+        assert!(!v.is_empty() && !h.is_empty());
         assert!(screen.contains('┃') && screen.contains('━'), "thumbs drawn");
-        assert!(screen.contains('▀') || screen.contains('█'), "map drawn");
         // Bottom of the vertical track: the last page.
         app.handle(mouse(
             MouseEventKind::Down(MouseButton::Left),
@@ -414,25 +384,6 @@ mod tests {
             0,
             "scrolling never moves the caret"
         );
-        // The page map centres the clicked part of the document.
-        draw(&mut app, &mut terminal);
-        let map = app.hits.page_map;
-        app.handle(mouse(
-            MouseEventKind::Down(MouseButton::Left),
-            map.x + 2,
-            map.bottom() - 1,
-        ));
-        app.handle(mouse(
-            MouseEventKind::Up(MouseButton::Left),
-            map.x + 2,
-            map.bottom() - 1,
-        ));
-        let top = app.tabs[0].top;
-        draw(&mut app, &mut terminal);
-        assert!(top + app.visible_lines >= 450, "{top}");
-        // The wheel over the map scrolls too.
-        app.handle(mouse(MouseEventKind::ScrollUp, map.x + 2, map.y));
-        assert_eq!(app.tabs[0].top, top - 3);
         // Horizontal track: the right end shows the end of the long line.
         app.tabs[0].top = 0;
         draw(&mut app, &mut terminal);
@@ -443,6 +394,68 @@ mod tests {
             h.y,
         ));
         assert_eq!(app.tabs[0].left, 400 - app.text_width);
+    }
+
+    #[test]
+    fn dragging_a_selection_scrolls_at_both_horizontal_edges_until_release() {
+        let text = format!("{}\nnext line", "abc界e\u{301}\t".repeat(24));
+        let mut app = app_with(&text, Config::default());
+        let mut terminal = Terminal::new(TestBackend::new(50, 15)).unwrap();
+        draw(&mut app, &mut terminal);
+        let area = app.hits.editor_text;
+        let right = area.right() - 1;
+        let mut tick = Instant::now();
+        app.handle(mouse(
+            MouseEventKind::Down(MouseButton::Left),
+            area.x,
+            area.y,
+        ));
+        app.handle(mouse(
+            MouseEventKind::Drag(MouseButton::Left),
+            right,
+            area.y,
+        ));
+        tick += Duration::from_millis(100);
+        app.poll_selection_scroll(tick);
+        draw(&mut app, &mut terminal);
+        let first_head = app.document().cursor();
+        let first_left = app.tabs[0].left;
+        assert!(first_left > 0);
+        tick += Duration::from_millis(100);
+        app.poll_selection_scroll(tick);
+        draw(&mut app, &mut terminal);
+        assert!(app.document().cursor() > first_head);
+        assert!(app.tabs[0].left > first_left);
+        assert_eq!(app.document().selection().anchor, 0);
+        assert!(app.document().is_grapheme_boundary(app.document().cursor()));
+
+        app.handle(mouse(MouseEventKind::Up(MouseButton::Left), right, area.y));
+        let stopped = app.document().cursor();
+        tick += Duration::from_millis(100);
+        app.poll_selection_scroll(tick);
+        assert_eq!(app.document().cursor(), stopped);
+        assert!(app.selection_scroll.is_none());
+
+        app.handle(mouse(
+            MouseEventKind::Down(MouseButton::Left),
+            right,
+            area.y,
+        ));
+        let anchor = app.document().selection().anchor;
+        app.handle(mouse(
+            MouseEventKind::Drag(MouseButton::Left),
+            area.x,
+            area.y,
+        ));
+        for _ in 0..10 {
+            tick += Duration::from_millis(100);
+            app.poll_selection_scroll(tick);
+            draw(&mut app, &mut terminal);
+        }
+        assert_eq!(app.tabs[0].left, 0);
+        assert_eq!(app.document().cursor(), 0);
+        assert_eq!(app.document().selection().anchor, anchor);
+        assert_eq!(app.document().text(), text);
     }
 
     #[test]
@@ -538,7 +551,7 @@ mod tests {
     }
 
     #[test]
-    fn settings_dialog_sets_wrap_and_page_map_only_on_apply() {
+    fn settings_dialog_sets_wrap_and_language_only_on_apply() {
         let mut app = app_with("text", Config::default());
         app.handle(key(KeyCode::F(10), KeyModifiers::NONE));
         // Down to word wrap, Space changes it; Esc keeps everything.
@@ -555,18 +568,15 @@ mod tests {
         assert!(!app.config.wrap, "nothing changes before Apply");
         app.handle(key(KeyCode::Esc, KeyModifiers::NONE));
         assert!(!app.config.wrap && app.modal.is_none());
-        // All three options at once, then Enter.
+        // Change both options, then Enter.
         app.handle(key(KeyCode::F(10), KeyModifiers::NONE));
         app.handle(key(KeyCode::Tab, KeyModifiers::NONE));
         app.handle(key(KeyCode::Right, KeyModifiers::NONE));
-        app.handle(key(KeyCode::Down, KeyModifiers::NONE));
-        app.handle(key(KeyCode::Left, KeyModifiers::NONE));
-        app.handle(key(KeyCode::Up, KeyModifiers::NONE));
         app.handle(key(KeyCode::Up, KeyModifiers::NONE));
         app.handle(key(KeyCode::Right, KeyModifiers::NONE));
         app.handle(key(KeyCode::Enter, KeyModifiers::NONE));
         assert!(app.modal.is_none());
-        assert!(app.config.wrap && app.config.page_map);
+        assert!(app.config.wrap);
         assert_eq!(app.config.language, Locale::Vi);
         // The dialog opens with the current values.
         app.handle(key(KeyCode::F(10), KeyModifiers::NONE));
@@ -575,14 +585,13 @@ mod tests {
             Some(Modal::Settings {
                 selected: Locale::Vi,
                 wrap: true,
-                page_map: true,
                 focus: 0,
             })
         ));
     }
 
     #[test]
-    fn settings_dialog_shows_and_clicks_both_view_options_at_every_size() {
+    fn settings_dialog_shows_and_clicks_wrap_at_every_size() {
         for locale in [Locale::En, Locale::Vi] {
             for size in [(30, 9), (40, 14), (80, 24), (110, 32), (148, 42)] {
                 let mut app = app_with(
@@ -595,19 +604,18 @@ mod tests {
                 let mut terminal = Terminal::new(TestBackend::new(size.0, size.1)).unwrap();
                 app.command("settings");
                 let screen = draw(&mut app, &mut terminal);
-                let (wrap, map) = if locale == Locale::En {
-                    ("Word wrap", "Page map")
+                let wrap = if locale == Locale::En {
+                    "Word wrap"
                 } else {
-                    ("Tự xuống dòng", "Bản đồ trang")
+                    "Tự xuống dòng"
                 };
-                assert!(screen.contains(wrap) && screen.contains(map), "{size:?}");
+                assert!(screen.contains(wrap), "{size:?}");
+                assert!(
+                    !screen.contains("Page map") && !screen.contains("Bản đồ trang"),
+                    "{size:?}"
+                );
                 let actions = app.hits.modal_actions.clone();
-                for name in [
-                    "settings-vi",
-                    "settings-en",
-                    "settings-wrap",
-                    "settings-map",
-                ] {
+                for name in ["settings-vi", "settings-en", "settings-wrap"] {
                     let (rect, _) = actions
                         .iter()
                         .find(|(_, action)| *action == name)
@@ -620,15 +628,15 @@ mod tests {
                         assert!(a.intersection(*b).is_empty(), "{size:?}: {x} overlaps {y}");
                     }
                 }
-                // Clicking the page map option and then Apply turns it on.
+                // Clicking the word wrap option and then Apply turns it on.
                 let click =
                     |rect: Rect| mouse(MouseEventKind::Down(MouseButton::Left), rect.x + 1, rect.y);
-                let map_rect = actions
+                let wrap_rect = actions
                     .iter()
-                    .find(|(_, a)| *a == "settings-map")
+                    .find(|(_, a)| *a == "settings-wrap")
                     .unwrap()
                     .0;
-                app.handle(click(map_rect));
+                app.handle(click(wrap_rect));
                 draw(&mut app, &mut terminal);
                 let apply = app
                     .hits
@@ -638,7 +646,7 @@ mod tests {
                     .unwrap()
                     .0;
                 app.handle(click(apply));
-                assert!(app.config.page_map && !app.config.wrap, "{size:?}");
+                assert!(app.config.wrap, "{size:?}");
                 assert!(app.modal.is_none());
             }
         }
@@ -657,8 +665,6 @@ mod tests {
             Locale::Vi.tr(&app.message),
             "Đã bật tự xuống dòng: dòng dài tiếp tục ở hàng dưới"
         );
-        app.handle(key(KeyCode::Char('p'), KeyModifiers::ALT));
-        assert!(app.config.page_map);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while app.preferences.busy() {
             app.poll_jobs();
@@ -666,7 +672,7 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
         assert!(
-            app.message.starts_with("Page map on"),
+            app.message.starts_with("Word wrap on"),
             "saving keeps the toggle's message: {}",
             app.message
         );
@@ -674,7 +680,6 @@ mod tests {
             toml::from_str(&std::fs::read_to_string(crate::preferences::view_path(&path)).unwrap())
                 .unwrap();
         assert_eq!(view.wrap, Some(true));
-        assert_eq!(view.page_map, Some(true));
         assert!(!path.exists(), "the language file is untouched");
         app.handle(key(KeyCode::Char('z'), KeyModifiers::ALT));
         assert!(!app.config.wrap);

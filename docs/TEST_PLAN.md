@@ -272,7 +272,7 @@ python -X utf8 scripts/pty_dialog_mouse.py
 python -X utf8 scripts/pty_search.py
 python -X utf8 scripts/pty_responsiveness.py 10485760
 python -X utf8 scripts/pty_tabs.py
-python -X utf8 scripts/pty_view.py --iterations 30   # word wrap, scrolling, page map
+python -X utf8 scripts/pty_view.py --iterations 30   # word wrap, scrollbars, and selection auto-scroll
 python -X utf8 scripts/pty_agent_latency.py
 python -X utf8 scripts/pty_navigation.py
 ```

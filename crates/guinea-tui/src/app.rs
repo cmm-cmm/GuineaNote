@@ -8,6 +8,7 @@ use std::{
     path::PathBuf,
     sync::mpsc::{self, Receiver, TryRecvError},
     thread,
+    time::{Duration, Instant},
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -77,12 +78,18 @@ pub struct RowHit {
     pub clickable: bool,
 }
 
-/// What a mouse drag that started on a scrollbar or the page map moves.
+/// What a mouse drag that started on a scrollbar moves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ScrollDrag {
     Vertical,
     Horizontal,
-    Map,
+}
+
+#[derive(Clone, Copy)]
+struct SelectionScroll {
+    row: u16,
+    right: bool,
+    next_tick: Instant,
 }
 
 #[derive(Default)]
@@ -100,10 +107,9 @@ pub struct HitRegions {
     pub commands: Vec<(Rect, &'static str)>,
     /// Editor rows of the last frame, top to bottom.
     pub rows: Vec<RowHit>,
-    /// Scrollbar tracks on the editor border and the page map.
+    /// Scrollbar tracks on the editor border.
     pub vscroll: Rect,
     pub hscroll: Rect,
-    pub page_map: Rect,
 }
 
 pub const HELP: &str = crate::keyboard::GUIDE_EN;
@@ -123,7 +129,6 @@ pub struct Tab {
     /// Word wrap Up/Down goal column: (caret it applies to, cell in the row).
     pub wrap_goal: Option<(usize, usize)>,
     pub wrap_cache: crate::wrap::WrapCache,
-    pub page_map: Option<crate::page_map::PageMap>,
     pub review: Review,
     pub syntax: crate::syntax_state::SyntaxStates,
     /// Mark All query and options (Notepad++ Search › Mark), painted in the
@@ -147,7 +152,6 @@ impl Tab {
             follow_cursor: true,
             wrap_goal: None,
             wrap_cache: crate::wrap::WrapCache::default(),
-            page_map: None,
             review: Review::default(),
             syntax: crate::syntax_state::SyntaxStates::default(),
             mark: None,
@@ -225,12 +229,11 @@ pub enum Modal {
         selected: bool,
     },
     Help,
-    /// F10: language, word wrap and page map; nothing changes before Apply.
+    /// F10: language and word wrap; nothing changes before Apply.
     Settings {
         selected: Locale,
         wrap: bool,
-        page_map: bool,
-        /// Focused option: 0 language, 1 word wrap, 2 page map.
+        /// Focused option: 0 language, 1 word wrap.
         focus: u8,
     },
     ReviewOptions {
@@ -309,6 +312,7 @@ pub struct App {
     /// Multi-line syntax state still propagating toward the viewport.
     pub syntax_pending: bool,
     mouse_selecting: Option<u64>,
+    selection_scroll: Option<SelectionScroll>,
     last_modal_click: Option<(std::time::Instant, ModalClick)>,
     saving: bool,
     after_save: Option<AfterSave>,
@@ -403,6 +407,7 @@ impl App {
             layout: crate::layout_worker::LayoutWorker::default(),
             syntax_pending: false,
             mouse_selecting: None,
+            selection_scroll: None,
             last_modal_click: None,
             readonly,
             next_untitled: 2,
@@ -1042,6 +1047,15 @@ impl App {
     /// when it ends. Queued input is held, not replayed, while a dialog the
     /// job opened (for example a large-file confirmation) is answered.
     pub fn handle(&mut self, event: Event) {
+        if !matches!(
+            event,
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Drag(MouseButton::Left),
+                ..
+            })
+        ) {
+            self.selection_scroll = None;
+        }
         if self.quit_after_settings || matches!(event, Event::Resize(..)) {
             self.handle_now(event);
             return;
@@ -1646,15 +1660,12 @@ impl App {
             self.active = self.tabs.len() - 1;
         }
     }
-    fn apply_settings(&mut self, selected: Locale, wrap: bool, page_map: bool) {
+    fn apply_settings(&mut self, selected: Locale, wrap: bool) {
         self.config.language = selected;
         self.preferences.request(selected);
-        // The view toggles reset scroll state and remember the choice.
+        // Toggling wrap resets scroll state and remembers the choice.
         if wrap != self.config.wrap {
             self.toggle_wrap();
-        }
-        if page_map != self.config.page_map {
-            self.toggle_page_map();
         }
         self.message = if self.preferences.path.is_some() {
             "Saving settings…"

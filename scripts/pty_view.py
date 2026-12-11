@@ -1,4 +1,4 @@
-"""PTY checks for word wrap, scrolling and the page map (release binary).
+"""PTY checks for word wrap, scrolling and mouse selection (release binary).
 
 Run after `cargo build --release`, sequentially (never during a build or
 another probe):
@@ -6,8 +6,8 @@ another probe):
     python -X utf8 scripts/pty_view.py [--iterations 30] [--no-trace]
 
 Each corpus opens in ConPTY (Windows) or a native PTY at 28 x 100 with word
-wrap and the page map on, set through `view.toml` beside the probe's
-preferences file (as the editor writes it after Alt+Z / Alt+P):
+wrap on, set through `view.toml` beside the probe's
+preferences file (as the editor writes it after Alt+Z):
 
 - prose: 400 lines of 300-600 cells (Vietnamese, CJK, emoji, tabs);
 - numbered: 200,000 short numbered lines (about 3 MiB);
@@ -15,7 +15,7 @@ preferences file (as the editor writes it after Alt+Z / Alt+P):
   wraps by cells through the long-line index.
 
 The probe checks what the screen shows (continuation rows with a blank line
-number, scrollbar thumbs, page-map blocks, the caret) and times every
+number, scrollbar thumbs, the caret) and times keyboard and scroll
 interaction from key to the expected screen, while the editor records its
 own input-to-flush trace. Every sample over 50 ms is listed for
 investigation; the run fails if the trace dropped rows.
@@ -80,6 +80,49 @@ def screen(ui):
     return "\n".join(ui.screen.display)
 
 
+def check_selection_scroll(root):
+    source = root / "selection-scroll.txt"
+    contents = "BEGIN_SELECTION " + "0123456789" * 25 + " END_SELECTION\n"
+    source.write_text(contents, encoding="utf-8")
+    ui = Session([str(BINARY), "--language", "en", str(source)],
+                 preferences_path=root / "selection-preferences.toml")
+    try:
+        ui.wait("Opened")
+        ui.wait("BEGIN_SELECTION")
+        ui.wait("━")
+        row = next(i + 1 for i, line in enumerate(ui.screen.display)
+                   if "BEGIN_SELECTION" in line)
+        left = ui.screen.display[row - 1].index("BEGIN_SELECTION") + 1
+        right = ui.screen.columns - 1
+
+        def mouse(code, column, terminator="M"):
+            ui.send(f"\x1b[<{code};{column};{row}{terminator}")
+
+        # One drag event in either direction must keep scrolling while held.
+        mouse(0, left)
+        mouse(32, right)
+        ui.wait("END_SELECTION")
+        mouse(32, left)
+        ui.wait("BEGIN_SELECTION")
+        mouse(0, left, "m")
+
+        mouse(0, left)
+        mouse(32, right)
+        ui.wait_until(lambda rows: not any("BEGIN_SELECTION" in line for line in rows))
+        mouse(0, right, "m")
+        ui.read(.12)
+        stopped = ui.screen.display[row - 1]
+        ui.read(.25)
+        assert ui.screen.display[row - 1] == stopped, "releasing the mouse must stop scrolling"
+        assert "END_SELECTION" not in stopped, "the drag should stop before the far end"
+        ui.send("\x11")
+        ui.wait("TERM_STATE_OK")
+        ui.wait("CHILD_EXIT=0")
+        assert source.read_text(encoding="utf-8") == contents
+    finally:
+        ui.close()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--iterations", type=int, default=30)
@@ -96,8 +139,7 @@ def main():
         root = Path(directory)
         preferences = root / "prefs" / "preferences.toml"
         preferences.parent.mkdir()
-        (preferences.parent / "view.toml").write_text("wrap = true\npage_map = true\n",
-                                                       encoding="utf-8")
+        (preferences.parent / "view.toml").write_text("wrap = true\n", encoding="utf-8")
         corpora = [("prose", prose), ("numbered", numbered), ("unicode-long-line", long_line)]
         for label, build in corpora:
             path = root / f"{label}.txt"
@@ -109,8 +151,6 @@ def main():
                 ui.wait("Opened", timeout=60)
                 ui.read(.05)
                 shown = screen(ui)
-                checks.append({"corpus": label, "check": "page map drawn",
-                               "ok": any(c in shown for c in "▀▄█")})
                 checks.append({"corpus": label, "check": "vertical thumb drawn",
                                "ok": "┃" in shown or label == "unicode-long-line"})
                 checks.append({"corpus": label, "check": "status shows Wrap",
@@ -129,8 +169,6 @@ def main():
                     for _ in range(args.iterations):
                         action(ui, "toggle-wrap:" + label, "\x1bz", "Word wrap off")
                         action(ui, "toggle-wrap:" + label, "\x1bz", "Word wrap on")
-                        action(ui, "toggle-map:" + label, "\x1bp", "Page map off")
-                        action(ui, "toggle-map:" + label, "\x1bp", "Page map on")
                 if label == "numbered":
                     for _ in range(args.iterations):
                         before = top_line(screen(ui))
@@ -146,12 +184,16 @@ def main():
                                lambda s, b=before: top_line(s) == b)
                     checks.append({"corpus": label, "check": "caret stayed while scrolling",
                                    "ok": "Ln 1, Col 1 " in screen(ui)})
-                    # The page map sits at the panel's right edge; its bottom
-                    # row shows the end of the document.
+                    first = next(i for i, line in enumerate(ui.screen.display)
+                                 if "N000001" in line)
+                    column = ui.screen.display[first].index("┃") + 1
+                    bottom = first + len(editor_rows(screen(ui)))
                     for _ in range(args.iterations):
-                        action(ui, "map-click:" + label, "\x1b[<0;92;23M\x1b[<0;92;23m",
+                        action(ui, "scrollbar-click:" + label,
+                               f"\x1b[<0;{column};{bottom}M\x1b[<0;{column};{bottom}m",
                                lambda s: (top_line(s) or 0) > 150_000)
-                        action(ui, "map-click:" + label, "\x1b[<0;92;5M\x1b[<0;92;5m",
+                        action(ui, "scrollbar-click:" + label,
+                               f"\x1b[<0;{column};{first + 1}M\x1b[<0;{column};{first + 1}m",
                                lambda s: (top_line(s) or 10**9) < 50_000)
                     action(ui, "document-end:" + label, "\x1b[1;5F", "Ln 200000, Col ")
                     checks.append({"corpus": label, "check": "caret visible at the end",
@@ -184,6 +226,8 @@ def main():
                             int(row["microseconds"]) / 1000)
                         if int(row["microseconds"]) > 50_000:
                             investigations.append({"corpus": label, **row})
+        check_selection_scroll(root)
+        checks.append({"corpus": "selection-scroll", "check": "both edges and mouse release", "ok": True})
     observed = defaultdict(list)
     for result in RESULTS:
         observed[result["action"]].append(result["ms"])

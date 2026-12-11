@@ -71,7 +71,6 @@ impl App {
             Modal::Settings {
                 mut selected,
                 mut wrap,
-                mut page_map,
                 mut focus,
             } => {
                 let mut open = true;
@@ -81,19 +80,19 @@ impl App {
                         self.message = "Cancelled".into();
                     }
                     // Up/Down (or Tab) choose an option, Left/Right or Space
-                    // change it; Enter applies all three at once.
-                    KeyCode::Up | KeyCode::BackTab => focus = (focus + 2) % 3,
-                    KeyCode::Down | KeyCode::Tab => focus = (focus + 1) % 3,
+                    // change it; Enter applies both at once.
+                    KeyCode::Up | KeyCode::Down | KeyCode::BackTab | KeyCode::Tab => {
+                        focus = 1 - focus;
+                    }
                     KeyCode::Left | KeyCode::Right | KeyCode::Char(' ') => match focus {
                         0 => selected = selected.toggle(),
-                        1 => wrap = !wrap,
-                        _ => page_map = !page_map,
+                        _ => wrap = !wrap,
                     },
                     KeyCode::Char('v' | 'V') => (selected, focus) = (Locale::Vi, 0),
                     KeyCode::Char('e' | 'E') => (selected, focus) = (Locale::En, 0),
                     KeyCode::Enter => {
                         open = false;
-                        self.apply_settings(selected, wrap, page_map);
+                        self.apply_settings(selected, wrap);
                     }
                     _ => {}
                 }
@@ -101,7 +100,6 @@ impl App {
                     self.modal = Some(Modal::Settings {
                         selected,
                         wrap,
-                        page_map,
                         focus,
                     });
                 }

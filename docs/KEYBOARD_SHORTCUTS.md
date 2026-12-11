@@ -106,19 +106,19 @@ Ctrl+F rồi Tab cũng tới ô thay nếu terminal không truyền đúng Ctrl+
 | Hướng dẫn / danh sách thao tác | F1 / F2 | |
 | Tìm kết quả tiếp theo | F3 | |
 | Chọn bố cục xem trước | F8 | |
-| Thông tin file / thiết lập (ngôn ngữ, xuống dòng, bản đồ trang) | F9 / F10 | ↑↓ chọn mục, ← → / Space đổi, Enter áp dụng |
+| Thông tin file / thiết lập (ngôn ngữ, xuống dòng) | F9 / F10 | ↑↓ chọn mục, ← → / Space đổi, Enter áp dụng |
 | Chế độ tập trung | F11 | **Shift+F11** |
 | Mục lục Markdown | Alt+M | |
 | Bật/tắt tự xuống dòng (`word-wrap`) | Alt+Z | F2 |
-| Bật/tắt bản đồ trang (`page-map`) | Alt+P | F2 |
 | Cuộn khung nhìn lên / xuống một hàng, con trỏ giữ nguyên | Ctrl+↑ / Ctrl+↓ | Lăn chuột |
 | Cuộn khung nhìn sang trái / phải nửa màn hình | Alt+PageUp / Alt+PageDown | Shift+lăn chuột |
 
-Tự xuống dòng và bản đồ trang được ghi nhớ giữa các lần chạy (`view.toml`
-cạnh `preferences.toml`), hoặc đặt bằng `wrap` / `page_map` trong file cấu hình.
+Tự xuống dòng được ghi nhớ giữa các lần chạy (`view.toml` cạnh
+`preferences.toml`) hoặc đặt bằng `wrap` trong file cấu hình.
 Khi tự xuống dòng, ↑/↓ và PageUp/PageDown đi theo **hàng trên màn hình** và giữ
 cột mục tiêu; không có cuộn ngang. Thanh cuộn nằm trên viền khung soạn thảo:
-nhấp hoặc kéo để cuộn; nhấp/kéo trên bản đồ trang đưa phần đó vào giữa khung.
+nhấp hoặc kéo để cuộn. Khi tắt tự xuống dòng, giữ chuột ở mép trái hoặc phải
+trong lúc kéo chọn để cuộn và mở rộng vùng chọn.
 
 Chọn file (Ctrl+O):
 ↑↓/Page chọn, Enter mở, Tab điền, Alt+Up thư mục cha, Ctrl+U xóa, Esc hủy. Xem

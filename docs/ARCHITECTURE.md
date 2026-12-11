@@ -54,9 +54,9 @@ wrap. Word wrap lives in `guinea-tui/src/wrap.rs`: exact word-boundary rows for
 lines up to 16,384 scalars and cell-aligned rows through the core's long-line
 index beyond; a per-tab `WrapCache` keyed by document, revision, text width and
 tab width keeps the rows of nearby lines. Visual Up/Down, row scrolling and
-caret following step through that cache, bounded by the screen height. The
-page map (`page_map.rs`) samples one line per half row and is cached per
-revision. Width measurement uses `coordinates::grapheme_cells`, the
+caret following step through that cache, bounded by the screen height.
+Without wrap, the event loop advances a selection held at a horizontal edge
+using the core's grapheme-aware line windows. Width measurement uses `coordinates::grapheme_cells`, the
 allocation-free width part of `display_grapheme` (about 7x faster on mixed
 Unicode text in release builds).
 

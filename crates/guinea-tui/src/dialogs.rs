@@ -1166,7 +1166,6 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
         Some(Modal::Settings {
             selected,
             wrap,
-            page_map,
             focus,
         }) => {
             let body = surface(
@@ -1227,16 +1226,6 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                         ),
                         *wrap,
                         "settings-wrap",
-                    )),
-                    Some((
-                        format!(
-                            "{} {}: {}",
-                            marker(2),
-                            tr(locale, "Page map", "Bản đồ trang"),
-                            on_off(*page_map)
-                        ),
-                        *page_map,
-                        "settings-map",
                     )),
                 ]);
                 let rows = body.height.saturating_sub(1);
@@ -1331,58 +1320,37 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 Line::from(tr(locale, "VIEW", "HIỂN THỊ")),
                 bold(theme.secondary),
             );
-            for (offset, index, on, label, detail, action) in [
-                (
-                    15,
-                    1,
-                    *wrap,
-                    tr(locale, "Word wrap", "Tự xuống dòng"),
-                    tr(
-                        locale,
-                        "long lines continue on the next row · Alt+Z",
-                        "dòng dài tiếp tục ở hàng dưới · Alt+Z",
+            let rect = row(body, 15, 1);
+            let focused = *focus == 1;
+            let label = tr(locale, "Word wrap", "Tự xuống dòng");
+            let detail = tr(
+                locale,
+                "long lines continue on the next row · Alt+Z",
+                "dòng dài tiếp tục ở hàng dưới · Alt+Z",
+            );
+            text(
+                frame,
+                Rect::new(body.x, rect.y, 1, 1),
+                Line::from(marker(1)),
+                bold(theme.accent),
+            );
+            text(
+                frame,
+                rect,
+                Line::from(vec![
+                    Span::styled(
+                        format!("[{}] {label}  ", if *wrap { "x" } else { " " }),
+                        bold(if focused { theme.accent } else { theme.text }),
                     ),
-                    "settings-wrap",
-                ),
-                (
-                    16,
-                    2,
-                    *page_map,
-                    tr(locale, "Page map", "Bản đồ trang"),
-                    tr(
-                        locale,
-                        "miniature of the document beside the text · Alt+P",
-                        "thu nhỏ tài liệu bên cạnh văn bản · Alt+P",
-                    ),
-                    "settings-map",
-                ),
-            ] {
-                let rect = row(body, offset, 1);
-                let focused = *focus == index;
-                text(
-                    frame,
-                    Rect::new(body.x, rect.y, 1, 1),
-                    Line::from(marker(index)),
-                    bold(theme.accent),
-                );
-                text(
-                    frame,
-                    rect,
-                    Line::from(vec![
-                        Span::styled(
-                            format!("[{}] {label}  ", if on { "x" } else { " " }),
-                            bold(if focused { theme.accent } else { theme.text }),
-                        ),
-                        Span::styled(detail.to_string(), fg(theme.muted)),
-                    ]),
-                    if focused {
-                        Style::default().bg(theme.raised)
-                    } else {
-                        Style::default()
-                    },
-                );
-                hits.modal_actions.push((rect, action));
-            }
+                    Span::styled(detail.to_string(), fg(theme.muted)),
+                ]),
+                if focused {
+                    Style::default().bg(theme.raised)
+                } else {
+                    Style::default()
+                },
+            );
+            hits.modal_actions.push((rect, "settings-wrap"));
             let footer = body.bottom().saturating_sub(2);
             let apply = Rect::new(body.x + 2, footer, 22.min(body.width.saturating_sub(4)), 1);
             button(

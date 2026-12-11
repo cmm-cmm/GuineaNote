@@ -717,22 +717,6 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     // While the caret line is being indexed it shows as one caret-anchored
     // row, as without wrapping; wrapping resumes when the index lands.
     let wrap = app.config.wrap && !caret_pending;
-    // The page map takes a strip at the right of the panel when it fits.
-    let map_area = (app.config.page_map
-        && body.width >= crate::page_map::MIN_EDITOR_WIDTH
-        && body.height >= 3)
-        .then(|| {
-            Rect::new(
-                body.right() - crate::page_map::WIDTH,
-                body.y,
-                crate::page_map::WIDTH,
-                body.height,
-            )
-        });
-    let text_body = match map_area {
-        Some(map) => Rect::new(body.x, body.y, body.width - map.width - 1, body.height),
-        None => body,
-    };
     let crate::app::Tab {
         document,
         syntax,
@@ -742,7 +726,6 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         left,
         follow_cursor,
         wrap_cache,
-        page_map,
         ..
     } = &mut app.tabs[app.active];
     let document = &*document;
@@ -760,20 +743,15 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         let _span = crate::trace::span("cursor_layout");
         Some(document.cursor_cell(tab_width))
     };
-    let gutter = if text_body.width > 14 {
+    let gutter = if body.width > 14 {
         line_count.to_string().len().min(6) + 3
     } else {
         0
     };
-    let width = (text_body.width as usize).saturating_sub(gutter).max(1);
-    let height = text_body.height as usize;
+    let width = (body.width as usize).saturating_sub(gutter).max(1);
+    let height = body.height as usize;
     app.text_width = width;
-    app.hits.editor_text = Rect::new(
-        text_body.x + gutter as u16,
-        text_body.y,
-        width as u16,
-        text_body.height,
-    );
+    app.hits.editor_text = Rect::new(body.x + gutter as u16, body.y, width as u16, body.height);
     *top = (*top).min(line_count.saturating_sub(1));
     // The caret's row on screen, when wrapping.
     let mut caret_row = 0;
@@ -827,7 +805,7 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     let mut lines_shown = 0;
     // Widest visible line, for the horizontal scrollbar.
     let mut content_cells = 0;
-    for offset in 0..text_body.height {
+    for offset in 0..body.height {
         let (line_idx, row) = pos;
         let _line_span = crate::trace::span("line_layout_paint");
         if line_idx >= line_count {
@@ -910,7 +888,7 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
                 } else {
                     theme.faint
                 })),
-                Rect::new(text_body.x, text_body.y + offset, gutter as u16, 1),
+                Rect::new(body.x, body.y + offset, gutter as u16, 1),
             );
         }
         let highlights = if highlight {
@@ -973,12 +951,7 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
             } else {
                 theme.panel
             })),
-            Rect::new(
-                text_body.x + gutter as u16,
-                text_body.y + offset,
-                width as u16,
-                1,
-            ),
+            Rect::new(body.x + gutter as u16, body.y + offset, width as u16, 1),
         );
         if active_line && (!wrap || row == caret_row) {
             caret_at = match (cursor_cell, anchored) {
@@ -1010,10 +983,7 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         && !paused
         && let Some((offset, column)) = caret_at
     {
-        frame.set_cursor_position((
-            text_body.x + gutter as u16 + column as u16,
-            text_body.y + offset,
-        ));
+        frame.set_cursor_position((body.x + gutter as u16 + column as u16, body.y + offset));
     }
     // Vertical scrollbar on the right border: the visible lines among all.
     let visible = lines_shown.max(1);
@@ -1044,44 +1014,6 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
             Rect::new(track.x + start as u16, track.y, length as u16, 1),
         );
         app.hits.hscroll = track;
-    }
-    if let Some(area) = map_area {
-        for y in area.y..area.bottom() {
-            frame.render_widget(
-                Paragraph::new("│").style(text_style(theme.line)),
-                Rect::new(area.x - 1, y, 1, 1),
-            );
-        }
-        let map = crate::page_map::PageMap::get(
-            page_map.take(),
-            document,
-            area.width,
-            area.height,
-            tab_width,
-        );
-        let first = map.row_of(*top);
-        let last = map.row_of(*top + visible - 1);
-        let caret = map.row_of(cursor_line);
-        for (index, row) in map.rows.iter().enumerate() {
-            let style = if index == caret {
-                text_style(theme.accent)
-            } else if (first..=last).contains(&index) {
-                text_style(theme.text)
-            } else {
-                text_style(theme.faint)
-            };
-            let style = if (first..=last).contains(&index) {
-                style.bg(theme.raised)
-            } else {
-                style
-            };
-            frame.render_widget(
-                Paragraph::new(row.as_str()).style(style),
-                Rect::new(area.x, area.y + index as u16, area.width, 1),
-            );
-        }
-        *page_map = Some(map);
-        app.hits.page_map = area;
     }
 }
 

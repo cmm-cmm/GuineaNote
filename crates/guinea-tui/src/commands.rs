@@ -243,13 +243,6 @@ pub const COMMANDS: &[Command] = &[
         [key(Char('z'), ALT, "Alt+Z")]
     ),
     command!(
-        "page-map",
-        "Page map on/off: miniature of the document beside the text",
-        "Bật/tắt bản đồ trang: thu nhỏ cả tài liệu bên cạnh văn bản",
-        Global,
-        [key(Char('p'), ALT, "Alt+P")]
-    ),
-    command!(
         "scroll-up",
         "Scroll the view up one row (caret stays)",
         "Cuộn khung nhìn lên một hàng (con trỏ giữ nguyên)",

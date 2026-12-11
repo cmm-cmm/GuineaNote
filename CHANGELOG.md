@@ -6,6 +6,15 @@ released.
 
 ## Unreleased
 
+### Removed
+- Page Map, including its Settings option and Alt+P shortcut. Older config
+  files with `page_map` still load.
+
+### Added
+- With Word wrap off, dragging a text selection to either horizontal edge
+  scrolls the editor and extends the selection until the button is released
+  or the line ends. [#7]
+
 ### Security
 - Markdown image previews treat UNC, device and `file://host` paths
   (`\\host\share`, `//host/share`, also percent-encoded) as remote and
@@ -267,6 +276,7 @@ First public release, published as a GitHub pre-release.
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
 [0.1.5]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.5
+[#7]: https://github.com/cmm-cmm/GuineaNote/issues/7
 [0.1.4]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.4
 [0.1.3]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.3
 [0.1.2]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.2

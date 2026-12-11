@@ -13,14 +13,12 @@ struct Stored {
     language: Locale,
 }
 
-/// View options remembered between runs (word wrap, page map). They live in
-/// `view.toml` beside the language preferences, so that `preferences.toml`
+/// Word wrap is remembered in `view.toml` beside the language preferences, so `preferences.toml`
 /// keeps the exact format older releases read with `deny_unknown_fields`.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct ViewPrefs {
     pub wrap: Option<bool>,
-    pub page_map: Option<bool>,
 }
 
 pub fn path() -> Option<PathBuf> {
@@ -70,13 +68,8 @@ fn language_file(language: Locale) -> String {
 }
 
 fn view_file(view: ViewPrefs) -> String {
-    let mut text = String::new();
-    for (key, value) in [("wrap", view.wrap), ("page_map", view.page_map)] {
-        if let Some(value) = value {
-            text.push_str(&format!("{key} = {value}\n"));
-        }
-    }
-    text
+    view.wrap
+        .map_or_else(String::new, |wrap| format!("wrap = {wrap}\n"))
 }
 
 /// Atomic replace: a crash leaves the previous file or the new one.
@@ -210,14 +203,8 @@ mod tests {
             ..Preferences::default()
         };
         state.request(Locale::Vi);
-        state.request_view(ViewPrefs {
-            wrap: Some(true),
-            page_map: Some(false),
-        });
-        state.request_view(ViewPrefs {
-            wrap: Some(true),
-            page_map: Some(true),
-        });
+        state.request_view(ViewPrefs { wrap: Some(false) });
+        state.request_view(ViewPrefs { wrap: Some(true) });
         drain(&mut state);
         // The language file keeps the format older releases accept.
         assert_eq!(
@@ -226,12 +213,14 @@ mod tests {
         );
         let view: ViewPrefs =
             toml::from_str(&std::fs::read_to_string(view_path(&path)).unwrap()).unwrap();
+        assert_eq!(view, ViewPrefs { wrap: Some(true) });
         assert_eq!(
-            view,
-            ViewPrefs {
-                wrap: Some(true),
-                page_map: Some(true)
-            }
+            toml::from_str::<ViewPrefs>("wrap = true\npage_map = true").unwrap(),
+            view
+        );
+        assert_eq!(
+            std::fs::read_to_string(view_path(&path)).unwrap(),
+            "wrap = true\n"
         );
         // A damaged view file is ignored rather than fatal.
         assert!(toml::from_str::<ViewPrefs>("wrap = 'maybe'").is_err());

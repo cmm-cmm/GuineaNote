@@ -1,6 +1,9 @@
 //! Mouse input: tree/tab/toolbar hits, caret placement and dialog clicks.
 use super::*;
 
+const SELECTION_SCROLL_INTERVAL: Duration = Duration::from_millis(50);
+const SELECTION_SCROLL_CELLS: usize = 4;
+
 impl App {
     pub(super) fn mouse(&mut self, mouse: MouseEvent) {
         let position = (mouse.column, mouse.row).into();
@@ -16,11 +19,10 @@ impl App {
             return;
         }
         if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
-            // Scrollbars sit on the editor border; the map inside the panel.
+            // Scrollbars sit on the editor border.
             let drag = [
                 (self.hits.vscroll, ScrollDrag::Vertical),
                 (self.hits.hscroll, ScrollDrag::Horizontal),
-                (self.hits.page_map, ScrollDrag::Map),
             ]
             .into_iter()
             .find(|(rect, _)| rect.contains(position))
@@ -34,12 +36,33 @@ impl App {
             }
         }
         if mouse.kind == MouseEventKind::Drag(MouseButton::Left) {
-            if self.mouse_selecting == Some(self.document().id)
-                && self.hits.editor.contains(position)
-            {
-                self.place_cursor(mouse.column, mouse.row, true);
-                self.redraw = true;
+            if self.mouse_selecting == Some(self.document().id) {
+                let text = self.hits.editor_text;
+                let right = mouse.column >= text.right().saturating_sub(1);
+                let left = mouse.column <= text.x;
+                if !self.config.wrap
+                    && text.width > 1
+                    && (text.y..text.bottom()).contains(&mouse.row)
+                    && (left || right)
+                {
+                    if !self
+                        .selection_scroll
+                        .is_some_and(|drag| drag.right == right && drag.row == mouse.row)
+                    {
+                        self.selection_scroll = Some(SelectionScroll {
+                            row: mouse.row,
+                            right,
+                            next_tick: Instant::now(),
+                        });
+                    }
+                    return;
+                }
+                if self.hits.editor.contains(position) {
+                    self.place_cursor(mouse.column, mouse.row, true);
+                    self.redraw = true;
+                }
             }
+            self.selection_scroll = None;
             return;
         }
         if matches!(mouse.kind, MouseEventKind::Down(_)) {
@@ -337,31 +360,23 @@ impl App {
                     self.modal = None;
                     self.message = "Cancelled".into();
                 }
-                "settings-vi" | "settings-en" | "settings-wrap" | "settings-map" => {
+                "settings-vi" | "settings-en" | "settings-wrap" => {
                     if let Some(Modal::Settings {
                         selected,
                         wrap,
-                        page_map,
                         focus,
                     }) = &mut self.modal
                     {
                         match action {
                             "settings-vi" => (*selected, *focus) = (Locale::Vi, 0),
                             "settings-en" => (*selected, *focus) = (Locale::En, 0),
-                            "settings-wrap" => (*wrap, *focus) = (!*wrap, 1),
-                            _ => (*page_map, *focus) = (!*page_map, 2),
+                            _ => (*wrap, *focus) = (!*wrap, 1),
                         }
                     }
                 }
                 "settings-apply" => {
-                    if let Some(Modal::Settings {
-                        selected,
-                        wrap,
-                        page_map,
-                        ..
-                    }) = self.modal.take()
-                    {
-                        self.apply_settings(selected, wrap, page_map);
+                    if let Some(Modal::Settings { selected, wrap, .. }) = self.modal.take() {
+                        self.apply_settings(selected, wrap);
                     }
                 }
                 "review-split" => {
@@ -392,7 +407,70 @@ impl App {
         double
     }
 
-    /// Move the view to follow a drag (or click) on a scrollbar or the map.
+    pub(crate) fn selection_scroll_delay(&self, now: Instant) -> Duration {
+        self.selection_scroll.map_or(Duration::MAX, |drag| {
+            drag.next_tick.saturating_duration_since(now)
+        })
+    }
+
+    pub(crate) fn poll_selection_scroll(&mut self, now: Instant) {
+        let Some(drag) = self.selection_scroll.filter(|drag| drag.next_tick <= now) else {
+            return;
+        };
+        self.selection_scroll = None;
+        let text = self.hits.editor_text;
+        if self.config.wrap
+            || self.modal.is_some()
+            || self.reading()
+            || self.input_paused()
+            || self.mouse_selecting != Some(self.document().id)
+            || !(text.y..text.bottom()).contains(&drag.row)
+        {
+            return;
+        }
+        let Some(hit) = self
+            .hits
+            .rows
+            .get(usize::from(drag.row - text.y))
+            .filter(|hit| hit.clickable)
+        else {
+            return;
+        };
+        // The live caret makes the ordinary viewport follow the selection.
+        // Choose a cell just beyond the edge without scanning a long line.
+        let tab_width = self.config.tab_width;
+        let step = SELECTION_SCROLL_CELLS.max(tab_width);
+        let cell = if drag.right {
+            hit.left.saturating_add(usize::from(text.width) + step - 1)
+        } else {
+            hit.left.saturating_sub(step)
+        };
+        let line = hit.line;
+        let document = &mut self.tabs[self.active].document;
+        if document.layout_pending(line, tab_width, cell, SELECTION_SCROLL_CELLS) {
+            self.layout.request(document, line, tab_width);
+            self.redraw = true;
+        } else {
+            let Ok(window) = document.line_window(line, cell, SELECTION_SCROLL_CELLS, tab_width)
+            else {
+                return;
+            };
+            let head = crate::wrap::char_at_cell(&window, cell, tab_width, drag.right, true);
+            if head == document.cursor()
+                || document.select(document.selection().anchor, head).is_err()
+            {
+                return;
+            }
+            self.tabs[self.active].follow_cursor = true;
+            self.redraw = true;
+        }
+        self.selection_scroll = Some(SelectionScroll {
+            next_tick: now + SELECTION_SCROLL_INTERVAL,
+            ..drag
+        });
+    }
+
+    /// Move the view to follow a drag (or click) on a scrollbar.
     fn drag_view(&mut self, drag: ScrollDrag, column: u16, row: u16) {
         // Position along a track of `length` cells, scaled to `span`.
         let along = |at: u16, start: u16, length: u16, span: usize| {
@@ -405,7 +483,7 @@ impl App {
                 let track = self.hits.vscroll;
                 let lines = self.document().buffer().len_lines();
                 let span = lines.saturating_sub(self.visible_lines);
-                self.scroll_to_line(along(row, track.y, track.height, span), false);
+                self.scroll_to_line(along(row, track.y, track.height, span));
             }
             ScrollDrag::Horizontal => {
                 let track = self.hits.hscroll;
@@ -414,19 +492,6 @@ impl App {
                 tab.left = along(column, track.x, track.width, span);
                 tab.follow_cursor = false;
                 self.redraw = true;
-            }
-            ScrollDrag::Map => {
-                let area = self.hits.page_map;
-                let map_row = row
-                    .saturating_sub(area.y)
-                    .min(area.height.saturating_sub(1));
-                if let Some(line) = self.tabs[self.active]
-                    .page_map
-                    .as_ref()
-                    .map(|map| map.line_at(map_row as usize))
-                {
-                    self.scroll_to_line(line, true);
-                }
             }
         }
     }
