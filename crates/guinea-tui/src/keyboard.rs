@@ -68,6 +68,7 @@ Change history margin: amber ▌ unsaved, green ┃ saved since opening
 F2 change-next / change-prev jump between changed lines
 Ctrl+Space complete the word from open tabs (↑↓ choose, Enter/Tab insert, Esc close)
 F2 compare-tabs compare with the previous tab · n / p change · Enter opens the line
+Alt+Shift+R record / stop a macro · Alt+Shift+P play it · F2 macro-repeat N times
 Selecting a word underlines its other visible occurrences
 F2 line tools: sort-lines, remove-duplicate-lines, remove-empty-lines,
   trim-trailing, reverse-lines, join-lines, tabs-to-spaces,
@@ -167,6 +168,7 @@ Lề lịch sử thay đổi: ▌ cam là chưa lưu, ┃ xanh là đã lưu t�
 F2 change-next / change-prev nhảy giữa các dòng đã sửa
 Ctrl+Space gợi ý từ lấy từ các thẻ đang mở (↑↓ chọn, Enter/Tab chèn, Esc đóng)
 F2 compare-tabs so sánh với thẻ trước · n / p chỗ khác · Enter mở dòng
+Alt+Shift+R ghi / dừng macro · Alt+Shift+P phát · F2 macro-repeat phát N lần
 Chọn một từ sẽ gạch chân các chỗ trùng đang hiển thị
 Công cụ dòng trong F2: sort-lines, remove-duplicate-lines, remove-empty-lines,
   trim-trailing, reverse-lines, join-lines, tabs-to-spaces,

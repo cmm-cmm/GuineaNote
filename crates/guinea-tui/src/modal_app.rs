@@ -281,7 +281,14 @@ impl App {
                     self.queue_after_save(AfterSave::Close(id, false));
                 }
             }
-            InputKind::Command => self.command(value.trim()),
+            InputKind::Command => {
+                self.command(value.trim());
+                self.macro_record_command(value.trim());
+            }
+            InputKind::MacroRepeat => match value.trim().parse::<usize>() {
+                Ok(runs) if (1..=macro_ui::MAX_RUNS).contains(&runs) => self.macro_play(runs),
+                _ => self.message = "Type a number from 1 to 10000".into(),
+            },
             InputKind::ReviewFilter => {
                 let review = &mut self.tabs[self.active].review;
                 review.set_filter(&value);

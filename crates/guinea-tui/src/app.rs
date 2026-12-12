@@ -24,6 +24,8 @@ mod compare_ui;
 mod complete_ui;
 #[path = "find_files_app.rs"]
 mod find_files_ui;
+#[path = "macro_app.rs"]
+mod macro_ui;
 #[path = "modal_app.rs"]
 mod modal_ui;
 #[path = "mouse_app.rs"]
@@ -201,6 +203,8 @@ pub enum InputKind {
     GoToLine,
     /// Data grid row filter (text, `column:text`, `column>10`, …).
     ReviewFilter,
+    /// How many times F2 macro-repeat plays the macro.
+    MacroRepeat,
 }
 
 impl InputKind {
@@ -211,6 +215,7 @@ impl InputKind {
             Self::Command => "Command (F1 lists commands)",
             Self::GoToLine => "Go to line[:column] (1-based)",
             Self::ReviewFilter => "Filter rows: text · column:text · column>10 (empty clears)",
+            Self::MacroRepeat => "Run the macro how many times? (1–10000)",
         }
     }
 }
@@ -380,6 +385,8 @@ pub struct App {
     compare_job: Option<crate::compare::Job>,
     current_doc: Option<u64>,
     previous_doc: Option<u64>,
+    /// The recorded macro, a recording in progress and a running replay.
+    pub(crate) macros: macro_ui::Macros,
     pending: Option<Receiver<Completed>>,
     worker: Option<thread::JoinHandle<()>>,
     queued: VecDeque<PathBuf>,
@@ -487,6 +494,7 @@ impl App {
             compare_job: None,
             current_doc: None,
             previous_doc: None,
+            macros: Default::default(),
             pending: None,
             worker: None,
             queued: files.into(),
@@ -521,6 +529,7 @@ impl App {
             || self.find_job.is_some()
             || self.completion.as_ref().is_some_and(|p| p.job.is_some())
             || self.compare_job.is_some()
+            || self.macros.player.is_some()
             || self.tabs[self.active]
                 .review
                 .needs_poll(self.document(), self.config.language)
@@ -585,6 +594,7 @@ impl App {
         }
         let trimmed = self.document().history_status().trimmed;
         if let Err(error) = command(self.document_mut()) {
+            self.macros.failed = true;
             self.message = error.to_string();
         } else if self.document().history_status().trimmed != trimmed {
             self.message = self
@@ -768,6 +778,7 @@ impl App {
         self.poll_find_files();
         self.poll_completion();
         self.poll_compare();
+        self.step_macro();
         self.note_active();
         if self.layout.poll(&self.tabs) {
             self.redraw = true;
@@ -954,6 +965,7 @@ impl App {
                 }
             }
             Err(error) => {
+                self.macros.failed = true;
                 self.message = error.to_string();
                 if let Job::Open { path, .. } = &completed.job {
                     self.session_file_done(path, None);
@@ -993,6 +1005,9 @@ impl App {
                             }
                         }
                         self.message = completed.warning.unwrap_or_else(|| "Saved".into());
+                        if self.message == macro_ui::NOT_FOUND {
+                            self.macros.failed = true;
+                        }
                     }
                     Job::Open {
                         replace: Some(id), ..
@@ -1146,6 +1161,20 @@ impl App {
             self.redraw = true;
             return;
         }
+        // A macro replay owns the input: Esc stops it, other input waits.
+        if self.macros.player.is_some()
+            && matches!(&event, Event::Key(_) | Event::Paste(_) | Event::Mouse(_))
+        {
+            if matches!(&event, Event::Key(key) if key.code == KeyCode::Esc
+                && key.kind != KeyEventKind::Release)
+            {
+                self.finish_macro(Some("Esc"));
+            } else if matches!(&event, Event::Key(key) if key.kind != KeyEventKind::Release) {
+                self.message = "A macro is playing; Esc stops it".into();
+            }
+            self.redraw = true;
+            return;
+        }
         if self.input_paused() {
             if self.pending_cancellable
                 && matches!(&event, Event::Key(key) if key.code == KeyCode::Esc
@@ -1262,7 +1291,19 @@ impl App {
         self.redraw = true;
     }
 
+    /// Handles an event now; a recording macro keeps the keys and pastes
+    /// that leave no dialog open.
     fn handle_now(&mut self, event: Event) {
+        let record = self.macro_recordable(&event).then(|| event.clone());
+        self.handle_event(event);
+        if let Some(event) = record
+            && self.modal.is_none()
+        {
+            self.macro_record_event(event);
+        }
+    }
+
+    fn handle_event(&mut self, event: Event) {
         if self.quit_after_settings {
             if matches!(event, Event::Key(key) if key.code == KeyCode::Esc) {
                 self.quit_after_settings = false;
@@ -1666,7 +1707,7 @@ impl App {
             Ok(if d.find_with(&needle, options) {
                 "Match selected (F3 next)"
             } else {
-                "No grapheme-aligned match"
+                macro_ui::NOT_FOUND
             }
             .into())
         });
@@ -2701,6 +2742,124 @@ mod tests {
         );
         a.handle(key(KeyCode::Enter));
         assert_eq!(a.message, "The compared tab was closed");
+    }
+
+    fn finish_macro_play(a: &mut App) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while a.macros.player.is_some() {
+            a.poll_jobs();
+            assert!(std::time::Instant::now() < deadline, "macro timed out");
+            thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn macros_record_editor_keys_and_replay_as_one_undo_step_until_the_end() {
+        let alt_shift = |c| keym(KeyCode::Char(c), KeyModifiers::ALT | KeyModifiers::SHIFT);
+        let mut a = App::new(Vec::new(), false, Config::default());
+        drain_jobs(&mut a);
+        a.handle(Event::Paste("một\nhai\nba\nbốn\n".into()));
+        a.handle(keym(KeyCode::Home, KeyModifiers::CONTROL));
+        a.handle(alt_shift('P'));
+        assert_eq!(
+            a.message,
+            "No macro recorded yet; Alt+Shift+R starts recording"
+        );
+        a.handle(alt_shift('R'));
+        assert!(a.macros.recording.is_some());
+        // A dialog and what is typed in it are not recorded.
+        a.handle(keym(KeyCode::Char('g'), KeyModifiers::CONTROL));
+        assert!(a.modal.is_some());
+        a.handle(Event::Paste("3".into()));
+        a.handle(key(KeyCode::Esc));
+        a.handle(key(KeyCode::Home));
+        a.handle(Event::Paste("- ".into()));
+        a.handle(key(KeyCode::Down));
+        // F2 actions are recorded by name.
+        a.handle(key(KeyCode::F(2)));
+        a.handle(Event::Paste("upper-case".into()));
+        a.handle(key(KeyCode::Enter));
+        a.handle(alt_shift('R'));
+        assert!(a.macros.recording.is_none());
+        assert_eq!(
+            a.macros.steps.len(),
+            4,
+            "Home, paste, Down, upper-case: {:?}",
+            a.macros.steps
+        );
+        assert!(a.message.starts_with("Macro recorded: 4 steps"));
+        assert_eq!(a.document().text(), "- một\nHAI\nba\nbốn\n");
+        // Play once: line 2, then line 3 upper-cased.
+        a.handle(alt_shift('P'));
+        finish_macro_play(&mut a);
+        assert_eq!(a.message, "Macro played");
+        assert_eq!(a.document().text(), "- một\n- HAI\nBA\nbốn\n");
+        // One Undo step for the replay.
+        a.command("undo");
+        assert_eq!(a.document().text(), "- một\nHAI\nba\nbốn\n");
+        a.command("redo");
+        // Repeat until the end of the document.
+        a.command("macro-repeat");
+        assert!(matches!(
+            &a.modal,
+            Some(Modal::Input {
+                kind: InputKind::MacroRepeat,
+                ..
+            })
+        ));
+        a.handle(Event::Paste("50".into()));
+        a.handle(key(KeyCode::Enter));
+        finish_macro_play(&mut a);
+        assert_eq!(a.document().text(), "- một\n- HAI\n- BA\n- BỐN\n");
+        assert_eq!(
+            a.message,
+            "Macro stopped after 2 of 50 runs: reached the end of the file"
+        );
+        a.command("undo");
+        assert_eq!(a.document().text(), "- một\n- HAI\nBA\nbốn\n");
+        a.command("macro-repeat");
+        a.handle(Event::Paste("0".into()));
+        a.handle(key(KeyCode::Enter));
+        assert_eq!(a.message, "Type a number from 1 to 10000");
+    }
+
+    #[test]
+    fn a_macro_stops_at_a_failed_find_and_esc_stops_a_replay() {
+        let alt_shift = |c| keym(KeyCode::Char(c), KeyModifiers::ALT | KeyModifiers::SHIFT);
+        let mut a = App::new(Vec::new(), false, Config::default());
+        drain_jobs(&mut a);
+        a.handle(Event::Paste("x1 x2 x3 x4".into()));
+        a.handle(keym(KeyCode::Home, KeyModifiers::CONTROL));
+        a.search = "x".into();
+        a.handle(alt_shift('R'));
+        a.handle(key(KeyCode::F(3)));
+        drain_jobs(&mut a);
+        a.handle(key(KeyCode::Char('Y')));
+        a.handle(alt_shift('R'));
+        assert_eq!(a.macros.steps.len(), 2);
+        assert_eq!(a.document().text(), "Y1 x2 x3 x4");
+        // Find wraps, so the third run finds no x and stops the replay.
+        a.command("macro-repeat");
+        a.handle(Event::Paste("10".into()));
+        a.handle(key(KeyCode::Enter));
+        finish_macro_play(&mut a);
+        assert_eq!(a.document().text(), "Y1 Y2 Y3 Y4");
+        assert_eq!(a.message, "Macro stopped after 3 of 10 runs: a step failed");
+        a.command("undo");
+        assert_eq!(a.document().text(), "Y1 x2 x3 x4");
+        // A replay owns the input until it ends; Esc stops it.
+        a.handle(alt_shift('P'));
+        assert!(a.macros.player.is_some(), "waits for Find");
+        a.handle(key(KeyCode::Char('q')));
+        assert_eq!(a.message, "A macro is playing; Esc stops it");
+        a.handle(key(KeyCode::Esc));
+        assert!(a.macros.player.is_none());
+        assert!(
+            a.message
+                .starts_with("Macro stopped after 0 of 1 runs: Esc")
+        );
+        drain_jobs(&mut a);
+        assert!(!a.document().text().contains('q'));
     }
 
     #[test]
