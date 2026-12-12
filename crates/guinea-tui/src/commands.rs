@@ -390,6 +390,48 @@ pub const COMMANDS: &[Command] = &[
         []
     ),
     command!(
+        "reverse-lines",
+        "Reverse line order (selection or document)",
+        "Đảo thứ tự dòng (vùng chọn hoặc cả file)",
+        Editor,
+        []
+    ),
+    command!(
+        "join-lines",
+        "Join lines (selection, or caret line with the next)",
+        "Nối dòng (vùng chọn, hoặc dòng hiện tại với dòng sau)",
+        Editor,
+        []
+    ),
+    command!(
+        "tabs-to-spaces",
+        "Convert tabs to spaces (selection or document)",
+        "Đổi tab thành dấu cách (vùng chọn hoặc cả file)",
+        Editor,
+        []
+    ),
+    command!(
+        "leading-spaces-to-tabs",
+        "Convert leading spaces to tabs (selection or document)",
+        "Đổi dấu cách đầu dòng thành tab (vùng chọn hoặc cả file)",
+        Editor,
+        []
+    ),
+    command!(
+        "eol-lf",
+        "Convert line endings to LF (Unix)",
+        "Chuyển xuống dòng sang LF (Unix)",
+        Editor,
+        []
+    ),
+    command!(
+        "eol-crlf",
+        "Convert line endings to CRLF (Windows)",
+        "Chuyển xuống dòng sang CRLF (Windows)",
+        Editor,
+        []
+    ),
+    command!(
         "upper-case",
         "UPPER CASE (selection or line)",
         "CHỮ HOA (vùng chọn hoặc dòng)",

@@ -61,7 +61,7 @@ Word wrap is remembered in `view.toml` beside `preferences.toml`. An explicit
 
 The original newline insertion policy is captured on load: exclusively CRLF
 uses CRLF; LF, mixed, bare-CR and empty input use LF. Existing endings are never
-normalized. Ropey's Unicode/standalone-CR line splitting is disabled: only LF
+normalized except by the explicit F2 `eol-lf` / `eol-crlf` conversion. Ropey's Unicode/standalone-CR line splitting is disabled: only LF
 and CRLF define editor lines; a standalone CR is preserved as a control. The
 status describes the load/insertion policy, not a continuously rescanned count.
 
@@ -146,8 +146,22 @@ merged into one Undo step by typing coalescing.
   leaves the caret (no selection, so the next key cannot replace the file)
   and keeps the empty line after a final newline at the end. UPPER/lower/Title case use Unicode case mapping on the selection
   or caret line. `toggle-comment` adds or removes the language's line comment
-  (`//`, `#`, `--`, `;`) after each non-empty line's indentation. Each is one
-  Undo step; "Nothing to change" is reported when the text is already so.
+  (`//`, `#`, `--`, `;`) after each non-empty line's indentation.
+  `reverse-lines` reverses line order like the sort tools. `tabs-to-spaces`
+  expands every tab to the next tab stop (counted in terminal cells, so wide
+  and combining characters line up); `leading-spaces-to-tabs` rewrites only
+  each line's leading spaces/tabs as tabs plus any remainder spaces.
+  `join-lines` joins the selected lines, or the caret line with the next one:
+  whitespace around each join becomes one space (none next to an empty line),
+  the rest of each line is kept. Each is one Undo step; "Nothing to change"
+  is reported when the text is already so.
+- **Line ending conversion (F2 `eol-lf`, `eol-crlf`):** rewrites every LF and
+  CRLF in the document to the chosen ending and sets the newline Enter
+  inserts. The caret keeps its line and column. A standalone CR is not a line
+  break here and is left alone. It is one Undo step that restores both the
+  bytes and the previous policy; large documents convert on the worker (Esc
+  cancels). A document without line breaks only changes the policy and stays
+  unmodified.
 
 Ctrl+F/H opens a dedicated search/replace panel; F3 finds the next previous-query
 match. Results include a total count, line-numbered context and 200-match pages.

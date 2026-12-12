@@ -11,6 +11,13 @@ released.
   files with `page_map` still load.
 
 ### Added
+- Line ending conversion: F2 `eol-lf` and `eol-crlf` rewrite every line
+  ending in the document and set the newline Enter inserts. One Undo step
+  restores both; a standalone CR is left alone.
+- Line tools in F2: `reverse-lines`, `join-lines` (selection, or the caret
+  line with the next), `tabs-to-spaces` and `leading-spaces-to-tabs` (tab
+  stops counted in terminal cells). Large documents run on the worker like
+  the other line tools.
 - With Word wrap off, dragging a text selection to either horizontal edge
   scrolls the editor and extends the selection until the button is released
   or the line ends. [#7]

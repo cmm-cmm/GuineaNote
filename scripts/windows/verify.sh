@@ -48,6 +48,7 @@ run session scripts/pty_session.py
 run mark scripts/pty_mark.py
 run regex scripts/pty_regex.py
 run typeahead scripts/pty_typeahead.py
+run line-tools scripts/pty_line_tools.py
 run terminal-matrix scripts/terminal_matrix.py
 run view scripts/pty_view.py --iterations 30
 verify_latency "${P[@]}"

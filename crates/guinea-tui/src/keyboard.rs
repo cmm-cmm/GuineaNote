@@ -61,7 +61,9 @@ Ctrl+F2 bookmark · Alt+F2 / Shift+F2 next / previous bookmark
 Click a line number to toggle its bookmark
 Selecting a word underlines its other visible occurrences
 F2 line tools: sort-lines, remove-duplicate-lines, remove-empty-lines,
-  trim-trailing, upper-case, lower-case, title-case, toggle-comment
+  trim-trailing, reverse-lines, join-lines, tabs-to-spaces,
+  leading-spaces-to-tabs, upper-case, lower-case, title-case, toggle-comment
+F2 eol-lf / eol-crlf convert every line ending (one Undo step)
 
 VIEW
 Alt+Z word wrap on/off (remembered)
@@ -143,7 +145,9 @@ Ctrl+F2 bookmark · Alt+F2 / Shift+F2 bookmark sau / trước
 Nhấp vào số dòng để bật/tắt bookmark
 Chọn một từ sẽ gạch chân các chỗ trùng đang hiển thị
 Công cụ dòng trong F2: sort-lines, remove-duplicate-lines, remove-empty-lines,
-  trim-trailing, upper-case, lower-case, title-case, toggle-comment
+  trim-trailing, reverse-lines, join-lines, tabs-to-spaces,
+  leading-spaces-to-tabs, upper-case, lower-case, title-case, toggle-comment
+F2 eol-lf / eol-crlf đổi mọi kiểu xuống dòng (một bước hoàn tác)
 
 HIỂN THỊ
 Alt+Z bật/tắt tự xuống dòng (được ghi nhớ)

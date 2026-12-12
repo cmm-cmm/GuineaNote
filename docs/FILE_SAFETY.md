@@ -9,7 +9,8 @@ Only strict UTF-8 with optional initial UTF-8 BOM is editable. UTF-16 BOM,
 invalid UTF-8 and NUL input are refused without lossy conversion. Legacy/binary
 bytes that happen to be valid non-NUL UTF-8 cannot be identified reliably.
 Original LF, CRLF, bare CR and mixed ending bytes remain in the rope. Controls
-are rendered safely. No normalization is performed on save.
+are rendered safely. No normalization is performed on save; line endings
+change only through the explicit, undoable F2 `eol-lf` / `eol-crlf` command.
 
 Parent directories resolve first; final symlink/reparse and non-regular files
 are refused, including Windows alternate-stream path syntax. The final handle

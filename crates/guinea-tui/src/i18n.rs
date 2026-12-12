@@ -90,6 +90,7 @@ impl Locale {
             "Sorting lines" => "Đang sắp xếp dòng",
             "Updating lines" => "Đang cập nhật dòng",
             "Changing case" => "Đang đổi hoa/thường",
+            "Converting line endings" => "Đang chuyển kiểu xuống dòng",
             "Done" => "Xong",
             "Indexing the long line… the caret follows" => {
                 "Đang lập chỉ mục dòng dài… con trỏ sẽ di chuyển sau"

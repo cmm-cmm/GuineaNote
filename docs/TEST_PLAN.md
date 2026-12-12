@@ -19,6 +19,16 @@ application running); alternate the builds being compared.
 
 Evidence: `docs/diagnostics/perf-0.1.6-windows/`.
 
+## Line endings and line tools — 2026-12-12
+
+`python -X utf8 scripts/pty_line_tools.py` (after a release build; part of
+both verify suites) converts a ~9 MiB CRLF Unicode file to LF with F2
+`eol-lf` while typed keys queue behind the worker job, saves, undoes both
+steps and saves the original bytes again with the CRLF policy restored. A
+small file then runs `join-lines`, `eol-crlf` + Enter (which must insert
+CRLF) and `reverse-lines`, and the exact saved bytes are checked. It prints
+the conversion time as seen from the terminal.
+
 ## Network image paths in previews — 2026-12-07
 
 `python -X utf8 scripts/pty_review_network.py` (after a release build; part

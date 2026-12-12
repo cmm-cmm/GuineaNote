@@ -58,11 +58,15 @@ chuyển, Ctrl+S lưu, Ctrl+W đóng, Ctrl+N tạo; Esc/Ctrl+P/F12 đóng danh s
 
 Công cụ dòng/chữ kiểu Notepad++ chạy từ **F2** (không gán phím để tránh xung
 đột): `sort-lines`, `sort-lines-desc`, `remove-duplicate-lines`,
-`remove-empty-lines`, `trim-trailing`, `upper-case`, `lower-case`, `title-case`,
-`toggle-comment`; bookmark: `bookmark-copy`, `bookmark-remove-lines`,
+`remove-empty-lines`, `trim-trailing`, `reverse-lines`, `join-lines`,
+`tabs-to-spaces`, `leading-spaces-to-tabs`, `upper-case`, `lower-case`,
+`title-case`, `toggle-comment`; kiểu xuống dòng: `eol-lf`, `eol-crlf`; bookmark: `bookmark-copy`, `bookmark-remove-lines`,
 `bookmark-clear`. Notepad++ dùng F2 cho bookmark sau, nhưng F2 của Guinea Note là
 danh sách thao tác nên bookmark sau là Alt+F2. Thao tác dòng áp dụng cho các dòng đã chọn, hoặc cả file khi
 không chọn nhiều dòng; đổi hoa thường áp dụng cho vùng chọn hoặc dòng hiện tại.
+`join-lines` nối các dòng đã chọn, hoặc dòng hiện tại với dòng sau (Ctrl+J không
+gán được vì terminal gửi nó như LF). `eol-lf` / `eol-crlf` đổi mọi xuống dòng
+của cả file trong một bước hoàn tác.
 
 Mark kiểu Notepad++ (Search › Mark All) cũng chạy từ **F2** (Ctrl+M trùng Enter
 trong terminal): `mark-all` tô mọi chỗ trùng với vùng chọn (một dòng), từ tại con

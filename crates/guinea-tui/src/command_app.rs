@@ -17,6 +17,12 @@ impl App {
             "remove-duplicate-lines",
             "remove-empty-lines",
             "trim-trailing",
+            "reverse-lines",
+            "join-lines",
+            "tabs-to-spaces",
+            "leading-spaces-to-tabs",
+            "eol-lf",
+            "eol-crlf",
             "upper-case",
             "lower-case",
             "title-case",
@@ -206,13 +212,17 @@ impl App {
                 self.tabs[self.active].follow_cursor = true;
             }
             "sort-lines" | "sort-lines-desc" | "remove-duplicate-lines" | "remove-empty-lines"
-            | "trim-trailing" => {
+            | "trim-trailing" | "reverse-lines" | "tabs-to-spaces" | "leading-spaces-to-tabs" => {
                 use guinea_core::LineOperation as Op;
+                let tab = self.config.tab_width.max(1);
                 let operation = match command {
                     "sort-lines" => Op::SortAscending,
                     "sort-lines-desc" => Op::SortDescending,
                     "remove-duplicate-lines" => Op::RemoveDuplicates,
                     "remove-empty-lines" => Op::RemoveEmpty,
+                    "reverse-lines" => Op::Reverse,
+                    "tabs-to-spaces" => Op::TabsToSpaces(tab),
+                    "leading-spaces-to-tabs" => Op::LeadingSpacesToTabs(tab),
                     _ => Op::TrimTrailing,
                 };
                 let document = self.document();
@@ -227,6 +237,28 @@ impl App {
                     "Updating lines"
                 };
                 self.edit_scoped(label, scope, move |d| d.apply_line_operation(operation));
+            }
+            "join-lines" => {
+                // Without a selection: the caret line and the next one.
+                let document = self.document();
+                let scope = if document.selection().is_empty() {
+                    let line = document.cursor_line();
+                    let start = document.line_bounds(line).map_or(0, |l| l.start);
+                    let end = document
+                        .line_bounds(line + 1)
+                        .map_or_else(|_| document.buffer().len_chars(), |l| l.end);
+                    end.saturating_sub(start)
+                } else {
+                    document.selection().range().len()
+                };
+                self.edit_scoped("Updating lines", scope, |d| d.join_lines());
+            }
+            "eol-lf" | "eol-crlf" => {
+                let target = if command == "eol-lf" { guinea_core::LineEnding::Lf } else { guinea_core::LineEnding::CrLf };
+                let scope = self.document().buffer().len_chars();
+                self.edit_scoped("Converting line endings", scope, move |d| {
+                    d.convert_line_endings(target)
+                });
             }
             "upper-case" | "lower-case" | "title-case" => {
                 use guinea_core::CaseConversion as Case;

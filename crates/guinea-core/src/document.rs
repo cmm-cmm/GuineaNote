@@ -115,6 +115,9 @@ struct Snapshot {
     buffer: RopeyBuffer,
     selection: Selection,
     content_state: u64,
+    /// Restored with the text, so undoing a line-ending conversion also
+    /// restores the newline that Enter inserts.
+    newline_policy: LineEnding,
 }
 
 #[derive(Debug, Clone)]
@@ -384,6 +387,18 @@ impl Document {
     pub fn line_ending(&self) -> LineEnding {
         self.newline_policy
     }
+    /// Sets the newline Enter inserts. With `recorded`, the newest Undo step
+    /// (the edit that produced this policy) records it too, so Undo and Redo
+    /// restore the matching policy.
+    pub(crate) fn set_line_ending(&mut self, policy: LineEnding, recorded: bool) {
+        self.newline_policy = policy;
+        if recorded
+            && let Some(last) = self.undo.back_mut()
+            && last.after.content_state == self.content_state
+        {
+            last.after.newline_policy = policy;
+        }
+    }
 
     pub fn mark_saved(&mut self) {
         self.typing_group = None;
@@ -493,6 +508,7 @@ impl Document {
             buffer: self.buffer.clone(),
             selection: self.view.selection,
             content_state: self.content_state,
+            newline_policy: self.newline_policy,
         }
     }
 
@@ -500,6 +516,7 @@ impl Document {
         self.buffer = snapshot.buffer.clone();
         self.view.selection = snapshot.selection;
         self.content_state = snapshot.content_state;
+        self.newline_policy = snapshot.newline_policy;
         self.revision += 1;
         self.view.preferred_column = None;
     }
@@ -822,6 +839,7 @@ impl Document {
         let removed = self.buffer.len_chars();
         self.buffer = prepared.buffer.clone();
         self.view.selection = prepared.view.selection;
+        self.newline_policy = prepared.newline_policy;
         self.content_state = self.next_content_state;
         self.next_content_state += 1;
         self.revision += 1;

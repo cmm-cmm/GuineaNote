@@ -2428,6 +2428,73 @@ mod tests {
     }
 
     #[test]
+    fn new_line_tools_and_line_ending_conversion_run_from_f2() {
+        use guinea_core::LineEnding;
+        let mut a = app();
+        a.handle(Event::Paste("one\n\ttwo  \n        three".into()));
+        a.command("reverse-lines");
+        assert_eq!(a.document().text(), "        three\n\ttwo  \none");
+        a.command("leading-spaces-to-tabs");
+        assert_eq!(a.document().text(), "\t\tthree\n\ttwo  \none");
+        a.command("tabs-to-spaces");
+        let width = a.config.tab_width;
+        let pad = " ".repeat(width);
+        assert_eq!(
+            a.document().text(),
+            format!("{pad}{pad}three\n{pad}two  \none")
+        );
+        a.document_mut().select(0, 0).unwrap();
+        a.command("join-lines");
+        assert_eq!(a.document().text(), format!("{pad}{pad}three two  \none"));
+        a.command("undo");
+        assert_eq!(
+            a.document().text(),
+            format!("{pad}{pad}three\n{pad}two  \none")
+        );
+        // Line endings: one Undo step restores text and Enter's newline.
+        assert_eq!(a.document().line_ending(), LineEnding::Lf);
+        a.command("eol-crlf");
+        assert_eq!(a.document().line_ending(), LineEnding::CrLf);
+        assert!(a.document().text().contains("three\r\n"));
+        let end = a.document().buffer().len_chars();
+        a.document_mut().select(end, end).unwrap();
+        a.handle(key(KeyCode::Enter));
+        assert!(a.document().text().ends_with("one\r\n"));
+        a.command("undo");
+        a.command("eol-crlf");
+        assert_eq!(a.message, "Nothing to change");
+        a.command("undo");
+        assert_eq!(a.document().line_ending(), LineEnding::Lf);
+        assert!(!a.document().text().contains('\r'));
+        assert!(a.unavailable("eol-lf").is_none());
+        a.tabs[a.active].document.readonly = true;
+        assert_eq!(a.unavailable("eol-lf"), Some("Document is read-only"));
+        assert_eq!(a.unavailable("join-lines"), Some("Document is read-only"));
+    }
+
+    #[test]
+    fn large_line_ending_conversion_runs_on_the_worker() {
+        use guinea_core::LineEnding;
+        let mut a = app();
+        let lines: Vec<String> = (0..120_000).map(|n| format!("line {n:06}")).collect();
+        let text = lines.join("\n");
+        assert!(text.chars().count() > command_ui::OFFLOAD_SCALARS);
+        a.handle(Event::Paste(text.clone()));
+        a.document_mut().select(0, 0).unwrap();
+        a.command("eol-crlf");
+        assert!(a.busy(), "a large conversion must not block input");
+        drain_jobs(&mut a);
+        assert_eq!(a.message, "Done");
+        assert_eq!(a.document().line_ending(), LineEnding::CrLf);
+        assert_eq!(a.document().text(), lines.join("\r\n"));
+        assert!(a.document_mut().undo().unwrap());
+        assert_eq!(a.document().text(), text);
+        assert_eq!(a.document().line_ending(), LineEnding::Lf);
+        assert!(a.document_mut().redo().unwrap());
+        assert_eq!(a.document().line_ending(), LineEnding::CrLf);
+    }
+
+    #[test]
     fn mark_all_marks_caret_word_bookmarks_lines_and_clears() {
         let mut a = app();
         a.handle(Event::Paste(
