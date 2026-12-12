@@ -871,7 +871,8 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         Some(document.cursor_cell(tab_width))
     };
     let gutter = if body.width > 14 {
-        line_count.to_string().len().min(6) + 3
+        // One blank column before the numbers keeps them off the border.
+        line_count.to_string().len().min(6) + 4
     } else {
         0
     };
@@ -928,6 +929,9 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         None
     };
     let mut pos = (*top, *top_row);
+    // Wrapped rows of one long line share a single lex of that line.
+    let mut highlight_cache = None;
+    let highlight_ahead = if wrap { usize::MAX } else { 0 };
     let mut caret_at = None;
     let mut lines_shown = 0;
     // Widest visible line, for the horizontal scrollbar.
@@ -1042,7 +1046,15 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
             syntax
                 .state(document, language, line_idx)
                 .and_then(|state| {
-                    crate::render::source_highlights(document, line_idx, &window, language, state)
+                    crate::render::source_highlights(
+                        document,
+                        line_idx,
+                        &window,
+                        language,
+                        state,
+                        highlight_ahead,
+                        &mut highlight_cache,
+                    )
                 })
         } else {
             None

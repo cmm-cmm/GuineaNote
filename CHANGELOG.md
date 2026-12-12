@@ -6,6 +6,16 @@ released.
 
 ## Unreleased
 
+### Changed
+- Typing on a very long line is faster: on a 1 MiB single line, a key plus
+  its frame takes about 0.55 ms instead of 2.1 ms (no wrap) and 1.9 ms
+  instead of 4.4 ms (wrap). Small and normal files were already below 1 ms
+  and stay there.
+- Line numbers keep one blank column before them, so two-digit and longer
+  numbers no longer touch the editor border.
+- The tab manager (Ctrl+P / F12) is as tall as the open tabs need, up to
+  13 rows, instead of filling the screen.
+
 ## [0.1.7] — 2026-12-12
 
 ### Added

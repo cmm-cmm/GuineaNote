@@ -1,5 +1,17 @@
 # Test plan and reproduction
 
+## Frame profile — 2026-12-12
+
+`cargo test -p guinea-tui --release frame_profile -- --ignored --nocapture`
+times one key plus the frame it causes in a 200×50 `TestBackend`, for a
+10 MiB Rust file, a 1 MiB Markdown file and a 1 MiB single-line JSON file,
+with wrap on and off, and prints CSV (`corpus,wrap,operation,samples,
+p50_ms,p95_ms,max_ms`). Open, review, sort and undo are single-sample job
+rows. `GUINEANOTE_FRAME_PROFILE_SAMPLES` (default 200),
+`GUINEANOTE_FRAME_PROFILE_CASE` (`rust`, `markdown`, `minified`) and
+`GUINEANOTE_FRAME_PROFILE_WRAP` (`on`, `off`) narrow a run. It measures
+editor work only, not terminal output.
+
 ## Open/save and recovery measurements on Windows — 2026-12-07
 
 Run them sequentially on a quiet machine (no build, probe or heavy

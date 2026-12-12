@@ -12,6 +12,35 @@ timings. This corrects the measurement predicate; it is not an editor speedup.
 The [ASCII pause checkpoint](performance/ASCII_LAYOUT_PAUSE.md) retains earlier
 results, failed samples and RAM trade-offs. Historical measurements remain intact.
 
+## Frame cost on long lines, 2026-12-12
+
+Linux x86_64 (cloud VM), Ratatui `TestBackend` 200×50, release build, 200
+samples per row: `cargo test -p guinea-tui --release frame_profile --
+--ignored --nocapture` (new; see [test plan](TEST_PLAN.md)). It times one
+key plus the frame it causes. The slowest case was a 1 MiB single-line
+minified JSON file; the 10 MiB Rust and 1 MiB Markdown corpora stayed below
+1 ms before and after.
+
+| 1 MiB line, p50 / p95 ms | Before | After |
+| --- | --- | --- |
+| Type, no wrap | 2.078 / 2.440 | 0.548 / 0.607 |
+| Backspace, no wrap | 2.662 / 2.799 | 0.556 / 0.611 |
+| Type, wrap | 4.400 / 4.685 | 1.912 / 1.952 |
+| Down, wrap | 2.085 / 4.158 | 1.490 / 1.883 |
+| Redraw only, wrap | 2.573 / 3.166 (max 10.3) | 1.733 / 1.778 (max 1.8) |
+
+Callgrind showed three causes. Each edit made the change marks copy and hash
+the whole 1 MiB line twice (once per tracker), though one changed line
+against one line needs no line diff; that case now returns early, and
+unchanged rope chunks compare by address. Each visible character became its
+own span with its own allocation; adjacent characters with the same style
+now share one span (only where the joined text paints the same cells, which
+a unit test checks against one span per character). With wrap on, every row
+of a long line lexed the line from its start up to that row; the rows of one
+line now share one lex in a frame. Single-sample jobs moved too (Rust review
+tab 108 → 76 ms, undo on the long line 3.7 → 1.3 ms), but one sample is not a
+comparison. Not measured: a real terminal emulator and Windows.
+
 ## Open and save, 2026-12-05
 
 Linux x86_64, 4 vCPU without SHA extensions, 10 MiB CRLF/Unicode file, warm

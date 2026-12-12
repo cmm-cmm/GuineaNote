@@ -15,39 +15,88 @@ pub(crate) fn safe(text: &str) -> String {
         .collect()
 }
 
+/// Scalars of a line lexed for highlighting; beyond, text renders plain.
+const HIGHLIGHT_SCALARS: usize = 16_384;
+
+/// Highlights of one line's prefix, kept across the wrapped rows of a frame
+/// so a long line is lexed once instead of once per row.
+pub(crate) struct LineHighlights {
+    line: usize,
+    revision: u64,
+    /// Scalars lexed from the line start.
+    end: usize,
+    spans: Vec<HighlightSpan>,
+}
+
 /// Lex from a known line origin, then clip spans to the visible scalar range.
 /// Unknown context beyond the budget renders plain text rather than false colors.
+///
+/// `ahead` lexes that many scalars past the window too (bounded by the line
+/// and the budget) and keeps the result in `cache`: wrapped rows of the same
+/// line then reuse it. With `ahead` 0 only the prefix through the window is
+/// lexed, as before.
 pub(crate) fn source_highlights(
     document: &guinea_core::Document,
     line: usize,
     window: &guinea_core::LineWindow,
     language: guinea_syntax::Language,
     state: guinea_syntax::LineState,
+    ahead: usize,
+    cache: &mut Option<LineHighlights>,
 ) -> Option<guinea_syntax::Highlights> {
     use guinea_core::TextBuffer;
     let origin = document.buffer().line_to_char(line).ok()?;
     let offset = window.char_start.checked_sub(origin)?;
     let visible = window.text.chars().count();
-    if offset.saturating_add(visible) > 16_384 {
+    let need = offset.saturating_add(visible);
+    if need > HIGHLIGHT_SCALARS {
         return None;
     }
-    let prefix = document
-        .buffer()
-        .slice(origin..window.char_start + visible)
-        .ok()?;
-    let (mut highlights, _) = guinea_syntax::BasicSyntax.highlight_line_from(
-        language,
-        &prefix,
-        document.revision(),
-        state,
-    );
-    highlights.spans.retain_mut(|span| {
-        let start = span.chars.start.max(offset);
-        let end = span.chars.end.min(offset + visible);
-        span.chars = start.saturating_sub(offset)..end.saturating_sub(offset);
-        start < end
-    });
-    Some(highlights)
+    let revision = document.revision();
+    let cached = cache
+        .as_ref()
+        .is_some_and(|c| c.line == line && c.revision == revision && c.end >= need);
+    if !cached {
+        let line_end = if line + 1 < document.buffer().len_lines() {
+            document.buffer().line_to_char(line + 1).ok()?
+        } else {
+            document.buffer().len_chars()
+        };
+        let end = need
+            .saturating_add(ahead)
+            .min(HIGHLIGHT_SCALARS)
+            .min(line_end - origin)
+            .max(need);
+        let prefix = document.buffer().slice(origin..origin + end).ok()?;
+        let prefix = if end > need {
+            // Lexed past the window: leave out the line break itself.
+            prefix.trim_end_matches(['\r', '\n'])
+        } else {
+            prefix.as_str()
+        };
+        let (highlights, _) =
+            guinea_syntax::BasicSyntax.highlight_line_from(language, prefix, revision, state);
+        *cache = Some(LineHighlights {
+            line,
+            revision,
+            end: prefix.chars().count().max(need),
+            spans: highlights.spans,
+        });
+    }
+    let spans = cache
+        .as_ref()?
+        .spans
+        .iter()
+        .filter_map(|span| {
+            let start = span.chars.start.max(offset);
+            let end = span.chars.end.min(need);
+            (start < end).then(|| HighlightSpan {
+                chars: start - offset..end - offset,
+                ..span.clone()
+            })
+        })
+        .collect();
+    Some(guinea_syntax::Highlights { revision, spans })
 }
 
 // Lex only the prefix needed for this viewport. Starting at byte zero keeps
@@ -125,13 +174,25 @@ pub(crate) fn styled_line(
     tab_width: usize,
     paint: LinePaint<'_>,
 ) -> Line<'static> {
+    // Adjacent graphemes with the same style share one span: fewer spans
+    // and allocations per row, and the same cells on screen (see `joins`).
     let mut spans = Vec::new();
+    let mut run = String::new();
+    let mut run_style = Style::default();
+    let mut run_verbatim = false;
     let mut cell = paint.cell_start;
     let mut char_idx = start_char;
     let mut token_idx = 0;
     for g in text.graphemes(true) {
         let count = g.chars().count();
-        let (display, cells) = display_grapheme(g, cell, tab_width);
+        // Printable ASCII is shown as is: no allocation for most code.
+        let (display, cells) = match g.as_bytes() {
+            [b' '..=b'~'] => (std::borrow::Cow::Borrowed(g), 1),
+            _ => {
+                let (display, cells) = display_grapheme(g, cell, tab_width);
+                (std::borrow::Cow::Owned(display), cells)
+            }
+        };
         let next = cell + cells;
         if cell >= left + width {
             break;
@@ -140,7 +201,7 @@ pub(crate) fn styled_line(
             let visible_start = cell.max(left);
             let visible_end = next.min(left + width);
             let output = if cell < left || next > left + width {
-                " ".repeat(visible_end - visible_start)
+                std::borrow::Cow::Owned(" ".repeat(visible_end - visible_start))
             } else {
                 display
             };
@@ -214,12 +275,39 @@ pub(crate) fn styled_line(
             if char_idx < selection.end && char_idx + count > selection.start {
                 style = style.bg(paint.theme.line).fg(paint.theme.text);
             }
-            spans.push(Span::styled(output, style));
+            let verbatim = output == g;
+            if joins(&run, run_verbatim, &output, verbatim) && style == run_style {
+                run.push_str(&output);
+            } else {
+                if !run.is_empty() {
+                    spans.push(Span::styled(std::mem::take(&mut run), run_style));
+                }
+                run.push_str(&output);
+                run_style = style;
+            }
+            run_verbatim = verbatim;
         }
         cell = next;
         char_idx += count;
     }
+    if !run.is_empty() {
+        spans.push(Span::styled(run, run_style));
+    }
     Line::from(spans)
+}
+
+/// Whether `next` can extend the span text `run` without changing how the
+/// terminal splits it into graphemes. Graphemes copied verbatim from the line
+/// are a slice of it between grapheme boundaries, which segment the same way;
+/// an ASCII character after an ASCII character is always a boundary (display
+/// text never holds CR or LF). Anything else starts a new span.
+fn joins(run: &str, run_verbatim: bool, next: &str, next_verbatim: bool) -> bool {
+    if run.is_empty() {
+        return false;
+    }
+    (run_verbatim && next_verbatim)
+        || (run.as_bytes().last().is_some_and(u8::is_ascii)
+            && next.as_bytes().first().is_some_and(u8::is_ascii))
 }
 
 pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
@@ -281,6 +369,68 @@ fn ansi_color(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn joined_spans_paint_the_same_cells_as_one_span_per_grapheme() {
+        use ratatui::{buffer::Buffer, layout::Rect, widgets::Widget};
+        let text = "let x = \"Tiếng Việt\";\t// 中文 e\u{301} a\u{200b}b \u{1b}c 🙂!";
+        let highlights = [
+            HighlightSpan {
+                chars: 0..3,
+                kind: TokenKind::Keyword,
+            },
+            HighlightSpan {
+                chars: 8..20,
+                kind: TokenKind::String,
+            },
+        ];
+        for (left, width, selection) in [(0, 60, 0..0), (2, 21, 5..12), (13, 9, 0..40)] {
+            let line = styled_line(
+                text,
+                0,
+                selection,
+                left,
+                width,
+                4,
+                LinePaint {
+                    cell_start: 0,
+                    theme: Theme::new(false),
+                    highlights: &highlights,
+                    marks: &[],
+                    tint: None,
+                },
+            );
+            let split = Line::from(
+                line.spans
+                    .iter()
+                    .flat_map(|span| {
+                        // One piece per displayed grapheme, as before joining.
+                        // A zero-width mark only appears after its `◌`.
+                        let mut pieces: Vec<String> = Vec::new();
+                        for g in span.content.graphemes(true) {
+                            match pieces.last_mut() {
+                                Some(last) if Span::raw(g).width() == 0 => last.push_str(g),
+                                _ => pieces.push(g.to_string()),
+                            }
+                        }
+                        pieces
+                            .into_iter()
+                            .map(|g| Span::styled(g, span.style))
+                            .collect::<Vec<_>>()
+                    })
+                    .collect::<Vec<_>>(),
+            );
+            let area = Rect::new(0, 0, width as u16, 1);
+            let (mut joined, mut single) = (Buffer::empty(area), Buffer::empty(area));
+            line.clone().render(area, &mut joined);
+            split.render(area, &mut single);
+            assert_eq!(joined, single, "left {left} width {width}");
+        }
+        // Plain ASCII in one style is one span, not one per character.
+        assert_eq!(
+            visible_line("hello world", 0, 0..0, 0, 20, 4).spans.len(),
+            1
+        );
+    }
     #[test]
     fn unified_search_keeps_both_fields_and_focused_actions_visible_without_mouse() {
         for locale in [crate::i18n::Locale::En, crate::i18n::Locale::Vi] {
@@ -911,6 +1061,8 @@ mod tests {
             &window,
             guinea_syntax::Language::Rust,
             Default::default(),
+            0,
+            &mut None,
         )
         .unwrap();
         assert!(!result.spans.is_empty());
@@ -923,10 +1075,58 @@ mod tests {
                 0,
                 &window,
                 guinea_syntax::Language::Rust,
-                Default::default()
+                Default::default(),
+                0,
+                &mut None,
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn wrapped_rows_of_one_line_share_one_lex_and_follow_edits() {
+        let text = format!("let s = \"{}\"; let n = 42;\nnext", "a".repeat(100));
+        let mut document = guinea_core::Document::from_text(&text);
+        let rust = guinea_syntax::Language::Rust;
+        let mut cache = None;
+        let row = |document: &guinea_core::Document, start, cache: &mut _| {
+            let window = document.line_window(0, start, 30, 4).unwrap();
+            source_highlights(
+                document,
+                0,
+                &window,
+                rust,
+                Default::default(),
+                usize::MAX,
+                cache,
+            )
+            .unwrap()
+        };
+        let inside = row(&document, 30, &mut cache);
+        assert!(inside.spans.iter().all(|s| s.kind == TokenKind::String));
+        let lexed = cache.as_ref().map(|c: &LineHighlights| c.end);
+        // The last row reuses the lex made for the first one.
+        let last = row(&document, 100, &mut cache);
+        assert_eq!(cache.as_ref().map(|c| c.end), lexed);
+        assert!(last.spans.iter().any(|s| s.kind == TokenKind::Number));
+        assert_eq!(
+            last.spans,
+            source_highlights(
+                &document,
+                0,
+                &document.line_window(0, 100, 30, 4).unwrap(),
+                rust,
+                Default::default(),
+                0,
+                &mut None,
+            )
+            .unwrap()
+            .spans
+        );
+        // An edit changes the revision, so the next row lexes again.
+        document.insert("x").unwrap();
+        let after = row(&document, 100, &mut cache);
+        assert_eq!(after.revision, document.revision());
     }
 
     #[test]

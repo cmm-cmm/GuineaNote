@@ -1059,11 +1059,16 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
             );
         }
         Some(Modal::Tabs(manager)) => {
+            // Tall enough for every open tab (13 rows at most), not a fixed
+            // full-screen box: with a few tabs the list no longer sits above
+            // a large empty gap. Sized by all tabs, not the filtered ones, so
+            // the dialog keeps its height while the filter is typed.
+            let rows = manager.entries.len().clamp(6, 13) as u16;
             let body = surface(
                 frame,
                 area,
                 100,
-                29,
+                16 + rows,
                 tr(
                     locale,
                     "OPEN TABS · Ctrl+P / F12",

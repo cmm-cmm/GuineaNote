@@ -175,6 +175,12 @@ fn refine(hunk: &Hunk, current: &RopeyBuffer, base: &RopeyBuffer) -> Vec<Hunk> {
     let Some(trimmed) = trim(hunk, current, base) else {
         return Vec::new();
     };
+    // One line against one line: trimming already found them different, so
+    // a line diff cannot split the hunk. Typing lands here on every key;
+    // returning early avoids copying and hashing the line on each edit.
+    if trimmed.current.len() == 1 && trimmed.base.len() == 1 {
+        return vec![trimmed];
+    }
     let (cur, old) = (current.rope(), base.rope());
     let lines = trimmed.current.len() + trimmed.base.len();
     let bytes = cur.line_to_byte(trimmed.current.end) - cur.line_to_byte(trimmed.current.start)
@@ -353,7 +359,8 @@ fn trim(hunk: &Hunk, current: &RopeyBuffer, base: &RopeyBuffer) -> Option<Hunk> 
 }
 
 fn mismatch(a: &[u8], b: &[u8]) -> usize {
-    if a == b {
+    // The baseline is a rope clone: unchanged chunks are the same memory.
+    if std::ptr::eq(a, b) || a == b {
         return a.len();
     }
     a.iter().zip(b).take_while(|(x, y)| x == y).count()
@@ -408,7 +415,7 @@ fn common_suffix(a: RopeSlice<'_>, b: RopeSlice<'_>, limit: usize) -> usize {
         }
         let n = x.len().min(y.len()).min(limit - equal);
         let (xs, ys) = (&x[x.len() - n..], &y[y.len() - n..]);
-        let same = if xs == ys {
+        let same = if std::ptr::eq(xs, ys) || xs == ys {
             n
         } else {
             xs.iter()
