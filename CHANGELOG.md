@@ -6,22 +6,24 @@ released.
 
 ## Unreleased
 
+## [0.1.7] — 2026-12-12
+
 ### Added
 - Key/value colors for raw data formats in the editor and the review. TOML,
   YAML, XML/HTML, INI, Config, Properties and ENV now have their own
-  lexers.
+  lexers. Keys get a separate color (sky blue; light cyan in 16-color
+  terminals). Values are colored by type: strings green; numbers, dates and
+  booleans amber. Section and table headers, anchors, tags, references,
+  entities and comments are marked too. Multi-line constructs keep their
+  colors across lines: YAML block scalars, TOML `"""` strings, XML tags and
+  attribute values that continue, CDATA, and properties continuation lines.
 - New SQL and Dockerfile lexers. SQL: keywords, types, functions, quoted
   identifiers, parameters and `/* */` comments across lines. Dockerfile:
   instructions, flags, `KEY=value`, references and `RUN … \`
   continuations.
 - Config files: nginx-style `;` / `{}`, Apache `<Section>` tags, and a
   `.config` starting with `<` (XML) or `{` (JSON5). Docker Compose:
-  `${VAR:-default}` interpolation and `- NAME=value` environment items. Keys get a separate color (sky blue; light cyan in 16-color
-  terminals). Values are colored by type: strings green; numbers, dates and
-  booleans amber. Section and table headers, anchors, tags, references,
-  entities and comments are marked too. Multi-line constructs keep their
-  colors across lines: YAML block scalars, TOML `"""` strings, XML tags and
-  attribute values that continue, CDATA, and properties continuation lines.
+  `${VAR:-default}` interpolation and `- NAME=value` environment items.
 - The review's JSON tree, XML structure/tree and INI/ENV/Properties field
   lists use the same key and value colors.
 - Parse errors in review show the message and its line and column. Below them
@@ -383,6 +385,7 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.1.7]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.7
 [0.1.6]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.6
 [0.1.5]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.5
 [#7]: https://github.com/cmm-cmm/GuineaNote/issues/7
