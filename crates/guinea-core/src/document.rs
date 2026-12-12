@@ -180,6 +180,10 @@ pub struct Document {
     change_log: VecDeque<(u64, usize)>,
     /// Bookmarked line numbers; they follow edits, Undo and Redo.
     pub(crate) bookmarks: std::collections::BTreeSet<usize>,
+    /// Change history: lines that differ from the text as opened and as
+    /// last saved.
+    since_open: crate::changes::Tracker,
+    since_save: crate::changes::Tracker,
 }
 
 impl Default for Document {
@@ -233,7 +237,6 @@ impl Document {
             saved_state: 0,
             next_content_state: 1,
             saved_bom: false,
-            buffer,
             view: ViewState::default(),
             undo: VecDeque::new(),
             history_bytes: 0,
@@ -245,6 +248,9 @@ impl Document {
             typing_group: None,
             change_log: VecDeque::new(),
             bookmarks: std::collections::BTreeSet::new(),
+            since_open: crate::changes::Tracker::new(&buffer),
+            since_save: crate::changes::Tracker::new(&buffer),
+            buffer,
         }
     }
 
@@ -291,6 +297,8 @@ impl Document {
             typing_group: None,
             change_log: VecDeque::new(),
             bookmarks: std::collections::BTreeSet::new(),
+            since_open: crate::changes::Tracker::new(&self.buffer),
+            since_save: crate::changes::Tracker::new(&self.buffer),
         }
     }
     /// Read-only linked view; never retains editable history or copies text.
@@ -404,6 +412,75 @@ impl Document {
         self.typing_group = None;
         self.saved_state = self.content_state;
         self.saved_bom = self.bom;
+        self.since_save = crate::changes::Tracker::new(&self.buffer);
+    }
+
+    /// Change-history state of `line`: unsaved (differs from the file on
+    /// disk), saved (changed since the file was opened, already saved) or
+    /// unchanged.
+    pub fn line_change(&self, line: usize) -> Option<crate::LineChange> {
+        if self.is_dirty() && self.since_save.changed(line) {
+            Some(crate::LineChange::Unsaved)
+        } else if self.since_open.changed(line) {
+            Some(crate::LineChange::Saved)
+        } else {
+            None
+        }
+    }
+
+    /// Whether any line differs from the text as opened.
+    pub fn has_changes(&self) -> bool {
+        !self.since_open.is_clean() || (self.is_dirty() && !self.since_save.is_clean())
+    }
+
+    /// First line of the next (or previous) changed block after `line`,
+    /// wrapping around the document like bookmark navigation.
+    pub fn next_change(&self, line: usize, backwards: bool) -> Option<usize> {
+        let mut starts: Vec<usize> = self.since_open.starts().collect();
+        if self.is_dirty() {
+            starts.extend(self.since_save.starts());
+        }
+        if self.since_open.whole() || (self.is_dirty() && self.since_save.whole()) {
+            starts.push(0);
+        }
+        let lines = self.buffer.len_lines();
+        starts.retain(|&start| start < lines);
+        if backwards {
+            let before = starts.iter().copied().filter(|&s| s < line).max();
+            before.or_else(|| starts.iter().copied().max())
+        } else {
+            let after = starts.iter().copied().filter(|&s| s > line).min();
+            after.or_else(|| starts.iter().copied().min())
+        }
+    }
+
+    /// Move the caret to the start of the next (or previous) changed block.
+    pub fn goto_change(&mut self, forward: bool) -> bool {
+        let line = self.cursor_line();
+        let Some(target) = self.next_change(line, !forward) else {
+            return false;
+        };
+        let Ok(at) = self.buffer.line_to_char(target) else {
+            return false;
+        };
+        self.select(at, at).is_ok()
+    }
+
+    fn track_change(&mut self, old: &RopeyBuffer, start: usize, old_len: usize, new_len: usize) {
+        // Back at the opened or saved content (Undo/Redo restore its state
+        // id): nothing differs, whatever alignment the hunks had found.
+        if self.content_state == 0 {
+            self.since_open = crate::changes::Tracker::new(&self.buffer);
+        } else {
+            self.since_open
+                .edit(old, &self.buffer, start, old_len, new_len);
+        }
+        if self.content_state == self.saved_state {
+            self.since_save = crate::changes::Tracker::new(&self.buffer);
+        } else {
+            self.since_save
+                .edit(old, &self.buffer, start, old_len, new_len);
+        }
     }
 
     /// Recovery always creates a new unsaved draft, never a writable disk path.
@@ -495,6 +572,18 @@ impl Document {
         self.fingerprint = saved.fingerprint.clone();
         self.saved_state = saved.saved_state;
         self.saved_bom = saved.saved_bom;
+        // Edits made while the save ran differ from what reached the disk.
+        let mut since_save = crate::changes::Tracker::new(&saved.buffer);
+        if self.content_state != saved.saved_state {
+            since_save.edit(
+                &saved.buffer,
+                &self.buffer,
+                0,
+                saved.buffer.len_chars(),
+                self.buffer.len_chars(),
+            );
+        }
+        self.since_save = since_save;
     }
 
     pub fn selected_text(&self) -> String {
@@ -586,6 +675,7 @@ impl Document {
             self.note_change(range.start);
             let inserted = text.chars().count();
             self.shift_bookmarks(&before.buffer, range.start, range.len(), inserted);
+            self.track_change(&before.buffer, range.start, range.len(), inserted);
             self.apply_layout_edit(layout_edit, text);
             self.clear_redo();
             self.push_history(Transaction {
@@ -846,6 +936,7 @@ impl Document {
         self.note_change(0);
         let lines = self.buffer.len_lines();
         self.bookmarks.retain(|line| *line < lines);
+        self.track_change(&before.buffer, 0, removed, self.buffer.len_chars());
         self.view.preferred_column = None;
         self.clear_view_cache();
         self.clear_redo();
@@ -993,6 +1084,7 @@ impl Document {
             self.restore(&tx.before);
             self.note_change(tx.start);
             self.shift_bookmarks(&after, tx.start, tx.inserted, tx.removed);
+            self.track_change(&after, tx.start, tx.inserted, tx.removed);
             self.apply_layout_edit(layout_edit, replacement.as_deref().unwrap_or(""));
             self.redo.push(tx);
             Ok(true)
@@ -1020,6 +1112,7 @@ impl Document {
             self.restore(&tx.after);
             self.note_change(tx.start);
             self.shift_bookmarks(&before, tx.start, tx.removed, tx.inserted);
+            self.track_change(&before, tx.start, tx.removed, tx.inserted);
             self.apply_layout_edit(layout_edit, replacement.as_deref().unwrap_or(""));
             self.undo.push_back(tx);
             Ok(true)
@@ -1524,5 +1617,47 @@ mod tests {
         d.replace_match(5..9, r"(\w)=(\d+)", "[$1]", options)
             .unwrap();
         assert_eq!(d.text(), "x=1\r\n[y]\r\n");
+    }
+
+    #[test]
+    fn change_history_follows_edits_saves_undo_and_background_saves() {
+        use crate::LineChange::{Saved, Unsaved};
+        let mut d = Document::from_text("một\nhai\nba\n");
+        let marks = |d: &Document| (0..4).map(|l| d.line_change(l)).collect::<Vec<_>>();
+        assert!(!d.has_changes());
+        d.select(4, 4).unwrap();
+        d.insert("x").unwrap();
+        assert_eq!(marks(&d), [None, Some(Unsaved), None, None]);
+        d.mark_saved();
+        assert_eq!(marks(&d), [None, Some(Saved), None, None]);
+        // Undo back to the opened text: line 1 now differs from the disk.
+        d.undo().unwrap();
+        assert_eq!(d.text(), "một\nhai\nba\n");
+        assert_eq!(marks(&d), [None, Some(Unsaved), None, None]);
+        // Redo returns to what was saved: changed since open, but saved.
+        d.redo().unwrap();
+        assert_eq!(marks(&d), [None, Some(Saved), None, None]);
+        assert_eq!(d.next_change(0, false), Some(1));
+        assert_eq!(d.next_change(1, false), Some(1), "wraps to the only change");
+        assert_eq!(d.next_change(3, true), Some(1));
+        d.select(0, 0).unwrap();
+        assert!(d.goto_change(true));
+        assert_eq!(d.cursor_line(), 1);
+        // A background save of an older snapshot: later edits stay unsaved.
+        let saving = d.worker_snapshot();
+        d.select(0, 0).unwrap();
+        d.insert("> ").unwrap();
+        let mut saved = saving.clone();
+        saved.mark_saved();
+        d.accept_saved_snapshot(&saved);
+        assert_eq!(marks(&d)[..2], [Some(Unsaved), Some(Saved)]);
+        // Whole-document replacement (worker tools) is trimmed to real changes.
+        let mut prepared = d.review_snapshot();
+        prepared.readonly = false;
+        let len = prepared.buffer.len_chars();
+        prepared.buffer.remove(0..len).unwrap();
+        prepared.buffer.insert(0, "> một\nxhai\nBA\n").unwrap();
+        d.accept_prepared(&prepared, d.revision()).unwrap();
+        assert_eq!(marks(&d), [Some(Unsaved), Some(Saved), Some(Unsaved), None]);
     }
 }

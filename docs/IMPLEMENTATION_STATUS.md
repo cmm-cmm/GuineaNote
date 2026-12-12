@@ -1,5 +1,26 @@
 # Implementation status
 
+## Checkpoint 12/12/2026 (21) — Change history margin and Find in Files (N4, N5)
+
+- New `guinea-core/src/changes.rs`: a line-hunk tracker against a baseline
+  rope (O(1) clone). `Document` keeps one since open and one since the last
+  save, updated by edits, Undo/Redo, saves and background saves; returning
+  to the opened or saved content state clears it. Bounded: line diff ≤20,000
+  lines / 4 MiB / distance 512, ≤20,000 hunks, whole-file fallback for
+  ≥16 MiB baselines. Proptest: unmarked lines are always unchanged lines,
+  and Undo of everything leaves no marks (30,000 cases run locally).
+- Gutter: amber `▌` unsaved, green `┃` saved; F2 `change-next` /
+  `change-prev`; `change_history` config (default on).
+- New `find_files.rs` / `find_files_app.rs`: Find in Files form (Ctrl+F3,
+  Ctrl+Shift+F alias), worker with cancel and the shared permit, skips and
+  caps listed in EDITOR_BEHAVIOR, results tab grouped by file, Enter opens
+  at the match with a re-check, F2 `result-next` / `result-prev`.
+  `guinea_service::policy::secret_name` is shared with the Agent policy.
+- Linux x86_64: fmt and Clippy clean, 299/299 tests, release build. New
+  `scripts/pty_find_files.py` (both verify suites): 29 keys p50 3.3 ms, p95
+  3.9 ms, max 16.3 ms; 2,000 files in 31 ms. Earlier probes pass unchanged.
+  Not yet run on Windows.
+
 ## Checkpoint 12/12/2026 (20) — Data grid review
 
 - New `review/grid.rs`: one text arena with `u32` offsets per grid, column

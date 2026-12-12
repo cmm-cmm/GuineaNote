@@ -355,6 +355,7 @@ impl App {
         {
             match action {
                 action if action.starts_with("search-") => self.search_action(action),
+                action if action.starts_with("files-") => self.find_files_action(action),
                 id @ ("confirm-accept" | "confirm-save") => {
                     if let Some(Modal::Confirm { action, .. }) = self.modal.take() {
                         let choice = if id == "confirm-save" {

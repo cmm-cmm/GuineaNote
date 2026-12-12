@@ -60,6 +60,11 @@ install guide and copy buttons.
 - **One Find/Replace panel** (Ctrl+F / Ctrl+H). Match case, whole word and
   linear-time regular expressions with `$1` / `${name}` replacements. Also
   Mark All, bookmarks for marked lines, and Replace all as a single Undo step.
+- **Find in Files** (Ctrl+F3 / Ctrl+Shift+F): search a folder with filters,
+  results grouped by file in a tab, Enter opens the match. Binary, non-UTF-8
+  and credential files are skipped.
+- **Change history margin.** Lines changed since the last save are marked in
+  amber and saved changes in green, like Notepad++.
 - **Line and text tools** in the F2 action list:
   - sort ascending or descending;
   - remove duplicate or empty lines, trim trailing whitespace;
@@ -327,6 +332,12 @@ visible.
   operation is a single Undo step.
 - **Background:** scanning and replacing run on cancellable workers. Closing
   the panel cancels work that has not been applied.
+
+**Find in Files** (Ctrl+F3, or Ctrl+Shift+F where the terminal sends it)
+searches a folder: type the text, the folder and optional filters such as
+`*.rs *.md !target`, then Enter. Results appear in a read-only tab grouped by
+file; Enter on a line opens the file at the match, and Esc stops a long
+search with the results so far.
 
 Read-only documents and documents an Agent is editing cannot be replaced. See
 the [search guide](docs/SEARCH_REPLACE.md).

@@ -19,6 +19,19 @@ application running); alternate the builds being compared.
 
 Evidence: `docs/diagnostics/perf-0.1.6-windows/`.
 
+## Change history and Find in Files — 2026-12-12
+
+`python -X utf8 scripts/pty_find_files.py` (after a release build; part of
+both verify suites) types 13 characters at the end of a 200,000-line file
+and checks the unsaved `▌` mark, saves (`┃`), undoes (`▌` again) and quits
+with Discard. It then searches 2,000 files with Ctrl+F3, checks the results
+tab and that Enter opens the match (`Ln 81, Col 11`, 6 selected), and starts
+a search of 20,000 files that Esc cancels with partial results. Linux
+container, 12/12: 29 keys p50 3.3 ms, p95 3.9 ms, max 16.3 ms; 2,000 files
+searched in 31 ms, result opened in 17 ms, partial results 32 ms after Esc.
+`pty_smoke`, `pty_keyboard`, `pty_view`, `pty_tabs`, `pty_search`,
+`pty_line_tools`, `pty_session` and `pty_typeahead` pass unchanged.
+
 ## Data grid review — 2026-12-12
 
 `python -X utf8 scripts/pty_review_table.py` (after a release build; part of

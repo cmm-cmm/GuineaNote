@@ -122,6 +122,29 @@ impl Locale {
             "Nothing to change" => "Không có gì để thay đổi",
             "Moved to line" => "Đã đến dòng",
             "No bookmarks" => "Chưa có bookmark",
+            "Searching files… Esc cancels" => "Đang tìm trong các file… Esc hủy",
+            "Cancelling Find in Files…" => "Đang hủy tìm trong nhiều file…",
+            "Find in Files failed" => "Tìm trong nhiều file bị lỗi",
+            "A Find in Files search is running; Esc cancels it" => {
+                "Đang có một lượt tìm trong nhiều file; Esc để hủy"
+            }
+            "Type the folder to search" => "Nhập thư mục cần tìm",
+            "Type the text to find" => "Nhập nội dung cần tìm",
+            "Network folders are not searched" => "Không tìm trong thư mục mạng",
+            "Folder not found" => "Không tìm thấy thư mục",
+            "Move to a result line, then press Enter" => {
+                "Đưa con trỏ tới một dòng kết quả rồi nhấn Enter"
+            }
+            "No Find in Files results" => "Chưa có kết quả tìm trong nhiều file",
+            "Last result" => "Đã tới kết quả cuối",
+            "First result" => "Đã tới kết quả đầu",
+            "The file changed since the search; moved to the line" => {
+                "File đã đổi từ lúc tìm; đã chuyển tới dòng đó"
+            }
+            "No changes since the file was opened" => "Chưa có chỗ sửa nào từ lúc mở file",
+            "Change history is off (change_history = false)" => {
+                "Lề lịch sử thay đổi đang tắt (change_history = false)"
+            }
             "Bookmark set" => "Đã đặt bookmark",
             "Bookmark removed" => "Đã bỏ bookmark",
             "Bookmarks cleared" => "Đã xóa mọi bookmark",
@@ -355,6 +378,53 @@ impl Locale {
     pub fn render(self, message: Msg<'_>) -> String {
         let vi = self == Self::Vi;
         match message {
+            Msg::FindFilesProgress { files, matches } => {
+                let (files, matches) = (
+                    crate::review::grid_view::count(self, files),
+                    crate::review::grid_view::count(self, matches),
+                );
+                if vi {
+                    format!("Đang tìm… {files} file, {matches} kết quả · Esc hủy")
+                } else {
+                    format!("Searching… {files} files, {matches} matches · Esc cancels")
+                }
+            }
+            Msg::FindFilesDone {
+                matches,
+                files,
+                searched,
+                cancelled,
+            } => {
+                let n = |v| crate::review::grid_view::count(self, v);
+                match (vi, cancelled) {
+                    (true, false) => format!(
+                        "Tìm xong: {} kết quả trong {} file (đã tìm {} file) · Enter mở kết quả",
+                        n(matches),
+                        n(files),
+                        n(searched)
+                    ),
+                    (true, true) => format!(
+                        "Đã hủy: {} kết quả trong {} file cho tới lúc dừng",
+                        n(matches),
+                        n(files)
+                    ),
+                    (false, false) => format!(
+                        "Found {} {} in {} {} ({} searched) · Enter opens a result",
+                        n(matches),
+                        if matches == 1 { "match" } else { "matches" },
+                        n(files),
+                        if files == 1 { "file" } else { "files" },
+                        n(searched)
+                    ),
+                    (false, true) => format!(
+                        "Cancelled: {} {} in {} {} so far",
+                        n(matches),
+                        if matches == 1 { "match" } else { "matches" },
+                        n(files),
+                        if files == 1 { "file" } else { "files" }
+                    ),
+                }
+            }
             Msg::Opening(path) if vi => format!(
                 "Đang mở {}… phím gõ được giữ lại",
                 crate::paths::display(path).display()
@@ -464,6 +534,18 @@ impl Locale {
 /// Status messages with parameters; see [`Locale::render`].
 pub enum Msg<'a> {
     Opening(&'a std::path::Path),
+    /// Find in Files still running.
+    FindFilesProgress {
+        files: usize,
+        matches: usize,
+    },
+    /// Find in Files finished (or was cancelled with partial results).
+    FindFilesDone {
+        matches: usize,
+        files: usize,
+        searched: usize,
+        cancelled: bool,
+    },
     Saving(&'a std::path::Path),
     /// A background computation; the label is a static English key.
     Working(&'a str),

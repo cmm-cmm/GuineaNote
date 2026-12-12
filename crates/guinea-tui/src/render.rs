@@ -1558,6 +1558,94 @@ mod tests {
     }
 
     #[test]
+    fn find_in_files_dialog_fits_every_size_in_both_languages() {
+        for language in [crate::i18n::Locale::En, crate::i18n::Locale::Vi] {
+            for (w, h) in [(30, 9), (50, 14), (80, 24), (120, 32)] {
+                let config = Config {
+                    language,
+                    ..Config::default()
+                };
+                let mut app = App::new(vec![], false, config);
+                app.command("find-in-files");
+                app.handle(crossterm::event::Event::Paste("needle".into()));
+                let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+                terminal.draw(|f| draw(f, &mut app)).unwrap();
+                let text = screen(&terminal).join("\n");
+                if std::env::var_os("FIND_PREVIEW").is_some() {
+                    println!("{w}x{h} {language:?}\n{text}\n");
+                }
+                assert!(text.contains("needle"), "{w}x{h} query visible\n{text}");
+                let title = if language == crate::i18n::Locale::Vi {
+                    "TÌM TRONG NHIỀU FILE"
+                } else {
+                    "FIND IN FILES"
+                };
+                if w >= 50 {
+                    assert!(text.contains(title), "{w}x{h}\n{text}");
+                    let button = if language == crate::i18n::Locale::Vi {
+                        "Tìm tất cả"
+                    } else {
+                        "Find All"
+                    };
+                    assert!(text.contains(button), "{w}x{h}\n{text}");
+                }
+                assert!(app.hits.modal_actions.iter().any(|(_, a)| *a == "files-go"));
+            }
+        }
+    }
+
+    #[test]
+    fn change_history_marks_unsaved_and_saved_lines_in_both_languages() {
+        use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+        for language in [crate::i18n::Locale::En, crate::i18n::Locale::Vi] {
+            let config = Config {
+                ansi_colors: false,
+                no_color: false,
+                language,
+                ..Config::default()
+            };
+            let mut app = App::new(vec![], false, config);
+            app.handle(Event::Paste("một\nhai\nba".into()));
+            let mut terminal = Terminal::new(TestBackend::new(60, 14)).unwrap();
+            let marker = |terminal: &Terminal<TestBackend>, app: &App, line: u16| {
+                let editor = app.hits.editor_text;
+                let cell = &terminal.backend().buffer()[(editor.x - 2, editor.y + line)];
+                (cell.symbol().to_string(), cell.fg)
+            };
+            terminal.draw(|f| draw(f, &mut app)).unwrap();
+            let theme = crate::theme::Theme::new(app.config.basic_colors);
+            // Typed into an untitled tab: every line differs from the disk.
+            assert_eq!(marker(&terminal, &app, 0), ("▌".into(), theme.warm));
+            // After a save the lines are changed since opening, but saved.
+            let active = app.active;
+            app.tabs[active].document.mark_saved();
+            terminal.draw(|f| draw(f, &mut app)).unwrap();
+            assert_eq!(marker(&terminal, &app, 2), ("┃".into(), theme.accent));
+            // Typing on line 2 makes only that line unsaved again.
+            app.handle(Event::Key(KeyEvent::new(
+                KeyCode::Char('x'),
+                KeyModifiers::NONE,
+            )));
+            terminal.draw(|f| draw(f, &mut app)).unwrap();
+            assert_eq!(marker(&terminal, &app, 2).0, "▌");
+            assert_eq!(marker(&terminal, &app, 0).0, "┃");
+            // F2 change-prev jumps to the previous changed block.
+            app.command("change-prev");
+            assert_eq!(
+                app.document().cursor_line(),
+                0,
+                "the block opened at line 0"
+            );
+            // Turned off, the separator is plain again.
+            app.config.change_history = false;
+            terminal.draw(|f| draw(f, &mut app)).unwrap();
+            assert_eq!(marker(&terminal, &app, 0).0, "│");
+            app.command("change-next");
+            assert!(app.message.contains("change_history = false"));
+        }
+    }
+
+    #[test]
     fn bookmarks_smart_highlight_and_brackets_are_painted() {
         use crossterm::event::{
             Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,

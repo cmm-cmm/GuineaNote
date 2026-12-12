@@ -1,4 +1,6 @@
 mod buffer;
+mod changes;
+pub use changes::LineChange;
 pub mod coordinates;
 mod document;
 mod editing;

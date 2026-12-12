@@ -5,6 +5,7 @@ mod config;
 mod dialogs;
 mod file_info;
 mod file_picker;
+mod find_files;
 mod i18n;
 mod input;
 mod keyboard;

@@ -238,6 +238,9 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
         .collect();
     let hits = &mut app.hits;
     match app.modal.as_mut() {
+        Some(Modal::FindFiles(form)) => {
+            find_files_dialog(frame, form, area, theme, locale, hits);
+        }
         Some(Modal::Search(search)) => {
             let body = surface(
                 frame,
@@ -1885,4 +1888,185 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
         _ => return false,
     }
     true
+}
+
+/// Find in Files: query, folder and filters, with the same option toggles as
+/// Find / Replace. Every field and toggle is clickable; Tab moves between
+/// them and Enter searches from any field.
+fn find_files_dialog(
+    frame: &mut Frame<'_>,
+    form: &mut crate::find_files::Form,
+    area: Rect,
+    theme: Theme,
+    locale: Locale,
+    hits: &mut HitRegions,
+) {
+    use crate::find_files::{BUTTON, FILTERS, FOLDER, QUERY};
+    let title = tr(
+        locale,
+        if area.width < 72 {
+            "FIND IN FILES"
+        } else {
+            "FIND IN FILES · Ctrl+F3 / Ctrl+Shift+F"
+        },
+        if area.width < 72 {
+            "TÌM TRONG NHIỀU FILE"
+        } else {
+            "TÌM TRONG NHIỀU FILE · Ctrl+F3 / Ctrl+Shift+F"
+        },
+    );
+    let body = surface(frame, area, 90, 16, title, theme, hits);
+    let compact = body.height < 12 || body.width < 60;
+    let mut y = 0;
+    if !compact {
+        let toggles = [
+            (
+                !form.options.ignore_case,
+                tr(locale, "Match case · Alt+C", "Phân biệt hoa thường · Alt+C"),
+                "files-case",
+            ),
+            (
+                form.options.whole_word,
+                tr(locale, "Whole word · Alt+W", "Khớp cả từ · Alt+W"),
+                "files-word",
+            ),
+            (form.options.regex, "Regex · Alt+R", "files-regex"),
+        ];
+        let line = row(body, 0, 1);
+        let mut x = line.x;
+        for (on, label, action) in toggles {
+            let label = format!("{} {label}", if on { "[x]" } else { "[ ]" });
+            let width =
+                (Line::from(label.as_str()).width() as u16).min(line.right().saturating_sub(x));
+            let rect = Rect::new(x, line.y, width, 1);
+            text(
+                frame,
+                rect,
+                Line::from(label),
+                fg(if on { theme.accent } else { theme.muted }),
+            );
+            hits.modal_actions.push((rect, action));
+            x = x.saturating_add(width + 3).min(line.right());
+        }
+        y = 2;
+    }
+    let fields = [
+        (QUERY, tr(locale, "Find", "Tìm"), "F › ", "files-query"),
+        (
+            FOLDER,
+            tr(locale, "In folder", "Trong thư mục"),
+            "D › ",
+            "files-folder",
+        ),
+        (
+            FILTERS,
+            tr(
+                locale,
+                "Files · *.rs *.md !target (empty: all files)",
+                "File · *.rs *.md !target (để trống: mọi file)",
+            ),
+            "* › ",
+            "files-filters",
+        ),
+    ];
+    for (index, label, short, action) in fields {
+        if !compact {
+            text(
+                frame,
+                row(body, y, 1),
+                Line::from(label),
+                bold(if index == QUERY {
+                    theme.accent
+                } else {
+                    theme.secondary
+                }),
+            );
+            y += 1;
+        }
+        let rect = row(body, y, 1);
+        let prefix = if compact { short } else { "› " };
+        let prefix_width = Line::from(prefix).width() as u16;
+        let (value, caret) =
+            form.field(index, rect.width.saturating_sub(prefix_width + 2) as usize);
+        let focused = form.focus == index;
+        text(
+            frame,
+            rect,
+            Line::from(vec![
+                Span::raw(prefix),
+                Span::styled(
+                    safe(&value),
+                    fg(theme.text).bg(if focused && form.selected(index) {
+                        theme.line
+                    } else {
+                        theme.raised
+                    }),
+                ),
+            ]),
+            fg(if focused { theme.text } else { theme.muted }).bg(theme.raised),
+        );
+        hits.modal_actions.push((rect, action));
+        if focused && rect.height > 0 && rect.width > 3 {
+            frame.set_cursor_position((
+                rect.x + (caret as u16 + prefix_width).min(rect.width - 1),
+                rect.y,
+            ));
+        }
+        y += if compact { 1 } else { 2 };
+    }
+    let status = match &form.error {
+        Some(error) => locale.message(error),
+        None => tr(
+            locale,
+            "Skips hidden, binary, non-UTF-8, >16 MiB and credential files · open tabs: as edited",
+            "Bỏ qua file ẩn, nhị phân, không UTF-8, >16 MiB, file bí mật · thẻ đang mở: theo bản đang sửa",
+        )
+        .into(),
+    };
+    let status_y = body.height.saturating_sub(if compact { 2 } else { 3 });
+    if status_y >= y || compact {
+        text(
+            frame,
+            row(body, status_y.max(y.min(body.height.saturating_sub(2))), 1),
+            Line::from(clipped(&status, body.width.saturating_sub(4) as usize)),
+            if form.error.is_some() {
+                bold(theme.warm)
+            } else {
+                fg(theme.faint)
+            },
+        );
+    }
+    let label = tr(locale, " Find All ", " Tìm tất cả ");
+    let width = Line::from(label).width() as u16;
+    let rect = Rect::new(
+        body.x + 2,
+        body.bottom().saturating_sub(1),
+        width.min(body.width.saturating_sub(4)),
+        1,
+    );
+    button(
+        frame,
+        rect,
+        label,
+        theme,
+        form.focus == BUTTON || form.focus == QUERY,
+    );
+    hits.modal_actions.push((rect, "files-go"));
+    let hint = tr(
+        locale,
+        "Enter Find all · Tab Next field · Esc Close",
+        "Enter Tìm tất cả · Tab Ô tiếp · Esc Đóng",
+    );
+    let hint_x = rect.right() + 2;
+    if hint_x < body.right() {
+        text(
+            frame,
+            Rect::new(hint_x, rect.y, body.right().saturating_sub(hint_x + 1), 1),
+            Line::from(clipped(
+                hint,
+                body.right().saturating_sub(hint_x + 1) as usize,
+            )),
+            fg(theme.muted),
+        );
+    }
 }

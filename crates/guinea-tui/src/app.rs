@@ -18,6 +18,8 @@ use crate::review::{Review, ViewMode};
 mod agent;
 #[path = "command_app.rs"]
 mod command_ui;
+#[path = "find_files_app.rs"]
+mod find_files_ui;
 #[path = "modal_app.rs"]
 mod modal_ui;
 #[path = "mouse_app.rs"]
@@ -136,6 +138,8 @@ pub struct Tab {
     /// Mark All query and options (Notepad++ Search › Mark), painted in the
     /// visible lines until cleared; it follows edits because it is a query.
     pub mark: Option<(String, guinea_core::SearchOptions)>,
+    /// Find in Files results shown by this (read-only) tab.
+    pub find: Option<Box<crate::find_files::Results>>,
 }
 
 impl Tab {
@@ -157,6 +161,7 @@ impl Tab {
             review: Review::default(),
             syntax: crate::syntax_state::SyntaxStates::default(),
             mark: None,
+            find: None,
         }
     }
     pub fn title(&self, locale: Locale) -> String {
@@ -266,6 +271,7 @@ pub enum Modal {
     FileInfo(FileInfo),
     Tabs(TabManager),
     Search(crate::search::Search),
+    FindFiles(Box<crate::find_files::Form>),
 }
 
 #[derive(Debug, Clone)]
@@ -349,6 +355,14 @@ pub struct App {
     search: String,
     replacement: String,
     search_options: guinea_core::SearchOptions,
+    /// Find in Files: the running search, its last shown progress (files,
+    /// matches), the last folder and filters, and a result waiting for its
+    /// file to open.
+    find_job: Option<crate::find_files::Job>,
+    find_progress: (usize, usize),
+    find_folder: Option<String>,
+    find_filters: String,
+    find_jump: Option<find_files_ui::Jump>,
     pending: Option<Receiver<Completed>>,
     worker: Option<thread::JoinHandle<()>>,
     queued: VecDeque<PathBuf>,
@@ -446,6 +460,11 @@ impl App {
             search: String::new(),
             replacement: String::new(),
             search_options: guinea_core::SearchOptions::default(),
+            find_job: None,
+            find_progress: (0, 0),
+            find_folder: None,
+            find_filters: String::new(),
+            find_jump: None,
             pending: None,
             worker: None,
             queued: files.into(),
@@ -477,6 +496,7 @@ impl App {
             || matches!(&self.modal, Some(Modal::FilePicker(p)) if p.busy())
             || matches!(&self.modal, Some(Modal::FileInfo(p)) if p.busy())
             || matches!(&self.modal, Some(Modal::Search(p)) if p.busy())
+            || self.find_job.is_some()
             || self.tabs[self.active]
                 .review
                 .needs_poll(self.document(), self.config.language)
@@ -721,6 +741,7 @@ impl App {
         self.poll_recovery();
         self.poll_agent();
         self.poll_search();
+        self.poll_find_files();
         if self.layout.poll(&self.tabs) {
             self.redraw = true;
             if !self.queued_moves.is_empty() && !self.caret_layout_pending() {
@@ -982,6 +1003,7 @@ impl App {
                             let index = self.active;
                             self.session_file_done(&path, Some(index));
                         }
+                        self.finish_find_jump();
                     }
                 }
             }
@@ -1260,6 +1282,8 @@ impl App {
                     picker.paste(&text);
                 } else if let Some(Modal::Tabs(manager)) = self.modal.as_mut() {
                     manager.paste(&text);
+                } else if let Some(Modal::FindFiles(form)) = self.modal.as_mut() {
+                    form.paste(&text);
                 } else if let Some(Modal::Search(search)) = self.modal.as_mut() {
                     search.paste(&text);
                     self.search = search.query.clone();
@@ -1451,6 +1475,19 @@ impl App {
         let alt = key.modifiers.contains(KeyModifiers::ALT);
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
         let review = self.reading();
+        // Esc cancels a running Find in Files (its partial results show).
+        if key.code == KeyCode::Esc && key.modifiers.is_empty() && self.cancel_find_files() {
+            return;
+        }
+        // Enter in the Find in Files results tab opens the result.
+        if key.code == KeyCode::Enter
+            && key.modifiers.is_empty()
+            && !review
+            && self.tabs[self.active].find.is_some()
+            && self.open_find_result()
+        {
+            return;
+        }
         if ctrl
             && review
             && matches!(key.code, KeyCode::Home | KeyCode::End)
@@ -2422,6 +2459,137 @@ mod tests {
             assert!(std::time::Instant::now() < deadline, "worker timed out");
             thread::sleep(std::time::Duration::from_millis(2));
         }
+    }
+
+    fn finish_find(a: &mut App) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while a.find_job.is_some() {
+            a.poll_jobs();
+            assert!(
+                std::time::Instant::now() < deadline,
+                "find in files timed out"
+            );
+            thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    #[test]
+    fn find_in_files_lists_results_by_file_and_enter_opens_the_match() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("sub")).unwrap();
+        let a_txt = dir.path().join("a.txt");
+        let b_txt = dir.path().join("sub").join("b.txt");
+        std::fs::write(&a_txt, "alpha\nneedle một\n").unwrap();
+        std::fs::write(&b_txt, "needle two\n").unwrap();
+        let mut a = App::new(vec![b_txt.clone()], false, Config::default());
+        drain_jobs(&mut a);
+        // An unsaved edit in an open tab is searched as edited.
+        a.tabs[a.active]
+            .document
+            .insert("unsaved needle\n")
+            .unwrap();
+        a.command("find-in-files");
+        let Some(Modal::FindFiles(form)) = &a.modal else {
+            panic!("Find in Files form opens");
+        };
+        assert_eq!(
+            form.fields[1],
+            crate::paths::text(&dir.path().join("sub")),
+            "active file's folder"
+        );
+        a.handle(Event::Paste("needle".into()));
+        // A folder that does not exist keeps the form open with the reason.
+        a.handle(key(KeyCode::Tab));
+        a.handle(keym(KeyCode::Char('u'), KeyModifiers::CONTROL));
+        a.handle(Event::Paste("/no/such/folder".into()));
+        a.handle(key(KeyCode::Enter));
+        assert!(
+            matches!(&a.modal, Some(Modal::FindFiles(f)) if f.error.as_deref() == Some("Folder not found"))
+        );
+        a.handle(keym(KeyCode::Char('u'), KeyModifiers::CONTROL));
+        a.handle(Event::Paste(crate::paths::text(dir.path())));
+        a.handle(key(KeyCode::Enter));
+        assert!(a.modal.is_none());
+        finish_find(&mut a);
+        let results = a.tabs[a.active]
+            .find
+            .as_deref()
+            .expect("results tab is active");
+        assert_eq!(results.outcome.matches, 3);
+        let text = a.document().text();
+        assert!(text.contains("a.txt (1)"), "{text}");
+        assert!(text.contains("b.txt (2) · open"), "{text}");
+        assert!(text.contains("1: unsaved needle"), "{text}");
+        assert!(a.document().readonly);
+        assert!(
+            a.message.starts_with("Found 3 matches in 2 files"),
+            "{}",
+            a.message
+        );
+        let results_tab = a.active;
+        // Enter on a.txt's result opens the file with the match selected.
+        let line = text
+            .lines()
+            .position(|l| l.contains("2: needle một"))
+            .unwrap();
+        let at = a.document().buffer().line_to_char(line).unwrap();
+        a.tabs[results_tab].document.select(at, at).unwrap();
+        a.handle(key(KeyCode::Enter));
+        drain_jobs(&mut a);
+        assert_eq!(a.document().path.as_deref(), Some(a_txt.as_path()));
+        assert_eq!(a.document().selected_text(), "needle");
+        assert_eq!(a.document().cursor_line(), 1);
+        // result-next goes on to b.txt, already open, and selects its match.
+        a.command("result-next");
+        assert_eq!(a.document().path.as_deref(), Some(b_txt.as_path()));
+        assert_eq!(a.document().selected_text(), "needle");
+        assert_eq!(a.document().cursor_line(), 0);
+        // A second search reuses the same results tab; Esc cancels a run.
+        let tabs = a.tabs.len();
+        a.command("find-in-files");
+        a.handle(key(KeyCode::Enter));
+        a.handle(key(KeyCode::Esc));
+        finish_find(&mut a);
+        assert_eq!(a.tabs.len(), tabs, "one results tab");
+        assert!(a.tabs[a.active].find.is_some());
+    }
+
+    #[test]
+    fn find_in_files_refuses_network_folders_and_shows_vietnamese_results() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("x.md"), "chào\n").unwrap();
+        let mut a = App::new(
+            vec![],
+            false,
+            Config {
+                language: Locale::Vi,
+                ..Config::default()
+            },
+        );
+        a.command("find-in-files");
+        a.handle(Event::Paste("chào".into()));
+        a.handle(key(KeyCode::Tab));
+        a.handle(keym(KeyCode::Char('u'), KeyModifiers::CONTROL));
+        a.handle(Event::Paste("\\\\server\\share".into()));
+        a.handle(key(KeyCode::Enter));
+        assert!(
+            matches!(&a.modal, Some(Modal::FindFiles(f)) if f.error.as_deref() == Some("Network folders are not searched"))
+        );
+        a.handle(keym(KeyCode::Char('u'), KeyModifiers::CONTROL));
+        a.handle(Event::Paste(crate::paths::text(dir.path())));
+        a.handle(key(KeyCode::Enter));
+        finish_find(&mut a);
+        assert!(
+            a.document()
+                .text()
+                .starts_with("Tìm \"chào\" · 1 kết quả trong 1 file")
+        );
+        assert!(a.tabs[a.active].title(Locale::Vi).starts_with("Tìm: chào"));
+        assert!(
+            a.message.starts_with("Tìm xong: 1 kết quả"),
+            "{}",
+            a.message
+        );
     }
 
     fn type_keys(a: &mut App, text: &str) {

@@ -27,6 +27,13 @@ errors.
 Above the default 10 MiB threshold requires explicit confirmation; this is not
 a bounded-memory large-file backend. Missing paths are created only on save.
 
+Find in Files only reads. It goes through the same strict UTF-8 check (NUL
+means binary; invalid UTF-8 is skipped, never converted), reads at most
+16 MiB per file, never follows symlinks or reparse points, skips the
+credential names the Agent policy refuses, and refuses UNC/network folders so
+a search cannot make Windows contact another machine. Tabs already open are
+searched from their in-memory snapshot instead of the disk.
+
 ## Save protocol and metadata
 
 1. Reject readonly buffers/targets, unrelated existing Save As destinations,

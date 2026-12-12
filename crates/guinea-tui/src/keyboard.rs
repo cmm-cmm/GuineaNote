@@ -38,6 +38,11 @@ Regex: ^/$ per line, $1 or ${name} in the replacement, no look-around
 Ctrl+Shift+R also replaces all where supported
 Esc close · Ctrl+Z undo in editor · Ctrl+S save
 
+FIND IN FILES — Ctrl+F3 (Ctrl+Shift+F where supported)
+Find, folder and file filters (*.rs *.md, !target excludes); Alt+C/W/R options
+Results tab grouped by file · Enter opens the result · Esc cancels a search
+F2 result-next / result-prev step through results; open tabs are searched as edited
+
 FILES AND EDITING
 Ctrl+O open (file picker) · Ctrl+S save
 Alt+S / Ctrl+Shift+S save as · Ctrl+L go to line
@@ -59,6 +64,8 @@ Ctrl+C / Ctrl+X without a selection: whole line
 Typing is one Undo step until a pause or caret move
 Ctrl+F2 bookmark · Alt+F2 / Shift+F2 next / previous bookmark
 Click a line number to toggle its bookmark
+Change history margin: amber ▌ unsaved, green ┃ saved since opening
+F2 change-next / change-prev jump between changed lines
 Selecting a word underlines its other visible occurrences
 F2 line tools: sort-lines, remove-duplicate-lines, remove-empty-lines,
   trim-trailing, reverse-lines, join-lines, tabs-to-spaces,
@@ -128,6 +135,11 @@ Regex: ^/$ theo từng dòng, $1 hoặc ${tên} trong ô thay, không hỗ trợ
 Ctrl+Shift+R cũng thay tất cả nếu terminal hỗ trợ
 Esc đóng · Ctrl+Z hoàn tác ở editor · Ctrl+S lưu
 
+TÌM TRONG NHIỀU FILE — Ctrl+F3 (Ctrl+Shift+F nếu terminal hỗ trợ)
+Nội dung, thư mục và bộ lọc file (*.rs *.md, !target để loại); Alt+C/W/R tùy chọn
+Thẻ kết quả theo từng file · Enter mở kết quả · Esc hủy lượt tìm
+F2 result-next / result-prev qua từng kết quả; thẻ đang mở được tìm theo bản đang sửa
+
 FILE VÀ SOẠN THẢO
 Ctrl+O mở (chọn file) · Ctrl+S lưu
 Alt+S / Ctrl+Shift+S lưu thành · Ctrl+L đến dòng
@@ -149,6 +161,8 @@ Ctrl+C / Ctrl+X khi không chọn: cả dòng
 Gõ liên tục là một bước hoàn tác tới khi dừng hoặc di chuyển
 Ctrl+F2 bookmark · Alt+F2 / Shift+F2 bookmark sau / trước
 Nhấp vào số dòng để bật/tắt bookmark
+Lề lịch sử thay đổi: ▌ cam là chưa lưu, ┃ xanh là đã lưu từ lúc mở
+F2 change-next / change-prev nhảy giữa các dòng đã sửa
 Chọn một từ sẽ gạch chân các chỗ trùng đang hiển thị
 Công cụ dòng trong F2: sort-lines, remove-duplicate-lines, remove-empty-lines,
   trim-trailing, reverse-lines, join-lines, tabs-to-spaces,

@@ -11,6 +11,20 @@ pub struct Policy {
     pub secrets: bool,
     denied: Vec<PathBuf>,
 }
+/// A file or folder name (lowercase) that commonly holds credentials. Agent
+/// tools refuse these without an explicit grant, and Find in Files skips them.
+pub fn secret_name(name: &str) -> bool {
+    name == ".env"
+        || name.starts_with(".env.")
+        || name == ".ssh"
+        || name == ".aws"
+        || name == ".gnupg"
+        || name.contains("credentials")
+        || name.ends_with(".pem")
+        || name.ends_with(".key")
+        || name.starts_with("id_rsa")
+        || name.starts_with("id_ed25519")
+}
 pub fn special(metadata: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -105,18 +119,7 @@ impl Policy {
                     "Windows path aliases and device names are not allowed",
                 ));
             }
-            if !self.secrets
-                && (name == ".env"
-                    || name.starts_with(".env.")
-                    || name == ".ssh"
-                    || name == ".aws"
-                    || name == ".gnupg"
-                    || name.contains("credentials")
-                    || name.ends_with(".pem")
-                    || name.ends_with(".key")
-                    || name.starts_with("id_rsa")
-                    || name.starts_with("id_ed25519"))
-            {
+            if !self.secrets && secret_name(&name) {
                 return Err(Error::new(
                     "OUT_OF_SCOPE",
                     "Sensitive paths require an explicit secret-read grant",

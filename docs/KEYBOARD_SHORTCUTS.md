@@ -55,6 +55,12 @@ chuyển, Ctrl+S lưu, Ctrl+W đóng, Ctrl+N tạo; Esc/Ctrl+P/F12 đóng danh s
 | Đến dòng[:cột grapheme], 1-based | Ctrl+L | Ctrl+G (như Notepad++) |
 | Bật/tắt bookmark dòng hiện tại | **Ctrl+F2** | Nhấp vào số dòng |
 | Bookmark sau / trước | **Alt+F2** / **Shift+F2** | F2 `bookmark-next` / `bookmark-prev` |
+| Chỗ sửa sau / trước (lề lịch sử thay đổi) | F2 `change-next` / `change-prev` | Quay vòng như bookmark |
+
+**Lề lịch sử thay đổi** (như Change History của Notepad++): trong lề số dòng,
+`▌` màu cam là dòng khác với file trên đĩa (lần lưu tới sẽ ghi), `┃` màu xanh là
+dòng đã sửa từ lúc mở và đã lưu. Undo về đúng nội dung lúc mở hoặc lúc lưu thì
+dấu biến mất. Tắt bằng `change_history = false` trong config.
 
 Công cụ dòng/chữ kiểu Notepad++ chạy từ **F2** (không gán phím để tránh xung
 đột): `sort-lines`, `sort-lines-desc`, `remove-duplicate-lines`,
@@ -102,6 +108,30 @@ còn thay đổi chưa lưu; lưu lỗi thì không đóng gì); Esc hủy việ
 
 Thứ tự Tab: **Tìm → Thay bằng → Kết quả → Trước → Sau → Go → Thay → Tất cả**.
 Ctrl+F rồi Tab cũng tới ô thay nếu terminal không truyền đúng Ctrl+H.
+
+## Tìm trong nhiều file
+
+**Ctrl+F3** (Ctrl+Shift+F nếu terminal phân biệt được; F2 `find-in-files`) mở
+bảng có ô **Tìm**, **Trong thư mục** (mặc định là thư mục của file đang mở) và
+**File** (bộ lọc như `*.rs *.md`, `!target` để loại file/thư mục; để trống là
+mọi file).
+
+| Thao tác | Phím |
+| --- | --- |
+| Qua các ô và nút Tìm tất cả | Tab / Shift+Tab, ↓ / ↑ |
+| Tìm | **Enter** ở bất kỳ ô nào |
+| Phân biệt hoa thường / khớp cả từ / regex | Alt+C / Alt+W / Alt+R |
+| Xóa ô | Ctrl+U |
+| Hủy lượt tìm đang chạy (giữ kết quả đã có) | **Esc** |
+| Mở kết quả ở dòng con trỏ trong thẻ kết quả | **Enter** |
+| Kết quả sau / trước (mở luôn) | F2 `result-next` / `result-prev` |
+
+Kết quả nằm trong một thẻ chỉ đọc, nhóm theo file, dùng lại cho mọi lượt tìm.
+File đang mở được tìm theo nội dung đang sửa (cả phần chưa lưu). Bỏ qua mục ẩn
+(tên bắt đầu bằng `.`), link, file nhị phân, file không phải UTF-8, file trên
+16 MiB và tên file chứa thông tin bí mật (`.env`, `*.pem`, `id_rsa`…); số file bị
+bỏ qua được ghi ở đầu thẻ. Tối đa 10.000 dòng kết quả và 50.000 file. Không tìm
+trong thư mục mạng (UNC).
 
 ## Không gian làm việc và xem
 

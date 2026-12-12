@@ -23,6 +23,9 @@ pub struct Config {
     pub clipboard: crate::clipboard::Mode,
     /// Wrap long lines at the editor width instead of scrolling sideways.
     pub wrap: bool,
+    /// Change history: mark lines changed since the file was opened (saved)
+    /// and lines that differ from the file on disk (unsaved) in the margin.
+    pub change_history: bool,
     /// Accepted so configs from releases with Page Map still load.
     #[serde(rename = "page_map")]
     pub _page_map: Option<bool>,
@@ -47,6 +50,7 @@ impl Default for Config {
                 .is_ok_and(|term| matches!(term.as_str(), "linux" | "vt100" | "vt102" | "ansi")),
             clipboard: crate::clipboard::Mode::from_env().unwrap_or_default(),
             wrap: false,
+            change_history: true,
             _page_map: None,
         }
     }
@@ -103,6 +107,12 @@ mod tests {
         assert_eq!(config.large_file_warning_bytes, 10 * 1024 * 1024);
         assert!(toml::from_str::<Config>("unknown_key = true").is_err());
         assert!(!config.wrap);
+        assert!(config.change_history);
+        assert!(
+            !toml::from_str::<Config>("change_history = false")
+                .unwrap()
+                .change_history
+        );
         let view: Config = toml::from_str(
             "wrap = true
 page_map = true",

@@ -713,6 +713,7 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     // job working on another tab, leaves it editable and the caret in place.
     let paused = app.input_paused();
     let tab_width = app.config.tab_width;
+    let history = app.config.change_history;
     let caret_pending = app.caret_layout_pending();
     // While the caret line is being indexed it shows as one caret-anchored
     // row, as without wrapping; wrapping resumes when the index lands.
@@ -871,23 +872,43 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         let start = window.char_start;
         let active_line = line_idx == cursor_line;
         if gutter > 0 {
-            let marker = if document.is_bookmarked(line_idx) && row == 0 {
-                "◆"
+            // Change history (Notepad++): amber differs from the file on
+            // disk, green was changed since opening and is saved. The bar
+            // replaces the separator, on every wrapped row of the line.
+            let change = if history {
+                document.line_change(line_idx)
             } else {
-                "│"
+                None
+            };
+            let bookmarked = document.is_bookmarked(line_idx) && row == 0;
+            let marker = match (bookmarked, change) {
+                (true, _) => "◆",
+                (false, Some(guinea_core::LineChange::Unsaved)) => "▌",
+                (false, Some(guinea_core::LineChange::Saved)) => "┃",
+                (false, None) => "│",
+            };
+            let number_style = text_style(if active_line {
+                theme.accent
+            } else {
+                theme.faint
+            });
+            let marker_style = match change {
+                Some(guinea_core::LineChange::Unsaved) => text_style(theme.warm),
+                Some(guinea_core::LineChange::Saved) => text_style(theme.accent),
+                None => number_style,
             };
             // Wrapped continuation rows leave the number blank.
-            let label = if row == 0 {
-                format!("{:>digits$} {marker} ", line_idx + 1, digits = gutter - 3)
+            let number = if row == 0 {
+                format!("{:>digits$} ", line_idx + 1, digits = gutter - 3)
             } else {
-                format!("{:>digits$} {marker} ", "", digits = gutter - 3)
+                format!("{:>digits$} ", "", digits = gutter - 3)
             };
             frame.render_widget(
-                Paragraph::new(label).style(text_style(if active_line {
-                    theme.accent
-                } else {
-                    theme.faint
-                })),
+                Paragraph::new(Line::from(vec![
+                    Span::styled(number, number_style),
+                    Span::styled(marker, marker_style),
+                    Span::styled(" ", number_style),
+                ])),
                 Rect::new(body.x, body.y + offset, gutter as u16, 1),
             );
         }

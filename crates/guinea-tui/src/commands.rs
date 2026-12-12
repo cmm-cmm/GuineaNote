@@ -176,6 +176,30 @@ pub const COMMANDS: &[Command] = &[
         [key(Char('h'), CTRL, "Ctrl+H"),]
     ),
     command!(
+        "find-in-files",
+        "Find in Files (folder, filters, results tab)",
+        "Tìm trong nhiều file (thư mục, bộ lọc, thẻ kết quả)",
+        Global,
+        [
+            key(F(3), CTRL, "Ctrl+F3"),
+            key(Char('f'), CTRL_SHIFT, "Ctrl+Shift+F"),
+        ]
+    ),
+    command!(
+        "result-next",
+        "Next Find in Files result",
+        "Kết quả tìm trong nhiều file tiếp theo",
+        Global,
+        []
+    ),
+    command!(
+        "result-prev",
+        "Previous Find in Files result",
+        "Kết quả tìm trong nhiều file trước",
+        Global,
+        []
+    ),
+    command!(
         "find-next",
         "Find next match",
         "Tìm kết quả tiếp theo",
@@ -327,6 +351,21 @@ pub const COMMANDS: &[Command] = &[
         "Bookmark trước",
         Editor,
         [key(F(2), SHIFT, "Shift+F2")]
+    ),
+    // Change history (Notepad++ Search › Change History).
+    command!(
+        "change-next",
+        "Next change (change history margin)",
+        "Chỗ sửa tiếp theo (lề lịch sử thay đổi)",
+        Editor,
+        []
+    ),
+    command!(
+        "change-prev",
+        "Previous change (change history margin)",
+        "Chỗ sửa trước (lề lịch sử thay đổi)",
+        Editor,
+        []
     ),
     command!(
         "bookmark-copy",

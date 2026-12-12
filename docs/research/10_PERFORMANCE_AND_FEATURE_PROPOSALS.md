@@ -22,7 +22,9 @@ not re-measured.
 | N1, N3 | **Implemented 12/12** (PR #8 into `dev`): F2 `eol-lf` / `eol-crlf`; `reverse-lines`, `join-lines`, `tabs-to-spaces`, `leading-spaces-to-tabs` |
 | N2 | **Implemented 12/12** (PR #8): Ctrl+R in Open and F2 `open-recent`; `recent.toml` beside the session |
 | Review | **Implemented 12/12** (PR #8): data grid for CSV/TSV, raw text (F2 `review-table`) and the `v` grid of JSON/XML/YAML/TOML; Markdown table alignment |
-| N4–N10 | Proposed features, below |
+| N4 | **Implemented 12/12** (PR #8): change history margin (amber unsaved, green saved), F2 `change-next` / `change-prev`, `change_history` config |
+| N5 | **Implemented 12/12** (PR #8): Find in Files (Ctrl+F3 / Ctrl+Shift+F), results tab, Enter opens at the match; supersedes the 12/11 removal of project search |
+| N6–N10 | Proposed features, below |
 
 ## 1. Findings
 

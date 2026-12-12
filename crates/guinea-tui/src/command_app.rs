@@ -420,6 +420,17 @@ impl App {
                     self.message = "No bookmarks".into();
                 }
             }
+            "find-in-files" => self.open_find_files(),
+            "result-next" | "result-prev" => self.step_find_result(command == "result-next"),
+            "change-next" | "change-prev" => {
+                if !self.config.change_history {
+                    self.message = "Change history is off (change_history = false)".into();
+                } else if self.document_mut().goto_change(command == "change-next") {
+                    self.tabs[self.active].follow_cursor = true;
+                } else {
+                    self.message = "No changes since the file was opened".into();
+                }
+            }
             "bookmark-copy" => {
                 let text = self.document().bookmarked_text();
                 if text.is_empty() {

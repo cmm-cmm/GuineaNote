@@ -6,6 +6,7 @@ impl App {
         let modal = self.modal.take().expect("modal exists");
         match modal {
             Modal::Search(search) => self.search_key(search, key),
+            Modal::FindFiles(form) => self.find_files_key(form, key),
             Modal::Tabs(mut manager) => {
                 let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
                 match key.code {

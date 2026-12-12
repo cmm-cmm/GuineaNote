@@ -17,6 +17,11 @@ clipboard = "auto"
 # Wrap long lines at the editor width (Alt+Z toggles; remembered in view.toml).
 wrap = false
 
+# Change history margin: amber marks lines that differ from the file on disk,
+# green marks lines changed since opening that are already saved
+# (F2 next-change / previous-change jump between them).
+change_history = true
+
 # Private periodic draft checkpoints; source files still save explicitly.
 recovery = true
 # Reopen the last session's files, carets and active tab when `guinea` is run

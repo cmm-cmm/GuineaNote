@@ -102,6 +102,21 @@ merged into one Undo step by typing coalescing.
   edit, Undo and Redo; deleting a bookmarked line removes its bookmark. F2
   `bookmark-copy` copies the bookmarked lines, `bookmark-remove-lines` deletes
   them as one Undo step and `bookmark-clear` clears them. Bookmarks are not saved.
+- **Change history (Notepad++ 8.5 Change History):** the line-number margin
+  marks lines whose text differs from the file on disk with an amber `▌`
+  (they are what the next save writes) and lines changed since the file was
+  opened but already saved with a green `┃`; a bookmark `◆` takes the place
+  of either. Marks follow every edit, Undo/Redo, save and background save;
+  Undo back to the text as opened (or as last saved) clears the matching
+  marks. Each document keeps two trackers (since open, since save) holding
+  the baseline text (shared with the rope, O(1)) and sorted line hunks; an
+  edit merges the hunks it touches, trims equal lines at both ends and
+  splits what is left with a bounded line diff (≤20,000 lines, ≤4 MiB, edit
+  distance ≤512), so Replace All marks only the lines it changed. Beyond
+  20,000 hunks, or when a baseline of 16 MiB or more is replaced almost
+  whole, the tracker falls back to "every line changed". F2 `change-next` /
+  `change-prev` jump between changed blocks (wrapping). `change_history =
+  false` hides the marks.
 - **Mark (Notepad++ Search › Mark All, F2):** `mark-all` marks every occurrence
   of the selection (one line, up to 1024 scalars), else the word at or just
   before the caret (UAX #29 word, so NFD letters count), else the Find query,
@@ -194,8 +209,24 @@ require reload (with confirmation), a different save path, or cancel.
 each action's keys and, when unavailable, the reason. It is the fallback for
 every key a terminal intercepts; see KEYBOARD_SHORTCUTS.md.
 Folder features were removed on 12/11/2026: there is no directory tree, open
-folder, project search or folder argument (`guinea <folder>` exits with a
-message before touching the terminal). No arguments show the welcome screen;
+folder or folder argument (`guinea <folder>` exits with a message before
+touching the terminal). Project search came back on 12/12/2026 at the
+owner's request as **Find in Files** (Ctrl+F3, also Ctrl+Shift+F where the
+terminal sends it; F2 `find-in-files`): a form with the text (prefilled from
+a one-line selection or the last search), the folder (default: the active
+file's folder, else the last one, else the working directory) and file
+filters (`*.rs *.md`; `!target` excludes files or folders), with Alt+C/W/R.
+A worker walks the folder in name order (files before subfolders) under the
+shared CPU permit. It skips hidden entries, symlinks and reparse points,
+credential names the Agent refuses (`.env`, `*.pem`, `id_rsa`…), files over
+16 MiB, binary (NUL) and non-UTF-8 files, counting each kind; tabs already
+open are searched as edited. UNC/network folders are refused. It stops at
+10,000 matching lines or 50,000 files; Esc cancels and keeps the partial
+results. Results open in one reused read-only tab grouped by file (one line
+per matching line, with its count); Enter on a result line opens or switches
+to the file and selects the match, re-finding it on that line if the text
+changed since the search. F2 `result-next` / `result-prev` step through
+results from any tab. No arguments show the welcome screen;
 Ctrl+O opens the file picker, and typing a folder path in the F2 `open-path`
 prompt opens the picker in that folder. In the picker, Ctrl+R switches to the
 last 20 files opened or saved (F2 `open-recent` opens that list directly):

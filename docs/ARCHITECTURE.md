@@ -45,6 +45,14 @@ plus 4096 bytes per transaction. The nearest transaction is retained even if it
 alone exceeds the budget. This accounting is conservative policy, not an RSS
 bound. Oldest history is trimmed with feedback; F9 reports counts/charge/trimming.
 
+Change history: each Document holds two `changes::Tracker`s (since open,
+since save). A tracker keeps the baseline buffer (a rope clone, sharing
+nodes) and sorted line hunks; every committed edit, Undo and Redo passes the
+old and new buffers with the scalar range, and the tracker merges touched
+hunks, shifts later ones, trims equal lines and splits the rest with a
+bounded Myers line diff. Reaching the opened or saved content token resets
+the matching tracker, so the margin needs no full-document comparison.
+
 ## Viewport and scheduling
 
 The editor frame records every text row it draws (`HitRegions::rows`: line,
@@ -135,9 +143,14 @@ review views while other tabs stay editable. Recovery provenance is retained
 separately from save destinations, including across repeated crashes; Agent tab
 listing and snapshots enforce workspace/secret policy on that provenance.
 
-The directory explorer, folder workspaces and project file/content search were
-removed on 12/11/2026 (folder arguments are rejected before the terminal
-starts; the Ctrl+O file picker remains). Mouse actions publish hit rectangles;
+The directory explorer and folder workspaces were removed on 12/11/2026
+(folder arguments are rejected before the terminal starts; the Ctrl+O file
+picker remains). Find in Files (12/12/2026) runs one worker job
+(`find_files::Job`) that takes the shared CPU permit, reads files with the
+strict loader limits or the open tabs' `ContentSnapshot`s, reports progress
+through atomics and returns an outcome the UI turns into a read-only results
+tab; opening a result goes through the normal open path and re-checks the
+match on arrival. Mouse actions publish hit rectangles;
 every main-window action and dialog button is checked by a test to map to a
 handled command, and on-screen key labels are generated from the keymap;
 keyboard alternatives remain. Unix uses Crossterm input; the existing safe Windows

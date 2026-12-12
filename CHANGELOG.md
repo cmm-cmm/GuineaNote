@@ -21,6 +21,23 @@ released.
   files with `page_map` still load.
 
 ### Added
+- Change history margin (Notepad++ Change History). Lines that differ from the
+  file on disk are marked with an amber `▌` in the line-number margin, and
+  lines changed since opening that are already saved with a green `┃`. Marks
+  follow edits, Undo/Redo, saves and background saves; Undo back to the opened
+  or saved text clears them, and Replace All or worker tools mark only the
+  lines that changed. F2 `change-next` / `change-prev` jump between changes.
+  `change_history = false` turns it off. Memory and comparison work are
+  bounded: a large file replaced as a whole is marked as all changed.
+- Find in Files (Ctrl+F3, also Ctrl+Shift+F where the terminal sends it; F2
+  `find-in-files`): search a folder with Match case / Whole word / Regex and
+  file filters (`*.rs *.md`, `!target` excludes). Results open in one
+  read-only tab grouped by file; Enter opens the result at its match, and F2
+  `result-next` / `result-prev` step through them. Open tabs are searched as
+  edited. Hidden entries, links, binary, non-UTF-8, over-16 MiB and credential
+  files are skipped and counted; network folders are refused. The search runs
+  on a worker, Esc cancels it with partial results, and it stops at 10,000
+  lines or 50,000 files.
 - Data grid review for tables. CSV/TSV (also `.psv`, `.ssv`, `.dsv`, `.tab`)
   open as an interactive grid: the separator (`,` `;` Tab `|`) and the header
   row are detected (`h` toggles it), the header and column types stay on

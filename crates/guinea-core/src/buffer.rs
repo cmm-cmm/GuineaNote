@@ -196,6 +196,10 @@ impl RopeyBuffer {
     pub(crate) fn content_snapshot(&self) -> ContentSnapshot {
         ContentSnapshot(self.clone())
     }
+    /// The rope itself, for crate-internal comparisons (change history).
+    pub(crate) fn rope(&self) -> &Rope {
+        &self.0
+    }
 
     fn check(&self, range: &Range<usize>) -> Result<(), EditError> {
         if range.start > range.end || range.end > self.len_chars() {

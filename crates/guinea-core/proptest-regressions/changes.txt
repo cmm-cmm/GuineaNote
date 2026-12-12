@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 4cff9a42f55acc6f25f1b356bcba6e5b9d020c183e01624bdb5dcec074803488 # shrinks to base = "a\n\n\n\naa\na\na\na\nba\na\n", edits = [(0, 0, "a\n"), (41, 0, "\na")]
+cc 4f948bb421da4c62990835f96befbd62325d65a0a30dd973c4a4a5b0047a76c9 # shrinks to base = "\n\n\n\n\n\naa\na\n\naa\n", edits = [(20, 1, "\n\n\n"), (18, 2, "")]
+cc f32e06e87e4333343af8e41c9f935e6adb6bcbedcf8548fa453647df7f10c921 # shrinks to base = "\na\n\n\naa\n\na\na\n\n\na\n\nb\na\n\naaaaa\na\na\n", edits = [(34, 0, "\n\n\n"), (0, 5, "a"), (33, 5, "\na"), (41, 1, "aa\naaa"), (24, 1, "a\na"), (55, 5, "\nb")]
