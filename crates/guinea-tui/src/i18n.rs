@@ -142,6 +142,10 @@ impl Locale {
                 "File đã đổi từ lúc tìm; đã chuyển tới dòng đó"
             }
             "No changes since the file was opened" => "Chưa có chỗ sửa nào từ lúc mở file",
+            "Type the start of a word, then Ctrl+Space" => "Gõ phần đầu của từ rồi bấm Ctrl+Space",
+            "Word completion failed" => "Không gợi ý được từ",
+            "The text changed; word completion closed" => "Văn bản đã đổi; đã đóng gợi ý từ",
+            "Collecting words…" => "Đang gom từ…",
             "Change history is off (change_history = false)" => {
                 "Lề lịch sử thay đổi đang tắt (change_history = false)"
             }

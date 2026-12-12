@@ -1646,6 +1646,74 @@ mod tests {
     }
 
     #[test]
+    fn word_completion_popup_fits_beside_the_caret_at_every_size_in_both_languages() {
+        use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+        for language in [crate::i18n::Locale::En, crate::i18n::Locale::Vi] {
+            for (width, height, bottom) in [
+                (30, 9, false),
+                (50, 14, true),
+                (80, 24, false),
+                (120, 32, true),
+            ] {
+                let config = Config {
+                    ansi_colors: false,
+                    no_color: false,
+                    language,
+                    ..Config::default()
+                };
+                let mut app = App::new(vec![], false, config);
+                let mut text = String::from("tiếng_việt tiếp_tục tiết_kiệm\n");
+                if bottom {
+                    text.push_str(&"filler\n".repeat(60));
+                }
+                text.push_str("ti");
+                app.handle(Event::Paste(text));
+                let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+                terminal.draw(|f| draw(f, &mut app)).unwrap();
+                app.handle(Event::Key(KeyEvent::new(
+                    KeyCode::Char(' '),
+                    KeyModifiers::CONTROL,
+                )));
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                while app.completion.as_ref().is_some_and(|p| p.job.is_some()) {
+                    app.poll_jobs();
+                    assert!(std::time::Instant::now() < deadline);
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                terminal.draw(|f| draw(f, &mut app)).unwrap();
+                let buffer = terminal.backend().buffer().clone();
+                let body = app.hits.editor;
+                let rows: Vec<String> = (0..height)
+                    .map(|y| (0..width).map(|x| buffer[(x, y)].symbol()).collect())
+                    .collect();
+                if std::env::var_os("COMPLETE_PREVIEW").is_some() {
+                    eprintln!("{language:?} {width}x{height}\n{}", rows.join("\n"));
+                }
+                let found = rows
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, row)| row.contains("tiếp_tục") && row.contains('│'))
+                    .map(|(y, _)| y as u16)
+                    .collect::<Vec<_>>();
+                assert!(
+                    !found.is_empty(),
+                    "{language:?} {width}x{height}: popup shows"
+                );
+                let caret_y =
+                    body.y + (app.document().cursor_line() - app.tabs[app.active].top) as u16;
+                for y in found {
+                    assert_ne!(y, caret_y, "the caret line stays visible");
+                }
+                assert!(
+                    rows.iter().any(|row| row.contains("/3")),
+                    "{language:?} {width}x{height}: count"
+                );
+                let _ = bottom;
+            }
+        }
+    }
+
+    #[test]
     fn bookmarks_smart_highlight_and_brackets_are_painted() {
         use crossterm::event::{
             Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,

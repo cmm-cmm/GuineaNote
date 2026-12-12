@@ -459,6 +459,131 @@ fn tabs(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
 
 /// File path and context drawn into the top border of the editor or review
 /// panel (after its title), instead of a separate row above it.
+/// The word completion list under the word being completed, or above it
+/// when there is more room there. It may cover the frame around the editor.
+fn completion_popup(
+    frame: &mut Frame<'_>,
+    popup: Option<&crate::complete::Popup>,
+    locale: Locale,
+    caret: (u16, u16),
+    bounds: Rect,
+    theme: Theme,
+) {
+    use crate::complete::SHOWN;
+    let Some(popup) = popup else {
+        return;
+    };
+    let waiting = popup.job.is_some();
+    let below_room = bounds.bottom().saturating_sub(caret.1 + 1) as usize;
+    let above_room = caret.1.saturating_sub(bounds.y) as usize;
+    let wanted = if waiting {
+        1
+    } else {
+        popup.items.len().clamp(1, SHOWN)
+    } + 2;
+    let (below, room) = if below_room >= wanted || below_room >= above_room {
+        (true, below_room)
+    } else {
+        (false, above_room)
+    };
+    if room < 3 || bounds.width < 8 {
+        return;
+    }
+    let height = wanted.min(room);
+    let visible = height - 2;
+    // Keep the selection inside the rows that fit.
+    let top = if popup.selected < popup.top {
+        popup.selected
+    } else if popup.selected >= popup.top + visible {
+        popup.selected + 1 - visible
+    } else {
+        popup.top
+    };
+    let rows: Vec<&str> = if waiting {
+        Vec::new()
+    } else {
+        popup
+            .items
+            .iter()
+            .skip(top)
+            .take(visible)
+            .map(String::as_str)
+            .collect()
+    };
+    let wait = locale.tr("Collecting words…");
+    let count = format!(" {}/{} ", popup.selected + 1, popup.items.len());
+    let widest = rows
+        .iter()
+        .map(|row| Line::from(*row).width())
+        .max()
+        .unwrap_or_else(|| Line::from(wait.as_ref()).width());
+    let max_width = (bounds.width as usize).min(42);
+    let width = (widest + 4).max(count.len() + 2).max(12).min(max_width) as u16;
+    // Align the list with the start of the word when it fits.
+    let prefix_cells = Line::from(popup.prefix.as_str()).width() as u16;
+    let x = caret
+        .0
+        .saturating_sub(prefix_cells + 1)
+        .max(bounds.x)
+        .min(bounds.right().saturating_sub(width));
+    let y = if below {
+        caret.1 + 1
+    } else {
+        caret.1 - height as u16
+    };
+    let area = Rect::new(x, y, width, height as u16);
+    frame.render_widget(ratatui::widgets::Clear, area);
+    let mut block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(text_style(theme.accent))
+        .style(Style::default().bg(theme.raised).fg(theme.text));
+    if !waiting {
+        block = block.title_bottom(Line::from(count).alignment(Alignment::Right));
+    }
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let text_width = inner.width.saturating_sub(2) as usize;
+    if waiting {
+        frame.render_widget(
+            Paragraph::new(format!(" {}", clipped(&wait, text_width)))
+                .style(text_style(theme.muted)),
+            Rect::new(inner.x, inner.y, inner.width, 1),
+        );
+        return;
+    }
+    for (offset, word) in rows.iter().enumerate() {
+        let selected = top + offset == popup.selected;
+        let shown = clipped(word, text_width);
+        let split = popup.prefix.chars().count().min(shown.chars().count());
+        let byte = shown
+            .char_indices()
+            .nth(split)
+            .map_or(shown.len(), |(i, _)| i);
+        let (head, tail) = shown.split_at(byte);
+        let row = Rect::new(inner.x, inner.y + offset as u16, inner.width, 1);
+        let line = if selected {
+            frame.render_widget(
+                Paragraph::new("").style(Style::default().bg(theme.accent)),
+                row,
+            );
+            Line::from(format!(" {shown}")).style(
+                Style::default()
+                    .bg(theme.accent)
+                    .fg(theme.canvas)
+                    .add_modifier(Modifier::BOLD),
+            )
+        } else {
+            Line::from(vec![
+                Span::raw(" "),
+                Span::styled(head.to_string(), bold(theme.accent)),
+                Span::styled(tail.to_string(), text_style(theme.text)),
+            ])
+        };
+        frame.render_widget(Paragraph::new(line), row);
+    }
+}
+
 fn border_info(frame: &mut Frame<'_>, app: &App, area: Rect, title: &str, theme: Theme) {
     if area.width < 20 || app.welcome() {
         return;
@@ -1004,7 +1129,9 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         && !paused
         && let Some((offset, column)) = caret_at
     {
-        frame.set_cursor_position((body.x + gutter as u16 + column as u16, body.y + offset));
+        let x = body.x + gutter as u16 + column as u16;
+        frame.set_cursor_position((x, body.y + offset));
+        app.hits.caret = Some((x, body.y + offset));
     }
     // Vertical scrollbar on the right border: the visible lines among all.
     let visible = lines_shown.max(1);
@@ -1543,5 +1670,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
     );
     editor(frame, app, workspace, theme);
     status(frame, app, &areas[3..], theme);
+    if let Some(caret) = app.hits.caret {
+        completion_popup(frame, app.completion.as_ref(), locale, caret, area, theme);
+    }
     crate::dialogs::draw(frame, app, area, theme);
 }

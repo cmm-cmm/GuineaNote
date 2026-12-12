@@ -18,6 +18,8 @@ use crate::review::{Review, ViewMode};
 mod agent;
 #[path = "command_app.rs"]
 mod command_ui;
+#[path = "complete_app.rs"]
+mod complete_ui;
 #[path = "find_files_app.rs"]
 mod find_files_ui;
 #[path = "modal_app.rs"]
@@ -102,6 +104,8 @@ pub struct HitRegions {
     pub actions: Vec<(Rect, &'static str)>,
     pub editor: Rect,
     pub editor_text: Rect,
+    /// Where the editor caret was drawn (for the completion popup).
+    pub caret: Option<(u16, u16)>,
     pub review: Rect,
     pub modal_actions: Vec<(Rect, &'static str)>,
     pub modal: Rect,
@@ -363,6 +367,9 @@ pub struct App {
     find_folder: Option<String>,
     find_filters: String,
     find_jump: Option<find_files_ui::Jump>,
+    /// Word completion popup and the word indexes of open documents.
+    pub(crate) completion: Option<crate::complete::Popup>,
+    word_indexes: complete_ui::WordIndexes,
     pending: Option<Receiver<Completed>>,
     worker: Option<thread::JoinHandle<()>>,
     queued: VecDeque<PathBuf>,
@@ -465,6 +472,8 @@ impl App {
             find_folder: None,
             find_filters: String::new(),
             find_jump: None,
+            completion: None,
+            word_indexes: Default::default(),
             pending: None,
             worker: None,
             queued: files.into(),
@@ -497,6 +506,7 @@ impl App {
             || matches!(&self.modal, Some(Modal::FileInfo(p)) if p.busy())
             || matches!(&self.modal, Some(Modal::Search(p)) if p.busy())
             || self.find_job.is_some()
+            || self.completion.as_ref().is_some_and(|p| p.job.is_some())
             || self.tabs[self.active]
                 .review
                 .needs_poll(self.document(), self.config.language)
@@ -742,6 +752,7 @@ impl App {
         self.poll_agent();
         self.poll_search();
         self.poll_find_files();
+        self.poll_completion();
         if self.layout.poll(&self.tabs) {
             self.redraw = true;
             if !self.queued_moves.is_empty() && !self.caret_layout_pending() {
@@ -1138,6 +1149,7 @@ impl App {
             }
         }
         self.handle_now(event);
+        self.refresh_completion();
     }
 
     /// Edits pause only in the tab a job works on (and its review tabs);
@@ -1475,6 +1487,10 @@ impl App {
         let alt = key.modifiers.contains(KeyModifiers::ALT);
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
         let review = self.reading();
+        // The completion popup takes its keys first.
+        if !review && self.completion.is_some() && self.completion_key(key) {
+            return;
+        }
         // Esc cancels a running Find in Files (its partial results show).
         if key.code == KeyCode::Esc && key.modifiers.is_empty() && self.cancel_find_files() {
             return;
@@ -2471,6 +2487,85 @@ mod tests {
             );
             thread::sleep(std::time::Duration::from_millis(2));
         }
+    }
+
+    fn finish_completion(a: &mut App) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while a.completion.as_ref().is_some_and(|p| p.job.is_some()) {
+            a.poll_jobs();
+            assert!(std::time::Instant::now() < deadline, "word index timed out");
+            thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn word_completion_offers_words_from_open_tabs_and_inserts_one_undo_step() {
+        let ctrl_space = || keym(KeyCode::Char(' '), KeyModifiers::CONTROL);
+        let mut a = App::new(Vec::new(), false, Config::default());
+        drain_jobs(&mut a);
+        a.tabs[a.active]
+            .document
+            .insert("configuration config_value\n")
+            .unwrap();
+        a.command("new");
+        a.tabs[a.active].document.insert("let x = ").unwrap();
+        a.handle(ctrl_space());
+        assert!(a.completion.is_none());
+        assert_eq!(a.message, "Type the start of a word, then Ctrl+Space");
+        for c in "co".chars() {
+            a.handle(key(KeyCode::Char(c)));
+        }
+        a.handle(ctrl_space());
+        finish_completion(&mut a);
+        let items = |a: &App| a.completion.as_ref().map(|p| p.items.clone());
+        // Equal counts: the shorter word first.
+        assert_eq!(
+            items(&a).unwrap(),
+            ["config_value", "configuration"],
+            "words of the other tab"
+        );
+        // Typing narrows the list without rebuilding the index.
+        for c in "nfigu".chars() {
+            a.handle(key(KeyCode::Char(c)));
+        }
+        assert_eq!(items(&a).unwrap(), ["configuration"]);
+        a.handle(key(KeyCode::Backspace));
+        assert_eq!(items(&a).unwrap(), ["config_value", "configuration"]);
+        a.handle(key(KeyCode::Down));
+        a.handle(key(KeyCode::Enter));
+        assert!(a.completion.is_none());
+        assert_eq!(a.document().text(), "let x = configuration");
+        // The completion is its own Undo step.
+        a.command("undo");
+        assert_eq!(a.document().text(), "let x = config");
+        // Esc closes without a change; moving the caret closes too.
+        a.handle(ctrl_space());
+        finish_completion(&mut a);
+        assert!(a.completion.is_some());
+        a.handle(key(KeyCode::Esc));
+        assert!(a.completion.is_none());
+        assert_eq!(a.document().text(), "let x = config");
+        a.handle(ctrl_space());
+        finish_completion(&mut a);
+        a.handle(key(KeyCode::Left));
+        assert!(a.completion.is_none());
+        // Switching tabs closes the popup; no word, no popup.
+        a.handle(key(KeyCode::End));
+        a.handle(ctrl_space());
+        assert!(a.completion.is_some());
+        a.handle(key(KeyCode::F(6)));
+        assert!(a.completion.is_none());
+        a.command("next");
+        a.handle(Event::Paste(" zq".into()));
+        a.handle(ctrl_space());
+        finish_completion(&mut a);
+        assert!(a.completion.is_none());
+        assert_eq!(a.message, "No word starts with \"zq\"");
+        // Read-only documents offer no completion.
+        a.tabs[a.active].document.readonly = true;
+        a.command("complete-word");
+        assert!(a.completion.is_none());
+        assert_eq!(a.message, "Document is read-only");
     }
 
     #[test]

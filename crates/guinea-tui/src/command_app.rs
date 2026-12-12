@@ -48,6 +48,7 @@ impl App {
             "outdent",
             "delete-word-left",
             "delete-word-right",
+            "complete-word",
         ];
         const REVIEW_BLOCKED: &[&str] = &[
             "mark-all",
@@ -69,6 +70,7 @@ impl App {
             "outdent",
             "delete-word-left",
             "delete-word-right",
+            "complete-word",
         ];
         const BUSY_BLOCKED: &[&str] = &[
             "mark-bookmark",
@@ -94,6 +96,7 @@ impl App {
             "outdent",
             "delete-word-left",
             "delete-word-right",
+            "complete-word",
         ];
         let tab = &self.tabs[self.active];
         if (command == "quit" && !self.agent_leases.is_empty())
@@ -421,6 +424,7 @@ impl App {
                 }
             }
             "find-in-files" => self.open_find_files(),
+            "complete-word" => self.complete_word(),
             "result-next" | "result-prev" => self.step_find_result(command == "result-next"),
             "change-next" | "change-prev" => {
                 if !self.config.change_history {

@@ -280,6 +280,8 @@ impl WindowsKeys {
             0x28 => KeyCode::Down,
             0x2d => KeyCode::Insert,
             0x2e => KeyCode::Delete,
+            // Ctrl+Space may arrive without a character (word completion).
+            0x20 if unit == 0 => KeyCode::Char(' '),
             vk @ 0x70..=0x87 => KeyCode::F((vk - 0x70 + 1) as u8),
             vk @ 0x41..=0x5a
                 if (modifiers.contains(KeyModifiers::CONTROL)

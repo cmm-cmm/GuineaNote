@@ -641,6 +641,15 @@ pub const COMMANDS: &[Command] = &[
             key(Char('d'), ALT, "Alt+D"),
         ]
     ),
+    // Word completion (Notepad++ Auto-Completion › Word Completion). Ctrl+Space
+    // arrives as NUL, which every terminal sends; F2 is the fallback.
+    command!(
+        "complete-word",
+        "Complete the word at the caret from open tabs",
+        "Gợi ý từ cho từ tại con trỏ, lấy từ các thẻ đang mở",
+        Editor,
+        [key(Char(' '), CTRL, "Ctrl+Space")]
+    ),
 ];
 
 /// Commands kept for compatibility with earlier F2 names; not listed.
