@@ -329,6 +329,9 @@ impl Locale {
                 "Dữ liệu chưa hợp lệ · sửa nguồn để cập nhật bản xem"
             }
             "Updating review…" => "Đang cập nhật bản xem…",
+            "Source is unchanged; fix the marked line to refresh the review." => {
+                "Nguồn không đổi; sửa dòng được đánh dấu để cập nhật bản xem."
+            }
             "Arrows Cell · s Sort · / Filter · Enter Row · Esc Source" => {
                 "Mũi tên Ô · s Sắp xếp · / Lọc · Enter Dòng · Esc Nguồn"
             }

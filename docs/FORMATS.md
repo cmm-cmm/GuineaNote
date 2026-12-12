@@ -11,20 +11,63 @@ precedence, and `--language vi` / `--language en` overrides both.
 | Format | Detection | Review |
 | --- | --- | --- |
 | Markdown | md, markdown, mdown | Contents navigation, heading cards, reading/task/media statistics, callouts, numbered code cards, aligned tables, links and footnotes, offline local image previews (PNG/JPEG/GIF/WebP/BMP half-block truecolor + monochrome fallback, basic local SVG) and rendered diagrams (Mermaid flowchart/sequence/state/pie/class/ER, Graphviz DOT, ASCII/box art) |
-| JSON | json | Summary stats (type, nodes, depth), colorized formatted view, visual tree view (`v`), data grid (`v`: the root array or the largest record array, nested objects flattened to `a.b` columns, or key/value/type rows) and navigable structure outline (`Alt+M` / `Tab`); invalid JSON reports an error |
+| JSON | json, geojson, topojson, webmanifest, har, jsonld | Summary stats (type, nodes, depth), colorized formatted view, visual tree view (`v`), data grid (`v`: the root array or the largest record array, nested objects flattened to `a.b` columns, or key/value/type rows) and navigable structure outline (`Alt+M` / `Tab`); invalid JSON reports an error |
 | JSON5 / JSONC | json5, jsonc | Formatted JSON5, comments/trailing commas/unquoted keys/hex/NaN/Infinity accepted; JSONC uses the JSON5 superset |
 | JSON Lines | jsonl, ndjson | Each nonempty physical line is parsed as a separate JSON record; record number on errors; formatted, tree and data grid (`v`) views plus record outline |
-| XML | xml, svg, xsd, xsl | Summary stats (root, elements, attributes, depth, namespaces), colorized tag/attribute structure view, compact data tree view (`v`), data grid (`v`: the most repeated element with attributes or children; `@attr`, `child` and `child/sub` columns) and navigable element outline (`Alt+M` / `Tab`); checks matching end tags, attributes and one complete root |
+| XML | xml, svg, xsd, xsl, xslt, xaml, csproj/vbproj/fsproj/vcxproj/proj, props, targets, resx, nuspec, plist, kml, gpx, rss, atom, wsdl, xlf/xliff, xhtml; a leading `<?xml` declaration in a generic or extensionless file | Summary stats (root, elements, attributes, depth, namespaces), colorized tag/attribute structure view, compact data tree view (`v`), data grid (`v`: the most repeated element with attributes or children; `@attr`, `child` and `child/sub` columns) and navigable element outline (`Alt+M` / `Tab`); checks matching end tags, attributes and one complete root |
 | CSV / TSV | csv, psv, ssv, dsv, scsv / tsv, tab | Interactive data grid: separator detected (`,` `;` Tab `\|`; decimal commas in `;` files), header row detected (`h` toggles), sticky header with inferred column types (`int`/`num`/`bool`/`date`/`text`), cell cursor, sort (`s`), filter (`/`), record panel with column statistics (Enter), copy (`c`/`C`), untruncated record cards (`v`) and column outline (`Alt+M` / `Tab`); rows with a different field count are shown and counted |
-| TOML | toml | Parsed, formatted text with syntax colors; data grid (`v`) for arrays of tables |
-| YAML | yaml, yml | Parsed/formatted YAML, multiple documents, anchors/aliases, parser depth/repetition limits retained; data grid (`v`) for lists of mappings or several documents |
+| TOML | toml, Cargo.lock, poetry.lock, uv.lock, pdm.lock, Pipfile | Parsed, formatted text with key/value colors; data grid (`v`) for arrays of tables |
+| YAML | yaml, yml, cff, .clang-format, .clang-tidy, .yamllint; a leading `%YAML` directive in a generic or extensionless file | Parsed/formatted YAML with key/value colors, multiple documents, anchors/aliases, parser depth/repetition limits retained; data grid (`v`) for lists of mappings or several documents |
 | Raw data | any text, F2 `review-table` | Logs, reports and exports as a data grid: Tab, `,`, `;`, `\|`, columns aligned with two or more spaces, or whitespace-separated fields (the last column keeps the rest of the line) |
 | ENV | .env, .env.*, *.env | Literal key/value review, export, quotes, multiline quoted values, line numbers, comments and duplicate keys |
-| INI | ini | Sections, key=value/key:value, line numbers, duplicate keys retained |
+| INI | ini, inf, cnf, desktop, systemd units (service, socket, timer, mount) | Sections, key=value/key:value, line numbers, duplicate keys retained |
 | Properties | properties | Fields, escaped key separators and continuation lines; escapes displayed literally |
-| Config | config, cfg, conf, rc, .editorconfig, .gitconfig, .npmrc, .yarnrc, .eslintrc, .babelrc, .prettierrc, config/settings names | Infer XML, JSON5/JSONC, JSON arrays, YAML or INI; unfamiliar dialects retain a highlighted source review |
+| Config | config, cfg, conf, rc, .editorconfig, .gitconfig, .npmrc, .yarnrc, .eslintrc, .babelrc, .prettierrc, .gitmodules, .flake8, .pylintrc, .coveragerc, .pypirc, config/settings names | Infer XML, JSON5/JSONC, JSON arrays, YAML or INI; unfamiliar dialects retain a highlighted source review |
 | Notebook | ipynb | nbformat 4: Markdown/code/raw cells, saved text outputs and errors; image/HTML payloads stay in source |
 | All other UTF-8 source/text | Any extension or no extension | Editable text and read-only source review; generic lexical colors for unknown code extensions, shebang detection for extensionless scripts |
+
+## Key/value colors
+
+TOML, YAML, XML/HTML, INI, Config, Properties and ENV have their own lexers,
+used by the editor and by the review's formatted views. Keys are a separate
+color (sky blue; light cyan in 16-color terminals). Values are colored by
+type: strings green, numbers, dates and booleans/null amber, comments muted
+italic.
+
+- **TOML:** `[table]` and `[[array]]` headers, bare, dotted and quoted keys
+  (also inside inline tables), escapes, dates and times, multi-line `"""` /
+  `'''` strings across lines.
+- **YAML:** keys with dashes, dots, spaces or quotes; `#` starts a comment only
+  at the line start or after a space (so URL fragments stay in the value);
+  anchors, aliases and tags; `---` / `...` markers and `%` directives; flow
+  `{key: value}` maps; `|` / `>` block scalars, whose more indented lines stay
+  string text even when they contain `key:`.
+- **XML/HTML:** tag names, attribute keys and values, entities, `<?…?>`,
+  `<!DOCTYPE>`, comments, CDATA, and tags or attribute values that continue
+  on the next line. Element text stays plain.
+- **INI family:** `[section]` headings, keys up to `=` / `:` (properties also
+  split on a space; config files accept `Key value`), `;`, `#` and (properties)
+  `!` comments, inline comments after a space, `${VAR}` / `$VAR` references,
+  `export` in ENV files and properties continuation lines. INI and config
+  quoted values are literal, so `"C:\new"` shows no escape.
+
+JSON keeps its keys in the key color, and `true`, `false` and `null` are
+colored as values. The review uses the same colors in the JSON tree, the XML
+structure and tree views and the INI/ENV/Properties field lists. Multi-line
+state is computed per tab in the background, at most 512 Ki scalars and 6 ms
+per frame. Lines whose state is not known yet show without color until the
+scan reaches them.
+
+## Parse errors
+
+When the data does not parse, the review shows the parser message and its
+location (`Line 3, column 5`). Below that it shows the source lines around the
+error with their colors, the failing line marked `▶` and a caret under the
+column. Locations come from `line N, column M` messages (JSON, JSON5, TOML,
+YAML), JSON Lines record numbers, XML byte offsets (including attribute
+errors) and INI line numbers. A message without a location shows only the
+message. The source is never changed; the review refreshes when the data parses
+again.
 
 Review never rewrites document bytes, changes the source selection, or resets
 undo history. Fix invalid data in source/split to refresh the review. JSON

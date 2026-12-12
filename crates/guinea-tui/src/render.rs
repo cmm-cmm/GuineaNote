@@ -165,7 +165,8 @@ pub(crate) fn styled_line(
                     TokenKind::Number | TokenKind::Constant => base.fg(paint.theme.warm),
                     TokenKind::Comment => base.fg(paint.theme.muted).add_modifier(Modifier::ITALIC),
                     TokenKind::Heading => base.fg(paint.theme.accent).add_modifier(Modifier::BOLD),
-                    TokenKind::Key | TokenKind::Property => base.fg(paint.theme.secondary),
+                    TokenKind::Key => base.fg(paint.theme.key),
+                    TokenKind::Property => base.fg(paint.theme.secondary),
                     TokenKind::Function => {
                         base.fg(paint.theme.secondary).add_modifier(Modifier::BOLD)
                     }
@@ -251,6 +252,12 @@ fn ansi_color(
             Color::Green
         } else {
             Color::LightGreen
+        }
+    } else if color == theme.key {
+        if background {
+            Color::Cyan
+        } else {
+            Color::LightCyan
         }
     } else if color == theme.warm || color == theme.line {
         Color::Yellow
@@ -612,6 +619,69 @@ mod tests {
             let header = rows.iter().find(|row| row.contains("^O")).unwrap();
             for label in expected {
                 assert!(header.contains(label), "{locale:?}: {header}");
+            }
+        }
+    }
+
+    #[test]
+    fn data_review_colours_keys_and_shows_errors_in_context() {
+        use crate::i18n::Locale;
+        for locale in [Locale::En, Locale::Vi] {
+            let en = locale == Locale::En;
+            for (width, height) in [(80, 24), (40, 12), (30, 9)] {
+                // Valid YAML: keys in the key colour, values typed.
+                let mut app = review_grid_app(locale, "tên: Việt\nport: 8080\n", "a.yaml");
+                app.config.ansi_colors = false;
+                app.config.no_color = false;
+                let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+                settle_review(&mut app, &mut terminal);
+                let theme = crate::theme::Theme::new(app.config.basic_colors);
+                let buffer = terminal.backend().buffer();
+                let coloured = |symbol: &str, colour| {
+                    buffer
+                        .content
+                        .iter()
+                        .any(|cell| cell.symbol() == symbol && cell.fg == colour)
+                };
+                // Smaller sizes only show the review header rows.
+                if height >= 24 {
+                    assert!(coloured("p", theme.key), "{}", screen(&terminal).join("\n"));
+                    assert!(coloured("8", theme.warm));
+                    assert!(coloured("V", theme.accent));
+                    // 16-colour terminals keep keys apart from values too.
+                    app.config.ansi_colors = true;
+                    terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+                    let buffer = terminal.backend().buffer();
+                    let ansi = |symbol: &str, colour| {
+                        buffer
+                            .content
+                            .iter()
+                            .any(|cell| cell.symbol() == symbol && cell.fg == colour)
+                    };
+                    assert!(ansi("p", ratatui::style::Color::LightCyan));
+                    assert!(ansi("V", ratatui::style::Color::LightGreen));
+                }
+                // Invalid TOML: message, location and the marked source line.
+                let mut app = review_grid_app(locale, "[a]\nx = 1\ny = \nz = 2\n", "bad.toml");
+                let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+                settle_review(&mut app, &mut terminal);
+                let text = screen(&terminal).join("\n");
+                assert!(!text.contains('\u{1b}'));
+                if width >= 40 {
+                    assert!(app.tabs[app.active].review.error());
+                    assert!(text.contains("⚠ TOML"), "{text}");
+                }
+                if height >= 24 {
+                    assert!(
+                        text.contains(if en {
+                            "Line 3, column 5"
+                        } else {
+                            "Dòng 3, cột 5"
+                        }),
+                        "{text}"
+                    );
+                    assert!(text.contains("▶ 3 │ y ="), "{text}");
+                }
             }
         }
     }

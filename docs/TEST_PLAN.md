@@ -19,6 +19,41 @@ application running); alternate the builds being compared.
 
 Evidence: `docs/diagnostics/perf-0.1.6-windows/`.
 
+## Data format colors and parse errors — 2026-12-12
+
+`python -X utf8 scripts/pty_data_formats.py` (after a release build; part of
+both verify suites) runs in a truecolor PTY. It checks cell colors, not just
+text:
+
+- A 240,001-line YAML file shows keys, numbers, constants, quoted strings and
+  block-scalar lines in their colors.
+- After Ctrl+End, a block-scalar line at the end becomes a string once the
+  background state scan reaches it. Keys typed at the end take the key and
+  number colors.
+- A TOML file in split view: the formatted review uses the key color. Typing
+  `broken =` shows `Line 9, column 9` and the marked `▶ 9 │` line. Undo
+  restores the formatted view.
+- An XML file shows tag, attribute-key, attribute-value and entity colors,
+  including a value that continues on the next line.
+
+Every key's feedback must stay under 50 ms, and the files must be unchanged.
+Linux container, 12/12, two runs after the 6 ms state-scan cap:
+
+| Measure | Result |
+| --- | --- |
+| 23 keys | p50 3.5 ms, p95 5.2–5.5 ms, max 9.4–10.9 ms (Ctrl+End) |
+| Colors at line 240,000 | 524–598 ms |
+| Error view | 49–51 ms (40 ms review debounce included) |
+
+Before the cap, Ctrl+End in a 240,000-line file took 29–43 ms for `.rs`,
+`.yaml` and `.toml`, against about 5 ms for `.txt`. With the cap it takes
+10.6–12.4 ms.
+
+The following probes pass unchanged on Linux: `pty_smoke`, `pty_keyboard`,
+`pty_tabs`, `pty_search`, `pty_view`, `pty_interaction_latency` (0 over
+50 ms), `pty_review_media_data`, `pty_review_table`, `pty_productivity` and
+`pty_find_files`. Not yet run on Windows.
+
 ## Word completion and compare — 2026-12-12
 
 `python -X utf8 scripts/pty_productivity.py` (after a release build; part

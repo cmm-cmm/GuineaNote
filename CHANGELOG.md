@@ -6,6 +6,38 @@ released.
 
 ## Unreleased
 
+### Added
+- Key/value colors for raw data formats in the editor and the review. TOML,
+  YAML, XML/HTML, INI, Config, Properties and ENV now have their own
+  lexers. Keys get a separate color (sky blue; light cyan in 16-color
+  terminals). Values are colored by type: strings green; numbers, dates and
+  booleans amber. Section and table headers, anchors, tags, references,
+  entities and comments are marked too. Multi-line constructs keep their
+  colors across lines: YAML block scalars, TOML `"""` strings, XML tags and
+  attribute values that continue, CDATA, and properties continuation lines.
+- The review's JSON tree, XML structure/tree and INI/ENV/Properties field
+  lists use the same key and value colors.
+- Parse errors in review show the message and its line and column. Below them
+  are the source lines around the error, colored, with the failing line
+  marked and a caret under the column (JSON, JSON Lines, JSON5, TOML, YAML,
+  XML including attribute errors, INI). Previously only one red line was
+  shown.
+- More data files are detected. XML: XAML, MSBuild projects, resx, nuspec,
+  plist, KML, GPX, RSS/Atom, WSDL, XLIFF, XHTML. JSON: GeoJSON, TopoJSON,
+  web manifests, HAR, JSON-LD. TOML: `Cargo.lock`, `poetry.lock`, `uv.lock`,
+  `pdm.lock`, `Pipfile`. YAML: `.clang-format`, `.clang-tidy`, `.yamllint`,
+  `CITATION.cff`. INI: `.inf`, `.cnf`, `.desktop` and systemd units. Config:
+  `.gitmodules`, `.flake8`, `.pylintrc`, `.coveragerc`, `.pypirc`. A
+  leading `<?xml` or `%YAML` selects XML or YAML for generic and
+  extensionless files.
+
+### Changed
+- JSON `true`, `false` and `null` are colored as values (amber) instead of
+  keywords.
+- The background scan of multi-line syntax state now also stops after 6 ms
+  per frame. Ctrl+End in a 240,000-line file took 29–43 ms; it now takes
+  about 11 ms. Colors near the end of the file appear a few frames later.
+
 ## [0.1.6] — 2026-12-12
 
 ### Changed

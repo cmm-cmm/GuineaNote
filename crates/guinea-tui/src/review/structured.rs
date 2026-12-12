@@ -139,16 +139,16 @@ fn push_json_tree(
                 column: None,
             });
         }
-        spans.push(Span::styled(clipped(&safe(k), 48), bold(theme.accent)));
+        spans.push(Span::styled(clipped(&safe(k), 48), bold(theme.key)));
         spans.push(Span::styled(": ", fg(theme.muted)));
     }
 
     let (summary, leaf) = json_value_summary(value);
     let val_style = match value {
-        serde_json::Value::Null => fg(theme.muted),
-        serde_json::Value::Bool(_) => fg(theme.keyword),
-        serde_json::Value::Number(_) => fg(theme.warm),
-        serde_json::Value::String(_) => fg(theme.text),
+        serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) => {
+            fg(theme.warm)
+        }
+        serde_json::Value::String(_) => fg(theme.accent),
         serde_json::Value::Array(_) | serde_json::Value::Object(_) => fg(theme.secondary),
     };
     spans.push(Span::styled(summary, val_style));
@@ -497,7 +497,7 @@ pub(super) fn cards(writer: &mut Writer, grid: &Grid, theme: Theme) {
                     .max(8);
                 writer.row(clip_line(
                     Line::from(vec![
-                        Span::styled(prefix_key, fg(theme.secondary)),
+                        Span::styled(prefix_key, fg(theme.key)),
                         Span::styled(
                             clipped(&safe(val_line), val_budget),
                             fg(if raw.is_empty() {
@@ -598,8 +598,13 @@ pub(super) fn xml(
                 elements += 1;
                 max_depth = max_depth.max(depth + 1);
                 let mut attrs = Vec::new();
+                // Attribute errors count from the tag content (after `<`).
+                let content = reader
+                    .buffer_position()
+                    .saturating_sub(1 + u64::from(is_empty) + e.len() as u64);
                 for attribute in e.attributes() {
-                    let attr = attribute.map_err(|err| format!("XML attribute: {err}"))?;
+                    let attr =
+                        attribute.map_err(|err| attribute_error(&err.to_string(), content))?;
                     attr_count += 1;
                     let k = attr.key.as_ref().to_string();
                     let v = attr
@@ -770,12 +775,12 @@ pub(super) fn xml(
                 let indent = "  ".repeat((*depth).min(40));
                 writer.push(&indent, fg(theme.line));
                 writer.push("<", fg(theme.line));
-                writer.push(name, bold(theme.secondary));
+                writer.push(name, bold(theme.keyword));
                 for (k, v) in attrs {
                     writer.push(" ", fg(theme.text));
-                    writer.push(k, fg(theme.accent));
+                    writer.push(k, fg(theme.key));
                     writer.push("=", fg(theme.line));
-                    writer.push(&format!("\"{v}\""), fg(theme.warm));
+                    writer.push(&format!("\"{v}\""), fg(theme.accent));
                 }
                 writer.push(if *empty { "/>" } else { ">" }, fg(theme.line));
                 writer.newline();
@@ -784,7 +789,7 @@ pub(super) fn xml(
                 let indent = "  ".repeat((*depth).min(40));
                 writer.push(&indent, fg(theme.line));
                 writer.push("</", fg(theme.line));
-                writer.push(name, fg(theme.secondary));
+                writer.push(name, fg(theme.keyword));
                 writer.push(">", fg(theme.line));
                 writer.newline();
             }
@@ -815,6 +820,19 @@ pub(super) fn xml(
         }
     }
     Ok(None)
+}
+
+/// `XML at byte N: …` for an attribute error at `position N` of a tag whose
+/// content starts at byte `content`.
+fn attribute_error(message: &str, content: u64) -> String {
+    let located = message.strip_prefix("position ").and_then(|rest| {
+        let (digits, detail) = rest.split_once(": ")?;
+        Some((digits.parse::<u64>().ok()?, detail))
+    });
+    match located {
+        Some((position, detail)) => format!("XML at byte {}: {detail}", content + position),
+        None => format!("XML attribute: {message}"),
+    }
 }
 
 fn entity(name: &str) -> String {
@@ -1064,20 +1082,20 @@ fn render_xml_tree(writer: &mut Writer, items: &[XmlItem], theme: Theme) {
                 };
                 let mut spans = vec![
                     Span::styled(prefix, fg(theme.line)),
-                    Span::styled(safe(name), bold(theme.secondary)),
+                    Span::styled(safe(name), bold(theme.keyword)),
                 ];
                 if !attrs.is_empty() {
-                    let rendered_attrs = attrs
-                        .iter()
-                        .take(4)
-                        .map(|(k, v)| format!("{}={}", safe(k), clipped(&safe(v), 24)))
-                        .collect::<Vec<_>>()
-                        .join(" ");
-                    let suffix = if attrs.len() > 4 { " …" } else { "" };
-                    spans.push(Span::styled(
-                        format!(" [{rendered_attrs}{suffix}]"),
-                        fg(theme.accent),
-                    ));
+                    spans.push(Span::styled(" [", fg(theme.line)));
+                    for (n, (k, v)) in attrs.iter().take(4).enumerate() {
+                        if n > 0 {
+                            spans.push(Span::raw(" "));
+                        }
+                        spans.push(Span::styled(safe(k), fg(theme.key)));
+                        spans.push(Span::styled("=", fg(theme.line)));
+                        spans.push(Span::styled(clipped(&safe(v), 24), fg(theme.accent)));
+                    }
+                    let suffix = if attrs.len() > 4 { " …]" } else { "]" };
+                    spans.push(Span::styled(suffix, fg(theme.line)));
                 }
                 if let Some(txt) = inline_text {
                     spans.push(Span::styled(": ", fg(theme.muted)));

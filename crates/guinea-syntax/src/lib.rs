@@ -1,4 +1,6 @@
 //! Small, line-local lexer, not a full language grammar. No code is executed.
+mod data;
+
 use std::{ops::Range, path::Path};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,11 +74,27 @@ impl Language {
                 | ".eslintrc"
                 | ".babelrc"
                 | ".prettierrc"
+                | ".gitmodules"
+                | ".flake8"
+                | ".pylintrc"
+                | "pylintrc"
+                | ".coveragerc"
+                | ".pypirc"
                 | "config"
                 | "configure"
                 | "settings"
         ) {
             return Self::Config;
+        }
+        // Lock and manifest files without a telling extension.
+        if matches!(
+            name.as_str(),
+            "cargo.lock" | "poetry.lock" | "uv.lock" | "pdm.lock" | "pipfile"
+        ) {
+            return Self::Toml;
+        }
+        if matches!(name.as_str(), ".clang-format" | ".clang-tidy" | ".yamllint") {
+            return Self::Yaml;
         }
         if matches!(name.as_str(), "cmakelists.txt" | "cmakecache.txt") {
             return Self::Other("CMake");
@@ -123,6 +141,19 @@ impl Language {
             }
             return Self::Generic;
         }
+        // Declarations name the format of files with a generic extension
+        // (web.config, extensionless dumps).
+        let generic = matches!(detected, Self::Generic | Self::Config)
+            || (detected == Self::Plain && path.is_none_or(|p| p.extension().is_none()));
+        if generic {
+            let head = prefix.trim_start_matches('\u{feff}').trim_start();
+            if head.starts_with("<?xml") {
+                return Self::Xml;
+            }
+            if head.starts_with("%YAML") {
+                return Self::Yaml;
+            }
+        }
         detected
     }
     /// Shared by filename detection and Markdown fenced code blocks.
@@ -145,17 +176,22 @@ impl Language {
             "sh" | "bash" | "zsh" | "fish" | "shell" => Self::Shell,
             "ps1" | "psm1" | "psd1" | "powershell" => Self::PowerShell,
             "sql" => Self::Sql,
-            "json" | "jsonl" | "ndjson" => Self::Json,
+            "json" | "jsonl" | "ndjson" | "geojson" | "topojson" | "webmanifest" | "har"
+            | "jsonld" => Self::Json,
             "json5" | "jsonc" => Self::Json5,
             "ipynb" | "jupyter" => Self::Notebook,
             "toml" => Self::Toml,
-            "yaml" | "yml" => Self::Yaml,
-            "xml" | "svg" | "xsd" | "xsl" => Self::Xml,
+            "yaml" | "yml" | "cff" => Self::Yaml,
+            "xml" | "svg" | "xsd" | "xsl" | "xslt" | "xaml" | "csproj" | "vbproj" | "fsproj"
+            | "vcxproj" | "proj" | "props" | "targets" | "resx" | "nuspec" | "plist" | "kml"
+            | "gpx" | "rss" | "atom" | "wsdl" | "xlf" | "xliff" | "xhtml" => Self::Xml,
             "html" | "htm" => Self::Html,
             "css" | "scss" | "sass" | "less" => Self::Css,
             "csv" | "psv" | "ssv" | "dsv" | "scsv" => Self::Csv,
             "tsv" | "tab" => Self::Tsv,
-            "ini" => Self::Ini,
+            "ini" | "inf" | "cnf" | "desktop" | "service" | "socket" | "timer" | "mount" => {
+                Self::Ini
+            }
             "env" => Self::Env,
             "config" | "cfg" | "conf" | "rc" => Self::Config,
             "properties" => Self::Properties,
@@ -354,6 +390,10 @@ impl SyntaxProvider for BasicSyntax {
             return result;
         }
         let chars: Vec<char> = line.chars().collect();
+        if data::handles(language) {
+            result.spans = data::lex(language, &chars, LineState::Normal).0;
+            return result;
+        }
         if language == Language::Markdown {
             if line.trim_start().starts_with('#') {
                 result.spans.push(HighlightSpan {
@@ -626,7 +666,17 @@ impl SyntaxProvider for BasicSyntax {
                             keyword == word
                         }
                     })
-                    .then_some(TokenKind::Keyword)
+                    // JSON literals are values, coloured like TOML/YAML ones.
+                    .then_some(
+                        if matches!(
+                            language,
+                            Language::Json | Language::Json5 | Language::Notebook
+                        ) {
+                            TokenKind::Constant
+                        } else {
+                            TokenKind::Keyword
+                        },
+                    )
                     .or_else(|| {
                         (matches!(
                             language,
@@ -707,12 +757,24 @@ pub enum LineState {
     Template,
     /// Inside `<!-- … -->` (XML, HTML, Markdown).
     MarkupComment,
+    /// Inside an XML/HTML tag whose attributes continue on the next line.
+    MarkupTag,
+    /// Inside a quoted XML/HTML attribute value opened with this quote.
+    MarkupValue(char),
+    /// Inside `<![CDATA[ … ]]>`.
+    Cdata,
+    /// Inside a YAML block scalar (`|`/`>`); lines indented deeper than this
+    /// column belong to it.
+    BlockScalar(u16),
+    /// A Java properties value continued with a trailing backslash.
+    Continuation,
 }
 
 impl LineState {
     /// Whether `language` has constructs that span lines in this lexer.
     pub fn tracked(language: Language) -> bool {
         slash_comment_language(language)
+            || data::tracked(language)
             || matches!(
                 language,
                 Language::Python | Language::Xml | Language::Html | Language::Markdown
@@ -760,7 +822,13 @@ fn closing(chars: &[char], from: usize, state: LineState) -> Option<usize> {
             find_after(chars, from, &std::iter::repeat_n(q, 3).collect::<String>())
         }
         LineState::Template => find_unescaped(chars, from, '`'),
-        LineState::Normal => Some(from),
+        // Data-format states are resolved by `data::lex`.
+        LineState::MarkupTag
+        | LineState::MarkupValue(_)
+        | LineState::Cdata
+        | LineState::BlockScalar(_)
+        | LineState::Continuation
+        | LineState::Normal => Some(from),
     }
 }
 
@@ -772,6 +840,9 @@ impl BasicSyntax {
             return LineState::Normal;
         }
         let chars: Vec<char> = line.chars().collect();
+        if data::handles(language) {
+            return data::end_state(language, &chars, state);
+        }
         let (mut i, mut state) = (0, state);
         loop {
             if state != LineState::Normal {
@@ -824,6 +895,11 @@ impl BasicSyntax {
         revision: u64,
         state: LineState,
     ) -> (Highlights, LineState) {
+        if data::handles(language) {
+            let chars: Vec<char> = line.chars().collect();
+            let (spans, end) = data::lex(language, &chars, state);
+            return (Highlights { revision, spans }, end);
+        }
         let end = self.end_state(language, line, state);
         if state == LineState::Normal || !LineState::tracked(language) {
             let mut highlights = self.highlight_line(language, line, revision);
@@ -1045,8 +1121,41 @@ mod tests {
             ("Makefile", Language::Makefile),
             (".env.local", Language::Env),
             ("module.ps1", Language::PowerShell),
+            ("App.xaml", Language::Xml),
+            ("Guinea.csproj", Language::Xml),
+            ("Info.plist", Language::Xml),
+            ("feed.rss", Language::Xml),
+            ("map.geojson", Language::Json),
+            ("site.webmanifest", Language::Json),
+            ("Cargo.lock", Language::Toml),
+            ("Pipfile", Language::Toml),
+            (".clang-format", Language::Yaml),
+            ("CITATION.cff", Language::Yaml),
+            ("guinea.service", Language::Ini),
+            ("app.desktop", Language::Ini),
+            ("my.cnf", Language::Ini),
+            (".gitmodules", Language::Config),
+            (".flake8", Language::Config),
         ] {
             assert_eq!(Language::detect(Some(Path::new(filename))), expected);
+        }
+        // An XML declaration or YAML directive names generic files' format.
+        for (filename, prefix, expected) in [
+            (
+                "web.config",
+                "\u{feff}<?xml version=\"1.0\"?>",
+                Language::Xml,
+            ),
+            ("dump", "  <?xml version=\"1.0\"?>", Language::Xml),
+            ("data.unknownext", "%YAML 1.2\n---", Language::Yaml),
+            ("notes.txt", "<?xml version=\"1.0\"?>", Language::Plain),
+            ("app.config", "key = value", Language::Config),
+        ] {
+            assert_eq!(
+                Language::detect_content(Some(Path::new(filename)), prefix),
+                expected,
+                "{filename}"
+            );
         }
         for (language, source, kind) in [
             (Language::Sql, "SELECT", TokenKind::Keyword),

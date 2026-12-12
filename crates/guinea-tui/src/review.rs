@@ -5,7 +5,7 @@ use crate::{
     theme::Theme,
 };
 use guinea_core::Document;
-use guinea_syntax::{BasicSyntax, Language, SyntaxProvider};
+use guinea_syntax::{BasicSyntax, Language, LineState};
 use ratatui::{
     style::{Modifier, Style},
     text::{Line, Span},
@@ -23,6 +23,7 @@ use std::{
 use unicode_segmentation::UnicodeSegmentation;
 
 mod data;
+mod diagnostic;
 mod diagram;
 pub mod grid;
 pub mod grid_view;
@@ -581,15 +582,14 @@ impl Review {
                 let (content, error) = match result {
                     Ok(content) => (content, false),
                     Err(error) => (
-                        Content {
-                            lines: vec![Line::styled(
-                                safe(&error),
-                                Style::default().fg(Theme::new(basic).danger),
-                            )],
-                            outline: vec![],
-                            stats: None,
-                            grid: None,
-                        },
+                        diagnostic::error_content(
+                            &text,
+                            key.language,
+                            &error,
+                            key.width,
+                            Theme::new(basic),
+                            locale,
+                        ),
                         true,
                     ),
                 };
@@ -731,17 +731,32 @@ impl Writer {
 }
 
 fn code(writer: &mut Writer, text: &str, language: Language, theme: Theme) {
+    let mut state = LineState::Normal;
     for raw in text.lines() {
         if writer.full() {
             break;
         }
-        // Bound lexical work for enormous individual lines, then wrap the tail.
-        let end = raw
-            .char_indices()
-            .nth(8192)
-            .map_or(raw.len(), |(byte, _)| byte);
-        let prefix = &raw[..end];
-        let highlights = BasicSyntax.highlight_line(language, prefix, 0);
+        state = code_line(writer, raw, language, theme, state);
+    }
+}
+
+/// One highlighted source line starting in `state`; returns its end state so
+/// block scalars, multi-line strings and tags keep their colours.
+fn code_line(
+    writer: &mut Writer,
+    raw: &str,
+    language: Language,
+    theme: Theme,
+    state: LineState,
+) -> LineState {
+    // Bound lexical work for enormous individual lines, then wrap the tail.
+    let end = raw
+        .char_indices()
+        .nth(8192)
+        .map_or(raw.len(), |(byte, _)| byte);
+    let prefix = &raw[..end];
+    let (highlights, next) = BasicSyntax.highlight_line_from(language, prefix, 0, state);
+    {
         let line = styled_line(
             prefix,
             0,
@@ -762,6 +777,11 @@ fn code(writer: &mut Writer, text: &str, language: Language, theme: Theme) {
         }
         writer.push(&raw[end..], Style::default().fg(theme.text));
         writer.newline();
+    }
+    if end < raw.len() {
+        LineState::Normal
+    } else {
+        next
     }
 }
 
@@ -1165,6 +1185,79 @@ mod tests {
         assert!(!rendered.contains("**"));
         assert!(!rendered.contains('\u{1b}'));
     }
+    /// Whether some span with exactly `text` is drawn in `colour`.
+    fn painted(lines: &[Line<'_>], text: &str, colour: ratatui::style::Color) -> bool {
+        lines.iter().any(|line| {
+            line.spans
+                .iter()
+                .any(|span| span.content.trim() == text && span.style.fg == Some(colour))
+        })
+    }
+
+    #[test]
+    fn data_reviews_colour_keys_apart_from_values() {
+        let theme = Theme::new(false);
+        let view = |text: &str, language, data_view| {
+            render_content(
+                text,
+                language,
+                None,
+                100,
+                theme,
+                Locale::Vi,
+                TableOptions::default(),
+                data_view,
+            )
+            .unwrap()
+            .lines
+        };
+        // JSON tree: keys blue, strings green, numbers and literals amber.
+        let tree = view(
+            r#"{"tên":"Việt","n":2,"ok":true}"#,
+            Language::Json,
+            DataView::Tree,
+        );
+        assert!(painted(&tree, "tên", theme.key));
+        assert!(painted(&tree, "\"Việt\"", theme.accent));
+        assert!(painted(&tree, "2", theme.warm));
+        assert!(painted(&tree, "true", theme.warm));
+        // XML structure and tree: tag names, attribute keys and values.
+        let text = r#"<a id="1"><b lang="vi">x</b></a>"#;
+        for data_view in [DataView::Primary, DataView::Tree] {
+            let lines = view(text, Language::Xml, data_view);
+            assert!(painted(&lines, "id", theme.key), "{data_view:?}");
+            assert!(painted(&lines, "lang", theme.key), "{data_view:?}");
+        }
+        assert!(painted(
+            &view(text, Language::Xml, DataView::Tree),
+            "vi",
+            theme.accent
+        ));
+        // INI fields: typed values.
+        let ini = view(
+            "[s]\nport = 8080\nname = Guinea\non = true\n",
+            Language::Ini,
+            DataView::Primary,
+        );
+        assert!(painted(&ini, "port", theme.key));
+        assert!(painted(&ini, "8080", theme.warm));
+        assert!(painted(&ini, "Guinea", theme.accent));
+        assert!(painted(&ini, "true", theme.warm));
+        // Formatted TOML keeps multi-line string state across lines.
+        let toml = view(
+            "s = \"\"\"\nkey = not\n\"\"\"\nn = 1\n",
+            Language::Toml,
+            DataView::Primary,
+        );
+        assert!(painted(&toml, "key = not", theme.accent));
+        assert!(painted(&toml, "n", theme.key));
+        // YAML formatted view: keys blue, scalars typed.
+        let yaml = view("tên: Việt\nn: 3\n", Language::Yaml, DataView::Primary);
+        assert!(painted(&yaml, "tên", theme.key));
+        assert!(painted(&yaml, "Việt", theme.accent));
+        assert!(painted(&yaml, "3", theme.warm));
+    }
+
     #[test]
     fn structured_formats_report_errors_and_preserve_source_semantics() {
         let text = r#"{"z":[1,true,null],"a":"Việt"}"#;

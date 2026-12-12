@@ -58,6 +58,24 @@ pub(super) fn yaml(
     Ok(None)
 }
 
+/// Value colour matching the editor: numbers, dates and booleans amber,
+/// everything else a string.
+fn scalar_colour(value: &str, theme: Theme) -> ratatui::style::Color {
+    let lower = value.trim().to_ascii_lowercase();
+    let constant = matches!(
+        lower.as_str(),
+        "true" | "false" | "yes" | "no" | "on" | "off" | "null" | "none"
+    );
+    let number = !lower.is_empty()
+        && lower.replace('_', "").parse::<f64>().is_ok()
+        && !lower.contains(|c: char| c.is_ascii_alphabetic() && c != 'e');
+    if constant || number {
+        theme.warm
+    } else {
+        theme.accent
+    }
+}
+
 /// Grid for a YAML/TOML value, or a note when it holds no records.
 pub(super) fn table(
     writer: &mut Writer,
@@ -558,7 +576,7 @@ pub(super) fn config(
                 writer.push(
                     &format!("▾ [{}]\n", field.section),
                     Style::default()
-                        .fg(theme.secondary)
+                        .fg(theme.accent)
                         .add_modifier(Modifier::BOLD),
                 );
             }
@@ -568,11 +586,12 @@ pub(super) fn config(
             &format!("{:>4}  ", field.line),
             Style::default().fg(theme.muted),
         );
+        writer.push(&field.key, Style::default().fg(theme.key));
+        writer.push(" = ", Style::default().fg(theme.muted));
         writer.push(
-            &format!("{} = ", field.key),
-            Style::default().fg(theme.keyword),
+            &field.value,
+            Style::default().fg(scalar_colour(&field.value, theme)),
         );
-        writer.push(&field.value, Style::default().fg(theme.accent));
         writer.newline();
     }
     Ok(())

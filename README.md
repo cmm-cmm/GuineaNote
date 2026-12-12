@@ -68,6 +68,10 @@ install guide and copy buttons.
 - **Word completion** (Ctrl+Space) from the words in all open tabs.
 - **Compare two tabs** (F2 `compare-tabs`): a coloured line diff with the
   changed part of each line highlighted; `n` / `p` move between changes.
+- **Data formats in color.** TOML, YAML, XML/HTML, JSON, INI, ENV and
+  properties show keys in one color and values by type (strings, numbers,
+  booleans), including multi-line strings, YAML block scalars and XML tags
+  that span lines.
 - **Line and text tools** in the F2 action list:
   - sort ascending or descending;
   - remove duplicate or empty lines, trim trailing whitespace;
@@ -354,7 +358,9 @@ your edits.
   and a contents sidebar (Alt+M).
 - **Data files:** JSON / JSONL / JSON5, CSV / TSV, XML / SVG, TOML, YAML
   (multi-document), INI / ENV / properties and Jupyter notebooks (shown, never
-  run).
+  run). Keys and values have their own colors, in the editor and in the
+  preview. Invalid data shows the line and column, with the failing source
+  line marked.
 - **Tables:** CSV/TSV open as an interactive grid (separator and header
   detected, decimal commas in `;` files); `v` shows the records of JSON, XML,
   YAML and TOML in the same grid, and F2 `review-table` reads logs, reports

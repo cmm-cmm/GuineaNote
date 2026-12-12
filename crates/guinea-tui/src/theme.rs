@@ -13,6 +13,9 @@ pub struct Theme {
     pub secondary: Color,
     pub warm: Color,
     pub keyword: Color,
+    /// Keys in data formats (TOML, YAML, JSON, INI, XML attributes): a cool
+    /// blue that stays apart from green strings and amber numbers.
+    pub key: Color,
     pub danger: Color,
 }
 
@@ -31,6 +34,7 @@ impl Theme {
                 secondary: Color::Indexed(151),
                 warm: Color::Indexed(179),
                 keyword: Color::Indexed(150),
+                key: Color::Indexed(117),
                 danger: Color::Indexed(216),
             }
         } else {
@@ -48,6 +52,7 @@ impl Theme {
                 secondary: Color::Rgb(189, 217, 179),
                 warm: Color::Rgb(219, 173, 91),
                 keyword: Color::Rgb(186, 214, 138),
+                key: Color::Rgb(130, 196, 236),
                 danger: Color::Rgb(239, 170, 145),
             }
         }

@@ -11,6 +11,30 @@
   site and CHANGELOG checks, `pty_smoke`; CI green on Windows and Ubuntu.
   `scripts/windows/verify.sh` was not run (owner decision).
 
+## Checkpoint 12/12/2026 (23) — Key/value colors and parse errors for data formats
+
+- New `guinea-syntax/src/data.rs` lexers for TOML, YAML, XML/HTML, INI,
+  Config, Properties and ENV. Keys are `TokenKind::Key`; values are typed
+  (string, number/date, constant). New `LineState` values carry multi-line
+  constructs: XML tags and attribute values that continue (`MarkupTag`,
+  `MarkupValue`), `Cdata`, YAML `BlockScalar(column)` and properties
+  `Continuation`. TOML `"""` strings reuse `TripleString`. JSON literals
+  are `Constant`.
+- Theme: new `key` color (RGB 130,196,236; 256-color 117; ANSI LightCyan).
+- Review: the formatted views keep lexer state across lines. The JSON tree,
+  XML structure/tree and config field lists use the key and value colors.
+  New `review/diagnostic.rs` shows the parser message, the location and the
+  colored source around the error with ▶ and a caret. XML attribute errors
+  now report a document byte offset.
+- Detection: XML/JSON/TOML/YAML/INI families and lock files (see
+  [FORMATS](FORMATS.md)); `<?xml` / `%YAML` sniffing for generic files.
+- `syntax_state.rs` also caps each frame's scan at 6 ms. Ctrl+End in a
+  240,000-line file now takes about 11 ms instead of 29–43 ms.
+- Linux x86_64: fmt and Clippy clean, tests and release build pass. New
+  `scripts/pty_data_formats.py` (both verify suites) checks truecolor cells:
+  23 keys p50 3.5 ms, max 9.4–10.9 ms. Earlier probes pass. Not yet run on
+  Windows.
+
 ## Checkpoint 12/12/2026 (22) — Word completion and compare (N6, N7)
 
 - New `complete.rs` / `complete_app.rs`: word index per document revision

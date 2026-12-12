@@ -1,16 +1,23 @@
 //! Per-tab multi-line lexer state (block comments, triple-quoted strings,
-//! template literals, markup comments) for the source view.
+//! template literals, markup comments and tags, YAML block scalars, TOML
+//! multi-line strings, property continuations) for the source view.
 //!
 //! `states[i]` is the lexer state at the start of line `i` for the cached
 //! document revision. After an edit only lines from the earliest changed line
-//! are recomputed. Each frame scans at most [`FRAME_BUDGET`] scalars; lines
-//! whose state is not known yet render without highlighting (never with a
-//! guessed, possibly wrong context) and the next frames continue the scan.
+//! are recomputed. Each frame scans at most [`FRAME_BUDGET`] scalars and for
+//! at most [`FRAME_TIME`]; lines whose state is not known yet render without
+//! highlighting (never with a guessed, possibly wrong context) and the next
+//! frames continue the scan.
 use guinea_core::{Document, TextBuffer};
 use guinea_syntax::{BasicSyntax, Language, LineState};
 
 /// Scalars scanned per frame for state propagation.
 const FRAME_BUDGET: usize = 512 * 1024;
+/// Wall-clock cap per frame: slicing many short lines can cost more than the
+/// scalar budget suggests (a jump to the end of a 240,000-line file).
+const FRAME_TIME: std::time::Duration = std::time::Duration::from_millis(6);
+/// Lines scanned between clock checks.
+const CLOCK_EVERY: usize = 256;
 /// Longer lines are not scanned for state; their end state is assumed Normal.
 const LONG_LINE: usize = 64 * 1024;
 
@@ -52,8 +59,12 @@ impl SyntaxStates {
         }
         let target = last.min(document.buffer().len_lines().saturating_sub(1));
         let mut budget = FRAME_BUDGET;
+        let started = std::time::Instant::now();
         while self.states.len() <= target {
-            if budget == 0 {
+            if budget == 0
+                || (self.states.len().is_multiple_of(CLOCK_EVERY)
+                    && started.elapsed() >= FRAME_TIME)
+            {
                 return false;
             }
             let line = self.states.len() - 1;
@@ -118,7 +129,7 @@ mod tests {
             s.state(&d, Language::Rust, 2),
             Some(LineState::BlockComment)
         );
-        assert_eq!(s.state(&d, Language::Toml, 2), Some(LineState::Normal));
+        assert_eq!(s.state(&d, Language::Ini, 2), Some(LineState::Normal));
     }
 
     #[test]
