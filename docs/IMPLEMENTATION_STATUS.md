@@ -1,5 +1,19 @@
 # Implementation status
 
+## Checkpoint 12/12/2026 (19) — Line endings and line tools (N1, N3)
+
+- F2 `eol-lf` / `eol-crlf` convert every LF/CRLF in the document and set the
+  newline Enter inserts. One Undo step restores bytes and policy (the policy
+  is now part of each Undo snapshot); a standalone CR is left alone.
+- F2 `reverse-lines`, `join-lines`, `tabs-to-spaces`,
+  `leading-spaces-to-tabs`; tab stops counted in terminal cells. Scopes above
+  1 Mi scalars run on the worker like the other line tools.
+- Linux x86_64, Rust 1.98.1: fmt and Clippy clean, 262/262 tests, release
+  build. New `scripts/pty_line_tools.py` (in both verify suites): 8.2 MiB
+  CRLF→LF on the worker in 35–49 ms with typed keys queued, exact bytes after
+  save and after Undo. `pty_smoke`, `pty_typeahead`, `pty_keyboard` pass with
+  no interaction above 50 ms. Not yet run on Windows.
+
 ## Checkpoint 07/12/2026 (18) — PR #5 verified on Windows
 
 PR #5 had been verified only on Linux; the owner asked for a Windows check.

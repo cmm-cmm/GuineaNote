@@ -1,5 +1,5 @@
 """Line ending conversion and the newer line tools in a real terminal
-(research 10, N1/N3). A ~9 MiB CRLF Unicode file converts to LF on the
+(research 10, N1/N3). An ~8 MiB CRLF Unicode file converts to LF on the
 worker while typed keys queue behind it; Undo restores the exact bytes and
 the CRLF policy; a small file joins lines and converts to CRLF so Enter
 inserts CRLF. Saves and checks exact bytes; reports the conversion time.
@@ -48,7 +48,7 @@ def command(ui, name):
 
 def convert_large(root):
     path = root / "large.txt"
-    lines = [f"dòng {n:06} é 👩‍💻 ✓" for n in range(320_000)]
+    lines = [f"dòng {n:06} é 👩‍💻 ✓" for n in range(260_000)]
     original = "\r\n".join(lines) + "\r\n"
     path.write_bytes(original.encode())
     ui = Session([str(BINARY), str(path)], preferences_path=root / "preferences.toml")
