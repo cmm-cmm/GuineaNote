@@ -15,7 +15,6 @@ const CTRL: KeyModifiers = KeyModifiers::CONTROL;
 const ALT: KeyModifiers = KeyModifiers::ALT;
 const SHIFT: KeyModifiers = KeyModifiers::SHIFT;
 const CTRL_SHIFT: KeyModifiers = KeyModifiers::CONTROL.union(KeyModifiers::SHIFT);
-const ALT_SHIFT: KeyModifiers = KeyModifiers::ALT.union(KeyModifiers::SHIFT);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
@@ -650,32 +649,6 @@ pub const COMMANDS: &[Command] = &[
         "Gợi ý từ cho từ tại con trỏ, lấy từ các thẻ đang mở",
         Editor,
         [key(Char(' '), CTRL, "Ctrl+Space")]
-    ),
-    // Macros (Notepad++ Macro menu). Ctrl+Shift+P is the Notepad++ key
-    // where the terminal sends it.
-    command!(
-        "macro-record",
-        "Start / stop recording a macro",
-        "Bắt đầu / dừng ghi macro",
-        Global,
-        [key(Char('r'), ALT_SHIFT, "Alt+Shift+R")]
-    ),
-    command!(
-        "macro-play",
-        "Play the recorded macro",
-        "Phát macro đã ghi",
-        Global,
-        [
-            key(Char('p'), ALT_SHIFT, "Alt+Shift+P"),
-            key(Char('p'), CTRL_SHIFT, "Ctrl+Shift+P"),
-        ]
-    ),
-    command!(
-        "macro-repeat",
-        "Play the macro several times (stops at a failed step or the end)",
-        "Phát macro nhiều lần (dừng khi một bước lỗi hoặc hết file)",
-        Global,
-        []
     ),
     // Compare (like the Notepad++ Compare plugin); F2 only.
     command!(

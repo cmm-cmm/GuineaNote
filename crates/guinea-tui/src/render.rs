@@ -1806,43 +1806,6 @@ mod tests {
     }
 
     #[test]
-    fn macro_recording_shows_in_the_status_bar_in_both_languages() {
-        for (language, badge) in [
-            (crate::i18n::Locale::En, "● REC"),
-            (crate::i18n::Locale::Vi, "● GHI"),
-        ] {
-            for (width, height) in [(30, 9), (80, 24)] {
-                let config = Config {
-                    language,
-                    ..Config::default()
-                };
-                let mut app = App::new(vec![], false, config);
-                app.command("macro-record");
-                let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-                terminal.draw(|f| draw(f, &mut app)).unwrap();
-                let screen: String = terminal
-                    .backend()
-                    .buffer()
-                    .content
-                    .iter()
-                    .map(|c| c.symbol())
-                    .collect();
-                assert!(screen.contains(badge), "{language:?} {width}x{height}");
-                app.command("macro-record");
-                terminal.draw(|f| draw(f, &mut app)).unwrap();
-                let screen: String = terminal
-                    .backend()
-                    .buffer()
-                    .content
-                    .iter()
-                    .map(|c| c.symbol())
-                    .collect();
-                assert!(!screen.contains(badge));
-            }
-        }
-    }
-
-    #[test]
     fn bookmarks_smart_highlight_and_brackets_are_painted() {
         use crossterm::event::{
             Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,

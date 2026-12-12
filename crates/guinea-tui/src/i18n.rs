@@ -166,21 +166,6 @@ impl Locale {
                 "Hãy chạy F2 compare-tabs trước, rồi di chuyển trong thẻ so sánh"
             }
             "The tabs are identical" => "Hai thẻ giống nhau",
-            "Recording a macro… Alt+Shift+R stops" => "Đang ghi macro… Alt+Shift+R để dừng",
-            "Nothing was recorded; the previous macro is kept" => {
-                "Chưa ghi được gì; vẫn giữ macro trước"
-            }
-            "A macro is playing; Esc stops it" => "Macro đang phát; Esc để dừng",
-            "Stop recording first (Alt+Shift+R)" => "Hãy dừng ghi trước (Alt+Shift+R)",
-            "No macro recorded yet; Alt+Shift+R starts recording" => {
-                "Chưa có macro; Alt+Shift+R để bắt đầu ghi"
-            }
-            "Macro recording stopped at its limit (10,000 steps, 1 MiB pasted)" => {
-                "Đã dừng ghi macro vì chạm giới hạn (10.000 bước, 1 MiB dán)"
-            }
-            "Run the macro how many times? (1–10000)" => "Phát macro bao nhiêu lần? (1–10000)",
-            "Type a number from 1 to 10000" => "Hãy nhập số từ 1 đến 10000",
-            " ● REC " => " ● GHI ",
             "Change history is off (change_history = false)" => {
                 "Lề lịch sử thay đổi đang tắt (change_history = false)"
             }

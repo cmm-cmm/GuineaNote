@@ -144,13 +144,6 @@ impl Default for HistoryLimits {
         }
     }
 }
-/// A point in the Undo history; later steps can be grouped into one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct HistoryMark {
-    depth: usize,
-    trimmed: u64,
-}
-
 #[derive(Debug, Clone, Copy)]
 pub struct HistoryStatus {
     pub undo: usize,
@@ -340,43 +333,6 @@ impl Document {
         self.undo.push_back(tx);
         self.trim_history();
     }
-    /// The current end of the Undo history, for [`Self::group_since`].
-    pub fn history_mark(&self) -> HistoryMark {
-        HistoryMark {
-            depth: self.undo.len(),
-            trimmed: self.history_trimmed,
-        }
-    }
-
-    /// Joins every Undo step made since `mark` into one (a macro replay is
-    /// undone at once). Steps trimmed since are simply not there; returns
-    /// whether steps were joined.
-    pub fn group_since(&mut self, mark: HistoryMark) -> bool {
-        let gone = (self.history_trimmed - mark.trimmed).min(usize::MAX as u64) as usize;
-        let first = mark.depth.saturating_sub(gone);
-        if self.undo.len() < first + 2 {
-            return false;
-        }
-        let steps: Vec<Transaction> = self.undo.drain(first..).collect();
-        let mut steps = steps.into_iter();
-        let mut joined = steps.next().expect("two steps");
-        for tx in steps {
-            // One replacement covering both, in the coordinates before the
-            // first step (`removed`) and after the last (`inserted`).
-            let delta = joined.inserted as isize - joined.removed as isize;
-            let low = joined.start.min(tx.start);
-            let high = (joined.start + joined.inserted).max(tx.start + tx.removed);
-            joined.removed = (high as isize - delta) as usize - low;
-            joined.inserted = high + tx.inserted - tx.removed - low;
-            joined.start = low;
-            joined.after = tx.after;
-            joined.charge = joined.charge.saturating_add(tx.charge);
-        }
-        self.undo.push_back(joined);
-        self.typing_group = None;
-        true
-    }
-
     fn trim_history(&mut self) {
         // Keep the nearest Undo, or the nearest Redo if there is no Undo.
         while self.undo.len() + self.redo.len() > 1
@@ -1590,50 +1546,6 @@ mod tests {
     }
 
     proptest! {
-        #![proptest_config(ProptestConfig::with_cases(128))]
-        #[test]
-        fn grouping_any_edits_keeps_undo_redo_and_change_marks_exact(
-            base in "[a-cé\n]{0,24}",
-            edits in proptest::collection::vec((0usize..40, 0usize..6, "[xỹ\n]{0,4}"), 1..8),
-            split in 0usize..8,
-        ) {
-            let mut d = Document::from_text(&base);
-            let mut texts = vec![d.text()];
-            let mut mark = d.history_mark();
-            for (i, (at, len, text)) in edits.iter().enumerate() {
-                if i == split.min(edits.len() - 1) {
-                    mark = d.history_mark();
-                    texts = vec![d.text()];
-                }
-                let n = d.buffer().len_chars();
-                let mut start = (*at).min(n);
-                while !d.is_grapheme_boundary(start) {
-                    start -= 1;
-                }
-                let mut end = (start + len).min(n);
-                while !d.is_grapheme_boundary(end) {
-                    end += 1;
-                }
-                d.replace_range(start..end, text).unwrap();
-                texts.push(d.text());
-            }
-            let before = texts[0].clone();
-            let after = d.text();
-            // Edits that changed nothing leave no step to undo.
-            if d.history_mark() != mark {
-                d.group_since(mark);
-                d.undo().unwrap();
-                prop_assert_eq!(d.text(), before.clone());
-                d.redo().unwrap();
-                prop_assert_eq!(d.text(), after);
-            }
-            while d.undo().unwrap() {}
-            prop_assert_eq!(d.text(), base);
-            prop_assert!(!d.has_changes());
-        }
-    }
-
-    proptest! {
         #[test]
         fn navigation_matches_unicode_segmentation(text in ".{0,120}") {
             let mut d = Document::from_text(&text);
@@ -1705,31 +1617,6 @@ mod tests {
         d.replace_match(5..9, r"(\w)=(\d+)", "[$1]", options)
             .unwrap();
         assert_eq!(d.text(), "x=1\r\n[y]\r\n");
-    }
-
-    #[test]
-    fn grouped_steps_undo_and_redo_at_once() {
-        let mut d = Document::from_text("một hai\nba\n");
-        d.select(3, 3).unwrap();
-        d.insert("!").unwrap();
-        let mark = d.history_mark();
-        assert!(!d.group_since(mark), "nothing to group");
-        d.select(0, 0).unwrap();
-        d.insert("[").unwrap();
-        d.select(12, 12).unwrap();
-        d.insert("\nbốn").unwrap();
-        d.replace_range(1..4, "MỘT").unwrap();
-        assert_eq!(d.text(), "[MỘT! hai\nba\nbốn\n");
-        assert!(d.group_since(mark));
-        assert_eq!(d.history_status().undo, 2);
-        d.undo().unwrap();
-        assert_eq!(d.text(), "một! hai\nba\n");
-        d.redo().unwrap();
-        assert_eq!(d.text(), "[MỘT! hai\nba\nbốn\n");
-        d.undo().unwrap();
-        d.undo().unwrap();
-        assert_eq!(d.text(), "một hai\nba\n");
-        assert!(!d.has_changes(), "change history follows the joined step");
     }
 
     #[test]

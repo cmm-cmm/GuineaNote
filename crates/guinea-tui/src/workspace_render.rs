@@ -1484,19 +1484,14 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
         " EDIT "
     };
     let language = crate::app::document_language(document);
-    let (mode, mode_bg) = if app.macros.recording.is_some() {
-        (" ● REC ", theme.danger)
-    } else if app.macros.player.is_some() {
-        (" ▶ MACRO ", theme.secondary)
-    } else if document.readonly {
-        (mode, theme.warm)
-    } else {
-        (mode, theme.accent)
-    };
     let badge = Span::styled(
         locale.tr(mode).into_owned(),
         Style::default()
-            .bg(mode_bg)
+            .bg(if document.readonly {
+                theme.warm
+            } else {
+                theme.accent
+            })
             .fg(theme.canvas)
             .add_modifier(Modifier::BOLD),
     );

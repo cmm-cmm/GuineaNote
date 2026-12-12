@@ -133,7 +133,6 @@ impl App {
                 self.queue_after_save(action);
                 return;
             }
-            self.macros.failed = true;
             self.message = reason.into();
             self.redraw = true;
             return;
@@ -427,15 +426,6 @@ impl App {
             "find-in-files" => self.open_find_files(),
             "complete-word" => self.complete_word(),
             "compare-tabs" => self.compare_tabs(),
-            "macro-record" => self.macro_record(),
-            "macro-play" => self.macro_play(1),
-            "macro-repeat" => {
-                if self.macros.steps.is_empty() || self.macros.recording.is_some() {
-                    self.macro_play(1);
-                } else {
-                    self.prompt(InputKind::MacroRepeat);
-                }
-            }
             "compare-next" | "compare-prev" => self.step_compare(command == "compare-next"),
             "result-next" | "result-prev" => self.step_find_result(command == "result-next"),
             "change-next" | "change-prev" => {
