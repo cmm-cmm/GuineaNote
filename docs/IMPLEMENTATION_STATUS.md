@@ -1,5 +1,16 @@
 # Implementation status
 
+## Release 12/12/2026 — v0.1.6
+
+- PR #8 fast-forwarded into `dev`, `main` fast-forwarded to `9fe3dd8`
+  ("Prepare 0.1.6"); `release.yml` run 48981199686 passed every job and
+  tagged `v0.1.6`. GitHub Release (Latest) with Windows x64 and Linux x64
+  musl archives; npm `guinea-note` and `@cmm_cmm/guinea-note-win32-x64`
+  0.1.6; Linux npm package still unregistered; winget skipped.
+- Gate before the merge: Linux fmt, Clippy, 315/315 tests, release build,
+  site and CHANGELOG checks, `pty_smoke`; CI green on Windows and Ubuntu.
+  `scripts/windows/verify.sh` was not run (owner decision).
+
 ## Checkpoint 12/12/2026 (22) — Word completion and compare (N6, N7)
 
 - New `complete.rs` / `complete_app.rs`: word index per document revision
