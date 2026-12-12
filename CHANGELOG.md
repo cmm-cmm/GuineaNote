@@ -6,6 +6,8 @@ released.
 
 ## Unreleased
 
+## [0.1.6] — 2026-12-12
+
 ### Changed
 - CSV/TSV review no longer re-renders the whole table for each column step,
   and no longer stops at the first row with a different field count. The
@@ -15,6 +17,20 @@ released.
   Don't save and Cancel. Quitting offers Save all & quit, Discard & quit and
   Cancel. Each button shows its key (S, D/Y, Esc). Dialogs are sized to
   their text, and text no longer runs under the buttons in small windows.
+- Opening and saving large files is faster where SHA-256 runs in software
+  (CPUs without SHA extensions): opening hashes beside building the document,
+  and saving checks the original and hashes the new bytes while writing.
+  10 MiB: open about 29 % and save about 24 % faster; the same checks run.
+- The open/save conflict fingerprint uses XXH3-128 instead of SHA-256, and
+  files up to 128 MiB are read whole and built on several threads. Opening
+  10 MiB again on Windows: 42–76 → about 15 ms. The same conflict checks run.
+- F9 file details show the SHA-256 of the file on disk (computed when F9
+  opens) and whether it still matches the last open/save, instead of the
+  SHA-256 recorded at the last open/save.
+- Crash recovery checkpoints large drafts less often: every second up to
+  1 MiB of changed drafts, then up to every 30 s at 64 MiB. Typing in a
+  40 MiB file wrote 2,400 MiB a minute of drafts; it now writes about 80.
+  Recovery drafts keep their format; 0.1.5 can still read them.
 
 ### Removed
 - Page Map, including its Settings option and Alt+P shortcut. Older config
@@ -91,22 +107,6 @@ released.
   machine over SMB and send the user's credentials. Verified on Windows:
   v0.1.5 opened an SMB connection for a percent-encoded UNC image; this
   version opens none (`scripts/pty_review_network.py`).
-
-### Changed
-- Opening and saving large files is faster where SHA-256 runs in software
-  (CPUs without SHA extensions): opening hashes beside building the document,
-  and saving checks the original and hashes the new bytes while writing.
-  10 MiB: open about 29 % and save about 24 % faster; the same checks run.
-- The open/save conflict fingerprint uses XXH3-128 instead of SHA-256, and
-  files up to 128 MiB are read whole and built on several threads. Opening
-  10 MiB again on Windows: 42–76 → about 15 ms. The same conflict checks run.
-- F9 file details show the SHA-256 of the file on disk (computed when F9
-  opens) and whether it still matches the last open/save, instead of the
-  SHA-256 recorded at the last open/save.
-- Crash recovery checkpoints large drafts less often: every second up to
-  1 MiB of changed drafts, then up to every 30 s at 64 MiB. Typing in a
-  40 MiB file wrote 2,400 MiB a minute of drafts; it now writes about 80.
-  Recovery drafts keep their format; 0.1.5 can still read them.
 
 ### Fixed
 - Dialog titles follow their corner; an empty title drew a gap before them.
@@ -344,6 +344,7 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.1.6]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.6
 [0.1.5]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.5
 [#7]: https://github.com/cmm-cmm/GuineaNote/issues/7
 [0.1.4]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.4
