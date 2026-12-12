@@ -18,6 +18,8 @@ use crate::review::{Review, ViewMode};
 mod agent;
 #[path = "command_app.rs"]
 mod command_ui;
+#[path = "compare_app.rs"]
+mod compare_ui;
 #[path = "complete_app.rs"]
 mod complete_ui;
 #[path = "find_files_app.rs"]
@@ -144,6 +146,8 @@ pub struct Tab {
     pub mark: Option<(String, guinea_core::SearchOptions)>,
     /// Find in Files results shown by this (read-only) tab.
     pub find: Option<Box<crate::find_files::Results>>,
+    /// Compare of two tabs shown by this (read-only) tab.
+    pub compare: Option<Box<crate::compare::Diff>>,
 }
 
 impl Tab {
@@ -166,6 +170,7 @@ impl Tab {
             syntax: crate::syntax_state::SyntaxStates::default(),
             mark: None,
             find: None,
+            compare: None,
         }
     }
     pub fn title(&self, locale: Locale) -> String {
@@ -370,6 +375,11 @@ pub struct App {
     /// Word completion popup and the word indexes of open documents.
     pub(crate) completion: Option<crate::complete::Popup>,
     word_indexes: complete_ui::WordIndexes,
+    /// Compare tabs: the running job, and the text tab active now and
+    /// the one active before it.
+    compare_job: Option<crate::compare::Job>,
+    current_doc: Option<u64>,
+    previous_doc: Option<u64>,
     pending: Option<Receiver<Completed>>,
     worker: Option<thread::JoinHandle<()>>,
     queued: VecDeque<PathBuf>,
@@ -474,6 +484,9 @@ impl App {
             find_jump: None,
             completion: None,
             word_indexes: Default::default(),
+            compare_job: None,
+            current_doc: None,
+            previous_doc: None,
             pending: None,
             worker: None,
             queued: files.into(),
@@ -507,6 +520,7 @@ impl App {
             || matches!(&self.modal, Some(Modal::Search(p)) if p.busy())
             || self.find_job.is_some()
             || self.completion.as_ref().is_some_and(|p| p.job.is_some())
+            || self.compare_job.is_some()
             || self.tabs[self.active]
                 .review
                 .needs_poll(self.document(), self.config.language)
@@ -753,6 +767,8 @@ impl App {
         self.poll_search();
         self.poll_find_files();
         self.poll_completion();
+        self.poll_compare();
+        self.note_active();
         if self.layout.poll(&self.tabs) {
             self.redraw = true;
             if !self.queued_moves.is_empty() && !self.caret_layout_pending() {
@@ -1150,6 +1166,7 @@ impl App {
         }
         self.handle_now(event);
         self.refresh_completion();
+        self.note_active();
     }
 
     /// Edits pause only in the tab a job works on (and its review tabs);
@@ -1492,8 +1509,20 @@ impl App {
             return;
         }
         // Esc cancels a running Find in Files (its partial results show).
-        if key.code == KeyCode::Esc && key.modifiers.is_empty() && self.cancel_find_files() {
+        if key.code == KeyCode::Esc
+            && key.modifiers.is_empty()
+            && (self.cancel_find_files() || self.cancel_compare())
+        {
             return;
+        }
+        // The compare tab: Enter opens the line in its tab, n / p move.
+        if !review && self.tabs[self.active].compare.is_some() && key.modifiers.is_empty() {
+            match key.code {
+                KeyCode::Enter if self.open_compare_line() => return,
+                KeyCode::Char('n') => return self.step_compare(true),
+                KeyCode::Char('p') => return self.step_compare(false),
+                _ => {}
+            }
         }
         // Enter in the Find in Files results tab opens the result.
         if key.code == KeyCode::Enter
@@ -2566,6 +2595,112 @@ mod tests {
         a.command("complete-word");
         assert!(a.completion.is_none());
         assert_eq!(a.message, "Document is read-only");
+    }
+
+    fn finish_compare(a: &mut App) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while a.compare_job.is_some() {
+            a.poll_jobs();
+            assert!(std::time::Instant::now() < deadline, "compare timed out");
+            thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn compare_tabs_diffs_the_previous_tab_and_enter_opens_each_side() {
+        let mut a = App::new(Vec::new(), false, Config::default());
+        drain_jobs(&mut a);
+        a.command("compare-tabs");
+        assert_eq!(a.message, "Open a second tab to compare with");
+        a.handle(Event::Paste(
+            "một\nhai\nba\nbốn\nl5\nl6\nl7\nl8\nl9\nl10\n".into(),
+        ));
+        let old_id = a.document().id;
+        a.handle(keym(KeyCode::Char('n'), KeyModifiers::CONTROL));
+        a.handle(Event::Paste(
+            "một\nHAI\nba\nbốn\nl5\nl6\nl7\nl8\nl9\nl10\nnăm\n".into(),
+        ));
+        let new_id = a.document().id;
+        // A third tab, then back: the previous text tab is the old one.
+        a.handle(keym(KeyCode::Char('n'), KeyModifiers::CONTROL));
+        a.handle(key(KeyCode::F(6)));
+        a.handle(key(KeyCode::F(6)));
+        assert_eq!(a.document().id, old_id);
+        a.handle(key(KeyCode::F(7)));
+        assert_eq!(a.document().id, new_id);
+        a.command("compare-tabs");
+        assert!(a.compare_job.is_some());
+        finish_compare(&mut a);
+        let diff = a.tabs[a.active].compare.as_deref().expect("compare tab");
+        assert_eq!((diff.a.id, diff.b.id), (old_id, new_id));
+        assert_eq!((diff.changes, diff.removed, diff.added), (2, 1, 2));
+        assert!(a.document().readonly);
+        assert!(
+            a.tabs[a.active]
+                .title(Locale::En)
+                .starts_with("Compare: Untitled")
+        );
+        let text = a.document().text();
+        assert!(text.contains(" 2    − hai"), "{text}");
+        assert!(text.contains("    2 + HAI"), "{text}");
+        assert!(text.contains("   11 + năm"), "{text}");
+        assert!(a.message.starts_with("2 changes (−1 +2 lines)"));
+        // The caret starts on the first change header; Enter opens the
+        // removed line in the old tab.
+        let header = a.document().cursor_line();
+        assert!(
+            a.document()
+                .text()
+                .lines()
+                .nth(header)
+                .unwrap()
+                .starts_with("@@")
+        );
+        a.handle(key(KeyCode::Enter));
+        assert_eq!(a.document().id, old_id);
+        assert_eq!(a.document().cursor_line(), 1);
+        // Back to the compare tab: n moves to the next change, Enter opens
+        // the added line in the new tab.
+        let compare = a.tabs.iter().position(|t| t.compare.is_some()).unwrap();
+        a.active = compare;
+        a.handle(key(KeyCode::Char('n')));
+        let line = a.document().cursor_line();
+        assert!(line > header);
+        a.handle(key(KeyCode::Char('p')));
+        assert_eq!(a.document().cursor_line(), header);
+        a.handle(key(KeyCode::Char('n')));
+        a.handle(key(KeyCode::Enter));
+        assert_eq!(a.document().id, new_id);
+        assert_eq!(a.document().cursor_line(), 10, "the added line");
+        // Typing is refused in the compare tab; Esc cancels a running compare.
+        a.active = compare;
+        let before = a.document().text();
+        a.handle(key(KeyCode::Char('x')));
+        assert_eq!(a.document().text(), before);
+        a.active = a.tabs.iter().position(|t| t.document.id == new_id).unwrap();
+        a.command("compare-tabs");
+        a.handle(key(KeyCode::Esc));
+        assert!(a.compare_job.is_none());
+        assert_eq!(a.message, "Compare cancelled");
+        // Closing a compared tab: Enter says so.
+        a.command("compare-tabs");
+        finish_compare(&mut a);
+        let compare = a.active;
+        let old = a.tabs.iter().position(|t| t.document.id == old_id).unwrap();
+        a.tabs[old].document.mark_saved();
+        a.tabs.remove(old);
+        a.active = compare - 1;
+        let header = a.document().cursor_line();
+        assert!(
+            a.document()
+                .text()
+                .lines()
+                .nth(header)
+                .unwrap()
+                .starts_with("@@")
+        );
+        a.handle(key(KeyCode::Enter));
+        assert_eq!(a.message, "The compared tab was closed");
     }
 
     #[test]

@@ -1,6 +1,7 @@
 mod app;
 mod clipboard;
 mod commands;
+mod compare;
 mod complete;
 mod config;
 mod dialogs;

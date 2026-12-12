@@ -425,6 +425,8 @@ impl App {
             }
             "find-in-files" => self.open_find_files(),
             "complete-word" => self.complete_word(),
+            "compare-tabs" => self.compare_tabs(),
+            "compare-next" | "compare-prev" => self.step_compare(command == "compare-next"),
             "result-next" | "result-prev" => self.step_find_result(command == "result-next"),
             "change-next" | "change-prev" => {
                 if !self.config.change_history {

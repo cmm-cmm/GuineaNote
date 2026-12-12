@@ -650,6 +650,28 @@ pub const COMMANDS: &[Command] = &[
         Editor,
         [key(Char(' '), CTRL, "Ctrl+Space")]
     ),
+    // Compare (like the Notepad++ Compare plugin); F2 only.
+    command!(
+        "compare-tabs",
+        "Compare this tab with the previous tab",
+        "So sánh thẻ này với thẻ trước đó",
+        Global,
+        []
+    ),
+    command!(
+        "compare-next",
+        "Next change in the compare tab (n)",
+        "Chỗ khác tiếp theo trong thẻ so sánh (n)",
+        Global,
+        []
+    ),
+    command!(
+        "compare-prev",
+        "Previous change in the compare tab (p)",
+        "Chỗ khác trước trong thẻ so sánh (p)",
+        Global,
+        []
+    ),
 ];
 
 /// Commands kept for compatibility with earlier F2 names; not listed.

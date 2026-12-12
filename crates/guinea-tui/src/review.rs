@@ -754,6 +754,7 @@ fn code(writer: &mut Writer, text: &str, language: Language, theme: Theme) {
                 theme,
                 highlights: &highlights.spans,
                 marks: &[],
+                tint: None,
             },
         );
         for span in line.spans {

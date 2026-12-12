@@ -348,6 +348,7 @@ fn code_card(writer: &mut Writer, text: &str, alias: &str, theme: Theme) {
                 theme,
                 highlights: &spans.spans,
                 marks: &[],
+                tint: None,
             },
         );
         let mut inner = Writer::new(inner_width, writer.locale);

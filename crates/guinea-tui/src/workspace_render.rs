@@ -847,6 +847,7 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         document,
         syntax,
         mark,
+        compare,
         top,
         top_row,
         left,
@@ -1074,6 +1075,24 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
                 marks.push((at..at + 1, crate::render::Mark::Bracket));
             }
         }
+        // The compare tab colours each line by its kind.
+        let tint = compare.as_deref().map(|diff| {
+            if let Some(range) = diff.mark(line_idx)
+                && let Ok(origin) = document.buffer().line_to_char(line_idx)
+            {
+                marks.push((
+                    origin + range.start..origin + range.end,
+                    crate::render::Mark::Changed,
+                ));
+            }
+            match diff.kind(line_idx) {
+                crate::compare::Kind::Removed => theme.danger,
+                crate::compare::Kind::Added => theme.accent,
+                crate::compare::Kind::Header => theme.secondary,
+                crate::compare::Kind::Info => theme.muted,
+                crate::compare::Kind::Context => theme.text,
+            }
+        });
         let line = styled_line(
             text,
             start,
@@ -1089,6 +1108,7 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
                     .and_then(|h| h.for_revision(document.revision()))
                     .unwrap_or(&[]),
                 marks: &marks,
+                tint,
             },
         );
         frame.render_widget(

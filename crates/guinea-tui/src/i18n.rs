@@ -146,6 +146,26 @@ impl Locale {
             "Word completion failed" => "Không gợi ý được từ",
             "The text changed; word completion closed" => "Văn bản đã đổi; đã đóng gợi ý từ",
             "Collecting words…" => "Đang gom từ…",
+            "Compare is already running; Esc cancels" => "Đang so sánh; Esc để hủy",
+            "Switch to a file tab to compare it" => "Hãy chuyển sang một thẻ file để so sánh",
+            "Open a second tab to compare with" => "Hãy mở thêm một thẻ để so sánh",
+            "Too large to compare (32 MiB per tab at most)" => {
+                "Quá lớn để so sánh (tối đa 32 MiB mỗi thẻ)"
+            }
+            "Comparing… Esc cancels" => "Đang so sánh… Esc để hủy",
+            "Compare cancelled" => "Đã hủy so sánh",
+            "Compare failed" => "So sánh thất bại",
+            "Move to a changed or unchanged line, then press Enter" => {
+                "Hãy chuyển tới một dòng khác hoặc dòng giữ nguyên rồi bấm Enter"
+            }
+            "The compared tab was closed" => "Thẻ được so sánh đã đóng",
+            "This tab changed since the compare; lines may have moved" => {
+                "Thẻ này đã đổi sau khi so sánh; dòng có thể đã dịch chuyển"
+            }
+            "Run F2 compare-tabs first, then move in the compare tab" => {
+                "Hãy chạy F2 compare-tabs trước, rồi di chuyển trong thẻ so sánh"
+            }
+            "The tabs are identical" => "Hai thẻ giống nhau",
             "Change history is off (change_history = false)" => {
                 "Lề lịch sử thay đổi đang tắt (change_history = false)"
             }

@@ -89,6 +89,7 @@ fn visible_line(
             theme: Theme::new(false),
             highlights: &[],
             marks: &[],
+            tint: None,
         },
     )
 }
@@ -99,6 +100,8 @@ pub(crate) struct LinePaint<'a> {
     pub highlights: &'a [HighlightSpan],
     /// Absolute scalar ranges painted over syntax colors (selection wins).
     pub marks: &'a [(std::ops::Range<usize>, Mark)],
+    /// Text colour of the whole line (compare tab), instead of the theme's.
+    pub tint: Option<ratatui::style::Color>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +112,8 @@ pub(crate) enum Mark {
     Bracket,
     /// A Mark All match (Notepad++ "Find Mark Style").
     Found,
+    /// The changed part of a line in the compare tab.
+    Changed,
 }
 
 pub(crate) fn styled_line(
@@ -151,7 +156,8 @@ pub(crate) fn styled_line(
                 .highlights
                 .get(token_idx)
                 .filter(|span| span.chars.contains(&relative));
-            let mut style = token.map_or(Style::default().fg(paint.theme.text), |span| {
+            let base = paint.tint.unwrap_or(paint.theme.text);
+            let mut style = token.map_or(Style::default().fg(base), |span| {
                 let base = Style::default();
                 match span.kind {
                     TokenKind::Keyword => base.fg(paint.theme.keyword).add_modifier(Modifier::BOLD),
@@ -194,6 +200,13 @@ pub(crate) fn styled_line(
                         .fg(paint.theme.warm)
                         .bg(paint.theme.canvas)
                         .add_modifier(Modifier::REVERSED);
+                }
+                // Reverse video: readable in colour and with NO_COLOR.
+                Some(Mark::Changed) => {
+                    style = style
+                        .fg(base)
+                        .bg(paint.theme.canvas)
+                        .add_modifier(Modifier::REVERSED | Modifier::BOLD);
                 }
                 None => {}
             }
@@ -1709,6 +1722,85 @@ mod tests {
                     "{language:?} {width}x{height}: count"
                 );
                 let _ = bottom;
+            }
+        }
+    }
+
+    #[test]
+    fn compare_tab_colours_removed_added_and_changed_text_in_both_languages() {
+        use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+        use ratatui::style::Modifier;
+        for language in [crate::i18n::Locale::En, crate::i18n::Locale::Vi] {
+            for (width, height) in [(30, 9), (60, 16), (100, 30)] {
+                let config = Config {
+                    ansi_colors: false,
+                    no_color: false,
+                    language,
+                    ..Config::default()
+                };
+                let mut app = App::new(vec![], false, config);
+                app.handle(Event::Paste("xin chào\nthế giới\n".into()));
+                app.handle(Event::Key(KeyEvent::new(
+                    KeyCode::Char('n'),
+                    KeyModifiers::CONTROL,
+                )));
+                app.handle(Event::Paste("xin chào\nViệt Nam\n".into()));
+                app.command("compare-tabs");
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                while app.tabs[app.active].compare.is_none() {
+                    app.poll_jobs();
+                    assert!(std::time::Instant::now() < deadline);
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+                terminal.draw(|f| draw(f, &mut app)).unwrap();
+                let buffer = terminal.backend().buffer().clone();
+                let theme = crate::theme::Theme::new(app.config.basic_colors);
+                let text = app.hits.editor_text;
+                let rows: Vec<String> = (text.y..text.bottom())
+                    .map(|y| {
+                        (text.x..text.right())
+                            .map(|x| buffer[(x, y)].symbol())
+                            .collect()
+                    })
+                    .collect();
+                if std::env::var_os("COMPARE_PREVIEW").is_some() {
+                    let all: Vec<String> = (0..height)
+                        .map(|y| (0..width).map(|x| buffer[(x, y)].symbol()).collect())
+                        .collect();
+                    eprintln!("{language:?} {width}x{height}\n{}", all.join("\n"));
+                }
+                // The caret starts on the change header; the rows below it
+                // are the removed and added lines (a 30×9 editor shows one row).
+                if rows.len() < 3 {
+                    assert!(rows[0].contains("@@"), "{language:?} {width}x{height}");
+                    continue;
+                }
+                let removed = rows
+                    .iter()
+                    .position(|r| r.contains("− "))
+                    .expect("removed row");
+                let added = rows
+                    .iter()
+                    .position(|r| r.contains("+ "))
+                    .expect("added row");
+                let cell = |row: usize, needle: &str| {
+                    let x = rows[row]
+                        .find(needle)
+                        .map(|b| rows[row][..b].chars().count())
+                        .unwrap();
+                    buffer[(text.x + x as u16, text.y + row as u16)].clone()
+                };
+                let changed = cell(removed, "−");
+                assert_eq!(changed.fg, theme.danger, "{language:?} {width}x{height}");
+                assert_eq!(cell(added, "+").fg, theme.accent);
+                // In wide windows the changed words are visible and reversed.
+                if width >= 60 {
+                    let marked = cell(removed, "thế");
+                    assert!(marked.modifier.contains(Modifier::REVERSED));
+                    assert!(!cell(added, "+").modifier.contains(Modifier::REVERSED));
+                    assert!(cell(added, "Việt").modifier.contains(Modifier::REVERSED));
+                }
             }
         }
     }
