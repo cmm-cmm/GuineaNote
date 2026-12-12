@@ -56,11 +56,24 @@ chuyển, Ctrl+S lưu, Ctrl+W đóng, Ctrl+N tạo; Esc/Ctrl+P/F12 đóng danh s
 | Bật/tắt bookmark dòng hiện tại | **Ctrl+F2** | Nhấp vào số dòng |
 | Bookmark sau / trước | **Alt+F2** / **Shift+F2** | F2 `bookmark-next` / `bookmark-prev` |
 | Chỗ sửa sau / trước (lề lịch sử thay đổi) | F2 `change-next` / `change-prev` | Quay vòng như bookmark |
+| Gợi ý từ trong các thẻ đang mở | **Ctrl+Space** | F2 `complete-word` |
+| So sánh thẻ này với thẻ trước đó | F2 `compare-tabs` | Trong thẻ so sánh: `n` / `p`, Enter mở dòng |
 
 **Lề lịch sử thay đổi** (như Change History của Notepad++): trong lề số dòng,
 `▌` màu cam là dòng khác với file trên đĩa (lần lưu tới sẽ ghi), `┃` màu xanh là
 dòng đã sửa từ lúc mở và đã lưu. Undo về đúng nội dung lúc mở hoặc lúc lưu thì
 dấu biến mất. Tắt bằng `change_history = false` trong config.
+
+**Gợi ý từ** (Ctrl+Space): danh sách hiện cạnh con trỏ, gồm các từ trong mọi
+thẻ đang mở bắt đầu bằng từ đang gõ. Gõ tiếp để lọc, ↑/↓ để chọn, Enter hoặc
+Tab để chèn (một bước Undo), Esc để đóng. Từ tiếng Việt dựng sẵn (NFC) hay tổ
+hợp (NFD) đều khớp.
+
+**So sánh hai thẻ** (F2 `compare-tabs`): so thẻ đang mở với thẻ dùng trước
+đó, hiện kết quả trong một thẻ chỉ đọc. Dòng bị xóa màu đỏ, dòng thêm màu
+xanh, phần khác trong dòng được tô nổi. `n` / `p` (hoặc F2 `compare-next` /
+`compare-prev`) chuyển giữa các chỗ khác; Enter mở dòng đó trong thẻ của nó;
+Esc hủy khi đang so sánh.
 
 Công cụ dòng/chữ kiểu Notepad++ chạy từ **F2** (không gán phím để tránh xung
 đột): `sort-lines`, `sort-lines-desc`, `remove-duplicate-lines`,

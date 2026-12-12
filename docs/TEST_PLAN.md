@@ -19,6 +19,19 @@ application running); alternate the builds being compared.
 
 Evidence: `docs/diagnostics/perf-0.1.6-windows/`.
 
+## Word completion and compare — 2026-12-12
+
+`python -X utf8 scripts/pty_productivity.py` (after a release build; part
+of both verify suites) types a prefix at the end of an 8 MiB file, opens the
+completion popup with Ctrl+Space, narrows it, inserts a word with Enter and
+closes a second popup with Esc. It then opens two 5 MiB files with 30
+changed lines, runs F2 `compare-tabs`, checks the summary and first hunk,
+moves with `n` / `p` and opens a line with Enter. Every key's feedback must
+stay under 50 ms. Linux container, 12/12 (two runs): 26 keys p50 0.6 ms, p95
+4.7–9.7 ms, max 17.0 ms; word index of 8 MiB in 156–165 ms; compare in
+52–57 ms. `pty_smoke`, `pty_keyboard`, `pty_tabs`, `pty_search`,
+`pty_find_files` and `pty_view` pass unchanged.
+
 ## Change history and Find in Files — 2026-12-12
 
 `python -X utf8 scripts/pty_find_files.py` (after a release build; part of

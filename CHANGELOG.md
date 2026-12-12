@@ -38,6 +38,18 @@ released.
   files are skipped and counted; network folders are refused. The search runs
   on a worker, Esc cancels it with partial results, and it stops at 10,000
   lines or 50,000 files.
+- Word completion (Ctrl+Space; F2 `complete-word`): a popup beside the caret
+  lists words from all open tabs that start with the word before the caret,
+  most frequent in the active tab first. Typing narrows the list, Up/Down
+  choose, Enter or Tab inserts (one Undo step), Esc closes. Words are built on
+  a worker per document revision, so typing never waits; Vietnamese NFC and
+  NFD words are found as typed.
+- Compare two tabs (F2 `compare-tabs`): the active tab against the previous
+  one, as a read-only unified diff in a reused tab. Removed lines are red,
+  added lines green, with the changed part of each paired line highlighted.
+  `n` / `p` (or F2 `compare-next` / `compare-prev`) move between changes and
+  Enter opens the line in its own tab. Runs on a worker (Esc cancels); a
+  bounded diff, 32 MiB per tab at most.
 - Data grid review for tables. CSV/TSV (also `.psv`, `.ssv`, `.dsv`, `.tab`)
   open as an interactive grid: the separator (`,` `;` Tab `|`) and the header
   row are detected (`h` toggles it), the header and column types stay on

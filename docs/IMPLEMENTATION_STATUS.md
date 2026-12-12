@@ -1,5 +1,27 @@
 # Implementation status
 
+## Checkpoint 12/12/2026 (22) — Word completion and compare (N6, N7)
+
+- New `complete.rs` / `complete_app.rs`: word index per document revision
+  on a worker (≤32 MiB scanned, ≤200,000 words, cached per tab), ranked
+  candidates (≤500, 8 shown), popup beside the caret drawn after the status
+  bar so it fits down to 30×9. Ctrl+Space (Unix NUL; the Windows adapter maps
+  vk 0x20 with no character), F2 `complete-word`; insertion is one Undo step.
+- New `compare.rs` / `compare_app.rs`: F2 `compare-tabs` against the
+  previous tab, bounded Myers (2,000 edits, 32 MiB per tab), unified view
+  with inline marks in one reused read-only tab, `n` / `p` and F2
+  `compare-next` / `compare-prev`, Enter opens the line in its tab.
+- N8 (macros) was built and then removed at the owner's request (12/12): it
+  goes back to design notes with N9 and N10 in
+  [research 11](research/11_DESIGN_NOTES_N8_N10.md).
+- Find in Files test compares canonical paths (Windows runners use 8.3
+  short temp paths).
+- Linux x86_64: fmt and Clippy clean, tests and release build (see the PR).
+  New `scripts/pty_productivity.py` (both verify suites): 26 keys p50
+  0.6 ms, p95 4.7–9.7 ms, max 17.0 ms; 8 MiB word index in 156–165 ms, two
+  5 MiB tabs compared in 52–57 ms. Earlier probes pass unchanged. Not yet run
+  on Windows.
+
 ## Checkpoint 12/12/2026 (21) — Change history margin and Find in Files (N4, N5)
 
 - New `guinea-core/src/changes.rs`: a line-hunk tracker against a baseline
@@ -373,6 +395,7 @@ samples, max 6.9 ms, application max 6.2 ms, 0 above 50 ms. Windows not re-run.
 | --- | --- |
 | Block edits | Indent/comment rewrite the block in one pass (433 → 30 ms, 328 → 17 ms on 10 MiB); line tools use borrowed slices (sort 111 → 54 ms); line tools, case and comment above 1 Mi scalars run on the compute worker |
 | Up/Down | Goal column from a bounded prefix or cached index (133 → 0.01 ms into a 10 MiB Unicode line); queued while the caret line's index is built, never overtaking later input |
+| Research | [11 — design notes for N8–N10](research/11_DESIGN_NOTES_N8_N10.md): macros, other encodings read-only, column mode; not implemented |
 | Research | [10 — open/save performance and next features](research/10_PERFORMANCE_AND_FEATURE_PROPOSALS.md): SHA-256 overlapped with rope building and writing (open −29 %, save −24 % at 10 MiB), PF1–PF4, N1–N10 |
 | Research | [09 — responsiveness and editing proposals](research/09_RESPONSIVENESS_AND_EDITING_PROPOSALS.md): input dropped during background jobs (P1), app-wide job pause (P2), Undo charged twice (P3) |
 

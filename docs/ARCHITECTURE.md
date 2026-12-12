@@ -150,7 +150,14 @@ picker remains). Find in Files (12/12/2026) runs one worker job
 strict loader limits or the open tabs' `ContentSnapshot`s, reports progress
 through atomics and returns an outcome the UI turns into a read-only results
 tab; opening a result goes through the normal open path and re-checks the
-match on arrival. Mouse actions publish hit rectangles;
+match on arrival. Word completion (`complete.rs`) builds a sorted word index
+per document revision on a worker and caches it in the App
+(`word_indexes`); lookups visit at most 20,000 entries, so refiltering while
+typing stays in the frame. Compare (`compare.rs`) takes two
+`ContentSnapshot`s, interns lines to ids, trims the common ends and runs a
+bounded Myers diff with O(D²) trace slices; the UI applies the result only
+if both tabs still exist and opens it in one reused read-only tab whose
+line kinds drive the colours. Mouse actions publish hit rectangles;
 every main-window action and dialog button is checked by a test to map to a
 handled command, and on-screen key labels are generated from the keymap;
 keyboard alternatives remain. Unix uses Crossterm input; the existing safe Windows

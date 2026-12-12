@@ -117,6 +117,33 @@ merged into one Undo step by typing coalescing.
   whole, the tracker falls back to "every line changed". F2 `change-next` /
   `change-prev` jump between changed blocks (wrapping). `change_history =
   false` hides the marks.
+- **Word completion (Notepad++ word completion, Ctrl+Space; F2
+  `complete-word`):** completes the word before the caret from the words of
+  every open text tab. A word is letters, digits, `_` and combining marks,
+  starts with a letter or `_`, and is 2–64 scalars long; matching ignores case
+  and Unicode normalization (NFC and NFD Vietnamese match). Each document's
+  word index is built on a worker for its revision (≤32 MiB scanned, ≤200,000
+  distinct words) and cached; while it builds the popup shows "Collecting
+  words…" and typing goes on. Candidates (≤500, 8 shown) put an exact-case
+  prefix first, then frequency with the active tab counting four times, then
+  shorter, then alphabetical; the word being typed is left out. Typing
+  narrows the list, Up/Down/PgUp/PgDn choose, Enter or Tab replace the prefix
+  (one Undo step), Esc or any other key closes it. The popup sits below the
+  caret, or above it when there is more room, and shrinks to fit small
+  windows. Read-only and Agent-owned tabs refuse it.
+- **Compare two tabs (Notepad++ Compare plugin; F2 `compare-tabs`):** compares
+  the active text tab with the tab used before it (else the nearest text
+  tab) on a worker under the shared CPU permit; Esc cancels. Lines are
+  compared without their line endings (a note says when LF/CRLF differ). The
+  diff trims the common start and end, then runs Myers up to 2,000 edits; past
+  that the differing middle is shown as one block. The result is one reused
+  read-only tab: a summary, then unified hunks (`@@ −a,n +b,m @@`, 3 context
+  lines, nearby hunks merged) with both line numbers, `−` lines in red, `+`
+  lines in green and the changed middle of each paired line highlighted.
+  `n` / `p` (F2 `compare-next` / `compare-prev`) move between changes; Enter
+  opens the line in its own tab, with a note if that tab changed since. Each
+  tab may be at most 32 MiB; output stops at 100,000 lines or 16 MiB, and
+  lines longer than 4,096 scalars are cut.
 - **Mark (Notepad++ Search › Mark All, F2):** `mark-all` marks every occurrence
   of the selection (one line, up to 1024 scalars), else the word at or just
   before the caret (UAX #29 word, so NFD letters count), else the Find query,

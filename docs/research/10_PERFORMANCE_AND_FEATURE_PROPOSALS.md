@@ -24,7 +24,9 @@ not re-measured.
 | Review | **Implemented 12/12** (PR #8): data grid for CSV/TSV, raw text (F2 `review-table`) and the `v` grid of JSON/XML/YAML/TOML; Markdown table alignment |
 | N4 | **Implemented 12/12** (PR #8): change history margin (amber unsaved, green saved), F2 `change-next` / `change-prev`, `change_history` config |
 | N5 | **Implemented 12/12** (PR #8): Find in Files (Ctrl+F3 / Ctrl+Shift+F), results tab, Enter opens at the match; supersedes the 12/11 removal of project search |
-| N6–N10 | Proposed features, below |
+| N6 | **Implemented 12/12** (PR #8): word completion from open tabs (Ctrl+Space) |
+| N7 | **Implemented 12/12** (PR #8): compare two tabs (F2 `compare-tabs`) |
+| N8–N10 | Design notes only (owner decision 12/12; N8 was built and removed): [research 11](11_DESIGN_NOTES_N8_N10.md) |
 
 ## 1. Findings
 

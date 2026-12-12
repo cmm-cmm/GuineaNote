@@ -65,6 +65,9 @@ install guide and copy buttons.
   and credential files are skipped.
 - **Change history margin.** Lines changed since the last save are marked in
   amber and saved changes in green, like Notepad++.
+- **Word completion** (Ctrl+Space) from the words in all open tabs.
+- **Compare two tabs** (F2 `compare-tabs`): a coloured line diff with the
+  changed part of each line highlighted; `n` / `p` move between changes.
 - **Line and text tools** in the F2 action list:
   - sort ascending or descending;
   - remove duplicate or empty lines, trim trailing whitespace;

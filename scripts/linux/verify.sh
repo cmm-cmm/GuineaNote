@@ -49,6 +49,7 @@ step recovery "${P[@]}" scripts/pty_recovery.py
 step review-media-data "${P[@]}" scripts/pty_review_media_data.py
 step review-table "${P[@]}" scripts/pty_review_table.py
 step find-files "${P[@]}" scripts/pty_find_files.py
+step productivity "${P[@]}" scripts/pty_productivity.py
 step session "${P[@]}" scripts/pty_session.py
 step mark "${P[@]}" scripts/pty_mark.py
 step regex "${P[@]}" scripts/pty_regex.py

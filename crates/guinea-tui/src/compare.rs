@@ -403,10 +403,15 @@ pub fn compare(request: &Request, cancel: &AtomicBool) -> Option<Outcome> {
             groups.len()
         ),
         Locale::En => format!(
-            "Compare {} ↔ {} · {} changes · −{removed} +{added} lines",
+            "Compare {} ↔ {} · {} {} · −{removed} +{added} lines",
             a.name,
             b.name,
-            groups.len()
+            groups.len(),
+            if groups.len() == 1 {
+                "change"
+            } else {
+                "changes"
+            }
         ),
     };
     out.push(Kind::Info, (None, None), &summary);
@@ -659,7 +664,7 @@ mod tests {
         let b = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nTEN!\neleven\ntwelve\nthirteen\n";
         let outcome = run(a, b);
         let lines: Vec<&str> = outcome.text.lines().collect();
-        assert_eq!(lines[0], "Compare a.txt ↔ b.txt · 1 changes · −1 +2 lines");
+        assert_eq!(lines[0], "Compare a.txt ↔ b.txt · 1 change · −1 +2 lines");
         let diff = &outcome.diff;
         assert_eq!(diff.hunks.len(), 1);
         let header = diff.hunks[0];
