@@ -125,7 +125,10 @@ nhấp hoặc kéo để cuộn. Khi tắt tự xuống dòng, giữ chuột ở
 trong lúc kéo chọn để cuộn và mở rộng vùng chọn.
 
 Chọn file (Ctrl+O):
-↑↓/Page chọn, Enter mở, Tab điền, Alt+Up thư mục cha, Ctrl+U xóa, Esc hủy. Xem
+↑↓/Page chọn, Enter mở, Tab điền, Alt+Up thư mục cha, Ctrl+U xóa, Esc hủy.
+**Ctrl+R** chuyển giữa thư mục và 20 file mở/lưu gần đây (F2 `open-recent` mở
+thẳng danh sách này); file không còn tồn tại hiện mờ với dấu ×, **Delete** bỏ
+mục đang chọn khỏi danh sách. Xem
 trước: mũi tên/Page/Home/End cuộn, Esc về nguồn. Xác nhận mặc định **Tiếp
 tục/Keep working**; Tab/←→ chọn, Enter chạy, Y xác nhận bỏ, N/Esc hủy.
 

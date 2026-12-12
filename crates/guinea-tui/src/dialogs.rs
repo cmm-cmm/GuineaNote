@@ -1486,7 +1486,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 area,
                 106,
                 28,
-                tr(locale, "OPEN FILE", "MỞ FILE"),
+                if picker.recent_mode {
+                    tr(locale, "RECENT FILES", "FILE GẦN ĐÂY")
+                } else {
+                    tr(locale, "OPEN FILE", "MỞ FILE")
+                },
                 theme,
                 hits,
             );
@@ -1515,7 +1519,19 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 text(
                     frame,
                     row(body, 3, 1),
-                    Line::from(tr(locale, "Choose a file to open", "Chọn file cần mở")),
+                    Line::from(if picker.recent_mode {
+                        tr(
+                            locale,
+                            "Recently opened files · Ctrl+R folder · Delete forgets one",
+                            "File mở gần đây · Ctrl+R thư mục · Delete bỏ một mục",
+                        )
+                    } else {
+                        tr(
+                            locale,
+                            "Choose a file to open · Ctrl+R recent files",
+                            "Chọn file cần mở · Ctrl+R file gần đây",
+                        )
+                    }),
                     bold(theme.text),
                 );
             }
@@ -1554,6 +1570,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 let selected = picker.top + offset == picker.selected;
                 let icon = if entry.directory {
                     "▸"
+                } else if entry.missing {
+                    "×"
                 } else if entry.symlink {
                     "›"
                 } else {
@@ -1570,7 +1588,9 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     if selected {
                         bold(theme.text)
                     } else {
-                        fg(if entry.directory {
+                        fg(if entry.missing {
+                            theme.faint
+                        } else if entry.directory {
                             theme.secondary
                         } else {
                             theme.muted
@@ -1587,6 +1607,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 );
                 let kind = if entry.directory {
                     tr(locale, "Folder", "Thư mục")
+                } else if entry.missing {
+                    tr(locale, "Missing", "Không còn")
                 } else {
                     guinea_syntax::Language::detect(Some(&entry.path)).label()
                 };
@@ -1608,7 +1630,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     );
                 }
             }
-            if picker.filtered.is_empty() {
+            if picker.filtered.is_empty() && !picker.recent_mode {
                 text(
                     frame,
                     list,

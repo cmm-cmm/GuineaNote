@@ -189,7 +189,12 @@ Folder features were removed on 12/11/2026: there is no directory tree, open
 folder, project search or folder argument (`guinea <folder>` exits with a
 message before touching the terminal). No arguments show the welcome screen;
 Ctrl+O opens the file picker, and typing a folder path in the F2 `open-path`
-prompt opens the picker in that folder. Clicks can activate tabs and visible
+prompt opens the picker in that folder. In the picker, Ctrl+R switches to the
+last 20 files opened or saved (F2 `open-recent` opens that list directly):
+each shows its file name and then its folder, and the filter matches both. A
+file that no longer exists is dimmed and marked × and does not open; Delete
+forgets the selected entry. Opening a file that is already open switches to
+its tab. Clicks can activate tabs and visible
 actions; clicking
 text positions the caret on a grapheme boundary. Drag/Shift-click extends a
 selection; the wheel scrolls without moving the caret, Shift+wheel/horizontal

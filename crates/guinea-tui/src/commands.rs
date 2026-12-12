@@ -84,6 +84,13 @@ pub const COMMANDS: &[Command] = &[
         [key(Char('o'), CTRL, "Ctrl+O"),]
     ),
     command!(
+        "open-recent",
+        "Open a recent file (Ctrl+R in Open)",
+        "Mở file gần đây (Ctrl+R trong Mở)",
+        Global,
+        []
+    ),
+    command!(
         "save",
         "Save current file",
         "Lưu file hiện tại",

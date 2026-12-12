@@ -300,8 +300,9 @@ The complete keymap, terminal conflicts and alternatives are in
   64 MiB) and come back as drafts after a crash. Drafts
   never overwrite the source file. Set `recovery = false` to turn this off.
 - **Session restore.** A normal exit records the open file tabs, each caret
-  and the active tab. Running `guinea` without files reopens them. Set
-  `session = false` to turn this off.
+  and the active tab. Running `guinea` without files reopens them. Ctrl+R in
+  Open (Ctrl+O) lists the last 20 files opened or saved. Set
+  `session = false` to turn both off.
 - **Large files.** Opening a file above 10 MiB asks first. Long lines, file
   I/O, full-document search and big line tools run on background workers.
 - **Undo history.** History keeps up to 2,048 steps and 64 MiB of edit data.

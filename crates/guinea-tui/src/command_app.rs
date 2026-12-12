@@ -155,7 +155,11 @@ impl App {
             "new" => self.new_blank(),
             "open" => {
                 let root = self.document().path.as_ref().and_then(|p| p.parent()).filter(|p| !p.as_os_str().is_empty()).map(PathBuf::from).unwrap_or_else(|| self.root.clone());
-                self.modal = Some(Modal::FilePicker(Box::new(FilePicker::new(root))));
+                self.modal = Some(Modal::FilePicker(Box::new(FilePicker::new(root, self.recent.files().to_vec()))));
+            }
+            "open-recent" => {
+                let root = self.document().path.as_ref().and_then(|p| p.parent()).filter(|p| !p.as_os_str().is_empty()).map(PathBuf::from).unwrap_or_else(|| self.root.clone());
+                self.modal = Some(Modal::FilePicker(Box::new(FilePicker::recent(root, self.recent.files().to_vec()))));
             }
             "open-path" => self.prompt(InputKind::Open),
             "save-as" => self.prompt(InputKind::SaveAs),

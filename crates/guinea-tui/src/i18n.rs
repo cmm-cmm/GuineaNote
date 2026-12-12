@@ -151,6 +151,12 @@ impl Locale {
             }
             "Loading files…" => "Đang đọc danh sách file…",
             "Opening path…" => "Đang mở đường dẫn…",
+            "Checking recent files…" => "Đang kiểm tra file gần đây…",
+            "No recent files yet" => "Chưa có file gần đây",
+            "Removed from recent files" => "Đã xóa khỏi danh sách file gần đây",
+            "File no longer exists · Delete removes it from the list" => {
+                "File không còn tồn tại · Delete để xóa khỏi danh sách"
+            }
             "Search closed" => "Đã đóng tìm kiếm",
             "Input is limited to 4096 UTF-8 bytes" => "Ô nhập giới hạn 4096 byte UTF-8",
             "Document changed; search again before replacing" => {

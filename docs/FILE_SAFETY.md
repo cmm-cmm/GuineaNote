@@ -83,6 +83,15 @@ explicit GUINEANOTE_PREFERENCES; else %LOCALAPPDATA%/GuineaNote/session.toml on
 Windows and $XDG_STATE_HOME/GuineaNote/session.toml (or
 ~/.local/state/GuineaNote/session.toml) on Unix. A crash does not update it.
 
+`recent.toml` beside it (format version 1) lists the last 20 files opened or
+saved, newest first: absolute UTF-8 paths only, never text. It is written the
+same way on a normal exit, and only when the list changed. Entries another
+instance stored meanwhile are kept after this run's own, and entries removed
+here stay removed. When the recent list is shown, files are checked for
+existence on a worker. UNC and device paths are never checked, so the list
+cannot make Windows contact another machine. `session = false` turns this
+list off too.
+
 Only a launch without file arguments reads it. Missing, unreadable or damaged
 sessions restore nothing; vanished or unreadable files are skipped and counted; a caret past
 the end of a changed file falls back to the start of its line or the document.

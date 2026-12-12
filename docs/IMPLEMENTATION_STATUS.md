@@ -1,6 +1,6 @@
 # Implementation status
 
-## Checkpoint 12/12/2026 (19) — Line endings and line tools (N1, N3)
+## Checkpoint 12/12/2026 (19) — Line endings, line tools and recent files (N1–N3)
 
 - F2 `eol-lf` / `eol-crlf` convert every LF/CRLF in the document and set the
   newline Enter inserts. One Undo step restores bytes and policy (the policy
@@ -13,6 +13,13 @@
   CRLF→LF on the worker in 35–49 ms with typed keys queued, exact bytes after
   save and after Undo. `pty_smoke`, `pty_typeahead`, `pty_keyboard` pass with
   no interaction above 50 ms. Not yet run on Windows.
+- Recent files (N2): Ctrl+R in Open and F2 `open-recent` list the last 20
+  files opened or saved (`recent.toml` beside the session, written on exit
+  and merged with another instance's list). Existence is checked on the
+  picker worker; UNC/device paths are never checked. Missing files are
+  dimmed, Delete forgets one. `pty_session.py` gains a recent-files case
+  (marked missing entry, Delete, filter + Enter reopens, `session = false`
+  leaves the list); `pty_dialog_mouse` max 14 ms. 268/268 tests.
 
 ## Checkpoint 07/12/2026 (18) — PR #5 verified on Windows
 
@@ -365,7 +372,7 @@ max 4.1 ms; 0 samples above 50 ms, 0 dropped rows. Windows not re-run.
 
 | Change | Detail |
 | --- | --- |
-| Session | Notepad++-style "remember current session": a normal exit writes `session.toml` (open file tabs, caret line + grapheme column, active tab; paths only). A launch without file arguments reopens them through the normal loader; named files win; missing or unreadable files are skipped and reported; `session = false` disables reading and writing. See FILE_SAFETY.md |
+| Session | Notepad++-style "remember current session": a normal exit writes `session.toml` (open file tabs, caret line + grapheme column, active tab; paths only). A launch without file arguments reopens them through the normal loader; named files win; missing or unreadable files are skipped and reported; `session = false` disables reading and writing, including `recent.toml` (last 20 opened/saved files, Ctrl+R in Open, F2 `open-recent`). See FILE_SAFETY.md |
 | Test fix | `bookmarks_smart_highlight_and_brackets_are_painted` no longer depends on TERM/NO_COLOR (it failed under TERM=linux, which selects ANSI-16) |
 
 Verification (Linux x86_64 cloud container, kernel 6.18, Python PTY + pyte,

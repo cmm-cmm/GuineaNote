@@ -260,9 +260,10 @@ impl App {
         match kind {
             // A folder path opens the file picker there to choose a file.
             InputKind::Open if !value.is_empty() && PathBuf::from(&value).is_dir() => {
-                self.modal = Some(Modal::FilePicker(Box::new(FilePicker::new(PathBuf::from(
-                    value,
-                )))));
+                self.modal = Some(Modal::FilePicker(Box::new(FilePicker::new(
+                    PathBuf::from(value),
+                    self.recent.files().to_vec(),
+                ))));
             }
             InputKind::Open if !value.is_empty() => self.start_open(
                 PathBuf::from(value),

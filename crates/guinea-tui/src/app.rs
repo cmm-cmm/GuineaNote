@@ -331,6 +331,8 @@ pub struct App {
     queued: VecDeque<PathBuf>,
     /// Positions and active tab still to apply from the previous session.
     pub session: Option<crate::session::Restore>,
+    /// Recently opened or saved files (F2 `open-recent`, Ctrl+R in Open).
+    pub recent: crate::recent::Recent,
     /// Up/Down presses waiting for the caret line's display index: without
     /// it the goal column of a caret deep in a multi-MiB line would be
     /// counted on the input thread. Applied in order once the index lands,
@@ -425,6 +427,7 @@ impl App {
             worker: None,
             queued: files.into(),
             session: None,
+            recent: crate::recent::Recent::default(),
             queued_moves: Vec::new(),
             pending_document: None,
             pending_cancellable: false,
@@ -896,6 +899,9 @@ impl App {
                             .find(|t| t.review_source.is_none() && t.document.id == id)
                         {
                             tab.document.accept_saved_snapshot(&document);
+                            if let Some(path) = tab.document.path.as_deref() {
+                                self.recent.touch(path);
+                            }
                         }
                         self.message = completed.warning.unwrap_or_else(|| "Saved".into());
                     }
@@ -951,6 +957,7 @@ impl App {
                             self.message = "Opened".into();
                         }
                         if let Some(path) = self.document().path.clone() {
+                            self.recent.touch(&path);
                             let index = self.active;
                             self.session_file_done(&path, Some(index));
                         }
@@ -1674,7 +1681,10 @@ impl App {
         }
         .into();
     }
-    fn picker_action(&mut self, action: PickerAction, picker: Box<FilePicker>) {
+    fn picker_action(&mut self, action: PickerAction, mut picker: Box<FilePicker>) {
+        for path in picker.removed.drain(..) {
+            self.recent.remove(&path);
+        }
         match action {
             PickerAction::Keep => self.modal = Some(Modal::FilePicker(picker)),
             PickerAction::Cancel => self.message = "Cancelled".into(),
@@ -2662,6 +2672,58 @@ mod tests {
         assert!(matches!(a.modal, Some(Modal::FilePicker(_))));
         assert_eq!(a.tabs.len(), 1);
         assert_eq!(a.document().text(), "file");
+    }
+
+    #[test]
+    fn opened_and_saved_files_are_recent_and_reopen_from_f2() {
+        let directory = tempfile::tempdir().unwrap();
+        let a_path = directory.path().join("a.txt");
+        let b_path = directory.path().join("Việt b.md");
+        std::fs::write(&a_path, "a").unwrap();
+        std::fs::write(&b_path, "b").unwrap();
+        let mut a = App::new(
+            vec![a_path.clone(), b_path.clone()],
+            false,
+            Config::default(),
+        );
+        drain_jobs(&mut a);
+        let key_of = |p: &std::path::Path| crate::paths::display(&p.canonicalize().unwrap());
+        assert_eq!(a.recent.files(), [key_of(&b_path), key_of(&a_path)]);
+        // Save As records the new name first.
+        let c_path = directory.path().join("c.txt");
+        a.active = 0;
+        a.submit(InputKind::SaveAs, c_path.to_string_lossy().into_owned());
+        drain_jobs(&mut a);
+        assert_eq!(a.recent.files()[0], key_of(&c_path));
+        // F2 open-recent lists them; Delete forgets the selected one.
+        std::fs::remove_file(&a_path).unwrap();
+        a.command("open-recent");
+        while matches!(&a.modal, Some(Modal::FilePicker(p)) if p.busy()) {
+            a.poll_jobs();
+            thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let Some(Modal::FilePicker(picker)) = &a.modal else {
+            panic!("recent list expected")
+        };
+        assert!(picker.recent_mode);
+        let missing: Vec<bool> = picker.entries.iter().map(|e| e.missing).collect();
+        assert_eq!(missing, [false, false, true], "a.txt was deleted");
+        a.handle(key(KeyCode::End));
+        a.handle(key(KeyCode::Delete));
+        assert_eq!(a.recent.files().len(), 2);
+        assert!(
+            !a.recent
+                .files()
+                .contains(&key_of(&b_path).with_file_name("a.txt"))
+        );
+        // Enter on the second entry (b) switches to its open tab.
+        a.handle(key(KeyCode::Home));
+        a.handle(key(KeyCode::Down));
+        a.handle(key(KeyCode::Enter));
+        drain_jobs(&mut a);
+        assert!(a.modal.is_none());
+        assert_eq!(a.document().text(), "b");
+        assert!(a.unavailable("open-recent").is_none());
     }
 
     #[test]

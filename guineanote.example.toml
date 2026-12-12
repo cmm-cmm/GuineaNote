@@ -21,6 +21,7 @@ wrap = false
 recovery = true
 # Reopen the last session's files, carets and active tab when `guinea` is run
 # without file arguments (paths and positions only, never file contents).
+# Also keeps the recent-files list (Ctrl+R in Open, F2 open-recent).
 session = true
 # NO_COLOR is honored by default. Set explicitly to override it.
 # no_color = true

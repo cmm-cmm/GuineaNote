@@ -328,6 +328,55 @@ mod tests {
     }
 
     #[test]
+    fn recent_files_list_renders_at_every_size_in_both_languages() {
+        let dir = tempfile::tempdir().unwrap();
+        let kept = dir.path().join("Việt kept.md");
+        std::fs::write(&kept, "x").unwrap();
+        let gone = dir.path().join("gone.txt");
+        for locale in [crate::i18n::Locale::En, crate::i18n::Locale::Vi] {
+            for size in [(30, 9), (40, 28), (80, 24), (106, 30)] {
+                let mut app = App::new(
+                    vec![],
+                    false,
+                    Config {
+                        language: locale,
+                        ..Config::default()
+                    },
+                );
+                app.recent.touch(&gone);
+                app.recent.touch(&kept);
+                app.command("open-recent");
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                while matches!(&app.modal, Some(crate::app::Modal::FilePicker(p)) if p.busy()) {
+                    app.poll_jobs();
+                    assert!(std::time::Instant::now() < deadline);
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+                let mut terminal = Terminal::new(TestBackend::new(size.0, size.1)).unwrap();
+                terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+                let text = screen(&terminal).join("\n");
+                let vi = locale == crate::i18n::Locale::Vi;
+                assert!(
+                    text.contains(if vi {
+                        "FILE GẦN ĐÂY"
+                    } else {
+                        "RECENT FILES"
+                    }),
+                    "{locale:?} {size:?}:\n{text}"
+                );
+                if size.0 >= 80 {
+                    assert!(text.contains("Việt kept.md"), "{size:?}:\n{text}");
+                    assert!(text.contains("× "), "missing entry marked:\n{text}");
+                    assert!(
+                        text.contains(if vi { "Không còn" } else { "Missing" }),
+                        "{size:?}:\n{text}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn file_details_show_whole_labels_and_fields_at_every_size() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("việt.md");

@@ -11,6 +11,10 @@ released.
   files with `page_map` still load.
 
 ### Added
+- Recent files: Ctrl+R in Open (Ctrl+O) and F2 `open-recent` list the last
+  20 files opened or saved. Missing files are dimmed and Delete removes an
+  entry. Only paths are stored, in `recent.toml` beside the session file;
+  network paths are never checked.
 - Line ending conversion: F2 `eol-lf` and `eol-crlf` rewrite every line
   ending in the document and set the newline Enter inserts. One Undo step
   restores both; a standalone CR is left alone.

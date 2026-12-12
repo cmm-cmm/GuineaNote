@@ -72,6 +72,7 @@ Alt+PageUp / Alt+PageDown scroll left / right
 Mouse wheel scrolls; hold Shift to scroll sideways
 Drag the scrollbars on the panel border
 File picker: arrows choose · Tab complete · Alt+Up parent
+File picker: Ctrl+R recent files (F2 open-recent) · Delete forgets one
 F11 / Shift+F11 focus mode · F10 settings · F9 file details
 F8 split/review chooser: arrows or Tab, Enter apply
 Review: arrows / PgUp/PgDn / Home/End · Esc source
@@ -156,6 +157,7 @@ Alt+PageUp / Alt+PageDown cuộn sang trái / phải
 Lăn chuột để cuộn; giữ Shift khi lăn để cuộn ngang
 Kéo thanh cuộn trên viền khung
 Chọn file: mũi tên chọn · Tab điền · Alt+Up thư mục cha
+Chọn file: Ctrl+R file gần đây (F2 open-recent) · Delete bỏ một mục
 F11 / Shift+F11 tập trung · F10 thiết lập · F9 thông tin file
 F8 chọn xem: mũi tên hoặc Tab, Enter áp dụng
 Xem trước: mũi tên / PgUp/PgDn / Home/End · Esc nguồn
