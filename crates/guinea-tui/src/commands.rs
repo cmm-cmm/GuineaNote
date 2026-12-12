@@ -285,6 +285,13 @@ pub const COMMANDS: &[Command] = &[
         []
     ),
     command!(
+        "review-table",
+        "Review as table (CSV, logs, reports, raw data)",
+        "Xem dạng bảng (CSV, log, báo cáo, dữ liệu thô)",
+        Global,
+        []
+    ),
+    command!(
         "source",
         "Return to source",
         "Trở về nội dung nguồn",

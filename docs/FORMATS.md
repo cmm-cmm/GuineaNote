@@ -4,20 +4,21 @@ F8 offers Split or a linked, read-only Review tab. Split uses two panes from
 76 available columns; narrower areas show review full-width and read-only (the
 source is not on screen, so it is not edited) until the layout is wide again.
 F6/F7 switch tabs; Esc returns from review to its source. F2 accepts `source`, `split`,
-`review` / `review-tab`, and `preview` (chooser). F10 opens language Settings
+`review` / `review-tab`, `preview` (chooser) and `review-table` (any text as a table). F10 opens language Settings
 with Apply/Cancel and persisted preferences; an explicit config language takes
 precedence, and `--language vi` / `--language en` overrides both.
 
 | Format | Detection | Review |
 | --- | --- | --- |
 | Markdown | md, markdown, mdown | Contents navigation, heading cards, reading/task/media statistics, callouts, numbered code cards, aligned tables, links and footnotes, offline local image previews (PNG/JPEG/GIF/WebP/BMP half-block truecolor + monochrome fallback, basic local SVG) and rendered diagrams (Mermaid flowchart/sequence/state/pie/class/ER, Graphviz DOT, ASCII/box art) |
-| JSON | json | Summary stats (type, nodes, depth), colorized formatted view, visual tree view (`v`), auto-detected data table view (`v`, `←→` columns) and navigable structure outline (`Alt+M` / `Tab`); invalid JSON reports an error |
+| JSON | json | Summary stats (type, nodes, depth), colorized formatted view, visual tree view (`v`), data grid (`v`: the root array or the largest record array, nested objects flattened to `a.b` columns, or key/value/type rows) and navigable structure outline (`Alt+M` / `Tab`); invalid JSON reports an error |
 | JSON5 / JSONC | json5, jsonc | Formatted JSON5, comments/trailing commas/unquoted keys/hex/NaN/Infinity accepted; JSONC uses the JSON5 superset |
-| JSON Lines | jsonl, ndjson | Each nonempty physical line is parsed as a separate JSON record; record number on errors; formatted, tree and tabular (`v`) views plus record outline |
-| XML | xml, svg, xsd, xsl | Summary stats (root, elements, attributes, depth, namespaces), colorized tag/attribute structure view, compact data tree view (`v`) and navigable element outline (`Alt+M` / `Tab`); checks matching end tags, attributes and one complete root |
-| CSV / TSV | csv / tsv | Auto-sized boxed table with inferred column types (`int`/`num`/`bool`/`date`/`text`), zebra striping, right-aligned numbers, `←→` column browsing, untruncated record cards (`v`) and navigable column outline (`Alt+M` / `Tab`); unequal-width rows report errors |
-| TOML | toml | Parsed, formatted text with syntax colors |
-| YAML | yaml, yml | Parsed/formatted YAML, multiple documents, anchors/aliases, parser depth/repetition limits retained |
+| JSON Lines | jsonl, ndjson | Each nonempty physical line is parsed as a separate JSON record; record number on errors; formatted, tree and data grid (`v`) views plus record outline |
+| XML | xml, svg, xsd, xsl | Summary stats (root, elements, attributes, depth, namespaces), colorized tag/attribute structure view, compact data tree view (`v`), data grid (`v`: the most repeated element with attributes or children; `@attr`, `child` and `child/sub` columns) and navigable element outline (`Alt+M` / `Tab`); checks matching end tags, attributes and one complete root |
+| CSV / TSV | csv, psv, ssv, dsv, scsv / tsv, tab | Interactive data grid: separator detected (`,` `;` Tab `\|`; decimal commas in `;` files), header row detected (`h` toggles), sticky header with inferred column types (`int`/`num`/`bool`/`date`/`text`), cell cursor, sort (`s`), filter (`/`), record panel with column statistics (Enter), copy (`c`/`C`), untruncated record cards (`v`) and column outline (`Alt+M` / `Tab`); rows with a different field count are shown and counted |
+| TOML | toml | Parsed, formatted text with syntax colors; data grid (`v`) for arrays of tables |
+| YAML | yaml, yml | Parsed/formatted YAML, multiple documents, anchors/aliases, parser depth/repetition limits retained; data grid (`v`) for lists of mappings or several documents |
+| Raw data | any text, F2 `review-table` | Logs, reports and exports as a data grid: Tab, `,`, `;`, `\|`, columns aligned with two or more spaces, or whitespace-separated fields (the last column keeps the rest of the line) |
 | ENV | .env, .env.*, *.env | Literal key/value review, export, quotes, multiline quoted values, line numbers, comments and duplicate keys |
 | INI | ini | Sections, key=value/key:value, line numbers, duplicate keys retained |
 | Properties | properties | Fields, escaped key separators and continuation lines; escapes displayed literally |
@@ -32,12 +33,22 @@ duplicate object keys follow the parser's last-value behavior. XML text is
 shown as structure and can normalize display indentation; source stays exact.
 DTD/external entities are never loaded. Markdown HTML stays literal (except local `<img>` preview cards); remote links and images are never opened or downloaded, and code is never executed. Local image previews are read offline with strict size/dimension limits (10 MiB / 8192×8192 for raster, 2 MiB for SVG; per document at most 64 distinct files and 64 MiB, and a repeated image is read once). UNC, device and `file://host` paths (`//host/…`, `\\host\…`, also percent-encoded) count as remote, so Windows never opens an SMB connection for a preview.
 
-CSV/TSV table cells clip with an ellipsis (48 cells maximum per field). Full
-review Left/Right shifts the first displayed column, exposing columns beyond
-the viewport; source holds complete untruncated field contents. Output is
-limited to 100,000 display rows and reports truncation. Parsing validates all
-CSV/TSV records even after reaching that display limit. Markdown tables use
-borders, aligned columns and alternating row backgrounds. They display up to
+The data grid (CSV/TSV, raw data, and the `v` grid of JSON/JSONL, XML,
+YAML and TOML) is built once per revision on a worker; frames draw only the
+visible cells, so moving the cursor or scrolling columns never re-parses.
+Columns are as wide as their content (40 cells maximum); a cell clips with
+an ellipsis and the record panel (Enter) shows the full value (8 wrapped
+lines per field) with the column's filled/empty/distinct counts,
+min/max/mean/sum and most frequent values. Sorting is stable, numeric for
+number columns, empty cells last; the filter matches any cell
+case-insensitively, or one column with `col:text`, `col=v`, `col!=v`,
+`col>n`, `col<n`, `col>=n`, `col<=n` (numbers compare numerically, other text
+in order, so ISO dates work). Sorting and filtering run on a worker; the row
+order is kept per tab. The grid stores at most 100,000 rows, 2,000,000 cells,
+256 columns and 24 MiB of cell text and says so when the source has more;
+the source is never changed. Markdown tables use
+borders, GFM alignment (`:--`, `:-:`, `--:`; unaligned number columns align
+right) and alternating row backgrounds. They display up to
 12 fitting columns, 10,000 rows and 8 wrapped lines per cell; the full content
 remains in source. Markdown block collection is bounded to 100,000 events / an
 approximately 2 MiB text budget, and the outline to 2,000 headings. These are

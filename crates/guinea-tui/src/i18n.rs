@@ -282,6 +282,29 @@ impl Locale {
                 "Dữ liệu chưa hợp lệ · sửa nguồn để cập nhật bản xem"
             }
             "Updating review…" => "Đang cập nhật bản xem…",
+            "Arrows Cell · s Sort · / Filter · Enter Row · Esc Source" => {
+                "Mũi tên Ô · s Sắp xếp · / Lọc · Enter Dòng · Esc Nguồn"
+            }
+            "Arrows Cell · s Sort · / Filter · Enter Row · c Copy · h Header · v View · Esc Source" => {
+                "Mũi tên Ô · s Sắp xếp · / Lọc · Enter Dòng · c Chép · h Tiêu đề · v Kiểu xem · Esc Nguồn"
+            }
+            "Filter rows: text · column:text · column>10 (empty clears)" => {
+                "Lọc dòng: chữ · cột:chữ · cột>10 (để trống để xóa lọc)"
+            }
+            "Sorted ascending; s again for descending" => "Đã sắp xếp tăng dần; nhấn s để giảm dần",
+            "Sorted descending; s again to unsort" => "Đã sắp xếp giảm dần; nhấn s để bỏ sắp xếp",
+            "Original row order" => "Thứ tự dòng ban đầu",
+            "Filter cleared" => "Đã xóa bộ lọc",
+            "Filtering rows; Esc clears the filter" => "Đang lọc dòng; Esc để xóa bộ lọc",
+            "Header row applies to delimited text only" => {
+                "Dòng tiêu đề chỉ áp dụng cho văn bản phân cách"
+            }
+            "First row is now data" => "Dòng đầu giờ là dữ liệu",
+            "First row is now the header" => "Dòng đầu giờ là tiêu đề",
+            "Reviewing as a table; F2 › Review as table again returns" => {
+                "Đang xem dạng bảng; F2 › Xem dạng bảng lần nữa để trở lại"
+            }
+            "Table review off" => "Đã tắt xem dạng bảng",
             "↑↓ Scroll · F8 View · Esc Source" => "↑↓ Cuộn · F8 Chế độ xem · Esc Về nguồn",
             "↑↓ Scroll · v Switch view · Alt+M Structure · F8 View · Esc Source" => {
                 "↑↓ Cuộn · v Đổi kiểu xem · Alt+M Cấu trúc · F8 Chế độ · Esc Nguồn"

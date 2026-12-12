@@ -78,6 +78,9 @@ install guide and copy buttons.
 - **Readable previews** for Markdown (with a contents sidebar), JSON, CSV/TSV,
   XML, TOML, YAML, INI/ENV and notebooks, as a split view or a linked
   read-only tab.
+- **Data grid** for CSV/TSV, logs and reports (F2 `review-table`) and the
+  records in JSON, XML, YAML and TOML: sticky header, cell cursor, sort (`s`),
+  filter (`/`), record panel with column statistics (Enter), copy (`c`).
 - **Word wrap and scrollbars.**
   - Alt+Z wraps long lines at word boundaries; Up/Down then follow the rows
     on screen.
@@ -338,6 +341,11 @@ your edits.
 - **Data files:** JSON / JSONL / JSON5, CSV / TSV, XML / SVG, TOML, YAML
   (multi-document), INI / ENV / properties and Jupyter notebooks (shown, never
   run).
+- **Tables:** CSV/TSV open as an interactive grid (separator and header
+  detected, decimal commas in `;` files); `v` shows the records of JSON, XML,
+  YAML and TOML in the same grid, and F2 `review-table` reads logs, reports
+  and other raw text as a table. Arrows move the cell, `s` sorts, `/` filters
+  (`city:huế`, `price>10`), Enter shows the whole row with column statistics.
 - **Any other UTF-8 file:** a syntax-colored source review.
 
 Previews never write formatted content back to the file. See

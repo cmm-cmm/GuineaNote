@@ -21,6 +21,7 @@ not re-measured.
 | PF3 | **Declined 07/12**: with XXH3 the final check costs ~4 ms of a 10 MiB save; not worth weakening change-before-replace |
 | N1, N3 | **Implemented 12/12** (PR #8 into `dev`): F2 `eol-lf` / `eol-crlf`; `reverse-lines`, `join-lines`, `tabs-to-spaces`, `leading-spaces-to-tabs` |
 | N2 | **Implemented 12/12** (PR #8): Ctrl+R in Open and F2 `open-recent`; `recent.toml` beside the session |
+| Review | **Implemented 12/12** (PR #8): data grid for CSV/TSV, raw text (F2 `review-table`) and the `v` grid of JSON/XML/YAML/TOML; Markdown table alignment |
 | N4–N10 | Proposed features, below |
 
 ## 1. Findings

@@ -281,6 +281,16 @@ impl App {
                 }
             }
             InputKind::Command => self.command(value.trim()),
+            InputKind::ReviewFilter => {
+                let review = &mut self.tabs[self.active].review;
+                review.set_filter(&value);
+                self.message = if review.query.filter.is_empty() {
+                    "Filter cleared"
+                } else {
+                    "Filtering rows; Esc clears the filter"
+                }
+                .into();
+            }
             InputKind::GoToLine => {
                 let coordinates = value
                     .split(':')

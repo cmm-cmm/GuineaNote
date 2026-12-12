@@ -104,6 +104,8 @@ pub struct HitRegions {
     pub modal_actions: Vec<(Rect, &'static str)>,
     pub modal: Rect,
     pub outline: Rect,
+    /// Data grid columns and rows of the last frame.
+    pub grid: Option<crate::review::GridHit>,
     pub commands: Vec<(Rect, &'static str)>,
     /// Editor rows of the last frame, top to bottom.
     pub rows: Vec<RowHit>,
@@ -183,6 +185,8 @@ pub enum InputKind {
     SaveAsThenClose(u64),
     Command,
     GoToLine,
+    /// Data grid row filter (text, `column:text`, `column>10`, …).
+    ReviewFilter,
 }
 
 impl InputKind {
@@ -192,6 +196,7 @@ impl InputKind {
             Self::SaveAs | Self::SaveAsThenClose(_) => "Save to NEW path",
             Self::Command => "Command (F1 lists commands)",
             Self::GoToLine => "Go to line[:column] (1-based)",
+            Self::ReviewFilter => "Filter rows: text · column:text · column>10 (empty clears)",
         }
     }
 }
@@ -1273,15 +1278,7 @@ impl App {
                     && !key.modifiers.contains(KeyModifiers::CONTROL)
                     && !(key.modifiers == KeyModifiers::ALT
                         && matches!(key.code, KeyCode::Char('m' | 'M')))
-                    && !(matches!(key.code, KeyCode::Char('v' | 'V'))
-                        && !key.modifiers.contains(KeyModifiers::ALT)
-                        && matches!(
-                            document_language(self.document()),
-                            guinea_syntax::Language::Json
-                                | guinea_syntax::Language::Csv
-                                | guinea_syntax::Language::Tsv
-                                | guinea_syntax::Language::Xml
-                        ))
+                    && !self.review_char(&key)
                     && !matches!(
                         key.code,
                         KeyCode::Up
@@ -1338,6 +1335,104 @@ impl App {
         }
     }
 
+    /// Letters the review itself uses: `v` (switch view) and the grid keys.
+    fn review_char(&self, key: &KeyEvent) -> bool {
+        let KeyCode::Char(c) = key.code else {
+            return false;
+        };
+        if key.modifiers.contains(KeyModifiers::ALT) {
+            return false;
+        }
+        let review = &self.tabs[self.active].review;
+        if matches!(c, 'v' | 'V') {
+            return review.table.as_table
+                || matches!(
+                    document_language(self.document()),
+                    guinea_syntax::Language::Json
+                        | guinea_syntax::Language::Csv
+                        | guinea_syntax::Language::Tsv
+                        | guinea_syntax::Language::Xml
+                        | guinea_syntax::Language::Yaml
+                        | guinea_syntax::Language::Toml
+                );
+        }
+        review.grid().is_some() && matches!(c, 's' | 'S' | '/' | 'f' | 'F' | 'c' | 'C' | 'h' | 'H')
+    }
+
+    /// Keys of the interactive data grid; false lets the review handle it.
+    fn grid_key(&mut self, key: KeyEvent) -> bool {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
+        let review = &mut self.tabs[self.active].review;
+        if review.outline_focus && self.hits.outline.width > 0 {
+            return false;
+        }
+        let page = review.grid_page.max(1) as isize;
+        let plain = !ctrl && !alt;
+        match key.code {
+            KeyCode::Up | KeyCode::Char('k') if !ctrl => review.grid_move(-1, 0),
+            KeyCode::Down | KeyCode::Char('j') if !ctrl => review.grid_move(1, 0),
+            KeyCode::Left if ctrl => review.grid_move(0, isize::MIN / 2),
+            KeyCode::Right if ctrl => review.grid_move(0, isize::MAX / 2),
+            KeyCode::Left => review.grid_move(0, -1),
+            KeyCode::Right => review.grid_move(0, 1),
+            KeyCode::PageUp => review.grid_move(-page, 0),
+            KeyCode::PageDown | KeyCode::Char(' ') => review.grid_move(page, 0),
+            KeyCode::Home => review.grid_home(),
+            KeyCode::End => review.grid_end(),
+            KeyCode::Enter => review.detail = !review.detail,
+            KeyCode::Char('s' | 'S') if plain => {
+                review.toggle_sort();
+                self.message = match review.query.sort {
+                    Some((_, false)) => "Sorted ascending; s again for descending",
+                    Some((_, true)) => "Sorted descending; s again to unsort",
+                    None => "Original row order",
+                }
+                .into();
+            }
+            KeyCode::Char('/' | 'f' | 'F') if plain => {
+                let current = review.query.filter.clone();
+                self.prompt(InputKind::ReviewFilter);
+                if let Some(Modal::Input { value, .. }) = self.modal.as_mut() {
+                    *value = current;
+                }
+            }
+            KeyCode::Char('c') if !alt => {
+                if let Some(text) = review.copy_text(false) {
+                    self.copy_text(text);
+                }
+            }
+            KeyCode::Char('C') if plain => {
+                if let Some(text) = review.copy_text(true) {
+                    self.copy_text(text);
+                }
+            }
+            KeyCode::Char('h' | 'H') if plain => {
+                let Some(current) = review.grid().and_then(|g| g.header_row) else {
+                    self.message = "Header row applies to delimited text only".into();
+                    return true;
+                };
+                review.table.header = Some(!current);
+                review.query = Default::default();
+                review.cursor = Default::default();
+                review.top = 0;
+                self.message = if current {
+                    "First row is now data"
+                } else {
+                    "First row is now the header"
+                }
+                .into();
+            }
+            KeyCode::Esc if !review.query.filter.is_empty() => {
+                review.set_filter("");
+                self.message = "Filter cleared".into();
+            }
+            KeyCode::Esc if review.detail => review.detail = false,
+            _ => return false,
+        }
+        true
+    }
+
     fn editor_key(&mut self, key: KeyEvent) {
         if matches!(
             key.code,
@@ -1356,6 +1451,19 @@ impl App {
         let alt = key.modifiers.contains(KeyModifiers::ALT);
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
         let review = self.reading();
+        if ctrl
+            && review
+            && matches!(key.code, KeyCode::Home | KeyCode::End)
+            && self.tabs[self.active].review.grid().is_some()
+        {
+            let review = &mut self.tabs[self.active].review;
+            if key.code == KeyCode::Home {
+                review.grid_home();
+            } else {
+                review.grid_end();
+            }
+            return;
+        }
         if ctrl && review && matches!(key.code, KeyCode::Home | KeyCode::End) {
             if key.code == KeyCode::Home {
                 self.tabs[self.active].review.top = 0;
@@ -1371,15 +1479,13 @@ impl App {
             self.command(command);
             return;
         }
+        if review && self.tabs[self.active].review.grid().is_some() && self.grid_key(key) {
+            return;
+        }
         if review {
             let height = self.page_height;
             let language = document_language(self.document());
             let review = &mut self.tabs[self.active].review;
-            let table = matches!(
-                language,
-                guinea_syntax::Language::Csv | guinea_syntax::Language::Tsv
-            ) || (language == guinea_syntax::Language::Json
-                && review.data_view == crate::review::DataView::Table);
             if self.hits.outline.width == 0 {
                 review.outline_focus = false;
             }
@@ -1413,11 +1519,6 @@ impl App {
             match key.code {
                 KeyCode::Char('v' | 'V') if !ctrl && !alt => {
                     review.cycle_data_view(language);
-                }
-                KeyCode::Left if table => review.column = review.column.saturating_sub(1),
-                KeyCode::Right if table => {
-                    let next = review.column.saturating_add(1);
-                    review.column = review.max_column().map_or(next, |max| next.min(max));
                 }
                 KeyCode::Up => review.scroll(-1, height),
                 KeyCode::Down | KeyCode::Char('j') => review.scroll(1, height),
@@ -3192,7 +3293,7 @@ mod tests {
         a.handle(key(KeyCode::Down));
         a.handle(key(KeyCode::Down));
         a.handle(key(KeyCode::Enter));
-        assert_eq!(a.tabs[a.active].review.column, 2);
+        assert_eq!(a.tabs[a.active].review.cursor.col, 2);
         // Press 'v' to switch CSV Table -> Record Cards.
         a.handle(key(KeyCode::Char('v')));
         assert_eq!(
@@ -3201,5 +3302,147 @@ mod tests {
         );
         // Source remains untouched.
         assert_eq!(a.tabs[0].document.text(), original);
+    }
+
+    fn settle_grid(a: &mut App, terminal: &mut ratatui::Terminal<ratatui::backend::TestBackend>) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            terminal
+                .draw(|f| crate::workspace_render::draw(f, a))
+                .unwrap();
+            a.poll_jobs();
+            let review = &a.tabs[a.active].review;
+            if review.ready() && !review.busy() && !review.ordering() {
+                terminal
+                    .draw(|f| crate::workspace_render::draw(f, a))
+                    .unwrap();
+                return;
+            }
+            assert!(std::time::Instant::now() < deadline, "grid did not settle");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    #[test]
+    fn data_grid_filters_copies_toggles_header_and_never_edits_the_source() {
+        use ratatui::{Terminal, backend::TestBackend};
+        fn clip(a: &mut App) -> String {
+            match a.clipboard.paste() {
+                crate::clipboard::Paste::Ready(text) => text,
+                crate::clipboard::Paste::Pending => panic!("system clipboard in tests"),
+            }
+        }
+        let mut a = app();
+        let original = "1,An,Hà Nội\n2,Bình,Huế\n3,Chi,Hà Nội\n";
+        a.tabs[0].document.path = Some("people.csv".into());
+        a.tabs[0].document.insert(original).unwrap();
+        a.command("review-tab");
+        let mut terminal = Terminal::new(TestBackend::new(110, 28)).unwrap();
+        settle_grid(&mut a, &mut terminal);
+        {
+            let grid = a.tabs[a.active].review.grid().unwrap();
+            assert_eq!(grid.header_row, Some(false), "numbers: no header");
+            assert_eq!(grid.rows(), 3);
+        }
+        // h: the first row becomes the header.
+        a.handle(key(KeyCode::Char('h')));
+        settle_grid(&mut a, &mut terminal);
+        assert_eq!(a.tabs[a.active].review.grid().unwrap().headers[1], "An");
+        a.handle(key(KeyCode::Char('h')));
+        settle_grid(&mut a, &mut terminal);
+        assert_eq!(a.tabs[a.active].review.grid().unwrap().rows(), 3);
+        // / opens the filter prompt; Enter applies it; the grid follows.
+        a.handle(key(KeyCode::Char('/')));
+        assert!(matches!(
+            a.modal,
+            Some(Modal::Input {
+                kind: InputKind::ReviewFilter,
+                ..
+            })
+        ));
+        a.handle(Event::Paste("C=hà nội".into()));
+        a.handle(key(KeyCode::Enter));
+        assert!(a.modal.is_none());
+        settle_grid(&mut a, &mut terminal);
+        assert_eq!(a.tabs[a.active].review.view_rows(), 2);
+        a.handle(key(KeyCode::Down));
+        a.handle(key(KeyCode::Right));
+        assert_eq!(a.tabs[a.active].review.view_row(1), 2);
+        a.handle(key(KeyCode::Char('c')));
+        assert_eq!(clip(&mut a), "Chi");
+        a.handle(key(KeyCode::Char('C')));
+        assert_eq!(clip(&mut a), "3\tChi\tHà Nội");
+        // The filter prompt reopens with the current filter; Esc clears it.
+        a.handle(key(KeyCode::Char('/')));
+        assert!(matches!(&a.modal, Some(Modal::Input { value, .. }) if value == "C=hà nội"));
+        a.handle(key(KeyCode::Esc));
+        a.handle(key(KeyCode::Esc));
+        assert!(a.tabs[a.active].review.query.filter.is_empty());
+        settle_grid(&mut a, &mut terminal);
+        assert_eq!(a.tabs[a.active].review.view_rows(), 3);
+        // Enter toggles the record panel; letters never reach the source.
+        a.handle(key(KeyCode::Enter));
+        assert!(a.tabs[a.active].review.detail);
+        a.handle(key(KeyCode::Char('x')));
+        assert_eq!(a.tabs[0].document.text(), original);
+        // A mouse click selects a cell.
+        settle_grid(&mut a, &mut terminal);
+        let hit = a.hits.grid.clone().unwrap();
+        let (x, _, col) = hit.columns[1];
+        a.handle(Event::Mouse(crossterm::event::MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+            column: x + 1,
+            row: hit.rows.y + 2,
+            modifiers: KeyModifiers::NONE,
+        }));
+        let cursor = a.tabs[a.active].review.cursor;
+        assert_eq!((cursor.row, cursor.col), (2, col));
+    }
+
+    #[test]
+    fn review_as_table_reads_reports_and_data_views_offer_grids() {
+        use ratatui::{Terminal, backend::TestBackend};
+        let mut terminal = Terminal::new(TestBackend::new(110, 28)).unwrap();
+        let mut a = app();
+        a.tabs[0].document.path = Some("report.txt".into());
+        a.tabs[0]
+            .document
+            .insert("NAME        CITY\nAn Nguyen   Ha Noi\nBinh        Hue\n")
+            .unwrap();
+        a.command("review-table");
+        assert!(a.tabs[a.active].review_source.is_some());
+        settle_grid(&mut a, &mut terminal);
+        let grid = a.tabs[a.active].review.grid().unwrap();
+        assert_eq!(grid.headers, ["NAME", "CITY"]);
+        assert_eq!(grid.cell(0, 1), "Ha Noi");
+        a.command("review-table");
+        settle_grid(&mut a, &mut terminal);
+        assert!(a.tabs[a.active].review.grid().is_none());
+        for (name, text, header) in [
+            ("a.json", r#"[{"id":1,"tags":["x"]}]"#, "id"),
+            (
+                "a.xml",
+                "<r><i id=\"1\"><n>A</n></i><i id=\"2\"/></r>",
+                "@id",
+            ),
+            ("a.yaml", "- name: An\n  age: 3\n", "name"),
+            ("a.toml", "[[item]]\nname = \"An\"\n", "name"),
+        ] {
+            let mut a = app();
+            a.tabs[0].document.path = Some(name.into());
+            a.tabs[0].document.insert(text).unwrap();
+            a.command("review-tab");
+            settle_grid(&mut a, &mut terminal);
+            for _ in 0..3 {
+                if a.tabs[a.active].review.grid().is_some() {
+                    break;
+                }
+                a.handle(key(KeyCode::Char('v')));
+                settle_grid(&mut a, &mut terminal);
+            }
+            let grid = a.tabs[a.active].review.grid().expect(name);
+            assert_eq!(grid.headers[0], header, "{name}");
+            assert_eq!(a.tabs[0].document.text(), text);
+        }
     }
 }

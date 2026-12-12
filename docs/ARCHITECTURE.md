@@ -86,7 +86,13 @@ At most two TUI search/review CPU jobs hold a shared permit. Inactive reviews
 cancel delivery; rendezvous channels avoid accumulating completed invisible
 results. Search cancels/coalesces stale queries. Review input is limited to
 16 MiB, output to 100000 rows and 16 MiB conservatively charged cells/spans;
-source content stays complete. Cache eviction uses a bounded background drop
+source content stays complete. Data grids (`review/grid.rs`) are the
+exception to pre-rendered lines: the worker stores cells in one arena
+(100,000 rows, 2,000,000 cells, 256 columns, 24 MiB) with column statistics,
+`review/grid_view.rs` formats only the visible cells each frame, and
+sort/filter orders are computed on a permit-holding worker, tagged with the
+grid generation and query, and dropped when either changed. The grid's cache
+size counts toward the review cache target. Cache eviction uses a bounded background drop
 consumer; overload keeps the cache for retry. Existing I/O, recovery and Agent
 workers have separate admission limits; two is not a global process-thread cap.
 

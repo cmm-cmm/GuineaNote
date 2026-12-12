@@ -47,6 +47,7 @@ step dialog-mouse "${P[@]}" scripts/pty_dialog_mouse.py
 step agent "${P[@]}" scripts/pty_agent.py
 step recovery "${P[@]}" scripts/pty_recovery.py
 step review-media-data "${P[@]}" scripts/pty_review_media_data.py
+step review-table "${P[@]}" scripts/pty_review_table.py
 step session "${P[@]}" scripts/pty_session.py
 step mark "${P[@]}" scripts/pty_mark.py
 step regex "${P[@]}" scripts/pty_regex.py

@@ -1,5 +1,26 @@
 # Implementation status
 
+## Checkpoint 12/12/2026 (20) — Data grid review
+
+- New `review/grid.rs`: one text arena with `u32` offsets per grid, column
+  statistics computed on the worker, separator sniffing (`,` `;` Tab `|`,
+  aligned columns, whitespace), header detection, decimal commas in `;`
+  files, ragged rows counted. Bounds: 100,000 rows, 2,000,000 cells, 256
+  columns, 24 MiB of cell text. Record sets from JSON/JSONL (flattened
+  `a.b`), XML (most repeated element), YAML and TOML.
+- New `review/grid_view.rs` draws only visible cells per frame: summary,
+  sticky header and type rows, cell cursor, record panel with column
+  statistics. Sort and filter (`col:text`, `col>n`, …) run on the worker
+  with the shared permit and are dropped when the grid or query changed.
+  The cache key leaves out the width for grids, so resizing never
+  re-parses. F2 `review-table` reviews any text as a table.
+- Markdown tables follow GFM alignment; number columns align right.
+- Linux x86_64: fmt and Clippy clean, 282/282 tests, release build. New
+  `scripts/pty_review_table.py` (both verify suites): 100,000-row CSV, 32
+  keys p50 4.0–4.4 ms, p95 9.5–11.3 ms, max 19.2 ms; parse + stats 91 ms, sort and
+  filter 24–25 ms. `pty_review_media_data` and `pty_responsiveness` (max
+  7.5 ms) updated and passing. Not yet run on Windows.
+
 ## Checkpoint 12/12/2026 (19) — Line endings, line tools and recent files (N1–N3)
 
 - F2 `eol-lf` / `eol-crlf` convert every LF/CRLF in the document and set the

@@ -117,6 +117,26 @@ Ctrl+F rồi Tab cũng tới ô thay nếu terminal không truyền đúng Ctrl+
 | Cuộn khung nhìn lên / xuống một hàng, con trỏ giữ nguyên | Ctrl+↑ / Ctrl+↓ | Lăn chuột |
 | Cuộn khung nhìn sang trái / phải nửa màn hình | Alt+PageUp / Alt+PageDown | Shift+lăn chuột |
 
+## Bảng dữ liệu (review CSV/TSV, dữ liệu thô, `v` trong JSON/XML/YAML/TOML)
+
+| Thao tác | Phím |
+| --- | --- |
+| Di chuyển ô | ↑ ↓ ← → (hoặc j / k) |
+| Trang trước / sau · dòng đầu / cuối | PageUp / PageDown · Home / End (Ctrl+Home / Ctrl+End) |
+| Cột đầu / cột cuối | Ctrl+Left / Ctrl+Right |
+| Sắp xếp theo cột đang chọn: tăng → giảm → bỏ | s (hoặc bấm vào tiêu đề cột) |
+| Lọc dòng: `chữ`, `cột:chữ`, `cột=giá trị`, `cột!=giá trị`, `cột>10`, `cột<=5` | / (hoặc f) · Esc xóa lọc |
+| Bảng bản ghi: cả dòng + thống kê cột | Enter (Esc đóng) |
+| Chép ô · chép cả dòng (phân cách Tab) | c · C |
+| Dòng đầu là tiêu đề / là dữ liệu | h |
+| Đổi kiểu xem: bảng ↔ thẻ bản ghi (JSON/XML: định dạng → cây → bảng) | v |
+| Danh sách cột (nhảy tới cột) | Alt+M rồi Tab |
+| Xem văn bản bất kỳ dạng bảng (log, báo cáo, file xuất) | F2 `review-table` |
+
+Bảng tự nhận dấu phân cách (`,` `;` Tab `|`, cột căn bằng khoảng trắng) và
+dòng tiêu đề; file `;` đọc số thập phân dấu phẩy (`9,5`). Bảng chỉ để xem:
+nguồn không bao giờ bị sửa.
+
 Tự xuống dòng được ghi nhớ giữa các lần chạy (`view.toml` cạnh
 `preferences.toml`) hoặc đặt bằng `wrap` trong file cấu hình.
 Khi tự xuống dòng, ↑/↓ và PageUp/PageDown đi theo **hàng trên màn hình** và giữ

@@ -1,10 +1,13 @@
 //! Textual data/config review. All evaluation, interpolation and execution is
 //! deliberately absent: displayed values come only from the document snapshot.
 use super::value::Value;
-use super::{Writer, code, markdown};
+use super::{DataView, Writer, code, grid, markdown};
 use crate::{i18n::Locale, theme::Theme};
 use guinea_syntax::Language;
-use ratatui::style::{Modifier, Style};
+use ratatui::{
+    style::{Modifier, Style},
+    text::Line,
+};
 
 fn heading(writer: &mut Writer, en: &str, vi: &str, theme: Theme) {
     writer.push(
@@ -17,7 +20,12 @@ fn heading(writer: &mut Writer, en: &str, vi: &str, theme: Theme) {
     writer.blank();
 }
 
-pub(super) fn yaml(writer: &mut Writer, text: &str, theme: Theme) -> Result<(), String> {
+pub(super) fn yaml(
+    writer: &mut Writer,
+    text: &str,
+    theme: Theme,
+    view: DataView,
+) -> Result<Option<grid::Grid>, String> {
     let options = serde_saphyr::options! {
         reject_unsupported_tags: true,
         non_finite_float_policy: serde_saphyr::NonFiniteFloatPolicy::PassThrough,
@@ -25,6 +33,14 @@ pub(super) fn yaml(writer: &mut Writer, text: &str, theme: Theme) -> Result<(), 
     // Keep default depth/node/alias budgets and the absent include resolver.
     let documents: Vec<Value> = serde_saphyr::from_multiple_with_options(text, options)
         .map_err(|e| format!("YAML: {e}"))?;
+    if view == DataView::Table {
+        // Several documents are records; one document is searched for them.
+        let value = match documents.as_slice() {
+            [single] => yaml_json(single),
+            many => serde_json::Value::Array(many.iter().map(yaml_json).collect()),
+        };
+        return Ok(table(writer, "YAML", &value, theme));
+    }
     for (index, value) in documents.into_iter().enumerate() {
         if writer.full() {
             continue;
@@ -39,7 +55,75 @@ pub(super) fn yaml(writer: &mut Writer, text: &str, theme: Theme) -> Result<(), 
         code(writer, &formatted, Language::Yaml, theme);
         writer.blank();
     }
-    Ok(())
+    Ok(None)
+}
+
+/// Grid for a YAML/TOML value, or a note when it holds no records.
+pub(super) fn table(
+    writer: &mut Writer,
+    format: &str,
+    value: &serde_json::Value,
+    theme: Theme,
+) -> Option<grid::Grid> {
+    let found = grid::from_value(format, value);
+    if found.is_none() {
+        writer.row(Line::styled(
+            if writer.locale == Locale::Vi {
+                "Không có bản ghi để xem dạng bảng; nhấn v để về bản xem định dạng."
+            } else {
+                "No records to show as a table; press v for the formatted view."
+            },
+            Style::default().fg(theme.warm),
+        ));
+    }
+    found
+}
+
+fn key_text(value: &Value) -> String {
+    match yaml_json(value) {
+        serde_json::Value::String(s) => s,
+        other => other.to_string(),
+    }
+}
+
+/// YAML value as JSON for the grid (non-finite floats become text).
+fn yaml_json(value: &Value) -> serde_json::Value {
+    use serde_json::Value as J;
+    match value {
+        Value::Null => J::Null,
+        Value::Bool(b) => J::Bool(*b),
+        Value::I64(v) => J::from(*v),
+        Value::U64(v) => J::from(*v),
+        Value::F64(v) => {
+            serde_json::Number::from_f64(*v).map_or_else(|| J::String(v.to_string()), J::Number)
+        }
+        Value::Text(s) => J::String(s.clone()),
+        Value::Sequence(items) => J::Array(items.iter().map(yaml_json).collect()),
+        Value::Mapping(entries) => J::Object(
+            entries
+                .iter()
+                .map(|(k, v)| (key_text(k), yaml_json(v)))
+                .collect(),
+        ),
+    }
+}
+
+/// TOML value as JSON for the grid (dates keep their TOML text).
+pub(super) fn toml_json(value: &toml::Value) -> serde_json::Value {
+    use serde_json::Value as J;
+    match value {
+        toml::Value::String(s) => J::String(s.clone()),
+        toml::Value::Integer(v) => J::from(*v),
+        toml::Value::Float(v) => {
+            serde_json::Number::from_f64(*v).map_or_else(|| J::String(v.to_string()), J::Number)
+        }
+        toml::Value::Boolean(b) => J::Bool(*b),
+        toml::Value::Datetime(d) => J::String(d.to_string()),
+        toml::Value::Array(items) => J::Array(items.iter().map(toml_json).collect()),
+        toml::Value::Table(map) => {
+            J::Object(map.iter().map(|(k, v)| (k.clone(), toml_json(v))).collect())
+        }
+    }
 }
 
 pub(super) fn json5(writer: &mut Writer, text: &str, theme: Theme) -> Result<(), String> {
@@ -423,7 +507,7 @@ pub(super) fn config(
                     })
                 })
             {
-                return yaml(writer, text, theme);
+                return yaml(writer, text, theme, DataView::Primary).map(|_| ());
             }
             heading(
                 writer,
@@ -500,7 +584,9 @@ mod tests {
     fn output(language: Language, text: &str) -> Result<String, String> {
         let mut writer = Writer::new(100, Locale::En);
         match language {
-            Language::Yaml => yaml(&mut writer, text, Theme::new(false))?,
+            Language::Yaml => {
+                yaml(&mut writer, text, Theme::new(false), DataView::Primary)?;
+            }
             Language::Json5 => json5(&mut writer, text, Theme::new(false))?,
             Language::Notebook => notebook(&mut writer, text, Theme::new(false))?,
             _ => config(&mut writer, text, language, Theme::new(false))?,

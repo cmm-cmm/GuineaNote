@@ -1,10 +1,11 @@
 //! Rich structured data review for JSON/JSONL, CSV/TSV and XML.
 //!
 //! Provides summary statistics, colorized formatted views, visual data trees,
-//! smart auto-sized tables with column type inference, untruncated record
-//! cards, and navigable outlines (`Alt+M` / `Tab`), while keeping source
+//! record cards, and the record sets behind the interactive grid (JSON
+//! arrays, JSONL records, repeated XML elements), while keeping source
 //! documents strictly read-only and validating every record/element.
-use super::{DataView, OutlineEntry, Writer, cell, code};
+use super::grid::{self, Grid};
+use super::{DataView, OutlineEntry, Writer, code};
 use crate::{i18n::Locale, render::safe, theme::Theme, workspace_render::clipped};
 use guinea_syntax::Language;
 use ratatui::{
@@ -12,13 +13,10 @@ use ratatui::{
     text::{Line, Span},
 };
 use serde_json::Value;
-use std::{borrow::Cow, collections::BTreeSet};
+use std::collections::{BTreeSet, HashMap};
 
-const MAX_OUTLINE: usize = 2000;
+pub(super) const MAX_OUTLINE: usize = 2000;
 const MAX_TREE_DEPTH: usize = 48;
-const MAX_TABLE_SAMPLE: usize = 256;
-const MAX_JSON_TABLE_ROWS: usize = 10_000;
-const MAX_JSON_TABLE_COLUMNS: usize = 128;
 
 fn fg(color: Color) -> Style {
     Style::default().fg(color)
@@ -94,7 +92,7 @@ fn json_value_summary(value: &serde_json::Value) -> (String, bool) {
     }
 }
 
-fn json_cell_text(value: Option<&Value>) -> Cow<'_, str> {
+fn json_cell_text(value: Option<&Value>) -> std::borrow::Cow<'_, str> {
     match value {
         None | Some(serde_json::Value::Null) => "·".into(),
         Some(Value::Bool(true)) => "true".into(),
@@ -104,99 +102,6 @@ fn json_cell_text(value: Option<&Value>) -> Cow<'_, str> {
         Some(Value::Array(a)) => format!("[{}]", a.len()).into(),
         Some(Value::Object(m)) => format!("{{{}}}", m.len()).into(),
     }
-}
-
-fn render_json_table(writer: &mut Writer, value: &Value, theme: Theme, column: usize) -> bool {
-    let items = match value {
-        Value::Array(items) => items,
-        Value::Object(map) => {
-            // Prefer the first array of objects. Other objects get key/type/value rows.
-            if let Some(items) = map
-                .values()
-                .filter_map(Value::as_array)
-                .find(|items| !items.is_empty() && items.iter().all(Value::is_object))
-            {
-                items
-            } else {
-                let entries: Vec<_> = map.iter().take(MAX_JSON_TABLE_ROWS).collect();
-                render_boxed_table(
-                    writer,
-                    "JSON",
-                    &["key", "type", "value"],
-                    entries.len(),
-                    |row, col| {
-                        let (key, value) = entries[row];
-                        match col {
-                            0 => key.as_str().into(),
-                            1 => match value {
-                                Value::Null => "null",
-                                Value::Bool(_) => "bool",
-                                Value::Number(_) => "number",
-                                Value::String(_) => "string",
-                                Value::Array(_) => "array",
-                                Value::Object(_) => "object",
-                            }
-                            .into(),
-                            _ => json_cell_text(Some(value)),
-                        }
-                    },
-                    theme,
-                    column,
-                );
-                return true;
-            }
-        }
-        _ => return false,
-    };
-    if !items.iter().all(Value::is_object) {
-        return false;
-    }
-    render_json_records_table(
-        writer,
-        "JSON",
-        items.len(),
-        |row| &items[row],
-        theme,
-        column,
-    )
-}
-
-fn render_json_records_table<'a>(
-    writer: &mut Writer,
-    format_name: &str,
-    row_count: usize,
-    record: impl Fn(usize) -> &'a Value,
-    theme: Theme,
-    column: usize,
-) -> bool {
-    let row_count = row_count.min(MAX_JSON_TABLE_ROWS);
-    let mut columns = Vec::new();
-    let mut seen = BTreeSet::new();
-    'sample: for row in 0..row_count.min(MAX_TABLE_SAMPLE) {
-        if let Some(map) = record(row).as_object() {
-            for key in map.keys().map(String::as_str) {
-                if seen.insert(key) {
-                    columns.push(key);
-                    if columns.len() == MAX_JSON_TABLE_COLUMNS {
-                        break 'sample;
-                    }
-                }
-            }
-        }
-    }
-    if columns.is_empty() {
-        return false;
-    }
-    render_boxed_table(
-        writer,
-        format_name,
-        &columns,
-        row_count,
-        |row, col| json_cell_text(record(row).get(columns[col])),
-        theme,
-        column,
-    );
-    true
 }
 
 fn push_json_tree(
@@ -311,9 +216,8 @@ pub(super) fn json(
     text: &str,
     jsonl: bool,
     theme: Theme,
-    column: usize,
     view: DataView,
-) -> Result<(), String> {
+) -> Result<Option<Grid>, String> {
     let locale = writer.locale;
     let title = bold(theme.accent);
 
@@ -327,6 +231,12 @@ pub(super) fn json(
             let value: serde_json::Value = guinea_service::analysis::parse_json(line)
                 .map_err(|e| format!("JSON record {}: {e}", index + 1))?;
             records.push((index + 1, value));
+        }
+        if view == DataView::Table {
+            let refs: Vec<&Value> = records.iter().map(|(_, v)| v).collect();
+            if let Some(grid) = grid::records("JSONL".into(), &refs) {
+                return Ok(Some(grid));
+            }
         }
         let header = if locale == Locale::Vi {
             format!(
@@ -343,23 +253,6 @@ pub(super) fn json(
         };
         writer.row(Line::styled(clipped(&header, writer.width), title));
         writer.blank();
-
-        if view == DataView::Table
-            && records
-                .iter()
-                .take(MAX_JSON_TABLE_ROWS)
-                .all(|(_, value)| value.is_object())
-            && render_json_records_table(
-                writer,
-                "JSONL",
-                records.len(),
-                |row| &records[row].1,
-                theme,
-                column,
-            )
-        {
-            return Ok(());
-        }
 
         for (record_no, value) in &records {
             if writer.full() {
@@ -386,7 +279,7 @@ pub(super) fn json(
                 writer.blank();
             }
         }
-        return Ok(());
+        return Ok(None);
     }
 
     let value: serde_json::Value =
@@ -418,21 +311,12 @@ pub(super) fn json(
         ));
         writer.blank();
         push_json_tree(writer, &value, None, "", true, 0, theme);
-        return Ok(());
+        return Ok(None);
     }
 
     if view == DataView::Table {
-        writer.row(Line::styled(
-            clipped(&format!("JSON · {mode_tag}"), writer.width),
-            title,
-        ));
-        writer.row(Line::styled(
-            clipped(&summary, writer.width),
-            fg(theme.secondary),
-        ));
-        writer.blank();
-        if render_json_table(writer, &value, theme, column) {
-            return Ok(());
+        if let Some(grid) = grid::from_value("JSON", &value) {
+            return Ok(Some(grid));
         }
         writer.row(Line::styled(
             label(
@@ -517,7 +401,7 @@ pub(super) fn json(
     }
 
     code(writer, &pretty, Language::Json, theme);
-    Ok(())
+    Ok(None)
 }
 
 fn view_label_json(view: DataView, locale: Locale) -> &'static str {
@@ -529,451 +413,110 @@ fn view_label_json(view: DataView, locale: Locale) -> &'static str {
 }
 
 // ---------------------------------------------------------------------------
-// CSV & TSV
+// Record cards (delimited data, `v`)
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ColumnKind {
-    Empty,
-    Integer,
-    Number,
-    Boolean,
-    Date,
-    Text,
-}
-
-impl ColumnKind {
-    fn tag(self) -> &'static str {
-        match self {
-            Self::Empty => "empty",
-            Self::Integer => "int",
-            Self::Number => "num",
-            Self::Boolean => "bool",
-            Self::Date => "date",
-            Self::Text => "text",
-        }
-    }
-
-    fn numeric(self) -> bool {
-        matches!(self, Self::Integer | Self::Number)
-    }
-}
-
-fn classify_cell(raw: &str) -> ColumnKind {
-    let s = raw.trim();
-    if s.is_empty() {
-        return ColumnKind::Empty;
-    }
-    if s.eq_ignore_ascii_case("true") || s.eq_ignore_ascii_case("false") {
-        return ColumnKind::Boolean;
-    }
-    if s.parse::<i64>().is_ok() {
-        return ColumnKind::Integer;
-    }
-    if s.parse::<f64>().is_ok_and(f64::is_finite) {
-        return ColumnKind::Number;
-    }
-    if looks_like_date(s) {
-        return ColumnKind::Date;
-    }
-    ColumnKind::Text
-}
-
-fn looks_like_date(s: &str) -> bool {
-    let b = s.as_bytes();
-    b.len() >= 10
-        && b[0..4].iter().all(u8::is_ascii_digit)
-        && matches!(b[4], b'-' | b'/')
-        && b[5..7].iter().all(u8::is_ascii_digit)
-        && b[7] == b[4]
-        && b[8..10].iter().all(u8::is_ascii_digit)
-}
-
-fn merge_kind(a: ColumnKind, b: ColumnKind) -> ColumnKind {
-    if a == ColumnKind::Empty {
-        return b;
-    }
-    if b == ColumnKind::Empty || a == b {
-        return a;
-    }
-    match (a, b) {
-        (ColumnKind::Integer, ColumnKind::Number) | (ColumnKind::Number, ColumnKind::Integer) => {
-            ColumnKind::Number
-        }
-        _ => ColumnKind::Text,
-    }
-}
-
-fn infer_columns<'a>(
-    count: usize,
-    row_count: usize,
-    cell_at: impl Fn(usize, usize) -> Cow<'a, str>,
-) -> Vec<ColumnKind> {
-    (0..count)
-        .map(|col| {
-            (0..row_count.min(MAX_TABLE_SAMPLE)).fold(ColumnKind::Empty, |kind, row| {
-                merge_kind(kind, classify_cell(&cell_at(row, col)))
-            })
-        })
-        .collect()
-}
-
-fn cell_aligned(text: &str, width: usize, right: bool) -> String {
-    let trimmed = text.trim();
-    if right {
-        let content = cell(trimmed, width);
-        let core = content.trim_end();
-        let used = Line::from(core).width();
-        format!("{}{core}", " ".repeat(width.saturating_sub(used)))
-    } else {
-        cell(text, width)
-    }
-}
-
-fn render_boxed_table<'a>(
-    writer: &mut Writer,
-    format_name: &str,
-    headers: &[impl AsRef<str>],
-    row_count: usize,
-    cell_at: impl Fn(usize, usize) -> Cow<'a, str>,
-    theme: Theme,
-    column: usize,
-) {
+/// One card per row with every field untruncated (multi-line values kept).
+pub(super) fn cards(writer: &mut Writer, grid: &Grid, theme: Theme) {
     let locale = writer.locale;
-    let count = headers.len();
-    if count == 0 {
-        return;
-    }
-    let stats = infer_columns(count, row_count, &cell_at);
-    // Populate column outline so Alt+M / Tab jumps horizontally to any column!
-    for (idx, name) in headers.iter().enumerate().take(MAX_OUTLINE) {
-        let kind = stats[idx].tag();
-        writer.outline.push(OutlineEntry {
-            level: 1,
-            title: clipped(
-                &format!("{}. {} ({kind})", idx + 1, safe(name.as_ref())),
-                120,
-            ),
-            row: 0,
-            column: Some(idx),
-        });
-    }
-
-    let col_start = column.min(count.saturating_sub(1));
-    let style = bold(theme.accent);
-    let idx_w = row_count.max(1).to_string().len().max(3);
-    // Compute optimal widths for visible columns starting at `col_start`
-    let avail = writer.width.saturating_sub(idx_w + 5);
-    let mut widths: Vec<usize> = Vec::new();
-    let mut used = 0usize;
-    for (col_idx, header) in headers.iter().enumerate().skip(col_start) {
-        if widths.len() >= 12 {
-            break;
-        }
-        let mut w = Line::from(safe(header.as_ref()).as_str())
-            .width()
-            .clamp(3, 36);
-        for row in 0..row_count.min(MAX_TABLE_SAMPLE) {
-            let vw = Line::from(safe(&cell_at(row, col_idx)).as_str()).width();
-            w = w.max(vw.min(36));
-        }
-        let needed = w + 3; // " │ "
-        if !widths.is_empty() && used + needed > avail {
-            break;
-        }
-        let capped = if widths.is_empty() {
-            w.min(avail.saturating_sub(3).max(3)).min(48)
-        } else {
-            w.min(48)
-        };
-        widths.push(capped);
-        used += capped + 3;
-    }
-    let columns = widths.len().max(1);
-    if widths.is_empty() {
-        widths.push(3);
-    }
-
-    if columns < count || col_start > 0 {
-        writer.row(Line::styled(
-            clipped(
-                &if locale == Locale::Vi {
-                    format!(
-                        "{format_name} · Cột {}–{}/{count} · ←→ duyệt cột · v thẻ · Alt+M danh sách cột",
-                        col_start + 1,
-                        col_start + columns
-                    )
-                } else {
-                    format!(
-                        "{format_name} · Columns {}–{}/{count} · ←→ browse · v cards · Alt+M columns",
-                        col_start + 1,
-                        col_start + columns
-                    )
-                },
-                writer.width,
-            ),
-            fg(theme.warm),
-        ));
-    }
-
-    let make_rule = |left: &str, mid: &str, right: &str| -> String {
-        let mut s = format!("{left}{}", "─".repeat(idx_w + 2));
-        for &w in &widths {
-            s.push_str(mid);
-            s.push_str(&"─".repeat(w + 2));
-        }
-        s.push_str(right);
-        s
-    };
-
-    writer.row(clip_line(
-        Line::styled(make_rule("╭", "┬", "╮"), fg(theme.line)),
-        writer.width,
-    ));
-
-    // Header row
-    let mut hspans = vec![
-        Span::styled("│ ", fg(theme.line)),
-        Span::styled(format!("{:>idx_w$}", "#"), style),
-        Span::styled(" │", fg(theme.line)),
-    ];
-    for (off, &w) in widths.iter().enumerate() {
-        let col_idx = col_start + off;
-        let text = cell(headers[col_idx].as_ref(), w);
-        hspans.push(Span::raw(" "));
-        hspans.push(Span::styled(text, style));
-        hspans.push(Span::styled(" │", fg(theme.line)));
-    }
-    writer.row(clip_line(
-        Line::from(hspans).style(Style::default().bg(theme.raised)),
-        writer.width,
-    ));
-
-    // Type sub-header row (subtle hints: int / num / bool / date / text)
-    let mut tspans = vec![
-        Span::styled("│ ", fg(theme.line)),
-        Span::styled(" ".repeat(idx_w), fg(theme.faint)),
-        Span::styled(" │", fg(theme.line)),
-    ];
-    for (off, &w) in widths.iter().enumerate() {
-        let col_idx = col_start + off;
-        let tag = stats[col_idx].tag();
-        tspans.push(Span::raw(" "));
-        tspans.push(Span::styled(cell(tag, w), fg(theme.faint)));
-        tspans.push(Span::styled(" │", fg(theme.line)));
-    }
-    writer.row(clip_line(
-        Line::from(tspans).style(Style::default().bg(theme.raised)),
-        writer.width,
-    ));
-
-    writer.row(clip_line(
-        Line::styled(make_rule("├", "┼", "┤"), fg(theme.line)),
-        writer.width,
-    ));
-
-    // Data rows
-    for row_idx in 0..row_count {
-        if writer.full() {
-            break;
-        }
-        let bg = if row_idx % 2 == 0 {
-            theme.panel
-        } else {
-            theme.raised
-        };
-        let mut rspans = vec![
-            Span::styled("│ ", fg(theme.line)),
-            Span::styled(format!("{:>idx_w$}", row_idx + 1), fg(theme.muted)),
-            Span::styled(" │", fg(theme.line)),
-        ];
-        for (off, &w) in widths.iter().enumerate() {
-            let col_idx = col_start + off;
-            let raw = cell_at(row_idx, col_idx);
-            let kind = stats[col_idx];
-            let (display, color) = if raw.trim().is_empty() {
-                (cell("·", w), theme.faint)
-            } else {
-                let cell_kind = classify_cell(&raw);
-                let color = match cell_kind {
-                    ColumnKind::Integer | ColumnKind::Number => theme.warm,
-                    ColumnKind::Boolean => theme.keyword,
-                    ColumnKind::Date => theme.secondary,
-                    _ => theme.text,
-                };
-                (cell_aligned(&raw, w, kind.numeric()), color)
-            };
-            rspans.push(Span::raw(" "));
-            rspans.push(Span::styled(display, fg(color)));
-            rspans.push(Span::styled(" │", fg(theme.line)));
-        }
-        writer.row(clip_line(
-            Line::from(rspans).style(Style::default().bg(bg)),
-            writer.width,
-        ));
-    }
-
-    writer.row(clip_line(
-        Line::styled(make_rule("╰", "┴", "╯"), fg(theme.line)),
-        writer.width,
-    ));
-}
-
-pub(super) fn table(
-    writer: &mut Writer,
-    text: &str,
-    tsv: bool,
-    theme: Theme,
-    column: usize,
-    view: DataView,
-) -> Result<(), String> {
-    let locale = writer.locale;
-    let format_name = if tsv { "TSV" } else { "CSV" };
-    let mut reader = csv::ReaderBuilder::new()
-        .delimiter(if tsv { b'\t' } else { b',' })
-        .from_reader(text.as_bytes());
-    let headers: Vec<String> = reader
-        .headers()
-        .map_err(|e| format!("Table: {e}"))?
-        .iter()
-        .map(String::from)
-        .collect();
-    let count = headers.len();
-
-    // Validate ALL records; keep up to MAX_ROWS for display.
-    let mut display_rows: Vec<Vec<String>> = Vec::new();
-    let mut total_rows = 0usize;
-    for record in reader.records() {
-        let record = record.map_err(|e| format!("Table: {e}"))?;
-        total_rows += 1;
-        if display_rows.len() < super::MAX_ROWS {
-            display_rows.push(record.iter().map(String::from).collect());
-        }
-    }
-
-    let style = bold(theme.accent);
     writer.row(Line::styled(
         clipped(
             &if locale == Locale::Vi {
-                format!("{total_rows} dòng dữ liệu · {count} cột")
+                format!(
+                    "{} · {} dòng dữ liệu · {} cột · thẻ bản ghi",
+                    grid.format,
+                    grid.total_rows,
+                    grid.cols()
+                )
             } else {
-                format!("{total_rows} data rows · {count} columns")
+                format!(
+                    "{} · {} data rows · {} columns · record cards",
+                    grid.format,
+                    grid.total_rows,
+                    grid.cols()
+                )
             },
             writer.width,
         ),
-        style,
+        bold(theme.accent),
     ));
-    writer.row(Line::styled(
-        clipped(
-            &format!(
-                "{format_name} · {} · {count} {}",
-                label(
-                    locale,
-                    "first record is the header",
-                    "bản ghi đầu là tiêu đề"
+    let key_w = grid
+        .headers
+        .iter()
+        .map(|h| grid::display_width(&safe(h)))
+        .max()
+        .unwrap_or(6)
+        .clamp(4, 24);
+    writer.blank();
+    for row in 0..grid.rows() {
+        if writer.full() {
+            break;
+        }
+        if writer.outline.len() < MAX_OUTLINE {
+            let first = grid.cell(row, 0);
+            writer.outline.push(OutlineEntry {
+                level: 1,
+                title: clipped(
+                    &format!("#{} {}", row + 1, safe(first.lines().next().unwrap_or(""))),
+                    120,
                 ),
-                label(locale, "columns", "cột")
-            ),
-            writer.width,
-        ),
-        fg(theme.secondary),
-    ));
-
-    let cell_at = |row: usize, col: usize| {
-        Cow::Borrowed(display_rows[row].get(col).map_or("", String::as_str))
-    };
-    if view == DataView::Tree {
-        // Record Cards mode: full untruncated multiline fields per row!
-        let stats = infer_columns(count, display_rows.len(), cell_at);
-        let key_w = headers
-            .iter()
-            .map(|h| Line::from(safe(h).as_str()).width())
-            .max()
-            .unwrap_or(6)
-            .clamp(4, 24);
-        writer.blank();
-        for (idx, row) in display_rows.iter().enumerate() {
+                row: writer.lines.len(),
+                column: None,
+            });
+        }
+        let card_title = format!("╭─ {} #{} ─", label(locale, "Record", "Bản ghi"), row + 1);
+        writer.row(Line::styled(
+            clipped(&card_title, writer.width),
+            bold(theme.accent),
+        ));
+        for (c, col_name) in grid.headers.iter().enumerate() {
             if writer.full() {
                 break;
             }
-            if writer.outline.len() < MAX_OUTLINE {
-                let first = row.first().map(String::as_str).unwrap_or("");
-                writer.outline.push(OutlineEntry {
-                    level: 1,
-                    title: clipped(
-                        &format!("#{} {}", idx + 1, safe(first.lines().next().unwrap_or(""))),
-                        120,
-                    ),
-                    row: writer.lines.len(),
-                    column: None,
-                });
-            }
-            let card_title = format!("╭─ {} #{} ─", label(locale, "Record", "Bản ghi"), idx + 1);
-            writer.row(Line::styled(
-                clipped(&card_title, writer.width),
-                bold(theme.accent),
-            ));
-            for (c, col_name) in headers.iter().enumerate() {
+            let raw = grid.cell(row, c);
+            let tag = grid.columns[c].kind.tag();
+            let key_label = format!("{:>key_w$}", clipped(&safe(col_name), key_w));
+            let mut first_line = true;
+            for val_line in if raw.is_empty() {
+                vec!["·"]
+            } else {
+                raw.lines().collect()
+            } {
                 if writer.full() {
                     break;
                 }
-                let raw = row.get(c).map(String::as_str).unwrap_or("");
-                let tag = stats[c].tag();
-                let key_label = format!("{:>key_w$}", clipped(&safe(col_name), key_w));
-                let mut first_line = true;
-                for val_line in if raw.is_empty() {
-                    vec!["·"]
+                let prefix_key = if first_line {
+                    format!("│ {key_label} ({tag}): ")
                 } else {
-                    raw.lines().collect()
-                } {
-                    if writer.full() {
-                        break;
-                    }
-                    let prefix_key = if first_line {
-                        format!("│ {key_label} ({tag}): ")
-                    } else {
-                        format!("│ {}        ", " ".repeat(key_w))
-                    };
-                    first_line = false;
-                    let val_budget = writer
-                        .width
-                        .saturating_sub(Line::from(prefix_key.as_str()).width())
-                        .max(8);
-                    writer.row(clip_line(
-                        Line::from(vec![
-                            Span::styled(prefix_key, fg(theme.secondary)),
-                            Span::styled(
-                                clipped(&safe(val_line), val_budget),
-                                fg(if raw.is_empty() {
-                                    theme.faint
-                                } else {
-                                    theme.text
-                                }),
-                            ),
-                        ]),
-                        writer.width,
-                    ));
-                }
+                    format!("│ {}        ", " ".repeat(key_w))
+                };
+                first_line = false;
+                let val_budget = writer
+                    .width
+                    .saturating_sub(grid::display_width(&prefix_key))
+                    .max(8);
+                writer.row(clip_line(
+                    Line::from(vec![
+                        Span::styled(prefix_key, fg(theme.secondary)),
+                        Span::styled(
+                            clipped(&safe(val_line), val_budget),
+                            fg(if raw.is_empty() {
+                                theme.faint
+                            } else {
+                                theme.text
+                            }),
+                        ),
+                    ]),
+                    writer.width,
+                ));
             }
-            writer.row(Line::styled(
-                format!("╰{}", "─".repeat(writer.width.saturating_sub(1).min(48))),
-                fg(theme.line),
-            ));
-            writer.blank();
         }
-        return Ok(());
+        writer.row(Line::styled(
+            format!("╰{}", "─".repeat(writer.width.saturating_sub(1).min(48))),
+            fg(theme.line),
+        ));
+        writer.blank();
     }
-
-    render_boxed_table(
-        writer,
-        format_name,
-        &headers,
-        display_rows.len(),
-        cell_at,
-        theme,
-        column,
-    );
-    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -996,6 +539,9 @@ enum XmlItem {
     Text {
         depth: usize,
         value: String,
+        /// Whitespace was trimmed before / after the text (entity joins).
+        lead: bool,
+        trail: bool,
     },
     CData {
         depth: usize,
@@ -1016,7 +562,7 @@ pub(super) fn xml(
     text: &str,
     theme: Theme,
     view: DataView,
-) -> Result<(), String> {
+) -> Result<Option<Grid>, String> {
     use quick_xml::events::Event as Xml;
     let locale = writer.locale;
     let mut reader = quick_xml::Reader::from_str(text);
@@ -1091,11 +637,14 @@ pub(super) fn xml(
                 if depth == 0 && !e.as_ref().trim_matches([' ', '\t', '\n', '\r']).is_empty() {
                     return Err("XML: text outside the root element".into());
                 }
-                let trimmed = e.as_ref().trim();
+                let raw = e.as_ref();
+                let trimmed = raw.trim();
                 if !trimmed.is_empty() && items.len() < MAX_ITEMS {
                     items.push(XmlItem::Text {
                         depth,
                         value: trimmed.to_string(),
+                        lead: raw.starts_with(char::is_whitespace),
+                        trail: raw.ends_with(char::is_whitespace),
                     });
                 }
             }
@@ -1141,6 +690,20 @@ pub(super) fn xml(
         return Err("XML: expected one complete root element".into());
     }
 
+    if view == DataView::Table {
+        if let Some(grid) = xml_grid(&items, items.len() >= MAX_ITEMS) {
+            return Ok(Some(grid));
+        }
+        writer.row(Line::styled(
+            label(
+                locale,
+                "No repeated elements to show as a table; showing the structure.",
+                "Không có phần tử lặp lại để xem dạng bảng; hiển thị cấu trúc.",
+            ),
+            fg(theme.warm),
+        ));
+        writer.blank();
+    }
     let title = bold(theme.accent);
     writer.push(&locale.tr("XML · structure view\n"), title);
     let ns_part = if namespaces.is_empty() {
@@ -1165,7 +728,7 @@ pub(super) fn xml(
 
     if view == DataView::Tree {
         render_xml_tree(writer, &items, theme);
-        return Ok(());
+        return Ok(None);
     }
 
     // Primary: Colorized XML Structure View
@@ -1225,7 +788,7 @@ pub(super) fn xml(
                 writer.push(">", fg(theme.line));
                 writer.newline();
             }
-            XmlItem::Text { depth, value } => {
+            XmlItem::Text { depth, value, .. } => {
                 let indent = "  ".repeat((*depth).min(40));
                 writer.push(&indent, fg(theme.line));
                 writer.push(value, fg(theme.text));
@@ -1251,7 +814,204 @@ pub(super) fn xml(
             }
         }
     }
-    Ok(())
+    Ok(None)
+}
+
+fn entity(name: &str) -> String {
+    match name {
+        "amp" => "&".into(),
+        "lt" => "<".into(),
+        "gt" => ">".into(),
+        "quot" => "\"".into(),
+        "apos" => "'".into(),
+        _ => name
+            .strip_prefix("#x")
+            .and_then(|hex| u32::from_str_radix(hex, 16).ok())
+            .or_else(|| name.strip_prefix('#').and_then(|dec| dec.parse().ok()))
+            .and_then(char::from_u32)
+            .filter(|c| !c.is_control())
+            .map_or_else(|| format!("&{name};"), String::from),
+    }
+}
+
+/// Records of the most repeated element that has attributes or children:
+/// attributes become `@name` columns, descendant text `child` or
+/// `child/sub` columns (repeated children joined with `; `).
+fn xml_grid(items: &[XmlItem], capped: bool) -> Option<Grid> {
+    // Pass 1: how often each element path occurs and whether it has structure.
+    let mut stack: Vec<&str> = Vec::new();
+    let mut paths: HashMap<String, (usize, usize, bool)> = HashMap::new();
+    for item in items {
+        match item {
+            XmlItem::Start {
+                name, attrs, empty, ..
+            } => {
+                if !stack.is_empty()
+                    && let Some(parent) = paths.get_mut(&stack.join("/"))
+                {
+                    parent.2 = true;
+                }
+                stack.push(name);
+                let entry = paths
+                    .entry(stack.join("/"))
+                    .or_insert((0, stack.len(), false));
+                entry.0 += 1;
+                entry.2 |= !attrs.is_empty();
+                if *empty {
+                    stack.pop();
+                }
+            }
+            XmlItem::End { .. } => {
+                stack.pop();
+            }
+            _ => {}
+        }
+    }
+    let pick = |structured: bool, min: usize| {
+        paths
+            .iter()
+            .filter(|(_, (count, depth, s))| *depth >= 2 && *count >= min && (*s || !structured))
+            .max_by(|a, b| {
+                (a.1.0, std::cmp::Reverse(a.1.1), std::cmp::Reverse(a.0)).cmp(&(
+                    b.1.0,
+                    std::cmp::Reverse(b.1.1),
+                    std::cmp::Reverse(b.0),
+                ))
+            })
+            .map(|(path, (_, depth, _))| (path.clone(), *depth))
+    };
+    let (path, level) = pick(true, 2)
+        .or_else(|| pick(false, 2))
+        .or_else(|| pick(true, 1))?;
+    // Pass 2: collect each record's fields.
+    let mut names: Vec<String> = Vec::new();
+    let mut index: HashMap<String, usize> = HashMap::new();
+    let mut capped_columns = false;
+    let mut column = |name: String, names: &mut Vec<String>| -> Option<usize> {
+        if let Some(&col) = index.get(&name) {
+            return Some(col);
+        }
+        if names.len() == grid::MAX_GRID_COLUMNS {
+            capped_columns = true;
+            return None;
+        }
+        index.insert(name.clone(), names.len());
+        names.push(name);
+        Some(names.len() - 1)
+    };
+    let mut records: Vec<Vec<(usize, String)>> = Vec::new();
+    let mut current: Option<Vec<(usize, String)>> = None;
+    let mut last: Option<(usize, usize)> = None; // (column, element sequence)
+    let mut sequence = 0usize;
+    let mut stack: Vec<&str> = Vec::new();
+    let mut trailing = false;
+    let append = |record: &mut Vec<(usize, String)>,
+                  col: usize,
+                  value: &str,
+                  sequence: usize,
+                  last: &mut Option<(usize, usize)>,
+                  space: bool| {
+        let joined = *last == Some((col, sequence));
+        if let Some((_, existing)) = record.iter_mut().find(|(c, _)| *c == col) {
+            if !joined {
+                existing.push_str("; ");
+            } else if space {
+                existing.push(' ');
+            }
+            existing.push_str(value);
+        } else {
+            record.push((col, value.to_string()));
+        }
+        *last = Some((col, sequence));
+    };
+    let relative = |stack: &[&str]| -> Option<String> {
+        let rest = &stack[level..];
+        (rest.len() <= 3).then(|| rest.join("/"))
+    };
+    for item in items {
+        match item {
+            XmlItem::Start {
+                name, attrs, empty, ..
+            } => {
+                sequence += 1;
+                stack.push(name);
+                if current.is_none() && stack.len() == level && stack.join("/") == path {
+                    current = Some(Vec::new());
+                }
+                if let Some(record) = current.as_mut()
+                    && let Some(rel) = relative(&stack)
+                {
+                    for (key, value) in attrs {
+                        let name = if rel.is_empty() {
+                            format!("@{key}")
+                        } else {
+                            format!("{rel}/@{key}")
+                        };
+                        if let Some(col) = column(name, &mut names) {
+                            append(record, col, value, sequence, &mut last, false);
+                            last = None;
+                        }
+                    }
+                }
+                if *empty {
+                    if stack.len() == level
+                        && let Some(record) = current.take()
+                    {
+                        records.push(record);
+                    }
+                    stack.pop();
+                }
+            }
+            XmlItem::End { .. } => {
+                if stack.len() == level
+                    && let Some(record) = current.take()
+                {
+                    records.push(record);
+                }
+                stack.pop();
+                sequence += 1;
+            }
+            XmlItem::Text { value, .. }
+            | XmlItem::CData { value, .. }
+            | XmlItem::GeneralRef { value, .. } => {
+                let Some(record) = current.as_mut() else {
+                    continue;
+                };
+                let Some(rel) = relative(&stack) else {
+                    continue;
+                };
+                let name = if rel.is_empty() { "#text".into() } else { rel };
+                let (text, lead, trail) = match item {
+                    XmlItem::GeneralRef { value, .. } => (entity(value), false, false),
+                    XmlItem::Text {
+                        value, lead, trail, ..
+                    } => (value.clone(), *lead, *trail),
+                    _ => (value.clone(), false, false),
+                };
+                if let Some(col) = column(name, &mut names) {
+                    append(record, col, &text, sequence, &mut last, trailing || lead);
+                    trailing = trail;
+                }
+            }
+            _ => {}
+        }
+    }
+    let leaf = path.rsplit('/').next().unwrap_or(&path).to_string();
+    let mut builder = grid::Builder::new();
+    let mut row: Vec<&str> = Vec::new();
+    for record in &records {
+        row.clear();
+        row.resize(names.len(), "");
+        for (col, value) in record {
+            row[*col] = value;
+        }
+        let used = record.iter().map(|(c, _)| c + 1).max().unwrap_or(0);
+        builder.row(row[..used].iter().copied());
+    }
+    let mut grid = builder.finish(format!("XML <{leaf}>"), None, grid::Headers::Given(names));
+    grid.capped_columns |= capped_columns;
+    grid.capped_cells |= capped;
+    Some(grid)
 }
 
 fn render_xml_tree(writer: &mut Writer, items: &[XmlItem], theme: Theme) {
@@ -1327,7 +1087,7 @@ fn render_xml_tree(writer: &mut Writer, items: &[XmlItem], theme: Theme) {
                 }
                 writer.row(clip_line(Line::from(spans), writer.width));
             }
-            XmlItem::Text { depth, value } => {
+            XmlItem::Text { depth, value, .. } => {
                 let prefix = format!("{}│  ", "│  ".repeat(depth.saturating_sub(1).min(24)));
                 writer.row(clip_line(
                     Line::from(vec![

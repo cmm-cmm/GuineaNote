@@ -118,11 +118,40 @@ impl App {
             }
             return;
         }
+        if let Some(grid) = self.hits.grid.clone()
+            && (grid.rows.contains(position) || grid.header.contains(position))
+            && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+        {
+            // Click a cell to select it; click a header to sort by it.
+            let review = &mut self.tabs[self.active].review;
+            if let Some(&(_, _, col)) = grid
+                .columns
+                .iter()
+                .find(|(x, w, _)| (*x..x + w).contains(&mouse.column))
+            {
+                if grid.header.contains(position) {
+                    review.grid_select(review.cursor.row, col);
+                    review.toggle_sort();
+                } else {
+                    let row = review.top + (mouse.row - grid.rows.y) as usize;
+                    review.grid_select(row, col);
+                }
+            } else if grid.rows.contains(position) {
+                let row = review.top + (mouse.row - grid.rows.y) as usize;
+                let col = review.cursor.col;
+                review.grid_select(row, col);
+            }
+            self.redraw = true;
+            return;
+        }
         if self.hits.review.contains(position) {
             let height = self.page_height;
+            let review = &mut self.tabs[self.active].review;
             match mouse.kind {
-                MouseEventKind::ScrollDown => self.tabs[self.active].review.scroll(3, height),
-                MouseEventKind::ScrollUp => self.tabs[self.active].review.scroll(-3, height),
+                MouseEventKind::ScrollDown => review.scroll(3, height),
+                MouseEventKind::ScrollUp => review.scroll(-3, height),
+                MouseEventKind::ScrollRight if review.grid().is_some() => review.grid_move(0, 1),
+                MouseEventKind::ScrollLeft if review.grid().is_some() => review.grid_move(0, -1),
                 _ => {}
             }
             self.redraw = true;

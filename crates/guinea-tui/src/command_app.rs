@@ -183,6 +183,31 @@ impl App {
             }
             "preview" => self.modal = Some(Modal::ReviewOptions { selected: 0 }),
             "review" | "review-tab" => self.open_review_tab(),
+            "review-table" => {
+                let enable = if self.tabs[self.active].review.mode == ViewMode::Source {
+                    self.open_review_tab();
+                    true
+                } else {
+                    !self.tabs[self.active].review.table.as_table
+                };
+                let review = &mut self.tabs[self.active].review;
+                review.table = crate::review::TableOptions {
+                    as_table: enable,
+                    header: None,
+                };
+                review.data_view = crate::review::DataView::Primary;
+                review.query = Default::default();
+                review.cursor = Default::default();
+                review.detail = false;
+                review.top = 0;
+                review.outline_selected = 0;
+                self.message = if enable {
+                    "Reviewing as a table; F2 › Review as table again returns"
+                } else {
+                    "Table review off"
+                }
+                .into();
+            }
             "source" => {
                 self.source_tab();
                 self.tabs[self.active].review.mode = ViewMode::Source;
