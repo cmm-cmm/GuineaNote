@@ -14,7 +14,8 @@ pub struct Config {
     pub basic_colors: bool,
     pub mouse: bool,
     pub recovery: bool,
-    /// Reopen the previous session's files when launched without files.
+    /// Reopen the previous session's files when launched without files, and
+    /// keep the recent-files list.
     pub session: bool,
     pub no_color: bool,
     pub ansi_colors: bool,

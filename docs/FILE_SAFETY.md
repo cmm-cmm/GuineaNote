@@ -9,7 +9,8 @@ Only strict UTF-8 with optional initial UTF-8 BOM is editable. UTF-16 BOM,
 invalid UTF-8 and NUL input are refused without lossy conversion. Legacy/binary
 bytes that happen to be valid non-NUL UTF-8 cannot be identified reliably.
 Original LF, CRLF, bare CR and mixed ending bytes remain in the rope. Controls
-are rendered safely. No normalization is performed on save.
+are rendered safely. No normalization is performed on save; line endings
+change only through the explicit, undoable F2 `eol-lf` / `eol-crlf` command.
 
 Parent directories resolve first; final symlink/reparse and non-regular files
 are refused, including Windows alternate-stream path syntax. The final handle
@@ -81,6 +82,15 @@ same folder, sync, rename). Location: GUINEANOTE_SESSION; else a sibling of an
 explicit GUINEANOTE_PREFERENCES; else %LOCALAPPDATA%/GuineaNote/session.toml on
 Windows and $XDG_STATE_HOME/GuineaNote/session.toml (or
 ~/.local/state/GuineaNote/session.toml) on Unix. A crash does not update it.
+
+`recent.toml` beside it (format version 1) lists the last 20 files opened or
+saved, newest first: absolute UTF-8 paths only, never text. It is written the
+same way on a normal exit, and only when the list changed. Entries another
+instance stored meanwhile are kept after this run's own, and entries removed
+here stay removed. When the recent list is shown, files are checked for
+existence on a worker. UNC and device paths are never checked, so the list
+cannot make Windows contact another machine. `session = false` turns this
+list off too.
 
 Only a launch without file arguments reads it. Missing, unreadable or damaged
 sessions restore nothing; vanished or unreadable files are skipped and counted; a caret past

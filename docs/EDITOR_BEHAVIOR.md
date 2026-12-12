@@ -61,7 +61,7 @@ Word wrap is remembered in `view.toml` beside `preferences.toml`. An explicit
 
 The original newline insertion policy is captured on load: exclusively CRLF
 uses CRLF; LF, mixed, bare-CR and empty input use LF. Existing endings are never
-normalized. Ropey's Unicode/standalone-CR line splitting is disabled: only LF
+normalized except by the explicit F2 `eol-lf` / `eol-crlf` conversion. Ropey's Unicode/standalone-CR line splitting is disabled: only LF
 and CRLF define editor lines; a standalone CR is preserved as a control. The
 status describes the load/insertion policy, not a continuously rescanned count.
 
@@ -146,8 +146,22 @@ merged into one Undo step by typing coalescing.
   leaves the caret (no selection, so the next key cannot replace the file)
   and keeps the empty line after a final newline at the end. UPPER/lower/Title case use Unicode case mapping on the selection
   or caret line. `toggle-comment` adds or removes the language's line comment
-  (`//`, `#`, `--`, `;`) after each non-empty line's indentation. Each is one
-  Undo step; "Nothing to change" is reported when the text is already so.
+  (`//`, `#`, `--`, `;`) after each non-empty line's indentation.
+  `reverse-lines` reverses line order like the sort tools. `tabs-to-spaces`
+  expands every tab to the next tab stop (counted in terminal cells, so wide
+  and combining characters line up); `leading-spaces-to-tabs` rewrites only
+  each line's leading spaces/tabs as tabs plus any remainder spaces.
+  `join-lines` joins the selected lines, or the caret line with the next one:
+  whitespace around each join becomes one space (none next to an empty line),
+  the rest of each line is kept. Each is one Undo step; "Nothing to change"
+  is reported when the text is already so.
+- **Line ending conversion (F2 `eol-lf`, `eol-crlf`):** rewrites every LF and
+  CRLF in the document to the chosen ending and sets the newline Enter
+  inserts. The caret keeps its line and column. A standalone CR is not a line
+  break here and is left alone. It is one Undo step that restores both the
+  bytes and the previous policy; large documents convert on the worker (Esc
+  cancels). A document without line breaks only changes the policy and stays
+  unmodified.
 
 Ctrl+F/H opens a dedicated search/replace panel; F3 finds the next previous-query
 match. Results include a total count, line-numbered context and 200-match pages.
@@ -162,9 +176,17 @@ find-next temporarily block edits while allowing status feedback and resize;
 saving allows continued editing and preserves later edits as dirty. The search
 panel allows query changes during scans, cancelling/coalescing stale work, and
 can close during replacement preparation before changes are applied.
-Closing or quitting dirty tabs and every reload shows explicit decision buttons.
-Keep working is initially selected; Enter activates the current choice,
-Tab/Left/Right switches choices, Y confirms and N/Esc cancels. Save-as only creates a new path;
+Closing or quitting dirty tabs and every reload shows explicit decision buttons,
+each with its key. Closing a dirty tab offers **Save** (focused; Save as… for
+an untitled tab, which closes once saved), **Don't save** and **Cancel**.
+Quitting offers **Save all & quit** (each unsaved file tab is saved in turn;
+offered only when none is untitled), **Discard & quit** and **Cancel**, and
+names the unsaved tabs. Reload and large-file opens offer the action and
+**Cancel**, with Cancel focused. Enter or Space activates the focused button,
+Tab/Left/Right moves the focus, S saves, Y or D performs the action (discard,
+reload, open) and N/Esc cancels. A failed save keeps every tab open and says
+why. The dialog is sized to its text and laid out from the buttons up, so
+text never runs under them at any size down to 30×9. Save-as only creates a new path;
 an existing unrelated destination is never overwritten. External modifications
 require reload (with confirmation), a different save path, or cancel.
 
@@ -175,7 +197,12 @@ Folder features were removed on 12/11/2026: there is no directory tree, open
 folder, project search or folder argument (`guinea <folder>` exits with a
 message before touching the terminal). No arguments show the welcome screen;
 Ctrl+O opens the file picker, and typing a folder path in the F2 `open-path`
-prompt opens the picker in that folder. Clicks can activate tabs and visible
+prompt opens the picker in that folder. In the picker, Ctrl+R switches to the
+last 20 files opened or saved (F2 `open-recent` opens that list directly):
+each shows its file name and then its folder, and the filter matches both. A
+file that no longer exists is dimmed and marked × and does not open; Delete
+forgets the selected entry. Opening a file that is already open switches to
+its tab. Clicks can activate tabs and visible
 actions; clicking
 text positions the caret on a grapheme boundary. Drag/Shift-click extends a
 selection; the wheel scrolls without moving the caret, Shift+wheel/horizontal

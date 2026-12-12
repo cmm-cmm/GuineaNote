@@ -111,8 +111,8 @@ def reviews(root):
         ("note.md", "# GuineaNote\n\n**Review** and `code`.\n\n- [x] done\n", "[x]"),
         ("data.json", '{"name":"Việt","count":42,"active":true}', "formatted view"),
         ("data.xml", '<root><item name="Việt">42</item></root>', "structure view"),
-        ("data.csv", 'name,value\n"Việt, Nam",42\n', "1 data rows"),
-        ("data.tsv", 'name\tvalue\nViệt\t42\n', "1 data rows"),
+        ("data.csv", 'name,value\n"Việt, Nam",42\n', "1 row × 2 cols"),
+        ("data.tsv", 'name\tvalue\nViệt\t42\n', "1 row × 2 cols"),
         ("data.toml", 'name = "Việt"\n', "formatted view"),
         ("broken.json", '{"invalid":}', "Invalid data"),
         ("config.yaml", 'name: Việt\nlist: [1,2]\n', "YAML · document"),
@@ -194,8 +194,8 @@ def workflow(root):
         action(session, "workflow:paste", "\x16", "alpha-marker")
         action(session, "workflow:undo", "\x1a", "Ln 1, Col 1 ")
         action(session, "workflow:redo", "\x19", "Ln 1, Col 13 ")
-        action(session, "workflow:dirty-close", "\x17", "Discard unsaved changes")
-        action(session, "workflow:cancel-close", "n", lambda s: "UNSAVED CHANGES / CONFIRM" not in s)
+        action(session, "workflow:dirty-close", "\x17", "If you don't save")
+        action(session, "workflow:cancel-close", "n", lambda s: "UNSAVED CHANGES" not in s)
         action(session, "workflow:open-prompt", "\x0f", "Choose a file to open")
         action(session, "workflow:dismiss-prompt", "\x1b", lambda s: "OPEN FILE" not in s)
         action(session, "workflow:find-prompt", "\x06", "FIND / REPLACE")
@@ -203,7 +203,7 @@ def workflow(root):
         session.wait("Match 1 / 1")
         session.send("\x1b")
         session.wait_until(lambda lines: "FIND / REPLACE" not in "\n".join(lines))
-        action(session, "workflow:quit-prompt", "\x11", "Discard ALL")
+        action(session, "workflow:quit-prompt", "\x11", "Save changes before quitting")
         session.send("y")
         session.wait("TERM_STATE_OK")
         session.wait("CHILD_EXIT=0")

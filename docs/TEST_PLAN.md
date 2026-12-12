@@ -19,6 +19,31 @@ application running); alternate the builds being compared.
 
 Evidence: `docs/diagnostics/perf-0.1.6-windows/`.
 
+## Data grid review — 2026-12-12
+
+`python -X utf8 scripts/pty_review_table.py` (after a release build; part of
+both verify suites) opens a 100,000-row Unicode CSV (~7 MiB) in a review tab
+and times, from key to fresh screen, cell moves, PageDown, End/Home, column
+moves, the record panel, sort (ascending, descending, off), the filter
+prompt and `city:huế`, copy, Esc clearing the filter, the header toggle and
+the record-card view. Any feedback over 50 ms fails the probe; worker
+completions (parse + statistics, 100k sort/filter, re-parse, cards) are
+printed separately. It also reviews a space-aligned `.txt` report with F2
+`review-table` in Vietnamese and a `;` CSV with decimal commas (`mean
+17,25` in the file's own decimal-comma notation), and checks that no source byte changed. Linux container, 12/12:
+32 keys p50 4.4 ms, p95 11.3 ms, max 19.1 ms; open 91 ms, sort/filter
+24–25 ms.
+
+## Line endings and line tools — 2026-12-12
+
+`python -X utf8 scripts/pty_line_tools.py` (after a release build; part of
+both verify suites) converts an ~8 MiB CRLF Unicode file to LF with F2
+`eol-lf` while typed keys queue behind the worker job, saves, undoes both
+steps and saves the original bytes again with the CRLF policy restored. A
+small file then runs `join-lines`, `eol-crlf` + Enter (which must insert
+CRLF) and `reverse-lines`, and the exact saved bytes are checked. It prints
+the conversion time as seen from the terminal.
+
 ## Network image paths in previews — 2026-12-07
 
 `python -X utf8 scripts/pty_review_network.py` (after a release build; part

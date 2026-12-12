@@ -1051,10 +1051,18 @@ fn review_panel(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) 
     let locale = app.config.language;
     let language = crate::app::document_language(app.document());
     let is_markdown = language == Language::Markdown;
-    let is_structured = matches!(
-        language,
-        Language::Json | Language::Csv | Language::Tsv | Language::Xml
-    );
+    let as_table = app.tabs[app.active].review.table.as_table;
+    let is_markdown = is_markdown && !as_table;
+    let is_structured = as_table
+        || matches!(
+            language,
+            Language::Json
+                | Language::Csv
+                | Language::Tsv
+                | Language::Xml
+                | Language::Yaml
+                | Language::Toml
+        );
     let linked = app.tabs[app.active].review_source.is_some();
     let title = locale.tr("REVIEW · F8");
     let block = panel(&title, theme, true);
@@ -1085,12 +1093,17 @@ fn review_panel(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) 
         review.width = width;
         app.redraw = true;
     }
+    let grid = review.grid().is_some();
     let hint = if !review.ready() {
         "Rendering review… source remains editable in split view"
     } else if review.error() {
         "Invalid data · fix the source to refresh review"
-    } else if review.busy() {
+    } else if review.busy() && !review.ordering() {
         "Updating review…"
+    } else if grid && content.width < 70 {
+        "Arrows Cell · s Sort · / Filter · Enter Row · Esc Source"
+    } else if grid {
+        "Arrows Cell · s Sort · / Filter · Enter Row · c Copy · h Header · v View · Esc Source"
     } else if is_structured {
         "↑↓ Scroll · v Switch view · Alt+M Structure · F8 View · Esc Source"
     } else {
@@ -1182,7 +1195,11 @@ fn review_panel(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) 
         );
     }
     let height = content.height as usize;
-    review.top = review.top.min(review.lines().len().saturating_sub(height));
+    if grid {
+        app.hits.grid = crate::review::grid_view::draw(frame, content, review, theme, locale);
+    } else {
+        review.top = review.top.min(review.lines().len().saturating_sub(height));
+    }
     for (offset, line) in review
         .lines()
         .iter()
@@ -1203,9 +1220,7 @@ fn review_panel(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) 
             } else {
                 "CONTENTS"
             }
-        } else if matches!(language, Language::Csv | Language::Tsv)
-            && review.data_view == crate::review::DataView::Primary
-        {
+        } else if review.grid().is_some() {
             if locale == Locale::Vi {
                 "CÁC CỘT"
             } else {

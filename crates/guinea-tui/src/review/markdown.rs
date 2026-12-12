@@ -1,7 +1,7 @@
 use super::{MarkdownStats, OutlineEntry, Writer, code, diagram, media};
 use crate::{i18n::Locale, render::safe, theme::Theme, workspace_render::clipped};
 use guinea_syntax::{BasicSyntax, Language, SyntaxProvider};
-use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use ratatui::{
     style::{Modifier, Style},
     text::{Line, Span},
@@ -376,7 +376,13 @@ fn code_card(writer: &mut Writer, text: &str, alias: &str, theme: Theme) {
     border(writer, false, "", theme.secondary);
     writer.blank();
 }
-fn table(writer: &mut Writer, events: &[Event<'_>], theme: Theme, meta: &Metadata) {
+fn table(
+    writer: &mut Writer,
+    events: &[Event<'_>],
+    alignments: &[Alignment],
+    theme: Theme,
+    meta: &Metadata,
+) {
     let mut rows: Vec<Vec<Line<'static>>> = Vec::new();
     let mut row = Vec::new();
     let mut cell = Vec::new();
@@ -433,6 +439,29 @@ fn table(writer: &mut Writer, events: &[Event<'_>], theme: Theme, meta: &Metadat
         let index = widths.iter().enumerate().max_by_key(|(_, w)| *w).unwrap().0;
         widths[index] -= 1;
     }
+    // GFM alignment (`:--`, `:-:`, `--:`); unaligned numeric columns go right.
+    let numeric: Vec<bool> = (0..columns)
+        .map(|index| {
+            let mut any = false;
+            let all = rows.iter().skip(1).all(|row| {
+                let text: String = row
+                    .get(index)
+                    .map(|cell| cell.spans.iter().map(|s| s.content.as_ref()).collect())
+                    .unwrap_or_default();
+                let text = text.trim();
+                any |= !text.is_empty();
+                text.is_empty() || super::grid::parse_number(text, false).is_some()
+            });
+            any && all
+        })
+        .collect();
+    let align = |index: usize| match alignments.get(index) {
+        Some(Alignment::Right) => Alignment::Right,
+        Some(Alignment::Center) => Alignment::Center,
+        Some(Alignment::Left) => Alignment::Left,
+        _ if numeric[index] => Alignment::Right,
+        _ => Alignment::None,
+    };
     let rule = |left: &str, middle: &str, right: &str| {
         format!(
             "{left}{}{right}",
@@ -466,7 +495,13 @@ fn table(writer: &mut Writer, events: &[Event<'_>], theme: Theme, meta: &Metadat
             for (index, width) in widths.iter().enumerate() {
                 let line = cells[index].get(offset).cloned().unwrap_or_default();
                 let used = line.width().min(*width);
-                spans.push(Span::raw(" "));
+                let gap = width - used;
+                let before = match align(index) {
+                    Alignment::Right => gap,
+                    Alignment::Center => gap / 2,
+                    _ => 0,
+                };
+                spans.push(Span::raw(" ".repeat(before + 1)));
                 spans.extend(line.spans.into_iter().map(|span| {
                     if row_index == 0 {
                         span.style(bold(theme.accent))
@@ -474,7 +509,7 @@ fn table(writer: &mut Writer, events: &[Event<'_>], theme: Theme, meta: &Metadat
                         span
                     }
                 }));
-                spans.push(Span::raw(" ".repeat(width - used + 1)));
+                spans.push(Span::raw(" ".repeat(gap - before + 1)));
                 spans.push(Span::styled("│", fg(theme.line)));
             }
             writer.row(
@@ -597,9 +632,9 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
                     code_card(writer, &raw, &alias, theme);
                 }
             }
-            Event::Start(Tag::Table(_)) => {
+            Event::Start(Tag::Table(alignments)) => {
                 let contents = collect(&mut events, TagEnd::Table, &mut meta);
-                table(writer, &contents, theme, &meta);
+                table(writer, &contents, &alignments, theme, &meta);
             }
             Event::Start(Tag::BlockQuote(kind)) => {
                 let contents = collect(&mut events, TagEnd::BlockQuote(kind), &mut meta);

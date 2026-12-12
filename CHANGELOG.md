@@ -6,11 +6,51 @@ released.
 
 ## Unreleased
 
+### Changed
+- CSV/TSV review no longer re-renders the whole table for each column step,
+  and no longer stops at the first row with a different field count. The
+  old fixed table and `←→` column paging are replaced by the data grid.
+- Unsaved-changes dialogs offer Save first, as Notepad++ does. Closing a
+  tab offers Save (focused; Save as… for an untitled tab, which then closes),
+  Don't save and Cancel. Quitting offers Save all & quit, Discard & quit and
+  Cancel. Each button shows its key (S, D/Y, Esc). Dialogs are sized to
+  their text, and text no longer runs under the buttons in small windows.
+
 ### Removed
 - Page Map, including its Settings option and Alt+P shortcut. Older config
   files with `page_map` still load.
 
 ### Added
+- Data grid review for tables. CSV/TSV (also `.psv`, `.ssv`, `.dsv`, `.tab`)
+  open as an interactive grid: the separator (`,` `;` Tab `|`) and the header
+  row are detected (`h` toggles it), the header and column types stay on
+  screen while scrolling, and a cell cursor moves with the arrows. `s` sorts
+  by the cursor column, `/` filters rows (text, `col:text`, `col>10`,
+  `col=value`…), Enter opens the record panel with the full row and column
+  statistics (filled/empty/distinct, min/max/mean/sum, most frequent), and
+  `c`/`C` copy the cell or the row. Clicking a cell selects it; clicking a
+  header sorts. Semicolon files read decimal commas (`9,5`) as numbers.
+  Rows with a different field count are shown and counted instead of
+  failing. Sorting and filtering run on a worker; cursor moves stay under
+  20 ms on 100,000 rows.
+- `v` in JSON/JSONL, XML, YAML and TOML review now reaches the same grid:
+  the root or largest record array (nested objects become `a.b` columns),
+  the most repeated XML element (`@attr` and child columns), lists of YAML
+  mappings and TOML arrays of tables.
+- F2 `review-table` reviews any text as a table: logs, reports and exports
+  separated by Tab, `,`, `;`, `|`, aligned columns or whitespace.
+- Markdown tables follow GFM alignment, and number columns align right.
+- Recent files: Ctrl+R in Open (Ctrl+O) and F2 `open-recent` list the last
+  20 files opened or saved. Missing files are dimmed and Delete removes an
+  entry. Only paths are stored, in `recent.toml` beside the session file;
+  network paths are never checked.
+- Line ending conversion: F2 `eol-lf` and `eol-crlf` rewrite every line
+  ending in the document and set the newline Enter inserts. One Undo step
+  restores both; a standalone CR is left alone.
+- Line tools in F2: `reverse-lines`, `join-lines` (selection, or the caret
+  line with the next), `tabs-to-spaces` and `leading-spaces-to-tabs` (tab
+  stops counted in terminal cells). Large documents run on the worker like
+  the other line tools.
 - With Word wrap off, dragging a text selection to either horizontal edge
   scrolls the editor and extends the selection until the button is released
   or the line ends. [#7]

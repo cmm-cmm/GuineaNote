@@ -268,7 +268,7 @@ def run(binary, panic):
                 session.wait_file(copied, "hello Việt Nam 👩‍💻")
                 session.write("!")
                 session.write("\x11")
-                session.wait("Discard ALL")
+                session.wait("Save changes before quitting")
                 session.write("n")
                 session.resize(14, 55)
                 session.read(0.3)

@@ -327,6 +327,154 @@ mod tests {
             .collect()
     }
 
+    fn review_grid_app(locale: crate::i18n::Locale, text: &str, name: &str) -> App {
+        let mut app = App::new(
+            vec![],
+            false,
+            Config {
+                language: locale,
+                ..Config::default()
+            },
+        );
+        app.tabs[0].document.path = Some(name.into());
+        app.tabs[0].document.insert(text).unwrap();
+        app.command("review-tab");
+        app
+    }
+
+    fn settle_review(app: &mut App, terminal: &mut Terminal<TestBackend>) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            terminal.draw(|frame| draw(frame, app)).unwrap();
+            app.poll_jobs();
+            let review = &app.tabs[app.active].review;
+            // Too small to show a review body: nothing to wait for.
+            if review.width == 0 || (review.ready() && !review.busy() && !review.ordering()) {
+                terminal.draw(|frame| draw(frame, app)).unwrap();
+                return;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "review did not settle: ready {} busy {} ordering {} width {}\n{}",
+                review.ready(),
+                review.busy(),
+                review.ordering(),
+                review.width,
+                screen(terminal).join("\n")
+            );
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    #[test]
+    fn data_grid_renders_sticky_header_cursor_and_record_panel_at_every_size() {
+        use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+        let csv = "name;city;score;joined\nAn Nguyễn;Hà Nội;9,5;2026-01-02\nBình;Huế;;2025-12-31\n界 Chi;Đà Nẵng;7;2024-06-30\n";
+        for locale in [crate::i18n::Locale::En, crate::i18n::Locale::Vi] {
+            let vi = locale == crate::i18n::Locale::Vi;
+            for size in [(30, 9), (50, 14), (80, 24), (120, 32)] {
+                let mut app = review_grid_app(locale, csv, "people.csv");
+                let mut terminal = Terminal::new(TestBackend::new(size.0, size.1)).unwrap();
+                settle_review(&mut app, &mut terminal);
+                let text = screen(&terminal).join("\n");
+                if app.tabs[app.active].review.grid().is_none() {
+                    assert!(size.1 < 10, "{locale:?} {size:?}:\n{text}");
+                    continue;
+                }
+                if size.1 >= 14 {
+                    assert!(text.contains("CSV ;"), "{locale:?} {size:?}:\n{text}");
+                    assert!(text.contains("name"), "{locale:?} {size:?}:\n{text}");
+                    assert!(text.contains("An Ngu"), "{locale:?} {size:?}:\n{text}");
+                }
+                // Move to the score column, sort descending, open the record.
+                for key in [KeyCode::Right, KeyCode::Right] {
+                    app.handle(Event::Key(KeyEvent::new(key, KeyModifiers::NONE)));
+                }
+                for _ in 0..2 {
+                    app.handle(Event::Key(KeyEvent::new(
+                        KeyCode::Char('s'),
+                        KeyModifiers::NONE,
+                    )));
+                }
+                app.handle(Event::Key(KeyEvent::new(
+                    KeyCode::Enter,
+                    KeyModifiers::NONE,
+                )));
+                settle_review(&mut app, &mut terminal);
+                let text = screen(&terminal).join("\n");
+                let review = &app.tabs[app.active].review;
+                assert_eq!(review.query.sort, Some((2, true)));
+                assert_eq!(
+                    review.view_row(0),
+                    0,
+                    "9,5 is a number in a ; file: An first"
+                );
+                if size.0 >= 50 && size.1 >= 14 {
+                    assert!(
+                        text.contains(if vi { "BẢN GHI" } else { "RECORD" }),
+                        "{locale:?} {size:?}:\n{text}"
+                    );
+                    assert!(
+                        text.contains(if vi { "CỘT score" } else { "COLUMN score" }),
+                        "{locale:?} {size:?}:\n{text}"
+                    );
+                }
+                if std::env::var_os("GRID_PREVIEW").is_some() {
+                    println!("{locale:?} {size:?}\n{text}\n");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn recent_files_list_renders_at_every_size_in_both_languages() {
+        let dir = tempfile::tempdir().unwrap();
+        let kept = dir.path().join("Việt kept.md");
+        std::fs::write(&kept, "x").unwrap();
+        let gone = dir.path().join("gone.txt");
+        for locale in [crate::i18n::Locale::En, crate::i18n::Locale::Vi] {
+            for size in [(30, 9), (40, 28), (80, 24), (106, 30)] {
+                let mut app = App::new(
+                    vec![],
+                    false,
+                    Config {
+                        language: locale,
+                        ..Config::default()
+                    },
+                );
+                app.recent.touch(&gone);
+                app.recent.touch(&kept);
+                app.command("open-recent");
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                while matches!(&app.modal, Some(crate::app::Modal::FilePicker(p)) if p.busy()) {
+                    app.poll_jobs();
+                    assert!(std::time::Instant::now() < deadline);
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+                let mut terminal = Terminal::new(TestBackend::new(size.0, size.1)).unwrap();
+                terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+                let text = screen(&terminal).join("\n");
+                let vi = locale == crate::i18n::Locale::Vi;
+                assert!(
+                    text.contains(if vi {
+                        "FILE GẦN ĐÂY"
+                    } else {
+                        "RECENT FILES"
+                    }),
+                    "{locale:?} {size:?}:\n{text}"
+                );
+                if size.0 >= 80 {
+                    assert!(text.contains("Việt kept.md"), "{size:?}:\n{text}");
+                    assert!(text.contains("× "), "missing entry marked:\n{text}");
+                    assert!(
+                        text.contains(if vi { "Không còn" } else { "Missing" }),
+                        "{size:?}:\n{text}"
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn file_details_show_whole_labels_and_fields_at_every_size() {
         let dir = tempfile::tempdir().unwrap();
@@ -756,10 +904,7 @@ mod tests {
             ));
             assert!(matches!(
                 app.modal,
-                Some(crate::app::Modal::Confirm {
-                    selected: false,
-                    ..
-                })
+                Some(crate::app::Modal::Confirm { selected: 0, .. })
             ));
             terminal.draw(|f| draw(f, &mut app)).unwrap();
             let accept = app
@@ -793,10 +938,8 @@ mod tests {
                     accept.y + 1,
                 ));
             } else {
-                app.handle(Event::Key(KeyEvent::new(
-                    KeyCode::Enter,
-                    KeyModifiers::NONE,
-                )));
+                // Save is focused (Enter would save); Esc keeps the tab.
+                app.handle(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
             }
             assert!(app.modal.is_none());
             assert_eq!(app.document().id, active);

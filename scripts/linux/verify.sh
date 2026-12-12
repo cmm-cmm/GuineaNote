@@ -47,10 +47,12 @@ step dialog-mouse "${P[@]}" scripts/pty_dialog_mouse.py
 step agent "${P[@]}" scripts/pty_agent.py
 step recovery "${P[@]}" scripts/pty_recovery.py
 step review-media-data "${P[@]}" scripts/pty_review_media_data.py
+step review-table "${P[@]}" scripts/pty_review_table.py
 step session "${P[@]}" scripts/pty_session.py
 step mark "${P[@]}" scripts/pty_mark.py
 step regex "${P[@]}" scripts/pty_regex.py
 step typeahead "${P[@]}" scripts/pty_typeahead.py
+step line-tools "${P[@]}" scripts/pty_line_tools.py
 step terminal-matrix "${P[@]}" scripts/terminal_matrix.py
 step view "${P[@]}" scripts/pty_view.py --iterations 30
 verify_latency "${P[@]}"

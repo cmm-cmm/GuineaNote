@@ -17,6 +17,8 @@ pub struct Entry {
     folded: String,
     pub directory: bool,
     pub symlink: bool,
+    /// A recent file that no longer exists (shown dimmed, removable).
+    pub missing: bool,
 }
 enum Loaded {
     Directory {
@@ -25,6 +27,7 @@ enum Loaded {
         capped: bool,
     },
     File(PathBuf),
+    Recent(Vec<Entry>),
 }
 #[derive(Default)]
 pub struct Hits {
@@ -44,6 +47,11 @@ pub struct FilePicker {
     pub status: String,
     pub capped: bool,
     pub hits: Hits,
+    /// Showing recent files (Ctrl+R) instead of the folder `root`.
+    pub recent_mode: bool,
+    recent: Vec<PathBuf>,
+    /// Recent entries removed with Delete, for the app to forget.
+    pub removed: Vec<PathBuf>,
     pending: Option<Receiver<Result<Loaded, String>>>,
     activate_when_ready: bool,
 }
@@ -71,6 +79,7 @@ fn scan(path: &Path) -> io::Result<Loaded> {
             name,
             directory: kind.is_dir() && !kind.is_symlink(),
             symlink: kind.is_symlink(),
+            missing: false,
         });
     }
     entries.sort_by(|a, b| {
@@ -82,9 +91,55 @@ fn scan(path: &Path) -> io::Result<Loaded> {
         capped,
     })
 }
+/// Two leading separators start a UNC or device path on Windows: checking
+/// it could contact another machine, so such entries are never checked.
+fn is_network_path(path: &Path) -> bool {
+    let text = crate::paths::text(path);
+    let mut chars = text.chars();
+    matches!(
+        (chars.next(), chars.next()),
+        (Some('/' | '\\'), Some('/' | '\\'))
+    )
+}
+
+fn recent_entries(paths: Vec<PathBuf>) -> Vec<Entry> {
+    paths
+        .into_iter()
+        .map(|path| {
+            // The file name first, so narrow lists still show it; then its
+            // folder (also matched by the filter).
+            let name = match (path.file_name(), path.parent()) {
+                (Some(file), Some(folder)) => {
+                    format!("{}  {}", file.to_string_lossy(), crate::paths::text(folder))
+                }
+                _ => crate::paths::text(&path),
+            };
+            Entry {
+                missing: !is_network_path(&path) && !path.is_file(),
+                folded: name.to_lowercase(),
+                name,
+                directory: false,
+                symlink: false,
+                path,
+            }
+        })
+        .collect()
+}
+
 impl FilePicker {
-    pub fn new(root: PathBuf) -> Self {
-        let mut picker = Self {
+    /// The recent-files list (Ctrl+R toggles it with the folder `root`).
+    pub fn recent(root: PathBuf, recent: Vec<PathBuf>) -> Self {
+        let mut picker = Self::blank(root, recent);
+        picker.show_recent();
+        picker
+    }
+    pub fn new(root: PathBuf, recent: Vec<PathBuf>) -> Self {
+        let mut picker = Self::blank(root, recent);
+        picker.navigate(picker.root.clone());
+        picker
+    }
+    fn blank(root: PathBuf, recent: Vec<PathBuf>) -> Self {
+        Self {
             root,
             query: String::new(),
             entries: vec![],
@@ -95,11 +150,57 @@ impl FilePicker {
             status: String::new(),
             capped: false,
             hits: Hits::default(),
+            recent_mode: false,
+            recent,
+            removed: Vec::new(),
             pending: None,
             activate_when_ready: false,
+        }
+    }
+    /// Recent files, checked for existence on a worker (no filesystem work
+    /// here; network paths are not checked at all).
+    pub fn show_recent(&mut self) {
+        if self.busy() {
+            return;
+        }
+        self.recent_mode = true;
+        self.query.clear();
+        self.entries.clear();
+        self.refilter();
+        self.status = "Checking recent files…".into();
+        let paths = self.recent.clone();
+        let (tx, rx) = mpsc::channel();
+        self.pending = Some(rx);
+        thread::spawn(move || {
+            let _ = tx.send(Ok(Loaded::Recent(recent_entries(paths))));
+        });
+    }
+    /// Ctrl+R: a folder list or check still loading is abandoned (its
+    /// worker's result is dropped), so the key is never lost.
+    pub fn toggle_recent(&mut self) {
+        self.pending = None;
+        self.activate_when_ready = false;
+        if self.recent_mode {
+            self.navigate(self.root.clone());
+        } else {
+            self.show_recent();
+        }
+    }
+    /// Forget the selected recent entry (Delete in the recent list).
+    fn remove_selected(&mut self) {
+        let Some(&index) = self.filtered.get(self.selected) else {
+            return;
         };
-        picker.navigate(picker.root.clone());
-        picker
+        let entry = self.entries.remove(index);
+        self.recent.retain(|p| *p != entry.path);
+        self.removed.push(entry.path);
+        let selected = self.selected;
+        let query = self.query.to_lowercase();
+        self.filtered = (0..self.entries.len())
+            .filter(|&i| self.entries[i].folded.contains(&query))
+            .collect();
+        self.selected = selected.min(self.filtered.len().saturating_sub(1));
+        self.status = "Removed from recent files".into();
     }
     pub fn busy(&self) -> bool {
         self.pending.is_some()
@@ -108,6 +209,7 @@ impl FilePicker {
         if self.busy() {
             return;
         }
+        self.recent_mode = false;
         self.query.clear();
         self.refilter();
         self.status = "Loading files…".into();
@@ -140,6 +242,16 @@ impl FilePicker {
                 self.status.clear();
             }
             Ok(Loaded::File(path)) => return (true, Some(path)),
+            Ok(Loaded::Recent(entries)) => {
+                self.entries = entries;
+                self.capped = false;
+                self.refilter();
+                self.status = if self.entries.is_empty() {
+                    "No recent files yet".into()
+                } else {
+                    String::new()
+                };
+            }
             Err(error) => self.status = format!("Cannot read: {error}"),
         }
         if self.activate_when_ready {
@@ -174,7 +286,9 @@ impl FilePicker {
             .min(self.filtered.len().saturating_sub(1));
     }
     pub fn parent(&mut self) {
-        if let Some(parent) = self.root.parent() {
+        if self.recent_mode {
+            self.navigate(self.root.clone());
+        } else if let Some(parent) = self.root.parent() {
             self.navigate(parent.to_path_buf());
         }
     }
@@ -190,6 +304,10 @@ impl FilePicker {
         {
             if entry.directory {
                 self.navigate(entry.path.clone());
+                return Action::Keep;
+            }
+            if entry.missing {
+                self.status = "File no longer exists · Delete removes it from the list".into();
                 return Action::Keep;
             }
             return Action::Open(entry.path.clone());
@@ -232,6 +350,11 @@ impl FilePicker {
                     self.refilter();
                 }
             }
+            KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.activate_when_ready = false;
+                self.toggle_recent();
+            }
+            KeyCode::Delete if self.recent_mode && !self.busy() => self.remove_selected(),
             KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 self.query.clear();
                 self.refilter();
@@ -285,7 +408,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("src")).unwrap();
         fs::write(dir.path().join("Việt.md"), "# original").unwrap();
-        let mut p = FilePicker::new(dir.path().into());
+        let mut p = FilePicker::new(dir.path().into(), Vec::new());
         drain(&mut p);
         assert!(p.entries[0].directory);
         p.paste("việt");
@@ -304,5 +427,52 @@ mod tests {
             fs::read_to_string(dir.path().join("Việt.md")).unwrap(),
             "# original"
         );
+    }
+
+    #[test]
+    fn ctrl_r_while_a_folder_loads_still_switches() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.txt");
+        fs::write(&file, "x").unwrap();
+        let mut p = FilePicker::new(dir.path().into(), vec![file.clone()]);
+        assert!(p.busy());
+        p.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        drain(&mut p);
+        assert!(p.recent_mode);
+        assert_eq!(p.entries.len(), 1);
+        assert_eq!(p.entries[0].path, file);
+    }
+
+    #[test]
+    fn recent_mode_marks_missing_files_and_forgets_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let kept = dir.path().join("Việt kept.md");
+        let gone = dir.path().join("gone.txt");
+        fs::write(&kept, "x").unwrap();
+        let mut p = FilePicker::recent(dir.path().into(), vec![gone.clone(), kept.clone()]);
+        assert!(p.recent_mode && p.busy(), "checked on a worker");
+        drain(&mut p);
+        assert_eq!(p.entries.len(), 2);
+        assert!(p.entries[0].missing && !p.entries[1].missing);
+        // A missing file does not open; Delete forgets it.
+        assert!(matches!(p.activate(), Action::Keep));
+        assert!(p.status.starts_with("File no longer exists"));
+        p.key(KeyEvent::new(KeyCode::Delete, KeyModifiers::NONE));
+        assert_eq!(p.removed, vec![gone]);
+        assert_eq!(p.entries.len(), 1);
+        p.paste("việt");
+        assert!(matches!(p.activate(), Action::Open(path) if path == kept));
+        // Ctrl+R returns to the folder; Delete there never forgets anything.
+        p.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        drain(&mut p);
+        assert!(!p.recent_mode);
+        p.key(KeyEvent::new(KeyCode::Delete, KeyModifiers::NONE));
+        assert_eq!(p.removed.len(), 1);
+        p.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        drain(&mut p);
+        assert_eq!(p.entries.len(), 1, "the forgotten entry stays forgotten");
+        assert!(is_network_path(Path::new(r"\\server\share\a.txt")));
+        assert!(is_network_path(Path::new("//server/share/a.txt")));
+        assert!(!is_network_path(&kept));
     }
 }

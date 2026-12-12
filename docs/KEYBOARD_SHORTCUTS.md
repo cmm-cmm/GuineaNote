@@ -58,11 +58,15 @@ chuyển, Ctrl+S lưu, Ctrl+W đóng, Ctrl+N tạo; Esc/Ctrl+P/F12 đóng danh s
 
 Công cụ dòng/chữ kiểu Notepad++ chạy từ **F2** (không gán phím để tránh xung
 đột): `sort-lines`, `sort-lines-desc`, `remove-duplicate-lines`,
-`remove-empty-lines`, `trim-trailing`, `upper-case`, `lower-case`, `title-case`,
-`toggle-comment`; bookmark: `bookmark-copy`, `bookmark-remove-lines`,
+`remove-empty-lines`, `trim-trailing`, `reverse-lines`, `join-lines`,
+`tabs-to-spaces`, `leading-spaces-to-tabs`, `upper-case`, `lower-case`,
+`title-case`, `toggle-comment`; kiểu xuống dòng: `eol-lf`, `eol-crlf`; bookmark: `bookmark-copy`, `bookmark-remove-lines`,
 `bookmark-clear`. Notepad++ dùng F2 cho bookmark sau, nhưng F2 của Guinea Note là
 danh sách thao tác nên bookmark sau là Alt+F2. Thao tác dòng áp dụng cho các dòng đã chọn, hoặc cả file khi
 không chọn nhiều dòng; đổi hoa thường áp dụng cho vùng chọn hoặc dòng hiện tại.
+`join-lines` nối các dòng đã chọn, hoặc dòng hiện tại với dòng sau (Ctrl+J không
+gán được vì terminal gửi nó như LF). `eol-lf` / `eol-crlf` đổi mọi xuống dòng
+của cả file trong một bước hoàn tác.
 
 Mark kiểu Notepad++ (Search › Mark All) cũng chạy từ **F2** (Ctrl+M trùng Enter
 trong terminal): `mark-all` tô mọi chỗ trùng với vùng chọn (một dòng), từ tại con
@@ -113,6 +117,26 @@ Ctrl+F rồi Tab cũng tới ô thay nếu terminal không truyền đúng Ctrl+
 | Cuộn khung nhìn lên / xuống một hàng, con trỏ giữ nguyên | Ctrl+↑ / Ctrl+↓ | Lăn chuột |
 | Cuộn khung nhìn sang trái / phải nửa màn hình | Alt+PageUp / Alt+PageDown | Shift+lăn chuột |
 
+## Bảng dữ liệu (review CSV/TSV, dữ liệu thô, `v` trong JSON/XML/YAML/TOML)
+
+| Thao tác | Phím |
+| --- | --- |
+| Di chuyển ô | ↑ ↓ ← → (hoặc j / k) |
+| Trang trước / sau · dòng đầu / cuối | PageUp / PageDown · Home / End (Ctrl+Home / Ctrl+End) |
+| Cột đầu / cột cuối | Ctrl+Left / Ctrl+Right |
+| Sắp xếp theo cột đang chọn: tăng → giảm → bỏ | s (hoặc bấm vào tiêu đề cột) |
+| Lọc dòng: `chữ`, `cột:chữ`, `cột=giá trị`, `cột!=giá trị`, `cột>10`, `cột<=5` | / (hoặc f) · Esc xóa lọc |
+| Bảng bản ghi: cả dòng + thống kê cột | Enter (Esc đóng) |
+| Chép ô · chép cả dòng (phân cách Tab) | c · C |
+| Dòng đầu là tiêu đề / là dữ liệu | h |
+| Đổi kiểu xem: bảng ↔ thẻ bản ghi (JSON/XML: định dạng → cây → bảng) | v |
+| Danh sách cột (nhảy tới cột) | Alt+M rồi Tab |
+| Xem văn bản bất kỳ dạng bảng (log, báo cáo, file xuất) | F2 `review-table` |
+
+Bảng tự nhận dấu phân cách (`,` `;` Tab `|`, cột căn bằng khoảng trắng) và
+dòng tiêu đề; file `;` đọc số thập phân dấu phẩy (`9,5`). Bảng chỉ để xem:
+nguồn không bao giờ bị sửa.
+
 Tự xuống dòng được ghi nhớ giữa các lần chạy (`view.toml` cạnh
 `preferences.toml`) hoặc đặt bằng `wrap` trong file cấu hình.
 Khi tự xuống dòng, ↑/↓ và PageUp/PageDown đi theo **hàng trên màn hình** và giữ
@@ -121,9 +145,17 @@ nhấp hoặc kéo để cuộn. Khi tắt tự xuống dòng, giữ chuột ở
 trong lúc kéo chọn để cuộn và mở rộng vùng chọn.
 
 Chọn file (Ctrl+O):
-↑↓/Page chọn, Enter mở, Tab điền, Alt+Up thư mục cha, Ctrl+U xóa, Esc hủy. Xem
-trước: mũi tên/Page/Home/End cuộn, Esc về nguồn. Xác nhận mặc định **Tiếp
-tục/Keep working**; Tab/←→ chọn, Enter chạy, Y xác nhận bỏ, N/Esc hủy.
+↑↓/Page chọn, Enter mở, Tab điền, Alt+Up thư mục cha, Ctrl+U xóa, Esc hủy.
+**Ctrl+R** chuyển giữa thư mục và 20 file mở/lưu gần đây (F2 `open-recent` mở
+thẳng danh sách này); file không còn tồn tại hiện mờ với dấu ×, **Delete** bỏ
+mục đang chọn khỏi danh sách. Xem
+trước: mũi tên/Page/Home/End cuộn, Esc về nguồn.
+
+Hộp xác nhận: đóng thẻ chưa lưu có **Lưu** (được chọn sẵn; thẻ chưa đặt tên là
+**Lưu thành…** rồi tự đóng sau khi lưu), **Không lưu**, **Hủy**; thoát có **Lưu
+hết & thoát** (chỉ khi mọi thẻ chưa lưu đều đã có tên file), **Bỏ & thoát**,
+**Hủy**; tải lại và mở file lớn chọn sẵn **Hủy**. Tab/←→ chọn, Enter/Space thực
+hiện, **S** lưu, **Y** hoặc **D** thực hiện (bỏ, tải lại, mở), **N**/Esc hủy.
 
 ## Khi terminal giữ phím
 

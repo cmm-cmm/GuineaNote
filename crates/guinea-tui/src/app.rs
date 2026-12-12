@@ -104,6 +104,8 @@ pub struct HitRegions {
     pub modal_actions: Vec<(Rect, &'static str)>,
     pub modal: Rect,
     pub outline: Rect,
+    /// Data grid columns and rows of the last frame.
+    pub grid: Option<crate::review::GridHit>,
     pub commands: Vec<(Rect, &'static str)>,
     /// Editor rows of the last frame, top to bottom.
     pub rows: Vec<RowHit>,
@@ -178,17 +180,23 @@ impl Tab {
 pub enum InputKind {
     Open,
     SaveAs,
+    /// Save As chosen in the unsaved-changes dialog of an untitled tab: the
+    /// tab (document id) closes once the save succeeds.
+    SaveAsThenClose(u64),
     Command,
     GoToLine,
+    /// Data grid row filter (text, `column:text`, `column>10`, …).
+    ReviewFilter,
 }
 
 impl InputKind {
     pub fn label(&self) -> &str {
         match self {
             Self::Open => "File path to open",
-            Self::SaveAs => "Save to NEW path",
+            Self::SaveAs | Self::SaveAsThenClose(_) => "Save to NEW path",
             Self::Command => "Command (F1 lists commands)",
             Self::GoToLine => "Go to line[:column] (1-based)",
+            Self::ReviewFilter => "Filter rows: text · column:text · column>10 (empty clears)",
         }
     }
 }
@@ -198,8 +206,21 @@ impl InputKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AfterSave {
     Quit,
+    /// "Save all & quit": save the next unsaved file tab, then repeat; quit
+    /// once nothing is unsaved.
+    SaveAllQuit,
     /// Tab key: document id and whether it is a review tab.
     Close(u64, bool),
+}
+
+/// A button of the confirmation dialog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    /// Save (or Save As / Save all), then perform the action.
+    Save,
+    /// Perform the action: discard, reload or open.
+    Accept,
+    Cancel,
 }
 
 #[derive(Debug, Clone)]
@@ -226,7 +247,9 @@ pub enum Modal {
     Confirm {
         action: Action,
         message: String,
-        selected: bool,
+        /// Index into `choices` of the focused button.
+        selected: usize,
+        choices: Vec<Choice>,
     },
     Help,
     /// F10: language and word wrap; nothing changes before Apply.
@@ -331,6 +354,8 @@ pub struct App {
     queued: VecDeque<PathBuf>,
     /// Positions and active tab still to apply from the previous session.
     pub session: Option<crate::session::Restore>,
+    /// Recently opened or saved files (F2 `open-recent`, Ctrl+R in Open).
+    pub recent: crate::recent::Recent,
     /// Up/Down presses waiting for the caret line's display index: without
     /// it the goal column of a caret deep in a multi-MiB line would be
     /// counted on the input thread. Applied in order once the index lands,
@@ -425,6 +450,7 @@ impl App {
             worker: None,
             queued: files.into(),
             session: None,
+            recent: crate::recent::Recent::default(),
             queued_moves: Vec::new(),
             pending_document: None,
             pending_cancellable: false,
@@ -874,11 +900,9 @@ impl App {
                         session.deferred(&path);
                     }
                     self.session_file_done(&path, None);
-                    self.modal = Some(Modal::Confirm {
-                        selected: false,
-                        action: Action::OpenLarge { path, replace },
-                        message: self.config.language.render(Msg::LargeFile { size, limit }),
-                    });
+                    let message = self.config.language.render(Msg::LargeFile { size, limit });
+                    self.modal =
+                        Some(self.confirm_modal(Action::OpenLarge { path, replace }, message));
                 }
             }
             Err(error) => {
@@ -896,6 +920,9 @@ impl App {
                             .find(|t| t.review_source.is_none() && t.document.id == id)
                         {
                             tab.document.accept_saved_snapshot(&document);
+                            if let Some(path) = tab.document.path.as_deref() {
+                                self.recent.touch(path);
+                            }
                         }
                         self.message = completed.warning.unwrap_or_else(|| "Saved".into());
                     }
@@ -951,6 +978,7 @@ impl App {
                             self.message = "Opened".into();
                         }
                         if let Some(path) = self.document().path.clone() {
+                            self.recent.touch(&path);
                             let index = self.active;
                             self.session_file_done(&path, Some(index));
                         }
@@ -1250,15 +1278,7 @@ impl App {
                     && !key.modifiers.contains(KeyModifiers::CONTROL)
                     && !(key.modifiers == KeyModifiers::ALT
                         && matches!(key.code, KeyCode::Char('m' | 'M')))
-                    && !(matches!(key.code, KeyCode::Char('v' | 'V'))
-                        && !key.modifiers.contains(KeyModifiers::ALT)
-                        && matches!(
-                            document_language(self.document()),
-                            guinea_syntax::Language::Json
-                                | guinea_syntax::Language::Csv
-                                | guinea_syntax::Language::Tsv
-                                | guinea_syntax::Language::Xml
-                        ))
+                    && !self.review_char(&key)
                     && !matches!(
                         key.code,
                         KeyCode::Up
@@ -1315,6 +1335,104 @@ impl App {
         }
     }
 
+    /// Letters the review itself uses: `v` (switch view) and the grid keys.
+    fn review_char(&self, key: &KeyEvent) -> bool {
+        let KeyCode::Char(c) = key.code else {
+            return false;
+        };
+        if key.modifiers.contains(KeyModifiers::ALT) {
+            return false;
+        }
+        let review = &self.tabs[self.active].review;
+        if matches!(c, 'v' | 'V') {
+            return review.table.as_table
+                || matches!(
+                    document_language(self.document()),
+                    guinea_syntax::Language::Json
+                        | guinea_syntax::Language::Csv
+                        | guinea_syntax::Language::Tsv
+                        | guinea_syntax::Language::Xml
+                        | guinea_syntax::Language::Yaml
+                        | guinea_syntax::Language::Toml
+                );
+        }
+        review.grid().is_some() && matches!(c, 's' | 'S' | '/' | 'f' | 'F' | 'c' | 'C' | 'h' | 'H')
+    }
+
+    /// Keys of the interactive data grid; false lets the review handle it.
+    fn grid_key(&mut self, key: KeyEvent) -> bool {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
+        let review = &mut self.tabs[self.active].review;
+        if review.outline_focus && self.hits.outline.width > 0 {
+            return false;
+        }
+        let page = review.grid_page.max(1) as isize;
+        let plain = !ctrl && !alt;
+        match key.code {
+            KeyCode::Up | KeyCode::Char('k') if !ctrl => review.grid_move(-1, 0),
+            KeyCode::Down | KeyCode::Char('j') if !ctrl => review.grid_move(1, 0),
+            KeyCode::Left if ctrl => review.grid_move(0, isize::MIN / 2),
+            KeyCode::Right if ctrl => review.grid_move(0, isize::MAX / 2),
+            KeyCode::Left => review.grid_move(0, -1),
+            KeyCode::Right => review.grid_move(0, 1),
+            KeyCode::PageUp => review.grid_move(-page, 0),
+            KeyCode::PageDown | KeyCode::Char(' ') => review.grid_move(page, 0),
+            KeyCode::Home => review.grid_home(),
+            KeyCode::End => review.grid_end(),
+            KeyCode::Enter => review.detail = !review.detail,
+            KeyCode::Char('s' | 'S') if plain => {
+                review.toggle_sort();
+                self.message = match review.query.sort {
+                    Some((_, false)) => "Sorted ascending; s again for descending",
+                    Some((_, true)) => "Sorted descending; s again to unsort",
+                    None => "Original row order",
+                }
+                .into();
+            }
+            KeyCode::Char('/' | 'f' | 'F') if plain => {
+                let current = review.query.filter.clone();
+                self.prompt(InputKind::ReviewFilter);
+                if let Some(Modal::Input { value, .. }) = self.modal.as_mut() {
+                    *value = current;
+                }
+            }
+            KeyCode::Char('c') if !alt => {
+                if let Some(text) = review.copy_text(false) {
+                    self.copy_text(text);
+                }
+            }
+            KeyCode::Char('C') if plain => {
+                if let Some(text) = review.copy_text(true) {
+                    self.copy_text(text);
+                }
+            }
+            KeyCode::Char('h' | 'H') if plain => {
+                let Some(current) = review.grid().and_then(|g| g.header_row) else {
+                    self.message = "Header row applies to delimited text only".into();
+                    return true;
+                };
+                review.table.header = Some(!current);
+                review.query = Default::default();
+                review.cursor = Default::default();
+                review.top = 0;
+                self.message = if current {
+                    "First row is now data"
+                } else {
+                    "First row is now the header"
+                }
+                .into();
+            }
+            KeyCode::Esc if !review.query.filter.is_empty() => {
+                review.set_filter("");
+                self.message = "Filter cleared".into();
+            }
+            KeyCode::Esc if review.detail => review.detail = false,
+            _ => return false,
+        }
+        true
+    }
+
     fn editor_key(&mut self, key: KeyEvent) {
         if matches!(
             key.code,
@@ -1333,6 +1451,19 @@ impl App {
         let alt = key.modifiers.contains(KeyModifiers::ALT);
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
         let review = self.reading();
+        if ctrl
+            && review
+            && matches!(key.code, KeyCode::Home | KeyCode::End)
+            && self.tabs[self.active].review.grid().is_some()
+        {
+            let review = &mut self.tabs[self.active].review;
+            if key.code == KeyCode::Home {
+                review.grid_home();
+            } else {
+                review.grid_end();
+            }
+            return;
+        }
         if ctrl && review && matches!(key.code, KeyCode::Home | KeyCode::End) {
             if key.code == KeyCode::Home {
                 self.tabs[self.active].review.top = 0;
@@ -1348,15 +1479,13 @@ impl App {
             self.command(command);
             return;
         }
+        if review && self.tabs[self.active].review.grid().is_some() && self.grid_key(key) {
+            return;
+        }
         if review {
             let height = self.page_height;
             let language = document_language(self.document());
             let review = &mut self.tabs[self.active].review;
-            let table = matches!(
-                language,
-                guinea_syntax::Language::Csv | guinea_syntax::Language::Tsv
-            ) || (language == guinea_syntax::Language::Json
-                && review.data_view == crate::review::DataView::Table);
             if self.hits.outline.width == 0 {
                 review.outline_focus = false;
             }
@@ -1390,11 +1519,6 @@ impl App {
             match key.code {
                 KeyCode::Char('v' | 'V') if !ctrl && !alt => {
                     review.cycle_data_view(language);
-                }
-                KeyCode::Left if table => review.column = review.column.saturating_sub(1),
-                KeyCode::Right if table => {
-                    let next = review.column.saturating_add(1);
-                    review.column = review.max_column().map_or(next, |max| next.min(max));
                 }
                 KeyCode::Up => review.scroll(-1, height),
                 KeyCode::Down | KeyCode::Char('j') => review.scroll(1, height),
@@ -1484,6 +1608,87 @@ impl App {
         }
     }
 
+    /// The confirmation dialog for `action`. Closing or quitting with unsaved
+    /// changes offers Save first (focused, as in Notepad++); "Save all" only
+    /// when every unsaved file tab has a path. Other actions focus Cancel.
+    pub(crate) fn confirm_modal(&self, action: Action, message: String) -> Modal {
+        let unsaved = |tab: &Tab| tab.review_source.is_none() && tab.document.is_dirty();
+        let can_save = match &action {
+            Action::Close | Action::CloseTab(_) => {
+                let index = match action {
+                    Action::CloseTab(index) => index,
+                    _ => self.active,
+                };
+                self.tabs
+                    .get(index)
+                    .is_some_and(|tab| !tab.document.readonly && tab.ai_action.is_none())
+            }
+            Action::Quit => self.tabs.iter().filter(|t| unsaved(t)).all(|tab| {
+                tab.document.path.is_some() && !tab.document.readonly && tab.ai_action.is_none()
+            }),
+            Action::Reload | Action::OpenLarge { .. } => false,
+        };
+        let choices = if can_save {
+            vec![Choice::Save, Choice::Accept, Choice::Cancel]
+        } else {
+            vec![Choice::Accept, Choice::Cancel]
+        };
+        let selected = if can_save { 0 } else { choices.len() - 1 };
+        Modal::Confirm {
+            action,
+            message,
+            selected,
+            choices,
+        }
+    }
+
+    /// A confirmation dialog button was chosen.
+    pub(crate) fn confirm_choice(&mut self, action: Action, choice: Choice) {
+        match choice {
+            Choice::Cancel => self.message = "Cancelled".into(),
+            Choice::Accept => self.confirm(action),
+            Choice::Save => match action {
+                Action::Close | Action::CloseTab(_) => {
+                    if let Action::CloseTab(index) = action
+                        && index < self.tabs.len()
+                    {
+                        self.active = index;
+                    }
+                    let id = self.document().id;
+                    match self.document().path.clone() {
+                        Some(path) => {
+                            self.start_save(path);
+                            if self.saving {
+                                self.queue_after_save(AfterSave::Close(id, false));
+                            }
+                        }
+                        None => self.prompt(InputKind::SaveAsThenClose(id)),
+                    }
+                }
+                Action::Quit => self.save_all_then_quit(),
+                Action::Reload | Action::OpenLarge { .. } => self.confirm(action),
+            },
+        }
+    }
+
+    /// Save the next unsaved file tab and come back here when it is saved;
+    /// quit (with the usual checks) once none is left.
+    fn save_all_then_quit(&mut self) {
+        let next = self.tabs.iter().position(|tab| {
+            tab.review_source.is_none() && tab.document.is_dirty() && tab.document.path.is_some()
+        });
+        let Some(index) = next else {
+            self.command("quit");
+            return;
+        };
+        self.active = index;
+        let path = self.document().path.clone().expect("checked above");
+        self.start_save(path);
+        if self.saving {
+            self.queue_after_save(AfterSave::SaveAllQuit);
+        }
+    }
+
     fn request_quit(&mut self) {
         if self.preferences.busy() {
             self.quit_after_settings = true;
@@ -1499,6 +1704,7 @@ impl App {
         self.after_save = Some(action);
         self.message = match action {
             AfterSave::Quit => "Quits when the save completes; Esc cancels",
+            AfterSave::SaveAllQuit => "Saving unsaved tabs, then quitting; Esc cancels",
             AfterSave::Close(..) => "Closes the tab when the save completes; Esc cancels",
         }
         .into();
@@ -1512,7 +1718,7 @@ impl App {
             return;
         };
         if !saved {
-            let quit = action == AfterSave::Quit;
+            let quit = matches!(action, AfterSave::Quit | AfterSave::SaveAllQuit);
             self.message = self.config.language.render(Msg::AfterSaveCancelled {
                 error: &self.message,
                 quit,
@@ -1521,6 +1727,7 @@ impl App {
         }
         match action {
             AfterSave::Quit => self.command("quit"),
+            AfterSave::SaveAllQuit => self.save_all_then_quit(),
             AfterSave::Close(id, review) => {
                 if let Some(index) = self
                     .tabs
@@ -1561,15 +1768,7 @@ impl App {
         } else if self.busy() {
             self.message = "Background operation in progress; retry when complete".into();
         } else if self.tabs[index].review_source.is_none() && self.tabs[index].document.is_dirty() {
-            self.modal = Some(Modal::Confirm {
-                selected: false,
-                action: Action::CloseTab(index),
-                message: format!(
-                    "{}\n{}",
-                    self.tabs[index].title(self.config.language),
-                    self.config.language.tr("Discard unsaved changes in this tab? Y discard / N cancel (Ctrl+S saves after cancel)")
-                ),
-            });
+            self.modal = Some(self.confirm_modal(Action::CloseTab(index), String::new()));
         } else {
             self.close_at(index);
         }
@@ -1674,7 +1873,10 @@ impl App {
         }
         .into();
     }
-    fn picker_action(&mut self, action: PickerAction, picker: Box<FilePicker>) {
+    fn picker_action(&mut self, action: PickerAction, mut picker: Box<FilePicker>) {
+        for path in picker.removed.drain(..) {
+            self.recent.remove(&path);
+        }
         match action {
             PickerAction::Keep => self.modal = Some(Modal::FilePicker(picker)),
             PickerAction::Cancel => self.message = "Cancelled".into(),
@@ -2428,6 +2630,73 @@ mod tests {
     }
 
     #[test]
+    fn new_line_tools_and_line_ending_conversion_run_from_f2() {
+        use guinea_core::LineEnding;
+        let mut a = app();
+        a.handle(Event::Paste("one\n\ttwo  \n        three".into()));
+        a.command("reverse-lines");
+        assert_eq!(a.document().text(), "        three\n\ttwo  \none");
+        a.command("leading-spaces-to-tabs");
+        assert_eq!(a.document().text(), "\t\tthree\n\ttwo  \none");
+        a.command("tabs-to-spaces");
+        let width = a.config.tab_width;
+        let pad = " ".repeat(width);
+        assert_eq!(
+            a.document().text(),
+            format!("{pad}{pad}three\n{pad}two  \none")
+        );
+        a.document_mut().select(0, 0).unwrap();
+        a.command("join-lines");
+        assert_eq!(a.document().text(), format!("{pad}{pad}three two  \none"));
+        a.command("undo");
+        assert_eq!(
+            a.document().text(),
+            format!("{pad}{pad}three\n{pad}two  \none")
+        );
+        // Line endings: one Undo step restores text and Enter's newline.
+        assert_eq!(a.document().line_ending(), LineEnding::Lf);
+        a.command("eol-crlf");
+        assert_eq!(a.document().line_ending(), LineEnding::CrLf);
+        assert!(a.document().text().contains("three\r\n"));
+        let end = a.document().buffer().len_chars();
+        a.document_mut().select(end, end).unwrap();
+        a.handle(key(KeyCode::Enter));
+        assert!(a.document().text().ends_with("one\r\n"));
+        a.command("undo");
+        a.command("eol-crlf");
+        assert_eq!(a.message, "Nothing to change");
+        a.command("undo");
+        assert_eq!(a.document().line_ending(), LineEnding::Lf);
+        assert!(!a.document().text().contains('\r'));
+        assert!(a.unavailable("eol-lf").is_none());
+        a.tabs[a.active].document.readonly = true;
+        assert_eq!(a.unavailable("eol-lf"), Some("Document is read-only"));
+        assert_eq!(a.unavailable("join-lines"), Some("Document is read-only"));
+    }
+
+    #[test]
+    fn large_line_ending_conversion_runs_on_the_worker() {
+        use guinea_core::LineEnding;
+        let mut a = app();
+        let lines: Vec<String> = (0..120_000).map(|n| format!("line {n:06}")).collect();
+        let text = lines.join("\n");
+        assert!(text.chars().count() > command_ui::OFFLOAD_SCALARS);
+        a.handle(Event::Paste(text.clone()));
+        a.document_mut().select(0, 0).unwrap();
+        a.command("eol-crlf");
+        assert!(a.busy(), "a large conversion must not block input");
+        drain_jobs(&mut a);
+        assert_eq!(a.message, "Done");
+        assert_eq!(a.document().line_ending(), LineEnding::CrLf);
+        assert_eq!(a.document().text(), lines.join("\r\n"));
+        assert!(a.document_mut().undo().unwrap());
+        assert_eq!(a.document().text(), text);
+        assert_eq!(a.document().line_ending(), LineEnding::Lf);
+        assert!(a.document_mut().redo().unwrap());
+        assert_eq!(a.document().line_ending(), LineEnding::CrLf);
+    }
+
+    #[test]
     fn mark_all_marks_caret_word_bookmarks_lines_and_clears() {
         let mut a = app();
         a.handle(Event::Paste(
@@ -2595,6 +2864,58 @@ mod tests {
         assert!(matches!(a.modal, Some(Modal::FilePicker(_))));
         assert_eq!(a.tabs.len(), 1);
         assert_eq!(a.document().text(), "file");
+    }
+
+    #[test]
+    fn opened_and_saved_files_are_recent_and_reopen_from_f2() {
+        let directory = tempfile::tempdir().unwrap();
+        let a_path = directory.path().join("a.txt");
+        let b_path = directory.path().join("Việt b.md");
+        std::fs::write(&a_path, "a").unwrap();
+        std::fs::write(&b_path, "b").unwrap();
+        let mut a = App::new(
+            vec![a_path.clone(), b_path.clone()],
+            false,
+            Config::default(),
+        );
+        drain_jobs(&mut a);
+        let key_of = |p: &std::path::Path| crate::paths::display(&p.canonicalize().unwrap());
+        assert_eq!(a.recent.files(), [key_of(&b_path), key_of(&a_path)]);
+        // Save As records the new name first.
+        let c_path = directory.path().join("c.txt");
+        a.active = 0;
+        a.submit(InputKind::SaveAs, c_path.to_string_lossy().into_owned());
+        drain_jobs(&mut a);
+        assert_eq!(a.recent.files()[0], key_of(&c_path));
+        // F2 open-recent lists them; Delete forgets the selected one.
+        std::fs::remove_file(&a_path).unwrap();
+        a.command("open-recent");
+        while matches!(&a.modal, Some(Modal::FilePicker(p)) if p.busy()) {
+            a.poll_jobs();
+            thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let Some(Modal::FilePicker(picker)) = &a.modal else {
+            panic!("recent list expected")
+        };
+        assert!(picker.recent_mode);
+        let missing: Vec<bool> = picker.entries.iter().map(|e| e.missing).collect();
+        assert_eq!(missing, [false, false, true], "a.txt was deleted");
+        a.handle(key(KeyCode::End));
+        a.handle(key(KeyCode::Delete));
+        assert_eq!(a.recent.files().len(), 2);
+        assert!(
+            !a.recent
+                .files()
+                .contains(&key_of(&b_path).with_file_name("a.txt"))
+        );
+        // Enter on the second entry (b) switches to its open tab.
+        a.handle(key(KeyCode::Home));
+        a.handle(key(KeyCode::Down));
+        a.handle(key(KeyCode::Enter));
+        drain_jobs(&mut a);
+        assert!(a.modal.is_none());
+        assert_eq!(a.document().text(), "b");
+        assert!(a.unavailable("open-recent").is_none());
     }
 
     #[test]
@@ -2782,6 +3103,106 @@ mod tests {
     }
 
     #[test]
+    fn unsaved_changes_dialog_saves_then_closes_or_quits() {
+        let dir = tempfile::tempdir().unwrap();
+        let one = dir.path().join("một.txt");
+        let two = dir.path().join("two.txt");
+        std::fs::write(&one, "1\r\n").unwrap();
+        std::fs::write(&two, "2\n").unwrap();
+        let mut a = App::new(vec![one.clone(), two.clone()], false, Config::default());
+        drain_jobs(&mut a);
+        // Close a file tab: Save is focused, Enter saves and then closes.
+        a.handle(Event::Paste("é".into()));
+        a.command("close");
+        let Some(Modal::Confirm {
+            selected, choices, ..
+        }) = &a.modal
+        else {
+            panic!("confirm expected")
+        };
+        assert_eq!(choices, &[Choice::Save, Choice::Accept, Choice::Cancel]);
+        assert_eq!(*selected, 0);
+        a.handle(key(KeyCode::Enter));
+        drain_jobs(&mut a);
+        assert_eq!(std::fs::read_to_string(&two).unwrap(), "é2\n");
+        assert_eq!(a.tabs.len(), 1, "closed once saved");
+        // An untitled tab: S opens Save As; the tab closes after that save.
+        a.command("new");
+        a.handle(Event::Paste("mới".into()));
+        a.command("close");
+        a.handle(key(KeyCode::Char('s')));
+        assert!(matches!(
+            a.modal,
+            Some(Modal::Input {
+                kind: InputKind::SaveAsThenClose(_),
+                ..
+            })
+        ));
+        let three = dir.path().join("three.txt");
+        a.handle(Event::Paste(three.to_string_lossy().into_owned()));
+        a.handle(key(KeyCode::Enter));
+        drain_jobs(&mut a);
+        assert_eq!(std::fs::read_to_string(&three).unwrap(), "mới");
+        assert_eq!(a.tabs.len(), 1);
+        // Cancelling that Save As keeps the tab, and a later Save As does
+        // not close it.
+        a.command("new");
+        a.handle(Event::Paste("x".into()));
+        a.command("close");
+        a.handle(key(KeyCode::Char('s')));
+        a.handle(key(KeyCode::Esc));
+        let four = dir.path().join("four.txt");
+        a.submit(InputKind::SaveAs, four.to_string_lossy().into_owned());
+        drain_jobs(&mut a);
+        assert_eq!(a.tabs.len(), 2);
+        // D discards without saving.
+        a.handle(Event::Paste("y".into()));
+        a.command("close");
+        a.handle(key(KeyCode::Char('d')));
+        assert_eq!(a.tabs.len(), 1);
+        assert_eq!(std::fs::read_to_string(&four).unwrap(), "x");
+        // Quit: Save all writes every unsaved file tab, then quits.
+        a.handle(Event::Paste("A".into()));
+        a.submit(InputKind::Open, three.to_string_lossy().into_owned());
+        drain_jobs(&mut a);
+        a.handle(Event::Paste("B".into()));
+        a.command("quit");
+        a.handle(key(KeyCode::Enter));
+        drain_jobs(&mut a);
+        assert!(a.exit);
+        assert_eq!(std::fs::read_to_string(&one).unwrap(), "A1\r\n");
+        assert_eq!(std::fs::read_to_string(&three).unwrap(), "Bmới");
+    }
+
+    #[test]
+    fn quit_with_an_untitled_tab_offers_no_save_all_and_focuses_cancel() {
+        let mut a = app();
+        a.handle(Event::Paste("draft".into()));
+        a.command("quit");
+        let Some(Modal::Confirm {
+            selected, choices, ..
+        }) = &a.modal
+        else {
+            panic!("confirm expected")
+        };
+        assert_eq!(choices, &[Choice::Accept, Choice::Cancel]);
+        assert_eq!(*selected, 1);
+        a.handle(key(KeyCode::Char('s')));
+        assert!(a.modal.is_some(), "S does nothing without Save");
+        a.handle(key(KeyCode::Tab));
+        a.handle(key(KeyCode::Tab));
+        a.handle(key(KeyCode::Enter));
+        assert!(
+            !a.exit && a.modal.is_none(),
+            "Cancel again after a full cycle"
+        );
+        a.command("quit");
+        a.handle(key(KeyCode::Left));
+        a.handle(key(KeyCode::Enter));
+        assert!(a.exit);
+    }
+
+    #[test]
     fn dirty_close_and_quit_require_explicit_yes() {
         let mut a = app();
         a.handle(key(KeyCode::Char('ế')));
@@ -2872,7 +3293,7 @@ mod tests {
         a.handle(key(KeyCode::Down));
         a.handle(key(KeyCode::Down));
         a.handle(key(KeyCode::Enter));
-        assert_eq!(a.tabs[a.active].review.column, 2);
+        assert_eq!(a.tabs[a.active].review.cursor.col, 2);
         // Press 'v' to switch CSV Table -> Record Cards.
         a.handle(key(KeyCode::Char('v')));
         assert_eq!(
@@ -2881,5 +3302,147 @@ mod tests {
         );
         // Source remains untouched.
         assert_eq!(a.tabs[0].document.text(), original);
+    }
+
+    fn settle_grid(a: &mut App, terminal: &mut ratatui::Terminal<ratatui::backend::TestBackend>) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            terminal
+                .draw(|f| crate::workspace_render::draw(f, a))
+                .unwrap();
+            a.poll_jobs();
+            let review = &a.tabs[a.active].review;
+            if review.ready() && !review.busy() && !review.ordering() {
+                terminal
+                    .draw(|f| crate::workspace_render::draw(f, a))
+                    .unwrap();
+                return;
+            }
+            assert!(std::time::Instant::now() < deadline, "grid did not settle");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    #[test]
+    fn data_grid_filters_copies_toggles_header_and_never_edits_the_source() {
+        use ratatui::{Terminal, backend::TestBackend};
+        fn clip(a: &mut App) -> String {
+            match a.clipboard.paste() {
+                crate::clipboard::Paste::Ready(text) => text,
+                crate::clipboard::Paste::Pending => panic!("system clipboard in tests"),
+            }
+        }
+        let mut a = app();
+        let original = "1,An,Hà Nội\n2,Bình,Huế\n3,Chi,Hà Nội\n";
+        a.tabs[0].document.path = Some("people.csv".into());
+        a.tabs[0].document.insert(original).unwrap();
+        a.command("review-tab");
+        let mut terminal = Terminal::new(TestBackend::new(110, 28)).unwrap();
+        settle_grid(&mut a, &mut terminal);
+        {
+            let grid = a.tabs[a.active].review.grid().unwrap();
+            assert_eq!(grid.header_row, Some(false), "numbers: no header");
+            assert_eq!(grid.rows(), 3);
+        }
+        // h: the first row becomes the header.
+        a.handle(key(KeyCode::Char('h')));
+        settle_grid(&mut a, &mut terminal);
+        assert_eq!(a.tabs[a.active].review.grid().unwrap().headers[1], "An");
+        a.handle(key(KeyCode::Char('h')));
+        settle_grid(&mut a, &mut terminal);
+        assert_eq!(a.tabs[a.active].review.grid().unwrap().rows(), 3);
+        // / opens the filter prompt; Enter applies it; the grid follows.
+        a.handle(key(KeyCode::Char('/')));
+        assert!(matches!(
+            a.modal,
+            Some(Modal::Input {
+                kind: InputKind::ReviewFilter,
+                ..
+            })
+        ));
+        a.handle(Event::Paste("C=hà nội".into()));
+        a.handle(key(KeyCode::Enter));
+        assert!(a.modal.is_none());
+        settle_grid(&mut a, &mut terminal);
+        assert_eq!(a.tabs[a.active].review.view_rows(), 2);
+        a.handle(key(KeyCode::Down));
+        a.handle(key(KeyCode::Right));
+        assert_eq!(a.tabs[a.active].review.view_row(1), 2);
+        a.handle(key(KeyCode::Char('c')));
+        assert_eq!(clip(&mut a), "Chi");
+        a.handle(key(KeyCode::Char('C')));
+        assert_eq!(clip(&mut a), "3\tChi\tHà Nội");
+        // The filter prompt reopens with the current filter; Esc clears it.
+        a.handle(key(KeyCode::Char('/')));
+        assert!(matches!(&a.modal, Some(Modal::Input { value, .. }) if value == "C=hà nội"));
+        a.handle(key(KeyCode::Esc));
+        a.handle(key(KeyCode::Esc));
+        assert!(a.tabs[a.active].review.query.filter.is_empty());
+        settle_grid(&mut a, &mut terminal);
+        assert_eq!(a.tabs[a.active].review.view_rows(), 3);
+        // Enter toggles the record panel; letters never reach the source.
+        a.handle(key(KeyCode::Enter));
+        assert!(a.tabs[a.active].review.detail);
+        a.handle(key(KeyCode::Char('x')));
+        assert_eq!(a.tabs[0].document.text(), original);
+        // A mouse click selects a cell.
+        settle_grid(&mut a, &mut terminal);
+        let hit = a.hits.grid.clone().unwrap();
+        let (x, _, col) = hit.columns[1];
+        a.handle(Event::Mouse(crossterm::event::MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+            column: x + 1,
+            row: hit.rows.y + 2,
+            modifiers: KeyModifiers::NONE,
+        }));
+        let cursor = a.tabs[a.active].review.cursor;
+        assert_eq!((cursor.row, cursor.col), (2, col));
+    }
+
+    #[test]
+    fn review_as_table_reads_reports_and_data_views_offer_grids() {
+        use ratatui::{Terminal, backend::TestBackend};
+        let mut terminal = Terminal::new(TestBackend::new(110, 28)).unwrap();
+        let mut a = app();
+        a.tabs[0].document.path = Some("report.txt".into());
+        a.tabs[0]
+            .document
+            .insert("NAME        CITY\nAn Nguyen   Ha Noi\nBinh        Hue\n")
+            .unwrap();
+        a.command("review-table");
+        assert!(a.tabs[a.active].review_source.is_some());
+        settle_grid(&mut a, &mut terminal);
+        let grid = a.tabs[a.active].review.grid().unwrap();
+        assert_eq!(grid.headers, ["NAME", "CITY"]);
+        assert_eq!(grid.cell(0, 1), "Ha Noi");
+        a.command("review-table");
+        settle_grid(&mut a, &mut terminal);
+        assert!(a.tabs[a.active].review.grid().is_none());
+        for (name, text, header) in [
+            ("a.json", r#"[{"id":1,"tags":["x"]}]"#, "id"),
+            (
+                "a.xml",
+                "<r><i id=\"1\"><n>A</n></i><i id=\"2\"/></r>",
+                "@id",
+            ),
+            ("a.yaml", "- name: An\n  age: 3\n", "name"),
+            ("a.toml", "[[item]]\nname = \"An\"\n", "name"),
+        ] {
+            let mut a = app();
+            a.tabs[0].document.path = Some(name.into());
+            a.tabs[0].document.insert(text).unwrap();
+            a.command("review-tab");
+            settle_grid(&mut a, &mut terminal);
+            for _ in 0..3 {
+                if a.tabs[a.active].review.grid().is_some() {
+                    break;
+                }
+                a.handle(key(KeyCode::Char('v')));
+                settle_grid(&mut a, &mut terminal);
+            }
+            let grid = a.tabs[a.active].review.grid().expect(name);
+            assert_eq!(grid.headers[0], header, "{name}");
+            assert_eq!(a.tabs[0].document.text(), text);
+        }
     }
 }

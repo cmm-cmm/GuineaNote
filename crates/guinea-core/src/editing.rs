@@ -2,8 +2,8 @@
 //! indentation, line duplication/movement and whole-line clipboard ranges.
 //! Every command is one Undo step, keeps grapheme boundaries and only touches
 //! the bytes it is asked to change (newline sequences are preserved).
-use crate::{Document, EditError, TextBuffer, graphemes};
-use std::ops::Range;
+use crate::{Document, EditError, LineEnding, TextBuffer, coordinates::grapheme_cells, graphemes};
+use std::{borrow::Cow, ops::Range};
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Word motion inspects at most this many scalars around the caret, so a
@@ -489,6 +489,56 @@ pub enum LineOperation {
     RemoveDuplicates,
     RemoveEmpty,
     TrimTrailing,
+    /// Last line first (Notepad++ Reverse Line Order).
+    Reverse,
+    /// Every tab becomes spaces up to the next tab stop of this width;
+    /// stops are counted in terminal cells, so wide characters count twice.
+    TabsToSpaces(usize),
+    /// The leading run of spaces and tabs becomes tabs (plus spaces for a
+    /// remainder narrower than one tab stop of this width).
+    LeadingSpacesToTabs(usize),
+}
+
+/// `line` with tabs expanded to spaces at stops `tab` cells apart.
+fn expand_tabs(line: &str, tab: usize) -> Cow<'_, str> {
+    if !line.contains('\t') {
+        return Cow::Borrowed(line);
+    }
+    let tab = tab.max(1);
+    let mut out = String::with_capacity(line.len() + 8);
+    let mut cell = 0;
+    for g in line.graphemes(true) {
+        if g == "\t" {
+            let spaces = tab - cell % tab;
+            out.extend(std::iter::repeat_n(' ', spaces));
+            cell += spaces;
+        } else {
+            out.push_str(g);
+            cell += grapheme_cells(g, cell, tab);
+        }
+    }
+    Cow::Owned(out)
+}
+
+/// `line` with its leading spaces and tabs rewritten as tabs, keeping the
+/// same indentation width.
+fn tabify_leading(line: &str, tab: usize) -> Cow<'_, str> {
+    let tab = tab.max(1);
+    let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
+    let mut width = 0;
+    for byte in line[..indent].bytes() {
+        width = if byte == b'\t' {
+            width + tab - width % tab
+        } else {
+            width + 1
+        };
+    }
+    let mut leading = "\t".repeat(width / tab);
+    leading.extend(std::iter::repeat_n(' ', width % tab));
+    if leading == line[..indent] {
+        return Cow::Borrowed(line);
+    }
+    Cow::Owned(leading + &line[indent..])
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -542,17 +592,35 @@ impl Document {
             rest = &rest[at + 1..];
         }
         lines.push(rest);
+        let mut lines: Vec<Cow<str>> = lines.into_iter().map(Cow::Borrowed).collect();
         match operation {
             LineOperation::SortAscending => lines.sort_unstable(),
             LineOperation::SortDescending => lines.sort_unstable_by(|a, b| b.cmp(a)),
             LineOperation::RemoveDuplicates => {
                 let mut seen = std::collections::HashSet::with_capacity(lines.len());
-                lines.retain(|line| seen.insert(*line));
+                lines.retain(|line| seen.insert(line.clone()));
             }
             LineOperation::RemoveEmpty => lines.retain(|line| !line.trim().is_empty()),
             LineOperation::TrimTrailing => {
                 for line in &mut lines {
-                    *line = line.trim_end_matches([' ', '\t']);
+                    if let Cow::Borrowed(text) = line {
+                        *line = Cow::Borrowed(text.trim_end_matches([' ', '\t']));
+                    }
+                }
+            }
+            LineOperation::Reverse => lines.reverse(),
+            LineOperation::TabsToSpaces(tab) => {
+                for line in &mut lines {
+                    if let Cow::Borrowed(text) = line {
+                        *line = expand_tabs(text, tab);
+                    }
+                }
+            }
+            LineOperation::LeadingSpacesToTabs(tab) => {
+                for line in &mut lines {
+                    if let Cow::Borrowed(text) = line {
+                        *line = tabify_leading(text, tab);
+                    }
                 }
             }
         }
@@ -576,6 +644,90 @@ impl Document {
             // cannot replace the entire file; the caret keeps its offset.
             self.select(range.start, range.start)?;
         }
+        Ok(true)
+    }
+
+    /// Join the selected lines (or the caret line and the next) into one:
+    /// each joined line loses its leading spaces and tabs, the text before
+    /// each join loses its trailing ones, and one space separates non-empty
+    /// parts. Returns false when there is nothing to join.
+    pub fn join_lines(&mut self) -> Result<bool, EditError> {
+        let had_selection = self.selection_spans_lines();
+        let lines = if had_selection {
+            self.selected_lines()
+        } else {
+            let line = self.line_of(self.cursor());
+            line..line + 2
+        };
+        if lines.end > self.buffer().len_lines() || lines.len() < 2 {
+            return Ok(false);
+        }
+        let start = self.buffer().line_to_char(lines.start)?;
+        let end = self.line_bounds(lines.end - 1)?.end;
+        let mut output = String::new();
+        let mut join_at = 0;
+        for line in lines.clone() {
+            let bounds = self.line_bounds(line)?;
+            let text = self.buffer().slice(bounds)?;
+            if line == lines.start {
+                output = text;
+                continue;
+            }
+            let text = text.trim_start_matches([' ', '\t']);
+            output.truncate(output.trim_end_matches([' ', '\t']).len());
+            join_at = output.chars().count();
+            if !output.is_empty() && !text.is_empty() {
+                output.push(' ');
+            }
+            output.push_str(text);
+        }
+        self.replace_range(start..end, &output)?;
+        if had_selection {
+            self.select(start, start + output.chars().count())?;
+        } else {
+            self.select(start + join_at, start + join_at)?;
+        }
+        Ok(true)
+    }
+
+    /// Rewrite every LF and CRLF line break as `target` (LF or CRLF) and use
+    /// it for new lines. A lone CR is not a line break here and stays as it
+    /// is. One Undo step restores both the text and the previous policy.
+    /// Returns false when the text and policy already match.
+    pub fn convert_line_endings(&mut self, target: LineEnding) -> Result<bool, EditError> {
+        if self.readonly {
+            return Err(EditError::ReadOnly);
+        }
+        let target = if target == LineEnding::CrLf {
+            LineEnding::CrLf
+        } else {
+            LineEnding::Lf
+        };
+        let len = self.buffer().len_chars();
+        let text = self.buffer().slice(0..len)?;
+        let newline = target.newline();
+        let mut output = String::with_capacity(text.len() + text.len() / 16);
+        let mut rest = text.as_str();
+        while let Some(at) = rest.find('\n') {
+            let line = rest[..at].strip_suffix('\r').unwrap_or(&rest[..at]);
+            output.push_str(line);
+            output.push_str(newline);
+            rest = &rest[at + 1..];
+        }
+        output.push_str(rest);
+        let policy_changed = self.line_ending() != target;
+        if output == text {
+            self.set_line_ending(target, false);
+            return Ok(policy_changed);
+        }
+        // The caret keeps its line and column.
+        let caret = self.cursor();
+        let line = self.line_of(caret);
+        let column = caret - self.buffer().line_to_char(line)?;
+        self.replace_range(0..len, &output)?;
+        self.set_line_ending(target, true);
+        let caret = self.buffer().line_to_char(line)? + column;
+        self.select(caret, caret)?;
         Ok(true)
     }
 
@@ -1237,5 +1389,107 @@ mod final_newline_tests {
         let mut d = Document::from_text("x\n\n\ny\n");
         assert!(d.apply_line_operation(LineOperation::RemoveEmpty).unwrap());
         assert_eq!(d.text(), "x\ny\n");
+    }
+}
+
+#[cfg(test)]
+mod line_tool_tests {
+    use crate::{Document, TextBuffer};
+
+    fn at(text: &str, cursor: usize) -> Document {
+        let mut d = Document::from_text(text);
+        d.select(cursor, cursor).unwrap();
+        d
+    }
+
+    #[test]
+    fn reverse_and_tab_tools_keep_newlines_and_cells() {
+        use crate::LineOperation;
+        let mut d = Document::from_text("one\r\ntwo\nthree\n");
+        assert!(d.apply_line_operation(LineOperation::Reverse).unwrap());
+        // Separators stay in place; the final newline stays last.
+        assert_eq!(d.text(), "three\r\ntwo\none\n");
+        d.undo().unwrap();
+        assert_eq!(d.text(), "one\r\ntwo\nthree\n");
+
+        // Tab stops count terminal cells: "Việt" is 4 cells, "日本" is 4.
+        let mut d = Document::from_text("a\tb\r\nViệt\tx\n日本\ty\n\t\tz");
+        assert!(
+            d.apply_line_operation(LineOperation::TabsToSpaces(4))
+                .unwrap()
+        );
+        assert_eq!(d.text(), "a   b\r\nViệt    x\n日本    y\n        z");
+        assert!(
+            !d.apply_line_operation(LineOperation::TabsToSpaces(4))
+                .unwrap()
+        );
+
+        let mut d = Document::from_text("        a\r\n   \tb\n  c\nno indent\t\n");
+        assert!(
+            d.apply_line_operation(LineOperation::LeadingSpacesToTabs(4))
+                .unwrap()
+        );
+        assert_eq!(d.text(), "\t\ta\r\n\tb\n  c\nno indent\t\n");
+        d.undo().unwrap();
+        assert_eq!(d.text(), "        a\r\n   \tb\n  c\nno indent\t\n");
+    }
+
+    #[test]
+    fn join_lines_trims_at_the_joins_and_keeps_the_rest() {
+        let mut d = at("Việt  \r\n   e\u{301}nam\r\n\r\n  👩‍💻 x\r\nlast", 0);
+        assert!(d.join_lines().unwrap());
+        assert_eq!(d.text(), "Việt e\u{301}nam\r\n\r\n  👩‍💻 x\r\nlast");
+        assert_eq!(d.cursor(), 4, "caret at the join");
+        d.undo().unwrap();
+        assert_eq!(d.text(), "Việt  \r\n   e\u{301}nam\r\n\r\n  👩‍💻 x\r\nlast");
+        // A selection joins all its lines and stays selected.
+        let end = d.buffer().line_to_char(3).unwrap() + 2;
+        d.select(0, end).unwrap();
+        assert!(d.join_lines().unwrap());
+        assert_eq!(d.text(), "Việt e\u{301}nam 👩‍💻 x\r\nlast");
+        assert_eq!(d.selection().range(), 0..d.line_bounds(0).unwrap().end);
+        // The last line has nothing to join.
+        let mut d = at("only", 2);
+        assert!(!d.join_lines().unwrap());
+    }
+
+    #[test]
+    fn line_ending_conversion_is_one_step_with_its_policy() {
+        use crate::LineEnding;
+        let text = "a\r\nViệt\nb\rc\r\n👩‍💻";
+        let mut d = Document::from_text(text);
+        assert_eq!(d.line_ending(), LineEnding::Mixed);
+        let line = d.buffer().line_to_char(1).unwrap();
+        d.select(line + 2, line + 2).unwrap();
+        assert!(d.convert_line_endings(LineEnding::Lf).unwrap());
+        // A lone CR is not a line break and is kept.
+        assert_eq!(d.text(), "a\nViệt\nb\rc\n👩‍💻");
+        assert_eq!(d.line_ending(), LineEnding::Lf);
+        assert_eq!(d.cursor(), d.buffer().line_to_char(1).unwrap() + 2);
+        d.newline().unwrap();
+        assert!(d.text().starts_with("a\nVi\n"));
+        d.undo().unwrap();
+        assert!(d.convert_line_endings(LineEnding::CrLf).unwrap());
+        assert_eq!(d.text(), "a\r\nViệt\r\nb\rc\r\n👩‍💻");
+        assert_eq!(d.line_ending(), LineEnding::CrLf);
+        assert!(!d.convert_line_endings(LineEnding::CrLf).unwrap());
+        d.undo().unwrap();
+        assert_eq!(d.text(), "a\nViệt\nb\rc\n👩‍💻");
+        assert_eq!(d.line_ending(), LineEnding::Lf);
+        d.undo().unwrap();
+        assert_eq!(d.text(), text);
+        assert_eq!(
+            d.line_ending(),
+            LineEnding::Mixed,
+            "Undo restores the policy"
+        );
+        d.redo().unwrap();
+        assert_eq!(d.line_ending(), LineEnding::Lf, "Redo restores it again");
+        // Text without line breaks only changes the policy.
+        let mut d = Document::from_text("x");
+        assert!(d.convert_line_endings(LineEnding::CrLf).unwrap());
+        assert_eq!(d.text(), "x");
+        assert!(!d.is_dirty());
+        assert_eq!(d.line_ending(), LineEnding::CrLf);
     }
 }

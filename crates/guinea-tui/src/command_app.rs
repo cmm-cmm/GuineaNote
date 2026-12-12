@@ -17,6 +17,12 @@ impl App {
             "remove-duplicate-lines",
             "remove-empty-lines",
             "trim-trailing",
+            "reverse-lines",
+            "join-lines",
+            "tabs-to-spaces",
+            "leading-spaces-to-tabs",
+            "eol-lf",
+            "eol-crlf",
             "upper-case",
             "lower-case",
             "title-case",
@@ -130,40 +136,149 @@ impl App {
         }
         match command {
             "language" | "language-vi" | "language-en" => {
-                self.config.language = match command { "language-vi" => crate::i18n::Locale::Vi, "language-en" => crate::i18n::Locale::En, _ => self.config.language.toggle() };
+                self.config.language = match command {
+                    "language-vi" => crate::i18n::Locale::Vi,
+                    "language-en" => crate::i18n::Locale::En,
+                    _ => self.config.language.toggle(),
+                };
             }
-            "goto" => { self.source_tab(); self.tabs[self.active].review.mode = ViewMode::Source; self.prompt(InputKind::GoToLine); }
-            "focus-mode" => { self.focus_mode = !self.focus_mode; }
+            "goto" => {
+                self.source_tab();
+                self.tabs[self.active].review.mode = ViewMode::Source;
+                self.prompt(InputKind::GoToLine);
+            }
+            "focus-mode" => {
+                self.focus_mode = !self.focus_mode;
+            }
             "word-wrap" => self.toggle_wrap(),
             "scroll-up" => self.scroll_rows(-1),
             "scroll-down" => self.scroll_rows(1),
-            "scroll-left" => { let step = self.half_width(); self.scroll_columns(-step); }
-            "scroll-right" => { let step = self.half_width(); self.scroll_columns(step); }
-            "settings" => self.modal = Some(Modal::Settings { selected: self.config.language, wrap: self.config.wrap, focus: 0 }),
-            "tabs" => self.modal = Some(Modal::Tabs(TabManager::new(&self.tabs, self.active, self.config.language))),
-            "info" | "file-info" => self.modal = Some(Modal::FileInfo(FileInfo::new(self.document(), self.config.language))),
+            "scroll-left" => {
+                let step = self.half_width();
+                self.scroll_columns(-step);
+            }
+            "scroll-right" => {
+                let step = self.half_width();
+                self.scroll_columns(step);
+            }
+            "settings" => {
+                self.modal = Some(Modal::Settings {
+                    selected: self.config.language,
+                    wrap: self.config.wrap,
+                    focus: 0,
+                })
+            }
+            "tabs" => {
+                self.modal = Some(Modal::Tabs(TabManager::new(
+                    &self.tabs,
+                    self.active,
+                    self.config.language,
+                )))
+            }
+            "info" | "file-info" => {
+                self.modal = Some(Modal::FileInfo(FileInfo::new(
+                    self.document(),
+                    self.config.language,
+                )))
+            }
             "preview" => self.modal = Some(Modal::ReviewOptions { selected: 0 }),
             "review" | "review-tab" => self.open_review_tab(),
-            "source" => { self.source_tab(); self.tabs[self.active].review.mode = ViewMode::Source; },
-            "split" => { self.source_tab(); self.tabs[self.active].review.mode = ViewMode::Split; },
+            "review-table" => {
+                let enable = if self.tabs[self.active].review.mode == ViewMode::Source {
+                    self.open_review_tab();
+                    true
+                } else {
+                    !self.tabs[self.active].review.table.as_table
+                };
+                let review = &mut self.tabs[self.active].review;
+                review.table = crate::review::TableOptions {
+                    as_table: enable,
+                    header: None,
+                };
+                review.data_view = crate::review::DataView::Primary;
+                review.query = Default::default();
+                review.cursor = Default::default();
+                review.detail = false;
+                review.top = 0;
+                review.outline_selected = 0;
+                self.message = if enable {
+                    "Reviewing as a table; F2 › Review as table again returns"
+                } else {
+                    "Table review off"
+                }
+                .into();
+            }
+            "source" => {
+                self.source_tab();
+                self.tabs[self.active].review.mode = ViewMode::Source;
+            }
+            "split" => {
+                self.source_tab();
+                self.tabs[self.active].review.mode = ViewMode::Split;
+            }
             "new" => self.new_blank(),
             "open" => {
-                let root = self.document().path.as_ref().and_then(|p| p.parent()).filter(|p| !p.as_os_str().is_empty()).map(PathBuf::from).unwrap_or_else(|| self.root.clone());
-                self.modal = Some(Modal::FilePicker(Box::new(FilePicker::new(root))));
+                let root = self
+                    .document()
+                    .path
+                    .as_ref()
+                    .and_then(|p| p.parent())
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| self.root.clone());
+                self.modal = Some(Modal::FilePicker(Box::new(FilePicker::new(
+                    root,
+                    self.recent.files().to_vec(),
+                ))));
+            }
+            "open-recent" => {
+                let root = self
+                    .document()
+                    .path
+                    .as_ref()
+                    .and_then(|p| p.parent())
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| self.root.clone());
+                self.modal = Some(Modal::FilePicker(Box::new(FilePicker::recent(
+                    root,
+                    self.recent.files().to_vec(),
+                ))));
             }
             "open-path" => self.prompt(InputKind::Open),
             "save-as" => self.prompt(InputKind::SaveAs),
             "save" => {
-                if let Some(path) = self.document().path.clone() { self.start_save(path); } else { self.prompt(InputKind::SaveAs); }
+                if let Some(path) = self.document().path.clone() {
+                    self.start_save(path);
+                } else {
+                    self.prompt(InputKind::SaveAs);
+                }
             }
-            "close" if self.tabs[self.active].review_source.is_none() && self.document().is_dirty() => self.modal = Some(Modal::Confirm { selected: false, action: Action::Close, message: "Discard unsaved changes in this tab? Y discard / N cancel (Ctrl+S saves after cancel)".into() }),
+            "close"
+                if self.tabs[self.active].review_source.is_none() && self.document().is_dirty() =>
+            {
+                self.modal = Some(self.confirm_modal(Action::Close, String::new()))
+            }
             "close" => self.close(),
-            "quit" if self.tabs.iter().any(|t| t.review_source.is_none() && t.document.is_dirty()) => self.modal = Some(Modal::Confirm { selected: false, action: Action::Quit, message: "Discard ALL unsaved tabs and quit? Y discard / N cancel (save tabs after cancel)".into() }),
+            "quit"
+                if self
+                    .tabs
+                    .iter()
+                    .any(|t| t.review_source.is_none() && t.document.is_dirty()) =>
+            {
+                self.modal = Some(self.confirm_modal(Action::Quit, String::new()))
+            }
             "quit" => self.request_quit(),
-            "reload" if self.document().path.is_some() => self.modal = Some(Modal::Confirm { selected: false, action: Action::Reload, message: "Reload from disk and discard this tab's edits/history? Y reload / N cancel".into() }),
+            "reload" if self.document().path.is_some() => {
+                self.modal = Some(self.confirm_modal(Action::Reload, String::new()))
+            }
             "reload" => self.message = "Untitled buffer has no file to reload".into(),
-            "next" => { self.active = (self.active + 1) % self.tabs.len(); }
-            "prev" => { self.active = (self.active + self.tabs.len() - 1) % self.tabs.len(); }
+            "next" => {
+                self.active = (self.active + 1) % self.tabs.len();
+            }
+            "prev" => {
+                self.active = (self.active + self.tabs.len() - 1) % self.tabs.len();
+            }
             "help" => {
                 self.help_scroll = 0;
                 self.modal = Some(Modal::Help);
@@ -178,9 +293,14 @@ impl App {
             "cut" if self.document().selection().is_empty() => {
                 let mut text = None;
                 self.edit(|d| d.cut_line().map(|cut| text = Some(cut)));
-                if let Some(text) = text { self.copy_text(text); }
+                if let Some(text) = text {
+                    self.copy_text(text);
+                }
             }
-            "cut" => { self.copy_selection(); self.edit(|d| d.insert("")); }
+            "cut" => {
+                self.copy_selection();
+                self.edit(|d| d.insert(""));
+            }
             "paste" => self.paste(),
             "commands" => self.prompt(InputKind::Command),
             "outline" => {
@@ -201,18 +321,33 @@ impl App {
                 }
             }
             "word-left" | "word-right" | "select-word-left" | "select-word-right" => {
-                let movement = if command.ends_with("left") { Movement::WordLeft } else { Movement::WordRight };
-                self.document_mut().move_cursor(movement, command.starts_with("select"));
+                let movement = if command.ends_with("left") {
+                    Movement::WordLeft
+                } else {
+                    Movement::WordRight
+                };
+                self.document_mut()
+                    .move_cursor(movement, command.starts_with("select"));
                 self.tabs[self.active].follow_cursor = true;
             }
-            "sort-lines" | "sort-lines-desc" | "remove-duplicate-lines" | "remove-empty-lines"
-            | "trim-trailing" => {
+            "sort-lines"
+            | "sort-lines-desc"
+            | "remove-duplicate-lines"
+            | "remove-empty-lines"
+            | "trim-trailing"
+            | "reverse-lines"
+            | "tabs-to-spaces"
+            | "leading-spaces-to-tabs" => {
                 use guinea_core::LineOperation as Op;
+                let tab = self.config.tab_width.max(1);
                 let operation = match command {
                     "sort-lines" => Op::SortAscending,
                     "sort-lines-desc" => Op::SortDescending,
                     "remove-duplicate-lines" => Op::RemoveDuplicates,
                     "remove-empty-lines" => Op::RemoveEmpty,
+                    "reverse-lines" => Op::Reverse,
+                    "tabs-to-spaces" => Op::TabsToSpaces(tab),
+                    "leading-spaces-to-tabs" => Op::LeadingSpacesToTabs(tab),
                     _ => Op::TrimTrailing,
                 };
                 let document = self.document();
@@ -227,6 +362,32 @@ impl App {
                     "Updating lines"
                 };
                 self.edit_scoped(label, scope, move |d| d.apply_line_operation(operation));
+            }
+            "join-lines" => {
+                // Without a selection: the caret line and the next one.
+                let document = self.document();
+                let scope = if document.selection().is_empty() {
+                    let line = document.cursor_line();
+                    let start = document.line_bounds(line).map_or(0, |l| l.start);
+                    let end = document
+                        .line_bounds(line + 1)
+                        .map_or_else(|_| document.buffer().len_chars(), |l| l.end);
+                    end.saturating_sub(start)
+                } else {
+                    document.selection().range().len()
+                };
+                self.edit_scoped("Updating lines", scope, |d| d.join_lines());
+            }
+            "eol-lf" | "eol-crlf" => {
+                let target = if command == "eol-lf" {
+                    guinea_core::LineEnding::Lf
+                } else {
+                    guinea_core::LineEnding::CrLf
+                };
+                let scope = self.document().buffer().len_chars();
+                self.edit_scoped("Converting line endings", scope, move |d| {
+                    d.convert_line_endings(target)
+                });
             }
             "upper-case" | "lower-case" | "title-case" => {
                 use guinea_core::CaseConversion as Case;
@@ -290,9 +451,12 @@ impl App {
                     .mark_target()
                     .map(|text| (text, literal))
                     .or_else(|| {
-                        (!self.search.is_empty()).then(|| (self.search.clone(), self.search_options))
+                        (!self.search.is_empty())
+                            .then(|| (self.search.clone(), self.search_options))
                     })
-                    .filter(|(text, options)| guinea_core::search::validate(text, *options).is_ok());
+                    .filter(|(text, options)| {
+                        guinea_core::search::validate(text, *options).is_ok()
+                    });
                 match target {
                     Some((text, options)) => {
                         self.message = self.config.language.render(Msg::Marked(&text));

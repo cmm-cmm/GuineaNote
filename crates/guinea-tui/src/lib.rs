@@ -11,6 +11,7 @@ mod keyboard;
 mod layout_worker;
 mod paths;
 mod preferences;
+mod recent;
 mod recovery;
 mod render;
 mod review;
@@ -156,6 +157,7 @@ pub fn run_with_agent(
             app.session = Some(restore);
         }
     }
+    app.recent = recent::Recent::load(recent::path(session_path.as_deref()));
     app.preferences.path = preferences_path;
     app.recovery = recovery::Recovery::start(app.preferences.path.clone(), app.config.recovery);
     let mut input = input::Input::new();
@@ -245,6 +247,7 @@ pub fn run_with_agent(
         // Best effort: a failed session write must not lose the exit status
         // of drafts/recovery below, and there is no screen left to report on.
         let _ = session::save(path, &app.tabs, app.active);
+        let _ = app.recent.save();
     }
     {
         let _span = trace::span("recovery_finish");

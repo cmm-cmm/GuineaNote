@@ -1,5 +1,47 @@
 # Implementation status
 
+## Checkpoint 12/12/2026 (20) — Data grid review
+
+- New `review/grid.rs`: one text arena with `u32` offsets per grid, column
+  statistics computed on the worker, separator sniffing (`,` `;` Tab `|`,
+  aligned columns, whitespace), header detection, decimal commas in `;`
+  files, ragged rows counted. Bounds: 100,000 rows, 2,000,000 cells, 256
+  columns, 24 MiB of cell text. Record sets from JSON/JSONL (flattened
+  `a.b`), XML (most repeated element), YAML and TOML.
+- New `review/grid_view.rs` draws only visible cells per frame: summary,
+  sticky header and type rows, cell cursor, record panel with column
+  statistics. Sort and filter (`col:text`, `col>n`, …) run on the worker
+  with the shared permit and are dropped when the grid or query changed.
+  The cache key leaves out the width for grids, so resizing never
+  re-parses. F2 `review-table` reviews any text as a table.
+- Markdown tables follow GFM alignment; number columns align right.
+- Linux x86_64: fmt and Clippy clean, 282/282 tests, release build. New
+  `scripts/pty_review_table.py` (both verify suites): 100,000-row CSV, 32
+  keys p50 4.0–4.4 ms, p95 9.5–11.3 ms, max 19.2 ms; parse + stats 91 ms, sort and
+  filter 24–25 ms. `pty_review_media_data` and `pty_responsiveness` (max
+  7.5 ms) updated and passing. Not yet run on Windows.
+
+## Checkpoint 12/12/2026 (19) — Line endings, line tools and recent files (N1–N3)
+
+- F2 `eol-lf` / `eol-crlf` convert every LF/CRLF in the document and set the
+  newline Enter inserts. One Undo step restores bytes and policy (the policy
+  is now part of each Undo snapshot); a standalone CR is left alone.
+- F2 `reverse-lines`, `join-lines`, `tabs-to-spaces`,
+  `leading-spaces-to-tabs`; tab stops counted in terminal cells. Scopes above
+  1 Mi scalars run on the worker like the other line tools.
+- Linux x86_64, Rust 1.98.1: fmt and Clippy clean, 262/262 tests, release
+  build. New `scripts/pty_line_tools.py` (in both verify suites): 8.2 MiB
+  CRLF→LF on the worker in 35–49 ms with typed keys queued, exact bytes after
+  save and after Undo. `pty_smoke`, `pty_typeahead`, `pty_keyboard` pass with
+  no interaction above 50 ms. Not yet run on Windows.
+- Recent files (N2): Ctrl+R in Open and F2 `open-recent` list the last 20
+  files opened or saved (`recent.toml` beside the session, written on exit
+  and merged with another instance's list). Existence is checked on the
+  picker worker; UNC/device paths are never checked. Missing files are
+  dimmed, Delete forgets one. `pty_session.py` gains a recent-files case
+  (marked missing entry, Delete, filter + Enter reopens, `session = false`
+  leaves the list); `pty_dialog_mouse` max 14 ms. 268/268 tests.
+
 ## Checkpoint 07/12/2026 (18) — PR #5 verified on Windows
 
 PR #5 had been verified only on Linux; the owner asked for a Windows check.
@@ -351,7 +393,7 @@ max 4.1 ms; 0 samples above 50 ms, 0 dropped rows. Windows not re-run.
 
 | Change | Detail |
 | --- | --- |
-| Session | Notepad++-style "remember current session": a normal exit writes `session.toml` (open file tabs, caret line + grapheme column, active tab; paths only). A launch without file arguments reopens them through the normal loader; named files win; missing or unreadable files are skipped and reported; `session = false` disables reading and writing. See FILE_SAFETY.md |
+| Session | Notepad++-style "remember current session": a normal exit writes `session.toml` (open file tabs, caret line + grapheme column, active tab; paths only). A launch without file arguments reopens them through the normal loader; named files win; missing or unreadable files are skipped and reported; `session = false` disables reading and writing, including `recent.toml` (last 20 opened/saved files, Ctrl+R in Open, F2 `open-recent`). See FILE_SAFETY.md |
 | Test fix | `bookmarks_smart_highlight_and_brackets_are_painted` no longer depends on TERM/NO_COLOR (it failed under TERM=linux, which selects ANSI-16) |
 
 Verification (Linux x86_64 cloud container, kernel 6.18, Python PTY + pyte,

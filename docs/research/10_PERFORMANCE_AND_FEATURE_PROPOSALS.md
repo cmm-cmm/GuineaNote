@@ -19,7 +19,10 @@ not re-measured.
 | R3 | **Done** (PR #5): 0.1.5 review fixes (UNC image paths, preview budget, npm launcher, Rust 1.99 Clippy) |
 | PF1–PF2 | **Done 07/12** on `perf/v0.1.6`: XXH3-128 conflict fingerprint (F9 shows the disk SHA-256 on demand), parallel rope build for files up to 128 MiB |
 | PF3 | **Declined 07/12**: with XXH3 the final check costs ~4 ms of a 10 MiB save; not worth weakening change-before-replace |
-| N1–N10 | Proposed features, below |
+| N1, N3 | **Implemented 12/12** (PR #8 into `dev`): F2 `eol-lf` / `eol-crlf`; `reverse-lines`, `join-lines`, `tabs-to-spaces`, `leading-spaces-to-tabs` |
+| N2 | **Implemented 12/12** (PR #8): Ctrl+R in Open and F2 `open-recent`; `recent.toml` beside the session |
+| Review | **Implemented 12/12** (PR #8): data grid for CSV/TSV, raw text (F2 `review-table`) and the `v` grid of JSON/XML/YAML/TOML; Markdown table alignment |
+| N4–N10 | Proposed features, below |
 
 ## 1. Findings
 

@@ -1,5 +1,5 @@
 use crate::{
-    app::{Action, App, HitRegions, Modal},
+    app::{Action, App, Choice, HitRegions, Modal},
     i18n::Locale,
     render::safe,
     theme::Theme,
@@ -31,6 +31,21 @@ fn surface(
     theme: Theme,
     hits: &mut HitRegions,
 ) -> Rect {
+    let warning = title.contains("CONFIRM") || title.contains("XÁC NHẬN");
+    surface_toned(frame, area, width, height, title, theme, hits, warning)
+}
+/// A dialog surface; `warning` draws its border and title in the warm tone.
+#[allow(clippy::too_many_arguments)]
+fn surface_toned(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    height: u16,
+    title: &str,
+    theme: Theme,
+    hits: &mut HitRegions,
+    warning: bool,
+) -> Rect {
     let width = area.width.saturating_sub(4).min(width);
     let height = area.height.saturating_sub(2).min(height);
     let rect = Rect::new(
@@ -50,7 +65,6 @@ fn surface(
         shadow,
     );
     frame.render_widget(Clear, rect);
-    let warning = title.contains("CONFIRM") || title.contains("XÁC NHẬN");
     let block = panel("", theme, true)
         .border_style(fg(if warning { theme.warm } else { theme.secondary }))
         .title(Line::styled(
@@ -164,48 +178,53 @@ fn button(frame: &mut Frame<'_>, rect: Rect, label: &str, theme: Theme, primary:
     );
 }
 
-fn decision(
+#[derive(Clone, Copy)]
+enum Tone {
+    Primary,
+    Danger,
+    Neutral,
+}
+
+/// A confirmation button: rounded and three rows tall when there is room.
+/// The focused one is filled; the others are outlined in their tone, so the
+/// safe and the destructive choice read differently before focus moves.
+fn choice_button(
     frame: &mut Frame<'_>,
     rect: Rect,
     label: &str,
-    selected: bool,
-    destructive: bool,
+    focused: bool,
+    tone: Tone,
     theme: Theme,
 ) {
-    let tone = if destructive {
-        theme.warm
-    } else {
-        theme.accent
+    let color = match tone {
+        Tone::Primary => theme.accent,
+        Tone::Danger => theme.warm,
+        Tone::Neutral => theme.secondary,
     };
-    let block = Block::default()
-        .borders(ratatui::widgets::Borders::ALL)
-        .border_type(ratatui::widgets::BorderType::Rounded)
-        .border_style(fg(if selected { tone } else { theme.line }))
-        .style(
-            fg(if selected { theme.canvas } else { tone }).bg(if selected {
-                tone
-            } else {
-                theme.raised
-            }),
-        );
+    // Unfocused buttons are outlined on the dialog's own background.
+    let (fill, ink) = if focused {
+        (color, theme.canvas)
+    } else {
+        (theme.panel, color)
+    };
+    let label_line = |width: u16| {
+        Line::from(clipped(label, width as usize)).alignment(ratatui::layout::Alignment::Center)
+    };
     if rect.height >= 3 {
+        let block = Block::default()
+            .borders(ratatui::widgets::Borders::ALL)
+            .border_type(if focused {
+                ratatui::widgets::BorderType::Thick
+            } else {
+                ratatui::widgets::BorderType::Rounded
+            })
+            .border_style(fg(if focused { color } else { theme.line }).bg(theme.panel))
+            .style(Style::default().bg(fill));
         let inner = block.inner(rect);
         frame.render_widget(block, rect);
-        text(
-            frame,
-            inner,
-            Line::from(clipped(label, inner.width as usize))
-                .alignment(ratatui::layout::Alignment::Center),
-            bold(if selected { theme.canvas } else { tone }),
-        );
+        text(frame, inner, label_line(inner.width), bold(ink).bg(fill));
     } else {
-        button(
-            frame,
-            rect,
-            &clipped(label, rect.width as usize),
-            theme,
-            selected,
-        );
+        text(frame, rect, label_line(rect.width), bold(ink).bg(fill));
     }
 }
 
@@ -604,166 +623,251 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
             action,
             message,
             selected,
+            choices,
         }) => {
-            let body = surface(
-                frame,
-                area,
-                88,
-                18,
-                tr(
-                    locale,
-                    "UNSAVED CHANGES / CONFIRM",
-                    "THAY ĐỔI CHƯA LƯU / XÁC NHẬN",
-                ),
-                theme,
-                hits,
-            );
-            let (heading, description, accept) = match action {
+            let vi = locale == Locale::Vi;
+            let target = match action {
+                Action::CloseTab(index) => *index,
+                _ => active,
+            };
+            let name = app
+                .tabs
+                .get(target)
+                .map(|t| t.title(locale))
+                .unwrap_or_default();
+            let unsaved: Vec<String> = app
+                .tabs
+                .iter()
+                .filter(|t| t.review_source.is_none() && t.document.is_dirty())
+                .map(|t| t.title(locale))
+                .collect();
+            let can_save = choices.contains(&Choice::Save);
+            let untitled = app
+                .tabs
+                .get(target)
+                .is_some_and(|t| t.document.path.is_none());
+            // Title, question, detail line and explanation for each action.
+            let (title, question, detail, explain) = match action {
                 Action::Close | Action::CloseTab(_) => (
-                    tr(locale, "Close this tab?", "Đóng thẻ này?"),
+                    tr(locale, "UNSAVED CHANGES", "CHƯA LƯU THAY ĐỔI"),
+                    if vi {
+                        format!("Lưu thay đổi trong “{name}”?")
+                    } else {
+                        format!("Save changes to “{name}”?")
+                    },
+                    String::new(),
                     tr(
                         locale,
-                        "Discard unsaved changes in this tab? The saved file stays unchanged.",
-                        "Bỏ thay đổi chưa lưu trong thẻ này? File đã lưu được giữ nguyên.",
+                        "If you don't save, your changes in this tab are lost. The file on disk stays as it was.",
+                        "Nếu không lưu, thay đổi trong thẻ này sẽ mất. File trên đĩa giữ nguyên.",
                     ),
-                    tr(locale, "Discard & close", "Bỏ và đóng"),
                 ),
                 Action::Quit => (
+                    tr(locale, "QUIT", "THOÁT"),
                     tr(
                         locale,
-                        "Leave this workspace?",
-                        "Thoát không gian làm việc?",
+                        "Save changes before quitting?",
+                        "Lưu thay đổi trước khi thoát?",
+                    )
+                    .to_string(),
+                    format!(
+                        "{} {}: {}",
+                        unsaved.len(),
+                        tr(locale, "unsaved", "thẻ chưa lưu"),
+                        unsaved.join(" · ")
                     ),
-                    tr(
-                        locale,
-                        "Discard ALL unsaved tabs and quit? Saved files stay unchanged.",
-                        "Bỏ TẤT CẢ thay đổi chưa lưu và thoát? File đã lưu được giữ nguyên.",
-                    ),
-                    tr(locale, "Discard & quit", "Bỏ và thoát"),
+                    if can_save {
+                        tr(
+                            locale,
+                            "“Save all & quit” writes each file in turn, then quits. Files on disk change only when saved.",
+                            "“Lưu hết & thoát” ghi lần lượt từng file rồi thoát. File trên đĩa chỉ thay đổi khi được lưu.",
+                        )
+                    } else {
+                        tr(
+                            locale,
+                            "Untitled tabs need Save As first: cancel, save them, then quit.",
+                            "Thẻ chưa đặt tên cần Lưu thành trước: hủy, lưu rồi thoát.",
+                        )
+                    },
                 ),
                 Action::Reload => (
-                    tr(locale, "Reload this file?", "Tải lại file này?"),
+                    tr(locale, "RELOAD", "TẢI LẠI"),
+                    if vi {
+                        format!("Tải lại “{name}” từ đĩa?")
+                    } else {
+                        format!("Reload “{name}” from disk?")
+                    },
+                    String::new(),
                     tr(
                         locale,
-                        "Reload from disk and discard this tab's edits/history?",
-                        "Tải lại từ đĩa và bỏ thay đổi cùng lịch sử của thẻ này?",
+                        "This tab's unsaved edits and Undo history are discarded.",
+                        "Thay đổi chưa lưu và lịch sử hoàn tác của thẻ này sẽ bị bỏ.",
                     ),
-                    tr(locale, "Reload file", "Tải lại file"),
                 ),
-                Action::OpenLarge { .. } => (
-                    tr(locale, "Open a large file?", "Mở file dung lượng lớn?"),
+                Action::OpenLarge { path, .. } => (
+                    tr(locale, "LARGE FILE", "FILE LỚN"),
                     tr(
                         locale,
-                        "The file will be loaded into memory. Opening may take longer.",
-                        "File sẽ được nạp vào bộ nhớ. Thời gian mở có thể lâu hơn.",
-                    ),
-                    tr(locale, "Open anyway", "Vẫn mở"),
+                        "Open this large file?",
+                        "Mở file dung lượng lớn này?",
+                    )
+                    .to_string(),
+                    crate::paths::text(path),
+                    message.split(" Y ").next().unwrap_or(message),
                 ),
             };
-            text(
+            // Tall enough for the text, the buttons and the hints, no more.
+            let text_width = area
+                .width
+                .saturating_sub(4)
+                .min(72)
+                .saturating_sub(6)
+                .max(1);
+            let wanted = 2 // borders
+                + 1 // top padding
+                + 2 // question and the gap below it
+                + u16::from(!detail.is_empty())
+                + (Line::from(explain).width() as u16).div_ceil(text_width)
+                + 1 // gap above the buttons
+                + 3 // buttons
+                + 1; // key hints
+            let body = surface_toned(frame, area, 72, wanted, title, theme, hits, true);
+            // Bottom up: key hints, buttons, then the text in what is left,
+            // so the text can never run under the buttons.
+            let footer = u16::from(body.height >= 9);
+            let button_height = if body.height >= 7 { 3 } else { 1 };
+            let buttons_y = body.bottom().saturating_sub(footer + button_height);
+            let text_end = buttons_y.saturating_sub(u16::from(body.height >= 9));
+            let width = body.width.saturating_sub(4);
+            // A top padding row only when the dialog got its full height.
+            let mut y = body.y + u16::from(body.height + 2 >= wanted);
+            let line = |frame: &mut Frame<'_>, y: &mut u16, rows: u16, content: Paragraph<'_>| {
+                let rows = rows.min(text_end.saturating_sub(*y));
+                if rows > 0 {
+                    frame.render_widget(content, Rect::new(body.x + 2, *y, width, rows));
+                    *y += rows;
+                }
+            };
+            line(
                 frame,
-                row(body, 0, 2),
-                Line::from(format!("!  {heading}")),
-                bold(theme.warm),
+                &mut y,
+                1,
+                Paragraph::new(Line::from(vec![
+                    Span::styled(" ! ", bold(theme.canvas).bg(theme.warm)),
+                    Span::raw("  "),
+                    Span::styled(
+                        clipped(&question, width.saturating_sub(5) as usize),
+                        bold(theme.text),
+                    ),
+                ])),
             );
-            if body.height >= 10 {
-                let target = match action {
-                    Action::CloseTab(index) => *index,
-                    _ => active,
-                };
-                let detail = if matches!(action, Action::Quit) {
-                    let dirty = app
-                        .tabs
-                        .iter()
-                        .filter(|t| t.review_source.is_none() && t.document.is_dirty());
-                    let count = dirty.clone().count();
-                    format!(
-                        "{} {} · {}",
-                        count,
-                        tr(locale, "unsaved tabs", "thẻ chưa lưu"),
-                        dirty
-                            .take(3)
-                            .map(|t| t.title(locale))
-                            .collect::<Vec<_>>()
-                            .join(" · ")
-                    )
-                } else if let Action::OpenLarge { path, .. } = action {
-                    crate::paths::text(path)
-                } else {
-                    app.tabs
-                        .get(target)
-                        .map(|t| t.title(locale))
-                        .unwrap_or_default()
-                };
-                text(
+            if body.height >= 9 {
+                y += 1;
+            }
+            if !detail.is_empty() {
+                line(
                     frame,
-                    row(body, 3, 2),
-                    Line::from(clipped(&detail, body.width.saturating_sub(4) as usize)),
-                    bold(theme.text),
-                );
-                frame.render_widget(
-                    Paragraph::new(description)
-                        .style(fg(theme.muted))
-                        .wrap(Wrap { trim: false }),
-                    row(body, 6, 2),
-                );
-                let hint = if matches!(action, Action::OpenLarge { .. }) {
-                    message.split(" Y ").next().unwrap_or(message)
-                } else {
-                    tr(
-                        locale,
-                        "Keep working to save your changes first.",
-                        "Chọn Tiếp tục để lưu các thay đổi trước.",
-                    )
-                };
-                text(
-                    frame,
-                    row(body, 8, 1),
-                    Line::from(clipped(hint, body.width.saturating_sub(4) as usize)),
-                    fg(theme.faint),
+                    &mut y,
+                    1,
+                    Paragraph::new(clipped(&safe(&detail), width as usize))
+                        .style(fg(theme.secondary)),
                 );
             }
-            let bh = if body.height >= 5 { 3 } else { 1 };
-            let by = body
-                .bottom()
-                .saturating_sub(bh + u16::from(body.height >= 10));
-            let available = body.width.saturating_sub(4);
-            let width = available.saturating_sub(2) / 2;
-            let cancel = Rect::new(body.x + 2, by, width, bh);
-            let confirm = Rect::new(
-                cancel.right() + 2,
-                by,
-                available.saturating_sub(width + 2),
-                bh,
-            );
-            decision(
+            let explain_rows = (Line::from(explain).width() as u16).div_ceil(width.max(1));
+            line(
                 frame,
-                cancel,
-                tr(locale, "Keep working", "Tiếp tục"),
-                !*selected,
-                false,
-                theme,
+                &mut y,
+                explain_rows,
+                Paragraph::new(explain)
+                    .style(fg(theme.muted))
+                    .wrap(Wrap { trim: true }),
             );
-            decision(
-                frame,
-                confirm,
-                accept,
-                *selected,
-                !matches!(action, Action::OpenLarge { .. }),
-                theme,
-            );
-            hits.modal_actions.push((cancel, "cancel"));
-            hits.modal_actions.push((confirm, "confirm-accept"));
-            if body.height >= 10 {
+            // One button per choice, the last taking the rounding remainder.
+            let count = choices.len().max(1) as u16;
+            let gap = if width >= count * 12 { 2 } else { 1 };
+            let each = width.saturating_sub(gap * (count - 1)) / count;
+            let mut x = body.x + 2;
+            for (index, choice) in choices.iter().enumerate() {
+                let last = index + 1 == choices.len();
+                let w = if last {
+                    (body.x + 2 + width).saturating_sub(x)
+                } else {
+                    each
+                };
+                let rect = Rect::new(x, buttons_y, w, button_height);
+                x += w + gap;
+                let (key, label, id) = match choice {
+                    Choice::Save => (
+                        "S",
+                        match action {
+                            Action::Quit => tr(locale, "Save all & quit", "Lưu hết & thoát"),
+                            _ if untitled => tr(locale, "Save as…", "Lưu thành…"),
+                            _ => tr(locale, "Save", "Lưu"),
+                        },
+                        "confirm-save",
+                    ),
+                    Choice::Accept => match action {
+                        Action::Close | Action::CloseTab(_) => {
+                            ("D", tr(locale, "Don't save", "Không lưu"), "confirm-accept")
+                        }
+                        Action::Quit => (
+                            "D",
+                            tr(locale, "Discard & quit", "Bỏ & thoát"),
+                            "confirm-accept",
+                        ),
+                        Action::Reload => ("Y", tr(locale, "Reload", "Tải lại"), "confirm-accept"),
+                        Action::OpenLarge { .. } => {
+                            ("Y", tr(locale, "Open anyway", "Vẫn mở"), "confirm-accept")
+                        }
+                    },
+                    Choice::Cancel => ("Esc", tr(locale, "Cancel", "Hủy"), "cancel"),
+                };
+                let inner = w.saturating_sub(if button_height >= 3 { 2 } else { 0 }) as usize;
+                let full = format!("{key}  {label}");
+                let shown = if Line::from(full.as_str()).width() + 2 <= inner {
+                    full
+                } else {
+                    label.to_string()
+                };
+                let tone = match choice {
+                    Choice::Save => Tone::Primary,
+                    Choice::Accept if matches!(action, Action::OpenLarge { .. }) => Tone::Primary,
+                    Choice::Accept => Tone::Danger,
+                    Choice::Cancel => Tone::Neutral,
+                };
+                choice_button(frame, rect, &shown, *selected == index, tone, theme);
+                hits.modal_actions.push((rect, id));
+            }
+            if footer == 1 {
+                // The same keys the buttons show.
+                let accept = match action {
+                    Action::Close | Action::CloseTab(_) => {
+                        tr(locale, "D don't save", "D không lưu")
+                    }
+                    Action::Quit => tr(locale, "D discard", "D bỏ"),
+                    Action::Reload | Action::OpenLarge { .. } => {
+                        tr(locale, "Y confirm", "Y xác nhận")
+                    }
+                };
+                let hint = format!(
+                    "{}{} · {}",
+                    tr(
+                        locale,
+                        "Tab / ← → move · Enter choose · ",
+                        "Tab / ← → chọn · Enter thực hiện · "
+                    ),
+                    if can_save {
+                        format!("{} · {accept}", tr(locale, "S save", "S lưu"))
+                    } else {
+                        accept.to_string()
+                    },
+                    tr(locale, "Esc cancel", "Esc hủy"),
+                );
                 text(
                     frame,
                     row(body, body.height - 1, 1),
-                    Line::from(tr(
-                        locale,
-                        "Tab / ← → Select · Enter Choose · Y Confirm · Esc Keep working",
-                        "Tab / ← → Chọn · Enter Thực hiện · Y Xác nhận · Esc Tiếp tục",
-                    )),
-                    fg(theme.muted),
+                    Line::from(clipped(&hint, width as usize)),
+                    fg(theme.faint),
                 );
             }
         }
@@ -1486,7 +1590,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 area,
                 106,
                 28,
-                tr(locale, "OPEN FILE", "MỞ FILE"),
+                if picker.recent_mode {
+                    tr(locale, "RECENT FILES", "FILE GẦN ĐÂY")
+                } else {
+                    tr(locale, "OPEN FILE", "MỞ FILE")
+                },
                 theme,
                 hits,
             );
@@ -1515,7 +1623,19 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 text(
                     frame,
                     row(body, 3, 1),
-                    Line::from(tr(locale, "Choose a file to open", "Chọn file cần mở")),
+                    Line::from(if picker.recent_mode {
+                        tr(
+                            locale,
+                            "Recently opened files · Ctrl+R folder · Delete forgets one",
+                            "File mở gần đây · Ctrl+R thư mục · Delete bỏ một mục",
+                        )
+                    } else {
+                        tr(
+                            locale,
+                            "Choose a file to open · Ctrl+R recent files",
+                            "Chọn file cần mở · Ctrl+R file gần đây",
+                        )
+                    }),
                     bold(theme.text),
                 );
             }
@@ -1554,6 +1674,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 let selected = picker.top + offset == picker.selected;
                 let icon = if entry.directory {
                     "▸"
+                } else if entry.missing {
+                    "×"
                 } else if entry.symlink {
                     "›"
                 } else {
@@ -1570,7 +1692,9 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     if selected {
                         bold(theme.text)
                     } else {
-                        fg(if entry.directory {
+                        fg(if entry.missing {
+                            theme.faint
+                        } else if entry.directory {
                             theme.secondary
                         } else {
                             theme.muted
@@ -1587,6 +1711,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 );
                 let kind = if entry.directory {
                     tr(locale, "Folder", "Thư mục")
+                } else if entry.missing {
+                    tr(locale, "Missing", "Không còn")
                 } else {
                     guinea_syntax::Language::detect(Some(&entry.path)).label()
                 };
@@ -1608,7 +1734,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     );
                 }
             }
-            if picker.filtered.is_empty() {
+            if picker.filtered.is_empty() && !picker.recent_mode {
                 text(
                     frame,
                     list,

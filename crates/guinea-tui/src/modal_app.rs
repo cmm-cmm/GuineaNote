@@ -161,38 +161,41 @@ impl App {
                 action,
                 message,
                 mut selected,
-            } => match key.code {
-                KeyCode::Char('y' | 'Y') => self.confirm(action),
-                KeyCode::Enter | KeyCode::Char(' ') => {
-                    if selected {
-                        self.confirm(action);
-                    } else {
-                        self.message = "Cancelled".into();
+                choices,
+            } => {
+                let plain = !key
+                    .modifiers
+                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+                let chosen = match key.code {
+                    // Y (and D, "don't save") performs the action itself.
+                    KeyCode::Char('y' | 'Y' | 'd' | 'D') if plain => Some(Choice::Accept),
+                    KeyCode::Char('s' | 'S') if plain && choices.contains(&Choice::Save) => {
+                        Some(Choice::Save)
+                    }
+                    KeyCode::Esc | KeyCode::Char('n' | 'N') => Some(Choice::Cancel),
+                    KeyCode::Enter | KeyCode::Char(' ') => choices.get(selected).copied(),
+                    KeyCode::Tab | KeyCode::Right if plain => {
+                        selected = (selected + 1) % choices.len();
+                        None
+                    }
+                    KeyCode::BackTab | KeyCode::Left if plain => {
+                        selected = (selected + choices.len() - 1) % choices.len();
+                        None
+                    }
+                    _ => None,
+                };
+                match chosen {
+                    Some(choice) => self.confirm_choice(action, choice),
+                    None => {
+                        self.modal = Some(Modal::Confirm {
+                            action,
+                            message,
+                            selected,
+                            choices,
+                        })
                     }
                 }
-                KeyCode::Tab | KeyCode::BackTab | KeyCode::Left | KeyCode::Right
-                    if !key
-                        .modifiers
-                        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
-                {
-                    selected = !selected;
-                    self.modal = Some(Modal::Confirm {
-                        action,
-                        message,
-                        selected,
-                    });
-                }
-                KeyCode::Esc | KeyCode::Char('n' | 'N') => {
-                    self.message = "Cancelled".into();
-                }
-                _ => {
-                    self.modal = Some(Modal::Confirm {
-                        action,
-                        message,
-                        selected,
-                    });
-                }
-            },
+            }
             Modal::Input { kind, mut value } => {
                 if matches!(kind, InputKind::Command) {
                     let commands = crate::commands::suggestions(&value, self.config.language);
@@ -260,9 +263,10 @@ impl App {
         match kind {
             // A folder path opens the file picker there to choose a file.
             InputKind::Open if !value.is_empty() && PathBuf::from(&value).is_dir() => {
-                self.modal = Some(Modal::FilePicker(Box::new(FilePicker::new(PathBuf::from(
-                    value,
-                )))));
+                self.modal = Some(Modal::FilePicker(Box::new(FilePicker::new(
+                    PathBuf::from(value),
+                    self.recent.files().to_vec(),
+                ))));
             }
             InputKind::Open if !value.is_empty() => self.start_open(
                 PathBuf::from(value),
@@ -270,7 +274,23 @@ impl App {
                 self.config.large_file_warning_bytes,
             ),
             InputKind::SaveAs if !value.is_empty() => self.start_save(PathBuf::from(value)),
+            InputKind::SaveAsThenClose(id) if !value.is_empty() => {
+                self.start_save(PathBuf::from(value));
+                if self.saving {
+                    self.queue_after_save(AfterSave::Close(id, false));
+                }
+            }
             InputKind::Command => self.command(value.trim()),
+            InputKind::ReviewFilter => {
+                let review = &mut self.tabs[self.active].review;
+                review.set_filter(&value);
+                self.message = if review.query.filter.is_empty() {
+                    "Filter cleared"
+                } else {
+                    "Filtering rows; Esc clears the filter"
+                }
+                .into();
+            }
             InputKind::GoToLine => {
                 let coordinates = value
                     .split(':')

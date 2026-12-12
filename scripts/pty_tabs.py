@@ -66,13 +66,13 @@ def main():
             session.wait("OPEN TABS")
             session.send("beta\r")
             session.wait("Tabs 2/12")
-            action(session, "tabs:inactive-dirty-close", close_label(session, "alpha.txt"), "Discard unsaved changes")
+            action(session, "tabs:inactive-dirty-close", close_label(session, "alpha.txt"), "If you don't save")
             capture(session, "tab-close-confirmation")
-            action(session, "tabs:cancel-dirty-close", "n", lambda s: "UNSAVED CHANGES / CONFIRM" not in s)
+            action(session, "tabs:cancel-dirty-close", "n", lambda s: "UNSAVED CHANGES" not in s)
             assert "Tabs 2/12" in "\n".join(session.screen.display)
             assert paths[0].read_text(encoding="utf-8") == originals[paths[0]]
             session.send(close_label(session, "alpha.txt"))
-            session.wait("Discard unsaved changes")
+            session.wait("If you don't save")
             action(session, "tabs:confirm-inactive-close", "y", "Tabs 1/11")
 
             action(session, "tabs:manager-open", "\x10", "OPEN TABS · Ctrl+P")

@@ -100,7 +100,7 @@ def main():
                     action(ui, f"{label}:cached-left", "\x1b[D", f"Ln {line}, Col {end-1} ")
                     action(ui, f"{label}:cached-right", "\x1b[C", f"Ln {line}, Col {end} ")
                     ui.send("\x11")
-                    ui.wait("Discard ALL")
+                    ui.wait("Save changes before quitting")
                     ui.send("y")
                     # Exit is not an interaction metric; a pinned CPU can
                     # spend seconds finishing a recovery checkpoint first.

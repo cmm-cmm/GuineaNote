@@ -78,6 +78,9 @@ install guide and copy buttons.
 - **Readable previews** for Markdown (with a contents sidebar), JSON, CSV/TSV,
   XML, TOML, YAML, INI/ENV and notebooks, as a split view or a linked
   read-only tab.
+- **Data grid** for CSV/TSV, logs and reports (F2 `review-table`) and the
+  records in JSON, XML, YAML and TOML: sticky header, cell cursor, sort (`s`),
+  filter (`/`), record panel with column statistics (Enter), copy (`c`).
 - **Word wrap and scrollbars.**
   - Alt+Z wraps long lines at word boundaries; Up/Down then follow the rows
     on screen.
@@ -300,8 +303,9 @@ The complete keymap, terminal conflicts and alternatives are in
   64 MiB) and come back as drafts after a crash. Drafts
   never overwrite the source file. Set `recovery = false` to turn this off.
 - **Session restore.** A normal exit records the open file tabs, each caret
-  and the active tab. Running `guinea` without files reopens them. Set
-  `session = false` to turn this off.
+  and the active tab. Running `guinea` without files reopens them. Ctrl+R in
+  Open (Ctrl+O) lists the last 20 files opened or saved. Set
+  `session = false` to turn both off.
 - **Large files.** Opening a file above 10 MiB asks first. Long lines, file
   I/O, full-document search and big line tools run on background workers.
 - **Undo history.** History keeps up to 2,048 steps and 64 MiB of edit data.
@@ -337,6 +341,11 @@ your edits.
 - **Data files:** JSON / JSONL / JSON5, CSV / TSV, XML / SVG, TOML, YAML
   (multi-document), INI / ENV / properties and Jupyter notebooks (shown, never
   run).
+- **Tables:** CSV/TSV open as an interactive grid (separator and header
+  detected, decimal commas in `;` files); `v` shows the records of JSON, XML,
+  YAML and TOML in the same grid, and F2 `review-table` reads logs, reports
+  and other raw text as a table. Arrows move the cell, `s` sorts, `/` filters
+  (`city:huế`, `price>10`), Enter shows the whole row with column statistics.
 - **Any other UTF-8 file:** a syntax-colored source review.
 
 Previews never write formatted content back to the file. See

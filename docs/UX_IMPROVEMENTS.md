@@ -7,7 +7,8 @@ clickable top-right close mark was removed on 13/11/2026: Esc closes every
 dialog, and dialogs that need it have their own Cancel / Keep working button.) Confirmations identify affected files and explain the
 consequence above two large decision buttons. Keep working is initially selected;
 Tab/Left/Right changes the selection, Enter/Space applies it, and Y/N remain
-available. Input dialogs have a framed field and clickable Submit/Cancel.
+available. (12/12/2026: unsaved-changes confirmations now offer Save first and
+focus it, Notepad++ style; see EDITOR_BEHAVIOR.md.) Input dialogs have a framed field and clickable Submit/Cancel.
 Settings, review options, file picker and tab manager adapt to compact windows.
 Modal clicks cannot activate controls behind the dialog.
 

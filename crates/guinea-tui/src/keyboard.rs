@@ -61,7 +61,9 @@ Ctrl+F2 bookmark · Alt+F2 / Shift+F2 next / previous bookmark
 Click a line number to toggle its bookmark
 Selecting a word underlines its other visible occurrences
 F2 line tools: sort-lines, remove-duplicate-lines, remove-empty-lines,
-  trim-trailing, upper-case, lower-case, title-case, toggle-comment
+  trim-trailing, reverse-lines, join-lines, tabs-to-spaces,
+  leading-spaces-to-tabs, upper-case, lower-case, title-case, toggle-comment
+F2 eol-lf / eol-crlf convert every line ending (one Undo step)
 
 VIEW
 Alt+Z word wrap on/off (remembered)
@@ -70,16 +72,22 @@ Alt+PageUp / Alt+PageDown scroll left / right
 Mouse wheel scrolls; hold Shift to scroll sideways
 Drag the scrollbars on the panel border
 File picker: arrows choose · Tab complete · Alt+Up parent
+File picker: Ctrl+R recent files (F2 open-recent) · Delete forgets one
 F11 / Shift+F11 focus mode · F10 settings · F9 file details
 F8 split/review chooser: arrows or Tab, Enter apply
 Review: arrows / PgUp/PgDn / Home/End · Esc source
 Alt+M Markdown contents · Tab focus outline
+v switches view: grid / cards / tree / formatted
+Data grid: arrows move the cell · Ctrl+Left/Right first/last column
+Data grid: s sort · / filter (text, col:text, col>10) · Esc clears
+Data grid: Enter record + column stats · c copy cell · C copy row
+Data grid: h header row on/off · F2 review-table any text as a table
 
 DIALOGS
 Settings: ↑↓ / Tab / Shift+Tab choose language or word wrap
 Settings: ← → / Space change · Enter apply · Esc cancel
-Confirm: Tab / arrows choose · Enter act · Esc cancel
-Y confirms discard · N cancels; cancel is the default
+Confirm: Tab / arrows choose · Enter the focused button · Esc cancel
+S save · D don't save / discard · Y reload / open · N cancels
 Input: Ctrl+U clear · Enter submit · Esc cancel
 Help: arrows / PgUp/PgDn scroll · Home/End jump
 
@@ -143,7 +151,9 @@ Ctrl+F2 bookmark · Alt+F2 / Shift+F2 bookmark sau / trước
 Nhấp vào số dòng để bật/tắt bookmark
 Chọn một từ sẽ gạch chân các chỗ trùng đang hiển thị
 Công cụ dòng trong F2: sort-lines, remove-duplicate-lines, remove-empty-lines,
-  trim-trailing, upper-case, lower-case, title-case, toggle-comment
+  trim-trailing, reverse-lines, join-lines, tabs-to-spaces,
+  leading-spaces-to-tabs, upper-case, lower-case, title-case, toggle-comment
+F2 eol-lf / eol-crlf đổi mọi kiểu xuống dòng (một bước hoàn tác)
 
 HIỂN THỊ
 Alt+Z bật/tắt tự xuống dòng (được ghi nhớ)
@@ -152,16 +162,22 @@ Alt+PageUp / Alt+PageDown cuộn sang trái / phải
 Lăn chuột để cuộn; giữ Shift khi lăn để cuộn ngang
 Kéo thanh cuộn trên viền khung
 Chọn file: mũi tên chọn · Tab điền · Alt+Up thư mục cha
+Chọn file: Ctrl+R file gần đây (F2 open-recent) · Delete bỏ một mục
 F11 / Shift+F11 tập trung · F10 thiết lập · F9 thông tin file
 F8 chọn xem: mũi tên hoặc Tab, Enter áp dụng
 Xem trước: mũi tên / PgUp/PgDn / Home/End · Esc nguồn
 Alt+M mục lục Markdown · Tab chuyển vùng mục lục
+v đổi kiểu xem: bảng / thẻ / cây / định dạng
+Bảng dữ liệu: mũi tên di chuyển ô · Ctrl+Left/Right cột đầu/cuối
+Bảng dữ liệu: s sắp xếp · / lọc (chữ, cột:chữ, cột>10) · Esc xóa lọc
+Bảng dữ liệu: Enter bản ghi + thống kê cột · c chép ô · C chép dòng
+Bảng dữ liệu: h bật/tắt dòng tiêu đề · F2 review-table xem văn bản dạng bảng
 
 HỘP THOẠI
 Thiết lập: ↑↓ / Tab / Shift+Tab chọn ngôn ngữ hoặc tự xuống dòng
 Thiết lập: ← → / Space đổi · Enter áp dụng · Esc hủy
-Xác nhận: Tab / mũi tên chọn · Enter chạy · Esc hủy
-Y xác nhận bỏ · N hủy; mặc định luôn là hủy
+Xác nhận: Tab / mũi tên chọn · Enter bấm nút đang chọn · Esc hủy
+S lưu · D không lưu / bỏ · Y tải lại / mở · N hủy
 Ô nhập: Ctrl+U xóa · Enter gửi · Esc hủy
 Trợ giúp: mũi tên / PgUp/PgDn cuộn · Home/End đầu/cuối
 

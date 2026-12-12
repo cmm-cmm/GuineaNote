@@ -12,7 +12,11 @@ use ratatui::{
 };
 use std::{
     path::{Path, PathBuf},
-    sync::mpsc::{self, Receiver},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc::{self, Receiver},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -20,6 +24,8 @@ use unicode_segmentation::UnicodeSegmentation;
 
 mod data;
 mod diagram;
+pub mod grid;
+pub mod grid_view;
 mod markdown;
 mod media;
 mod structured;
@@ -46,20 +52,80 @@ pub enum DataView {
 }
 
 impl DataView {
-    pub fn cycle(self, language: Language) -> Self {
+    /// Next view for `v`: delimited data alternates grid and record cards;
+    /// JSON and XML go formatted → tree → grid; YAML and TOML formatted ↔ grid.
+    pub fn cycle(self, language: Language, as_table: bool) -> Self {
+        if as_table || matches!(language, Language::Csv | Language::Tsv) {
+            return match self {
+                Self::Primary => Self::Tree,
+                Self::Tree | Self::Table => Self::Primary,
+            };
+        }
         match language {
-            Language::Json => match self {
+            Language::Json | Language::Xml => match self {
                 Self::Primary => Self::Tree,
                 Self::Tree => Self::Table,
                 Self::Table => Self::Primary,
             },
-            Language::Csv | Language::Tsv | Language::Xml => match self {
-                Self::Primary => Self::Tree,
+            Language::Yaml | Language::Toml => match self {
+                Self::Primary => Self::Table,
                 Self::Tree | Self::Table => Self::Primary,
             },
             _ => Self::Primary,
         }
     }
+}
+
+/// Whether a language/view pair shows the interactive data grid.
+pub fn grid_view(language: Language, view: DataView, as_table: bool) -> bool {
+    if as_table || matches!(language, Language::Csv | Language::Tsv) {
+        return view != DataView::Tree;
+    }
+    view == DataView::Table
+        && matches!(
+            language,
+            Language::Json | Language::Xml | Language::Yaml | Language::Toml
+        )
+}
+
+/// How delimited text becomes a table.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct TableOptions {
+    /// Review any text (logs, reports, `.txt`/`.dat` exports) as a table.
+    pub as_table: bool,
+    /// First row as header: detected (`None`) or forced with `h`.
+    pub header: Option<bool>,
+}
+
+/// Cell cursor of the data grid, in view rows (after filter/sort).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Cursor {
+    pub row: usize,
+    pub col: usize,
+    /// First visible column (the frame keeps the cursor column visible).
+    pub left: usize,
+}
+
+/// Columns and rows of the grid drawn in the last frame, for mouse clicks.
+#[derive(Debug, Default, Clone)]
+pub struct GridHit {
+    pub header: ratatui::layout::Rect,
+    pub rows: ratatui::layout::Rect,
+    /// Screen x range and grid column of each drawn column.
+    pub columns: Vec<(u16, u16, usize)>,
+}
+
+static GENERATION: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Clone, PartialEq, Eq)]
+struct OrderKey {
+    generation: u64,
+    query: grid::Query,
+}
+
+struct Order {
+    key: OrderKey,
+    rows: Arc<Vec<u32>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -69,9 +135,9 @@ struct Key {
     width: usize,
     language: Language,
     locale: Locale,
-    column: usize,
     json_lines: bool,
     data_view: DataView,
+    table: TableOptions,
 }
 #[derive(Default)]
 pub struct OutlineEntry {
@@ -96,6 +162,7 @@ struct Content {
     lines: Vec<Line<'static>>,
     outline: Vec<OutlineEntry>,
     stats: Option<MarkdownStats>,
+    grid: Option<grid::Grid>,
 }
 struct Rendered {
     bytes: usize,
@@ -105,6 +172,8 @@ struct Rendered {
     error: bool,
     outline: Vec<OutlineEntry>,
     stats: Option<MarkdownStats>,
+    grid: Option<Arc<grid::Grid>>,
+    generation: u64,
 }
 
 impl Rendered {
@@ -119,13 +188,21 @@ pub struct Review {
     pub data_view: DataView,
     pub top: usize,
     pub width: usize,
-    pub column: usize,
     pub outline_visible: bool,
     pub outline_focus: bool,
     pub outline_selected: usize,
+    pub table: TableOptions,
+    pub cursor: Cursor,
+    pub query: grid::Query,
+    /// Record panel beside the grid (Enter).
+    pub detail: bool,
+    /// Data rows the last frame showed (grid paging).
+    pub grid_page: usize,
     desired: Option<(Key, Instant)>,
     pending: Option<Receiver<Rendered>>,
     cached: Option<Rendered>,
+    order: Option<Order>,
+    order_pending: Option<(OrderKey, Receiver<Vec<u32>>)>,
 }
 
 fn review_path(document: &Document) -> Option<&Path> {
@@ -152,15 +229,21 @@ fn markdown_path(document: &Document, language: Language) -> Option<&Path> {
 
 impl Review {
     fn key(&self, document: &Document, locale: Locale) -> Key {
+        let language = crate::app::document_language(document);
         Key {
             id: document.id,
             revision: document.revision(),
-            width: self.width.max(1),
-            language: crate::app::document_language(document),
+            // The grid is laid out per frame, so width changes reuse it.
+            width: if grid_view(language, self.data_view, self.table.as_table) {
+                0
+            } else {
+                self.width.max(1)
+            },
+            language,
             locale,
-            column: self.column,
             json_lines: json_lines(document),
             data_view: self.data_view,
+            table: self.table,
         }
     }
 
@@ -169,9 +252,11 @@ impl Review {
         // A rendezvous channel has no queued payload to destroy on the UI.
         // Disconnect lets a completed inactive worker discard its own output.
         self.pending = None;
+        self.order_pending = None;
     }
     pub fn needs_poll(&self, document: &Document, locale: Locale) -> bool {
         self.busy()
+            || (self.mode != ViewMode::Source && self.order_needed())
             || (self.mode != ViewMode::Source
                 && self.width > 0
                 && self.cached.as_ref().is_none_or(|cache| {
@@ -180,7 +265,173 @@ impl Review {
                 }))
     }
     pub fn busy(&self) -> bool {
-        self.pending.is_some() || self.desired.is_some()
+        self.pending.is_some() || self.desired.is_some() || self.order_pending.is_some()
+    }
+
+    // ----- Data grid -------------------------------------------------------
+
+    pub fn grid(&self) -> Option<&grid::Grid> {
+        self.cached.as_ref().and_then(|c| c.grid.as_deref())
+    }
+
+    fn order_key(&self) -> Option<OrderKey> {
+        let cache = self.cached.as_ref()?;
+        cache.grid.as_ref()?;
+        Some(OrderKey {
+            generation: cache.generation,
+            query: self.query.clone(),
+        })
+    }
+
+    fn order_needed(&self) -> bool {
+        !self.query.identity()
+            && self
+                .order_key()
+                .is_some_and(|key| self.order.as_ref().is_none_or(|o| o.key != key))
+    }
+
+    /// Filter/sort result is still being computed for the current grid.
+    pub fn ordering(&self) -> bool {
+        self.order_needed()
+    }
+
+    fn current_order(&self) -> Option<&[u32]> {
+        if self.query.identity() {
+            return None;
+        }
+        let key = self.order_key()?;
+        self.order
+            .as_ref()
+            .filter(|o| o.key == key)
+            .map(|o| o.rows.as_slice())
+    }
+
+    /// Rows shown after filtering (all rows until a filter result arrives).
+    pub fn view_rows(&self) -> usize {
+        match (self.current_order(), self.grid()) {
+            (Some(order), _) => order.len(),
+            (None, Some(grid)) => grid.rows(),
+            _ => 0,
+        }
+    }
+
+    /// Grid row shown at view position `index`.
+    pub fn view_row(&self, index: usize) -> usize {
+        self.current_order()
+            .and_then(|o| o.get(index))
+            .map_or(index, |&r| r as usize)
+    }
+
+    fn clamp_cursor(&mut self) {
+        let rows = self.view_rows();
+        let cols = self.grid().map_or(0, grid::Grid::cols);
+        self.cursor.row = self.cursor.row.min(rows.saturating_sub(1));
+        self.cursor.col = self.cursor.col.min(cols.saturating_sub(1));
+        let page = self.grid_page.max(1);
+        if self.cursor.row < self.top {
+            self.top = self.cursor.row;
+        } else if self.cursor.row >= self.top + page {
+            self.top = self.cursor.row + 1 - page;
+        }
+        self.top = self.top.min(rows.saturating_sub(page));
+    }
+
+    /// Moves the cell cursor; the view follows it.
+    pub fn grid_move(&mut self, rows: isize, cols: isize) {
+        self.cursor.row = self.cursor.row.saturating_add_signed(rows);
+        self.cursor.col = self.cursor.col.saturating_add_signed(cols);
+        self.clamp_cursor();
+    }
+
+    pub fn grid_home(&mut self) {
+        self.cursor.row = 0;
+        self.clamp_cursor();
+    }
+
+    pub fn grid_end(&mut self) {
+        self.cursor.row = usize::MAX;
+        self.clamp_cursor();
+    }
+
+    pub fn grid_select(&mut self, row: usize, col: usize) {
+        self.cursor.row = row;
+        self.cursor.col = col;
+        self.clamp_cursor();
+    }
+
+    /// Ascending → descending → unsorted for the cursor column.
+    pub fn toggle_sort(&mut self) {
+        let col = self.cursor.col;
+        self.query.sort = match self.query.sort {
+            Some((c, false)) if c == col => Some((col, true)),
+            Some((c, true)) if c == col => None,
+            _ => Some((col, false)),
+        };
+    }
+
+    pub fn set_filter(&mut self, filter: &str) {
+        self.query.filter = filter.trim().to_string();
+        self.cursor.row = 0;
+        self.top = 0;
+    }
+
+    /// Text of the cursor cell, or of its whole row as TSV.
+    pub fn copy_text(&self, row: bool) -> Option<String> {
+        let grid = self.grid()?;
+        if grid.rows() == 0 || self.view_rows() == 0 {
+            return None;
+        }
+        let source = self.view_row(self.cursor.row);
+        Some(if row {
+            grid.row_tsv(source)
+        } else {
+            grid.cell(source, self.cursor.col.min(grid.cols() - 1))
+                .to_string()
+        })
+    }
+
+    fn poll_order(&mut self) -> bool {
+        let mut redraw = false;
+        if let Some((key, receiver)) = &self.order_pending {
+            match receiver.try_recv() {
+                Ok(rows) => {
+                    if self.order_key().as_ref() == Some(key) {
+                        self.order = Some(Order {
+                            key: key.clone(),
+                            rows: Arc::new(rows),
+                        });
+                        self.clamp_cursor();
+                        redraw = true;
+                    }
+                    self.order_pending = None;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => self.order_pending = None,
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if !self.order_needed() {
+            return redraw;
+        }
+        let Some(key) = self.order_key() else {
+            return redraw;
+        };
+        if self.order_pending.as_ref().is_some_and(|(k, _)| *k == key) {
+            return redraw;
+        }
+        let Some(permit) = crate::work::Permit::acquire() else {
+            return redraw;
+        };
+        let Some(grid) = self.cached.as_ref().and_then(|c| c.grid.clone()) else {
+            return redraw;
+        };
+        let (sender, receiver) = mpsc::sync_channel(1);
+        let query = key.query.clone();
+        self.order_pending = Some((key, receiver));
+        thread::spawn(move || {
+            let _permit = permit;
+            let _ = sender.send(grid::order(&grid, &query));
+        });
+        redraw
     }
     pub fn ready(&self) -> bool {
         self.cached.is_some()
@@ -194,13 +445,11 @@ impl Review {
     pub fn stats(&self) -> Option<&MarkdownStats> {
         self.cached.as_ref().and_then(|c| c.stats.as_ref())
     }
-    pub fn max_column(&self) -> Option<usize> {
-        self.outline().iter().filter_map(|e| e.column).max()
-    }
     pub fn jump_heading(&mut self) {
         if let Some(entry) = self.outline().get(self.outline_selected) {
             if let Some(col) = entry.column {
-                self.column = col;
+                self.cursor.col = col;
+                self.clamp_cursor();
             } else {
                 self.top = entry.row;
             }
@@ -208,7 +457,7 @@ impl Review {
         self.outline_focus = false;
     }
     pub fn cycle_data_view(&mut self, language: Language) -> bool {
-        let next = self.data_view.cycle(language);
+        let next = self.data_view.cycle(language, self.table.as_table);
         if next == self.data_view {
             return false;
         }
@@ -234,13 +483,21 @@ impl Review {
             .map_or(&[], |cache| cache.lines.as_slice())
     }
     pub fn scroll(&mut self, delta: isize, height: usize) {
+        let (total, height) = if self.grid().is_some() {
+            (self.view_rows(), self.grid_page.max(1))
+        } else {
+            (self.lines().len(), height)
+        };
         self.top = self
             .top
             .saturating_add_signed(delta)
-            .min(self.lines().len().saturating_sub(height));
+            .min(total.saturating_sub(height));
     }
     pub fn poll(&mut self, document: &Document, basic: bool, locale: Locale) -> bool {
         let mut redraw = false;
+        if self.mode != ViewMode::Source {
+            redraw |= self.poll_order();
+        }
         let key = self.key(document, locale);
         let markdown_path = markdown_path(document, key.language);
         if let Some(receiver) = &self.pending {
@@ -249,6 +506,7 @@ impl Review {
                     self.pending = None;
                     if rendered.matches(key, markdown_path) {
                         self.cached = Some(rendered);
+                        self.clamp_cursor();
                         redraw = true;
                     }
                 }
@@ -262,6 +520,8 @@ impl Review {
                         error: true,
                         outline: Vec::new(),
                         stats: None,
+                        grid: None,
+                        generation: 0,
                     });
                     redraw = true;
                 }
@@ -314,7 +574,7 @@ impl Review {
                         key.width,
                         Theme::new(basic),
                         locale,
-                        key.column,
+                        key.table,
                         key.data_view,
                     )
                 };
@@ -328,6 +588,7 @@ impl Review {
                             )],
                             outline: vec![],
                             stats: None,
+                            grid: None,
                         },
                         true,
                     ),
@@ -343,7 +604,8 @@ impl Review {
                                 .map(|s| std::mem::size_of_val(s) + s.content.len())
                                 .sum::<usize>()
                     })
-                    .sum();
+                    .sum::<usize>()
+                    + content.grid.as_ref().map_or(0, grid::Grid::bytes);
                 let _ = sender.send(Rendered {
                     bytes,
                     key,
@@ -352,6 +614,8 @@ impl Review {
                     error,
                     outline: content.outline,
                     stats: content.stats,
+                    grid: content.grid.map(Arc::new),
+                    generation: GENERATION.fetch_add(1, Ordering::Relaxed),
                 });
             });
         }
@@ -508,14 +772,29 @@ fn render_content(
     width: usize,
     theme: Theme,
     locale: Locale,
-    column: usize,
+    table: TableOptions,
     data_view: DataView,
 ) -> Result<Content, String> {
     let mut writer = Writer::new(width, locale);
     let title = Style::default()
         .fg(theme.accent)
         .add_modifier(Modifier::BOLD);
+    let mut grid = None;
+    let delimited = table.as_table || matches!(language, Language::Csv | Language::Tsv);
     match language {
+        _ if delimited => {
+            let (format, delim) = match language {
+                Language::Tsv if !table.as_table => ("TSV", grid::Delim::Tab),
+                Language::Csv if !table.as_table => ("CSV", grid::sniff(text, grid::CSV_DELIMS)),
+                _ => ("Text", grid::sniff(text, grid::TEXT_DELIMS)),
+            };
+            let built = grid::delimited(text, format, delim, table.header)?;
+            if data_view == DataView::Tree {
+                structured::cards(&mut writer, &built, theme);
+            } else {
+                grid = Some(built);
+            }
+        }
         Language::Markdown => markdown(&mut writer, text, path, theme),
         Language::Json => {
             let extension = path
@@ -523,30 +802,24 @@ fn render_content(
                 .and_then(|p| p.to_str())
                 .unwrap_or("");
             let is_jsonl = matches!(extension.to_ascii_lowercase().as_str(), "jsonl" | "ndjson");
-            structured::json(&mut writer, text, is_jsonl, theme, column, data_view)?;
+            grid = structured::json(&mut writer, text, is_jsonl, theme, data_view)?;
         }
-        Language::Xml => structured::xml(&mut writer, text, theme, data_view)?,
-        Language::Csv | Language::Tsv => {
-            structured::table(
-                &mut writer,
-                text,
-                language == Language::Tsv,
-                theme,
-                column,
-                data_view,
-            )?;
-        }
+        Language::Xml => grid = structured::xml(&mut writer, text, theme, data_view)?,
         Language::Toml => {
             let value: toml::Value = toml::from_str(text).map_err(|e| format!("TOML: {e}"))?;
-            writer.push(&writer.locale.tr("TOML · formatted view\n\n"), title);
-            code(
-                &mut writer,
-                &toml::to_string_pretty(&value).map_err(|e| e.to_string())?,
-                Language::Toml,
-                theme,
-            );
+            if data_view == DataView::Table {
+                grid = data::table(&mut writer, "TOML", &data::toml_json(&value), theme);
+            } else {
+                writer.push(&writer.locale.tr("TOML · formatted view\n\n"), title);
+                code(
+                    &mut writer,
+                    &toml::to_string_pretty(&value).map_err(|e| e.to_string())?,
+                    Language::Toml,
+                    theme,
+                );
+            }
         }
-        Language::Yaml => data::yaml(&mut writer, text, theme)?,
+        Language::Yaml => grid = data::yaml(&mut writer, text, theme, data_view)?,
         Language::Json5 => data::json5(&mut writer, text, theme)?,
         Language::Notebook => data::notebook(&mut writer, text, theme)?,
         Language::Ini | Language::Env | Language::Config | Language::Properties => {
@@ -568,15 +841,45 @@ fn render_content(
             code(&mut writer, text, language, theme);
         }
     }
-    let outline = if matches!(
-        language,
-        Language::Markdown | Language::Json | Language::Csv | Language::Tsv | Language::Xml
-    ) {
+    if let Some(grid) = &grid {
+        for (idx, name) in grid
+            .headers
+            .iter()
+            .enumerate()
+            .take(structured::MAX_OUTLINE)
+        {
+            writer.outline.push(OutlineEntry {
+                level: 1,
+                title: crate::workspace_render::clipped(
+                    &format!(
+                        "{}. {} ({})",
+                        idx + 1,
+                        safe(name),
+                        grid.columns[idx].kind.tag()
+                    ),
+                    120,
+                ),
+                row: 0,
+                column: Some(idx),
+            });
+        }
+    }
+    let outline = if delimited
+        || matches!(
+            language,
+            Language::Markdown
+                | Language::Json
+                | Language::Csv
+                | Language::Tsv
+                | Language::Xml
+                | Language::Yaml
+                | Language::Toml
+        ) {
         std::mem::take(&mut writer.outline)
     } else {
         vec![]
     };
-    let stats = if language == Language::Markdown {
+    let stats = if language == Language::Markdown && !delimited {
         writer.stats.take()
     } else {
         None
@@ -585,6 +888,7 @@ fn render_content(
         lines: writer.finish(),
         outline,
         stats,
+        grid,
     })
 }
 
@@ -596,7 +900,6 @@ fn render(
     width: usize,
     theme: Theme,
     locale: Locale,
-    column: usize,
 ) -> Result<Vec<Line<'static>>, String> {
     render_content(
         text,
@@ -605,7 +908,7 @@ fn render(
         width,
         theme,
         locale,
-        column,
+        TableOptions::default(),
         DataView::Primary,
     )
     .map(|content| content.lines)
@@ -615,7 +918,7 @@ fn markdown(writer: &mut Writer, text: &str, path: Option<&std::path::Path>, the
 }
 
 fn xml(writer: &mut Writer, text: &str, theme: Theme) -> Result<(), String> {
-    structured::xml(writer, text, theme, DataView::Primary)
+    structured::xml(writer, text, theme, DataView::Primary).map(|_| ())
 }
 
 fn cell(text: &str, width: usize) -> String {
@@ -700,7 +1003,7 @@ mod tests {
                 width,
                 Theme::new(false),
                 Locale::En,
-                0,
+                TableOptions::default(),
                 DataView::Primary,
             )
             .unwrap();
@@ -800,25 +1103,24 @@ mod tests {
         assert_eq!(d.text(), "# Draft\n\nViệt e\u{301} 👩‍💻");
     }
     #[test]
-    fn table_cells_remain_aligned_and_later_columns_are_reachable() {
+    fn table_cells_remain_aligned_and_csv_becomes_a_grid() {
         assert_eq!(Line::from(cell("abcdef", 3)).width(), 3);
         assert_eq!(Line::from(cell("界界界", 3)).width(), 3);
-        let lines = render(
+        let content = render_content(
             "first,second,third\na,b,c\n",
             Language::Csv,
             None,
             50,
             Theme::new(false),
             Locale::En,
-            2,
+            TableOptions::default(),
+            DataView::Primary,
         )
         .unwrap();
-        let text = lines
-            .iter()
-            .flat_map(|l| l.spans.iter().map(|s| s.content.as_ref()))
-            .collect::<String>();
-        assert!(text.contains("third"));
-        assert!(!text.contains("second"));
+        let grid = content.grid.unwrap();
+        assert_eq!(grid.headers, ["first", "second", "third"]);
+        assert_eq!(grid.cell(0, 2), "c");
+        assert_eq!(content.outline.len(), 3);
     }
     fn plain(text: &str, language: Language, path: &str) -> Result<String, String> {
         render(
@@ -828,7 +1130,6 @@ mod tests {
             100,
             Theme::new(false),
             Locale::En,
-            0,
         )
         .map(|lines| {
             lines
@@ -843,6 +1144,17 @@ mod tests {
                 .join("\n")
         })
     }
+    #[test]
+    fn markdown_tables_follow_gfm_alignment_and_right_align_numbers() {
+        let text = "| Left | Mid | Price |\n|:-----|:---:|------|\n| a | b | 5 |\n| long text | c | 120 |\n";
+        let rendered = plain(text, Language::Markdown, "t.md").unwrap();
+        let rows: Vec<&str> = rendered.lines().filter(|l| l.starts_with('│')).collect();
+        assert!(rows[1].contains("│ a         │"), "{rendered}");
+        assert!(rows[1].contains("│  b  │"), "{rendered}");
+        assert!(rows[1].contains("│     5 │"), "{rendered}");
+        assert!(rows[2].contains("│   120 │"), "{rendered}");
+    }
+
     #[test]
     fn markdown_formats_blocks_and_never_emits_terminal_escape() {
         let rendered = plain("# Title\n\n**bold** and `code`\n\n- [x] done\n\n```rust\nlet x = 1;\n```\n\n[link](https://example.com)\n\n\u{1b}[31m", Language::Markdown, "x.md").unwrap();
@@ -872,21 +1184,31 @@ mod tests {
         for invalid in ["<a><b></a>", "<a>", "<a/><b/>"] {
             assert!(plain(invalid, Language::Xml, "x.xml").is_err(), "{invalid}");
         }
-        assert!(
-            plain(
-                "name,value\n\"Việt, Nam\",\"a\nb\"\n",
-                Language::Csv,
-                "x.csv"
+        let grid = |text: &str, language| {
+            render_content(
+                text,
+                language,
+                None,
+                80,
+                Theme::new(false),
+                Locale::En,
+                TableOptions::default(),
+                DataView::Primary,
             )
             .unwrap()
-            .contains("1 data rows")
-        );
-        assert!(plain("a,b\n1,2,3\n", Language::Csv, "x.csv").is_err());
-        assert!(
-            plain("a\tb\n界\t2", Language::Tsv, "x.tsv")
-                .unwrap()
-                .contains("界")
-        );
+            .grid
+            .unwrap()
+        };
+        let quoted = grid("name,value\n\"Việt, Nam\",\"a\nb\"\n", Language::Csv);
+        assert_eq!((quoted.rows(), quoted.cell(0, 0)), (1, "Việt, Nam"));
+        assert_eq!(quoted.cell(0, 1), "a\nb");
+        // Ragged rows are shown and counted instead of failing the review.
+        let ragged = grid("a,b\n1,2,3\n", Language::Csv);
+        assert_eq!((ragged.ragged, ragged.cols()), (1, 3));
+        assert_eq!(grid("a\tb\n界\t2", Language::Tsv).cell(0, 0), "界");
+        let semicolons = grid("a;b\n1,5;2\n", Language::Csv);
+        assert_eq!(semicolons.delimiter, Some(grid::Delim::Semicolon));
+        assert_eq!(semicolons.cell(0, 0), "1,5");
     }
 
     #[test]
@@ -929,7 +1251,7 @@ mod tests {
                 width,
                 Theme::new(false),
                 Locale::En,
-                0,
+                TableOptions::default(),
                 DataView::Primary,
             )
             .unwrap();
@@ -964,7 +1286,7 @@ mod tests {
             60,
             Theme::new(true),
             Locale::Vi,
-            0,
+            TableOptions::default(),
             DataView::Primary,
         )
         .unwrap();
@@ -1050,7 +1372,7 @@ mod tests {
                 width,
                 Theme::new(false),
                 Locale::En,
-                0,
+                TableOptions::default(),
                 DataView::Primary,
             )
             .unwrap();
@@ -1103,7 +1425,7 @@ mod tests {
             90,
             Theme::new(false),
             Locale::En,
-            0,
+            TableOptions::default(),
             DataView::Primary,
         )
         .unwrap();
@@ -1117,7 +1439,7 @@ mod tests {
             90,
             Theme::new(false),
             Locale::En,
-            0,
+            TableOptions::default(),
             DataView::Tree,
         )
         .unwrap();
@@ -1137,18 +1459,14 @@ mod tests {
             90,
             Theme::new(false),
             Locale::En,
-            0,
+            TableOptions::default(),
             DataView::Table,
         )
         .unwrap();
-        let table_text: String = table
-            .lines
-            .iter()
-            .flat_map(|l| l.spans.iter().map(|s| s.content.as_ref()))
-            .collect();
-        assert!(table_text.contains("╭"));
-        assert!(table_text.contains("int"));
-        assert!(table_text.contains("bool"));
+        let grid = table.grid.as_ref().unwrap();
+        assert_eq!(grid.headers, ["id", "name", "active"]);
+        assert_eq!(grid.columns[0].kind, grid::Kind::Integer);
+        assert_eq!(grid.columns[2].kind, grid::Kind::Boolean);
         assert_eq!(table.outline.len(), 3);
         assert_eq!(table.outline[2].column, Some(2));
 
@@ -1160,17 +1478,14 @@ mod tests {
             80,
             Theme::new(false),
             Locale::Vi,
-            0,
+            TableOptions::default(),
             DataView::Table,
         )
         .unwrap();
-        let jl_text: String = jsonl_table
-            .lines
-            .iter()
-            .flat_map(|l| l.spans.iter().map(|s| s.content.as_ref()))
-            .collect();
-        assert!(jl_text.contains("2 bản ghi"));
-        assert!(jl_text.contains("╭"));
+        let grid = jsonl_table.grid.unwrap();
+        assert_eq!(grid.format, "JSONL");
+        assert_eq!(grid.rows(), 2);
+        assert_eq!(grid.cell(1, 0), "2");
     }
 
     #[test]
@@ -1181,9 +1496,8 @@ mod tests {
             .join(",");
         let first = format!("{{{keys}}}");
         let last = r#"{"k127":"late"}"#;
-        let overflow = r#"{"k127":"past-row-limit"}"#;
-        let array = format!("[{first},{}{last},{overflow}]", "{},".repeat(9_998));
-        let jsonl = format!("{first}\n{}{last}\n{overflow}", "{}\n".repeat(9_998));
+        let array = format!("[{first},{}{last}]", "{},".repeat(10_498));
+        let jsonl = format!("{first}\n{}{last}", "{}\n".repeat(10_498));
         let object = format!(r#"{{"items":{array}}}"#);
         for (text, filename) in [
             (&array, "items.json"),
@@ -1197,26 +1511,19 @@ mod tests {
                 80,
                 Theme::new(false),
                 Locale::En,
-                127,
+                TableOptions::default(),
                 DataView::Table,
             )
             .unwrap();
-            assert_eq!(rendered.outline.len(), 128);
+            assert_eq!(rendered.outline.len(), 129);
             assert_eq!(rendered.outline[127].column, Some(127));
-            let rows: Vec<String> = rendered
-                .lines
-                .iter()
-                .map(|line| {
-                    line.spans
-                        .iter()
-                        .map(|span| span.content.as_ref())
-                        .collect()
-                })
-                .collect();
-            assert!(rows.iter().any(|row| row.contains("value127")));
-            assert!(rows.iter().any(|row| row.contains("│     2 │ ·")));
-            assert!(rows.iter().any(|row| row.contains("│ 10000 │ late")));
-            assert!(!rows.iter().any(|row| row.starts_with("│ 10001 │")));
+            let grid = rendered.grid.unwrap();
+            assert_eq!(grid.cols(), 129);
+            assert_eq!(grid.rows(), 10_500);
+            assert_eq!(grid.cell(0, 127), "value127");
+            assert_eq!(grid.cell(1, 0), "");
+            assert_eq!(grid.cell(10_499, 127), "late");
+            assert!(!grid.truncated());
         }
     }
 
@@ -1230,7 +1537,7 @@ mod tests {
             90,
             Theme::new(false),
             Locale::En,
-            0,
+            TableOptions::default(),
             DataView::Primary,
         )
         .unwrap();
@@ -1240,14 +1547,10 @@ mod tests {
         assert!(table.outline[2].title.contains("num"));
         assert!(table.outline[3].title.contains("bool"));
         assert!(table.outline[4].title.contains("date"));
-        let table_text: String = table
-            .lines
-            .iter()
-            .flat_map(|l| l.spans.iter().map(|s| s.content.as_ref()))
-            .collect();
-        assert!(table_text.contains("╭"));
-        assert!(table_text.contains("2 data rows"));
-        assert!(table_text.contains('·'));
+        let grid = table.grid.unwrap();
+        assert_eq!(grid.rows(), 2);
+        assert_eq!(grid.cell(0, 5), "line one\nline two");
+        assert_eq!(grid.cell(1, 5), "");
 
         let cards = render_content(
             csv,
@@ -1256,7 +1559,7 @@ mod tests {
             90,
             Theme::new(false),
             Locale::Vi,
-            0,
+            TableOptions::default(),
             DataView::Tree,
         )
         .unwrap();
@@ -1282,7 +1585,7 @@ mod tests {
             100,
             Theme::new(false),
             Locale::En,
-            0,
+            TableOptions::default(),
             DataView::Primary,
         )
         .unwrap();
@@ -1309,7 +1612,7 @@ mod tests {
             100,
             Theme::new(false),
             Locale::Vi,
-            0,
+            TableOptions::default(),
             DataView::Tree,
         )
         .unwrap();
@@ -1322,6 +1625,30 @@ mod tests {
         assert!(tree_text.contains("├─ title: Guinea"));
         assert!(tree_text.contains("book [id=b1]"));
         assert!(tree_text.contains("CDATA: a < b"));
+    }
+
+    #[test]
+    fn xml_table_uses_the_repeated_element_attributes_and_children() {
+        let xml = "<lib><meta v=\"1\"/><book id=\"1\"><title>A &amp; B</title><author>X</author><author>Y</author><info><year>2020</year></info></book><book id=\"2\"><title>C</title></book></lib>";
+        let content = render_content(
+            xml,
+            Language::Xml,
+            None,
+            80,
+            Theme::new(false),
+            Locale::En,
+            TableOptions::default(),
+            DataView::Table,
+        )
+        .unwrap();
+        let grid = content.grid.unwrap();
+        assert_eq!(grid.format, "XML <book>");
+        assert_eq!(grid.headers, ["@id", "title", "author", "info/year"]);
+        assert_eq!(grid.cell(0, 1), "A & B");
+        assert_eq!(grid.cell(0, 2), "X; Y");
+        assert_eq!(grid.cell(0, 3), "2020");
+        assert_eq!(grid.cell(1, 1), "C");
+        assert_eq!(grid.columns[0].kind, grid::Kind::Integer);
     }
 
     #[test]
@@ -1341,7 +1668,7 @@ mod tests {
                     100,
                     Theme::new(false),
                     Locale::En,
-                    0,
+                    TableOptions::default(),
                     view,
                 )
                 .err()
