@@ -105,6 +105,28 @@ pub fn grapheme_cells(g: &str, cell: usize, tab_width: usize) -> usize {
 
 /// Safe printable representation; control characters cannot inject terminal
 /// escape sequences. Tab width depends on the current absolute cell column.
+/// `grapheme_indices(true)` of `text`, which must start at a cluster
+/// boundary, stepping plain ASCII a byte at a time: an ASCII scalar other
+/// than `\r` (which pairs with `\n`) followed by ASCII or the end is a whole
+/// cluster, since only non-ASCII scalars extend or prepend to a cluster.
+/// The rest is segmented as usual, one cluster at a time.
+pub fn clusters(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    let bytes = text.as_bytes();
+    let mut at = 0;
+    std::iter::from_fn(move || {
+        let byte = *bytes.get(at)?;
+        let len = if byte.is_ascii() && byte != b'\r' && bytes.get(at + 1).is_none_or(u8::is_ascii)
+        {
+            1
+        } else {
+            text[at..].graphemes(true).next()?.len()
+        };
+        let start = at;
+        at += len;
+        Some((start, &text[start..at]))
+    })
+}
+
 pub fn display_grapheme(g: &str, cell: usize, tab_width: usize) -> (String, usize) {
     if g == "\t" {
         let width = tab_width.max(1) - cell % tab_width.max(1);

@@ -285,7 +285,7 @@ impl LineLayout<'_> {
             .saturating_sub(1)];
         let mut chars = checkpoint.chars;
         let mut graphemes = checkpoint.graphemes;
-        for g in self.text[checkpoint.byte..].graphemes(true) {
+        for (_, g) in crate::coordinates::clusters(&self.text[checkpoint.byte..]) {
             if graphemes == column {
                 return Some(self.start + chars);
             }
@@ -303,7 +303,7 @@ impl LineLayout<'_> {
         let mut chars = checkpoint.chars;
         let mut col = checkpoint.graphemes;
         let mut cell = checkpoint.cells;
-        for g in self.text[checkpoint.byte..].graphemes(true) {
+        for (_, g) in crate::coordinates::clusters(&self.text[checkpoint.byte..]) {
             if chars >= target {
                 break;
             }
@@ -324,7 +324,7 @@ impl LineLayout<'_> {
         let mut end = start;
         let mut cell_start = cell;
         let mut char_start = chars;
-        for (offset, g) in self.text[checkpoint.byte..].grapheme_indices(true) {
+        for (offset, g) in crate::coordinates::clusters(&self.text[checkpoint.byte..]) {
             if cell >= left.saturating_add(width) {
                 break;
             }
@@ -1435,6 +1435,23 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn ascii_stepping_matches_grapheme_segmentation() {
+        for text in [
+            "",
+            "plain ascii\twith tab",
+            "e\u{301}a\u{301}x",
+            "\r\n\r\rx\n\r",
+            "a\u{200d}b 👩\u{200d}💻 🇻🇳🇺🇸🇫 x",
+            "Tiếng Việt 中文 a\u{0600}1 \u{1b}[0m",
+            "abc\u{94c}\u{93f}",
+        ] {
+            let fast: Vec<_> = crate::coordinates::clusters(text).collect();
+            let slow: Vec<_> = text.grapheme_indices(true).collect();
+            assert_eq!(fast, slow, "{text:?}");
+        }
+    }
+
     #[test]
     fn windows_keep_absolute_tabs_and_clusters() {
         let d = Document::from_text("a\t界👩‍💻e\u{301}\r\nnext");

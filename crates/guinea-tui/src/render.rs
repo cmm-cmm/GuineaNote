@@ -5,7 +5,6 @@ use ratatui::{
     style::{Modifier, Style},
     text::{Line, Span},
 };
-use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{app::App, theme::Theme};
 
@@ -83,10 +82,13 @@ pub(crate) fn source_highlights(
             spans: highlights.spans,
         });
     }
-    let spans = cache
-        .as_ref()?
-        .spans
+    // Spans are sorted and disjoint: skip to the first one that reaches the
+    // window instead of clipping every span of the line for each row.
+    let spans = &cache.as_ref()?.spans;
+    let first = spans.partition_point(|span| span.chars.end <= offset);
+    let spans = spans[first..]
         .iter()
+        .take_while(|span| span.chars.start < need)
         .filter_map(|span| {
             let start = span.chars.start.max(offset);
             let end = span.chars.end.min(need);
@@ -105,7 +107,7 @@ pub(crate) fn source_highlights(
 pub(crate) fn prefix_through_cell(text: &str, right: usize, tab_width: usize) -> &str {
     let mut cell = 0;
     let mut end = 0;
-    for (byte, grapheme) in text.grapheme_indices(true) {
+    for (byte, grapheme) in guinea_core::coordinates::clusters(text) {
         if cell >= right {
             break;
         }
@@ -183,7 +185,7 @@ pub(crate) fn styled_line(
     let mut cell = paint.cell_start;
     let mut char_idx = start_char;
     let mut token_idx = 0;
-    for g in text.graphemes(true) {
+    for (_, g) in guinea_core::coordinates::clusters(text) {
         let count = g.chars().count();
         // Printable ASCII is shown as is: no allocation for most code.
         let (display, cells) = match g.as_bytes() {
@@ -369,6 +371,7 @@ fn ansi_color(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use unicode_segmentation::UnicodeSegmentation;
     #[test]
     fn joined_spans_paint_the_same_cells_as_one_span_per_grapheme() {
         use ratatui::{buffer::Buffer, layout::Rect, widgets::Widget};
@@ -1127,6 +1130,59 @@ mod tests {
         document.insert("x").unwrap();
         let after = row(&document, 100, &mut cache);
         assert_eq!(after.revision, document.revision());
+    }
+
+    #[test]
+    fn command_palette_descriptions_start_in_one_column() {
+        use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+        for locale in [crate::i18n::Locale::En, crate::i18n::Locale::Vi] {
+            let mut app = App::new(
+                vec![],
+                false,
+                Config {
+                    language: locale,
+                    ..Config::default()
+                },
+            );
+            app.command("commands");
+            for ch in "lines".chars() {
+                app.handle(Event::Key(KeyEvent::new(
+                    KeyCode::Char(ch),
+                    KeyModifiers::NONE,
+                )));
+            }
+            let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+            terminal.draw(|f| draw(f, &mut app)).unwrap();
+            let rows = app.hits.commands.clone();
+            assert!(rows.len() > 3, "{locale:?}: {} rows", rows.len());
+            assert!(rows.iter().any(|(_, id)| id.len() > 16));
+            let starts: Vec<u16> = rows
+                .iter()
+                .map(|(rect, id)| {
+                    let buffer = terminal.backend().buffer();
+                    (rect.x + id.len() as u16..rect.right())
+                        .find(|&x| buffer[(x, rect.y)].symbol() != " ")
+                        .unwrap()
+                })
+                .collect();
+            assert!(
+                starts.windows(2).all(|w| w[0] == w[1]),
+                "{locale:?}: {starts:?}"
+            );
+            // A long description is shortened rather than losing its key.
+            let Some((rect, _)) = rows.iter().find(|(_, id)| *id == "word-wrap") else {
+                assert_eq!(locale, crate::i18n::Locale::Vi, "word-wrap matches lines");
+                continue;
+            };
+            let text: String = (rect.x..rect.right())
+                .map(|x| {
+                    terminal.backend().buffer()[(x, rect.y)]
+                        .symbol()
+                        .to_string()
+                })
+                .collect();
+            assert!(text.trim_end().ends_with("Alt+Z"), "{locale:?}: {text}");
+        }
     }
 
     #[test]

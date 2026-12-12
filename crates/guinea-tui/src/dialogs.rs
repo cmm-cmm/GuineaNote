@@ -909,6 +909,15 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 let suggestions = crate::commands::suggestions(value, locale);
                 let height = body.height.saturating_sub(8) as usize;
                 let top = app.palette_index.saturating_sub(height.saturating_sub(1));
+                // The name column fits the longest matching name (16 to 24
+                // cells, at most half the row) so descriptions line up.
+                let names = suggestions
+                    .iter()
+                    .map(|c| Line::from(c.id).width())
+                    .max()
+                    .unwrap_or(0)
+                    .clamp(16, 24)
+                    .min((body.width as usize / 2).max(16));
                 for (index, command) in suggestions.iter().enumerate().skip(top).take(height) {
                     let rect = row(body, 5 + (index - top) as u16, 1);
                     let reason = unavailable
@@ -926,7 +935,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                         command.en
                     };
                     let described = format!(
-                        "{:<16} {text_only}{}",
+                        "{:<names$} {text_only}{}",
                         command.id,
                         reason.map_or(String::new(), |r| format!(" — {}", locale.tr(r)))
                     );
@@ -941,15 +950,19 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                         } else {
                             format!("{keys} / {}", binding.label)
                         };
-                        if Line::from(next.as_str()).width() > room {
+                        let next_width = Line::from(next.as_str()).width();
+                        // The primary key stays when the row can still show
+                        // the name and some of the description beside it;
+                        // the description is shortened to make room.
+                        let primary = keys.is_empty() && names + next_width + 14 <= width;
+                        if next_width > room && !primary {
                             break;
                         }
                         keys = next;
                     }
                     let key_width = Line::from(keys.as_str()).width();
-                    let line = if key_width > 0
-                        && Line::from(described.as_str()).width() + key_width + 3 <= width
-                    {
+                    let line = if key_width > 0 && key_width + 3 <= width {
+                        let described = clipped(&described, width - key_width - 3);
                         let gap = width - Line::from(described.as_str()).width() - key_width;
                         Line::from(vec![
                             Span::raw(described),
@@ -966,7 +979,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     } else {
                         // Narrow: keep the previous single line with keys.
                         let label = format!(
-                            "{:<16} {}{}",
+                            "{:<names$} {}{}",
                             command.id,
                             crate::commands::description(command, locale),
                             reason.map_or(String::new(), |r| format!(" — {}", locale.tr(r)))

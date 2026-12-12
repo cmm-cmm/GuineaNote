@@ -15,6 +15,12 @@ released.
   numbers no longer touch the editor border.
 - The tab manager (Ctrl+P / F12) is as tall as the open tabs need, up to
   13 rows, instead of filling the screen.
+- Wrapped rows of very long lines and plain-ASCII code draw with less work:
+  about a third fewer instructions per frame on a 1 MiB wrapped line and 14%
+  fewer on a 10 MiB source file.
+- Command list (F2): descriptions start in one column even when a command
+  name is long, and a long description is shortened instead of hiding the
+  command's key.
 
 ## [0.1.7] — 2026-12-12
 

@@ -12,6 +12,27 @@ timings. This corrects the measurement predicate; it is not an editor speedup.
 The [ASCII pause checkpoint](performance/ASCII_LAYOUT_PAUSE.md) retains earlier
 results, failed samples and RAM trade-offs. Historical measurements remain intact.
 
+## Rows of long lines, 2026-12-12 (second pass)
+
+Instructions counted by Callgrind (deterministic, unlike wall time on a
+shared VM) in `workspace_render::draw` for 30 samples of every `frame_profile`
+operation, `dev` at `a478424` against this change:
+
+| Case | Before | After |
+| --- | --- | --- |
+| 1 MiB line, wrap | 7.39 G | 4.96 G (−33%) |
+| 10 MiB Rust, no wrap | 3.21 G | 2.77 G (−14%) |
+| 1 MiB Markdown, wrap | 1.81 G | 1.76 G (−3%) |
+| 1 MiB line, no wrap | 1.27 G | 1.26 G (−1%) |
+
+Walks from a layout checkpoint (row windows, caret position, grapheme
+columns) and `styled_line` step plain ASCII one byte at a time and segment
+only non-ASCII text; a unit test checks the stepping against
+`grapheme_indices` for combining marks, CRLF, ZWJ emoji, flags, prepend and
+control characters. Each wrapped row clips only the highlight spans that
+reach it (binary search) instead of all spans of the line. Ratatui's
+`Paragraph` rendering is now the largest share (about 30% on the long line).
+
 ## Frame cost on long lines, 2026-12-12
 
 Linux x86_64 (cloud VM), Ratatui `TestBackend` 200×50, release build, 200
