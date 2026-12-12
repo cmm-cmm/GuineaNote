@@ -1251,6 +1251,22 @@ mod tests {
         );
         assert!(painted(&toml, "key = not", theme.accent));
         assert!(painted(&toml, "n", theme.key));
+        // SQL source review carries a block comment across lines.
+        let sql = view(
+            "/* a\nSELECT */ SELECT 'x'\n",
+            Language::Sql,
+            DataView::Primary,
+        );
+        assert!(painted(&sql, "SELECT */", theme.muted));
+        assert!(painted(&sql, "SELECT", theme.keyword));
+        assert!(painted(&sql, "'x'", theme.accent));
+        // Compose interpolation in the YAML review.
+        let compose = view(
+            "image: \"nginx:${TAG}\"\n",
+            Language::Yaml,
+            DataView::Primary,
+        );
+        assert!(painted(&compose, "${TAG}", theme.keyword));
         // YAML formatted view: keys blue, scalars typed.
         let yaml = view("tên: Việt\nn: 3\n", Language::Yaml, DataView::Primary);
         assert!(painted(&yaml, "tên", theme.key));

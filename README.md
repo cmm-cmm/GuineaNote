@@ -68,10 +68,11 @@ install guide and copy buttons.
 - **Word completion** (Ctrl+Space) from the words in all open tabs.
 - **Compare two tabs** (F2 `compare-tabs`): a coloured line diff with the
   changed part of each line highlighted; `n` / `p` move between changes.
-- **Data formats in color.** TOML, YAML, XML/HTML, JSON, INI, ENV and
-  properties show keys in one color and values by type (strings, numbers,
-  booleans), including multi-line strings, YAML block scalars and XML tags
-  that span lines.
+- **Data formats in color.** TOML, YAML, XML/HTML, JSON, INI, ENV,
+  properties, config files (nginx, SSH, web.config), Docker Compose,
+  Dockerfile and SQL show keys in one color and values by type (strings,
+  numbers, booleans), including multi-line strings, YAML block scalars, SQL
+  block comments and XML tags that span lines.
 - **Line and text tools** in the F2 action list:
   - sort ascending or descending;
   - remove duplicate or empty lines, trim trailing whitespace;

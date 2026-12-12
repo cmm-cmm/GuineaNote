@@ -1,5 +1,6 @@
 //! Small, line-local lexer, not a full language grammar. No code is executed.
 mod data;
+mod sql;
 
 use std::{ops::Range, path::Path};
 
@@ -152,6 +153,16 @@ impl Language {
             }
             if head.starts_with("%YAML") {
                 return Self::Yaml;
+            }
+        }
+        // Config files written as XML (web.config) or JSON (.eslintrc).
+        if detected == Self::Config {
+            let head = prefix.trim_start_matches('\u{feff}').trim_start();
+            if head.starts_with('<') {
+                return Self::Xml;
+            }
+            if head.starts_with('{') {
+                return Self::Json5;
             }
         }
         detected
@@ -1150,6 +1161,13 @@ mod tests {
             ("data.unknownext", "%YAML 1.2\n---", Language::Yaml),
             ("notes.txt", "<?xml version=\"1.0\"?>", Language::Plain),
             ("app.config", "key = value", Language::Config),
+            ("web.config", "<configuration>", Language::Xml),
+            (".eslintrc", "{\n  // c\n}", Language::Json5),
+            ("nginx.conf", "[section]", Language::Config),
+            ("docker-compose.yml", "services:", Language::Yaml),
+            ("compose.yaml", "services:", Language::Yaml),
+            ("schema.sql", "SELECT 1", Language::Sql),
+            ("Dockerfile", "FROM x", Language::Dockerfile),
         ] {
             assert_eq!(
                 Language::detect_content(Some(Path::new(filename)), prefix),

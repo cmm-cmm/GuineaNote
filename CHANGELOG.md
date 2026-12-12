@@ -9,7 +9,14 @@ released.
 ### Added
 - Key/value colors for raw data formats in the editor and the review. TOML,
   YAML, XML/HTML, INI, Config, Properties and ENV now have their own
-  lexers. Keys get a separate color (sky blue; light cyan in 16-color
+  lexers.
+- New SQL and Dockerfile lexers. SQL: keywords, types, functions, quoted
+  identifiers, parameters and `/* */` comments across lines. Dockerfile:
+  instructions, flags, `KEY=value`, references and `RUN … \`
+  continuations.
+- Config files: nginx-style `;` / `{}`, Apache `<Section>` tags, and a
+  `.config` starting with `<` (XML) or `{` (JSON5). Docker Compose:
+  `${VAR:-default}` interpolation and `- NAME=value` environment items. Keys get a separate color (sky blue; light cyan in 16-color
   terminals). Values are colored by type: strings green; numbers, dates and
   booleans amber. Section and table headers, anchors, tags, references,
   entities and comments are marked too. Multi-line constructs keep their

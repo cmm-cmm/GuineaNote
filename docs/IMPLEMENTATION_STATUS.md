@@ -20,6 +20,11 @@
   `MarkupValue`), `Cdata`, YAML `BlockScalar(column)` and properties
   `Continuation`. TOML `"""` strings reuse `TripleString`. JSON literals
   are `Constant`.
+- New `guinea-syntax/src/sql.rs` (owner follow-up): SQL (keywords, types,
+  functions, identifiers, parameters, `/* */` across lines) and Dockerfile
+  (instructions, flags, `KEY=value`, references, `\` continuations). Config:
+  nginx `;` / `{}`, Apache tags, `.config` starting with `<` → XML or `{` →
+  JSON5. Compose: `${VAR}` interpolation and `- NAME=value` items.
 - Theme: new `key` color (RGB 130,196,236; 256-color 117; ANSI LightCyan).
 - Review: the formatted views keep lexer state across lines. The JSON tree,
   XML structure/tree and config field lists use the key and value colors.

@@ -1,5 +1,6 @@
 //! Dedicated lexers for raw data formats: TOML, YAML, the INI family (INI,
-//! config files, Java properties, dotenv) and markup (XML, HTML).
+//! config files, Java properties, dotenv) and markup (XML, HTML). SQL and
+//! Dockerfile live in `sql.rs` and are dispatched from here.
 //!
 //! Their aim is to tell keys and values apart reliably. Keys, including dotted
 //! and quoted ones, become [`TokenKind::Key`]. Values are typed: strings, numbers
@@ -24,6 +25,8 @@ pub(crate) fn handles(language: Language) -> bool {
             | Language::Env
             | Language::Xml
             | Language::Html
+            | Language::Sql
+            | Language::Dockerfile
     )
 }
 
@@ -31,17 +34,23 @@ pub(crate) fn handles(language: Language) -> bool {
 pub(crate) fn tracked(language: Language) -> bool {
     matches!(
         language,
-        Language::Toml | Language::Yaml | Language::Properties | Language::Xml | Language::Html
+        Language::Toml
+            | Language::Yaml
+            | Language::Properties
+            | Language::Xml
+            | Language::Html
+            | Language::Sql
+            | Language::Dockerfile
     )
 }
 
 /// Span collector; without a vector it only tracks state (end-state scans).
-struct Out {
+pub(crate) struct Out {
     spans: Option<Vec<HighlightSpan>>,
 }
 
 impl Out {
-    fn push(&mut self, chars: Range<usize>, kind: TokenKind) {
+    pub(crate) fn push(&mut self, chars: Range<usize>, kind: TokenKind) {
         let Some(spans) = self.spans.as_mut() else {
             return;
         };
@@ -82,16 +91,18 @@ fn run(language: Language, chars: &[char], state: LineState, out: &mut Out) -> L
         Language::Toml => toml(chars, state, out),
         Language::Yaml => yaml(chars, state, out),
         Language::Xml | Language::Html => markup(chars, state, out),
+        Language::Sql => crate::sql::sql(chars, state, out),
+        Language::Dockerfile => crate::sql::dockerfile(chars, state, out),
         _ => config(language, chars, state, out),
     }
 }
 
 /// Blanks, including a stray CR/LF so CRLF lines lex like LF lines.
-fn is_ws(c: char) -> bool {
+pub(crate) fn is_ws(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\r' | '\n')
 }
 
-fn skip_ws(chars: &[char], mut i: usize) -> usize {
+pub(crate) fn skip_ws(chars: &[char], mut i: usize) -> usize {
     while chars.get(i).copied().is_some_and(is_ws) {
         i += 1;
     }
@@ -105,7 +116,7 @@ fn trim_end(chars: &[char], start: usize, mut end: usize) -> usize {
     end
 }
 
-fn starts_with(chars: &[char], at: usize, needle: &str) -> bool {
+pub(crate) fn starts_with(chars: &[char], at: usize, needle: &str) -> bool {
     (at..)
         .zip(needle.chars())
         .all(|(i, n)| chars.get(i) == Some(&n))
@@ -117,7 +128,12 @@ fn find(chars: &[char], from: usize, needle: &str) -> Option<usize> {
 
 /// Index just past the closing `quote`, honouring backslash escapes when
 /// `escapes` is set. `None` when the string does not close on this line.
-fn close_quote(chars: &[char], from: usize, quote: char, escapes: bool) -> Option<usize> {
+pub(crate) fn close_quote(
+    chars: &[char],
+    from: usize,
+    quote: char,
+    escapes: bool,
+) -> Option<usize> {
     let mut i = from;
     while i < chars.len() {
         if escapes && chars[i] == '\\' {
@@ -132,7 +148,7 @@ fn close_quote(chars: &[char], from: usize, quote: char, escapes: bool) -> Optio
 }
 
 /// A string body with backslash escapes marked separately.
-fn string_body(chars: &[char], range: Range<usize>, escapes: bool, out: &mut Out) {
+pub(crate) fn string_body(chars: &[char], range: Range<usize>, escapes: bool, out: &mut Out) {
     if !escapes {
         out.push(range, TokenKind::String);
         return;
@@ -165,12 +181,12 @@ fn string_body(chars: &[char], range: Range<usize>, escapes: bool, out: &mut Out
     out.push(start..range.end, TokenKind::String);
 }
 
-fn word(chars: &[char], range: Range<usize>) -> String {
+pub(crate) fn word(chars: &[char], range: Range<usize>) -> String {
     chars[range].iter().collect()
 }
 
 /// A decimal/hex/octal/binary number, optionally signed, with `_` separators.
-fn is_number(text: &str) -> bool {
+pub(crate) fn is_number(text: &str) -> bool {
     let body = text.strip_prefix(['+', '-']).unwrap_or(text);
     if body.is_empty() {
         return false;
@@ -273,6 +289,20 @@ fn config(language: Language, chars: &[char], state: LineState, out: &mut Out) -
     if comment {
         out.push(i..chars.len(), TokenKind::Comment);
         return LineState::Normal;
+    }
+    if language == Language::Config {
+        // Apache-style `<Section …>` lines and nginx-style braces.
+        if first == '<' {
+            let _ = markup_text(chars, i, out);
+            return LineState::Normal;
+        }
+        while i < chars.len() && matches!(chars[i], '{' | '}' | ';') {
+            out.push(i..i + 1, TokenKind::Punctuation);
+            i = skip_ws(chars, i + 1);
+        }
+        if i >= chars.len() {
+            return LineState::Normal;
+        }
     }
     if first == '['
         && !properties
@@ -386,7 +416,14 @@ fn value_text(language: Language, chars: &[char], range: Range<usize>, out: &mut
     if let Some(at) = comment {
         end = at;
     }
-    let value_end = trim_end(chars, start, end);
+    let full_end = trim_end(chars, start, end);
+    // nginx-style `value;` and `name {`: the terminators are punctuation.
+    let mut value_end = full_end;
+    if language == Language::Config {
+        while value_end > start && matches!(chars[value_end - 1], ';' | '{' | '}') {
+            value_end = trim_end(chars, start, value_end - 1);
+        }
+    }
     let text = word(chars, start..value_end);
     let kind = scalar_kind(&text);
     if kind == TokenKind::String {
@@ -394,13 +431,18 @@ fn value_text(language: Language, chars: &[char], range: Range<usize>, out: &mut
     } else {
         out.push(start..value_end, kind);
     }
+    for (j, &c) in chars.iter().enumerate().take(full_end).skip(value_end) {
+        if !is_ws(c) {
+            out.push(j..j + 1, TokenKind::Punctuation);
+        }
+    }
     if let Some(at) = comment {
         out.push(at..range.end, TokenKind::Comment);
     }
 }
 
 /// String text with `${NAME}` and `$NAME` references marked as attributes.
-fn references(chars: &[char], range: Range<usize>, out: &mut Out) {
+pub(crate) fn references(chars: &[char], range: Range<usize>, out: &mut Out) {
     let mut start = range.start;
     let mut i = range.start;
     while i < range.end {
@@ -704,6 +746,24 @@ fn yaml(chars: &[char], state: LineState, out: &mut Out) -> LineState {
     if i >= chars.len() {
         return LineState::Normal;
     }
+    // `- NAME=value` list items (Compose `environment:`, build args).
+    if i > indent && chars[indent] == '-' {
+        let mut end = i;
+        while end < chars.len() && (chars[end] == '_' || chars[end].is_ascii_alphanumeric()) {
+            end += 1;
+        }
+        if end > i && chars[i] != '-' && !chars[i].is_ascii_digit() && chars.get(end) == Some(&'=')
+        {
+            out.push(i..end, TokenKind::Key);
+            out.push(end..end + 1, TokenKind::Punctuation);
+            let close = comment_start(chars, end + 1).unwrap_or(chars.len());
+            references(chars, end + 1..trim_end(chars, end + 1, close), out);
+            if close < chars.len() {
+                out.push(close..chars.len(), TokenKind::Comment);
+            }
+            return LineState::Normal;
+        }
+    }
     if let Some((key, colon)) = yaml_key(chars, i) {
         out.push(key, TokenKind::Key);
         out.push(colon..colon + 1, TokenKind::Punctuation);
@@ -822,7 +882,12 @@ fn yaml_value(chars: &[char], mut i: usize, parent: usize, out: &mut Out) -> Lin
                 yaml_single(chars, i + 1)
             }
             .unwrap_or(chars.len());
-            string_body(chars, i..end, c == '"', out);
+            // `${VAR}` interpolation (Compose) inside double quotes.
+            if c == '"' && chars[i..end].contains(&'$') {
+                references(chars, i..end, out);
+            } else {
+                string_body(chars, i..end, c == '"', out);
+            }
             if let Some(at) = comment_start(chars, end) {
                 out.push(at..chars.len(), TokenKind::Comment);
             }
@@ -832,7 +897,11 @@ fn yaml_value(chars: &[char], mut i: usize, parent: usize, out: &mut Out) -> Lin
             let end = comment_start(chars, i).unwrap_or(chars.len());
             let value_end = trim_end(chars, i, end);
             let kind = scalar_kind(&word(chars, i..value_end));
-            out.push(i..value_end, kind);
+            if kind == TokenKind::String {
+                references(chars, i..value_end, out);
+            } else {
+                out.push(i..value_end, kind);
+            }
             if end < chars.len() {
                 out.push(end..chars.len(), TokenKind::Comment);
             }
@@ -1359,6 +1428,52 @@ mod tests {
     }
 
     #[test]
+    fn compose_interpolation_and_environment_items() {
+        let y = Language::Yaml;
+        assert!(has(
+            y,
+            "image: \"nginx:${TAG:-1.27}\"",
+            "${TAG:-1.27}",
+            Attribute
+        ));
+        assert!(has(y, "image: \"nginx:${TAG:-1.27}\"", "\"nginx:", String));
+        assert!(has(y, "image: nginx:$TAG", "$TAG", Attribute));
+        assert!(has(y, "  - API_URL=http://api:3000 # c", "API_URL", Key));
+        assert!(has(
+            y,
+            "  - API_URL=http://api:3000 # c",
+            "http://api:3000",
+            String
+        ));
+        assert!(has(y, "  - API_URL=http://api:3000 # c", "# c", Comment));
+        // Only after a sequence dash, and not for options or numbers.
+        assert!(has(y, "API_URL=x", "API_URL=x", String));
+        assert!(has(y, "- --flag=x", "--flag=x", String));
+        assert!(has(y, "- \"8080:80\"", "\"8080:80\"", String));
+    }
+
+    #[test]
+    fn config_braces_terminators_and_sections() {
+        let c = Language::Config;
+        assert_eq!(
+            tokens(c, "    listen 80;", LineState::Normal),
+            [
+                ("listen".into(), Key),
+                ("80".into(), Number),
+                (";".into(), Punctuation),
+            ]
+        );
+        assert!(has(c, "location / {", "/", String));
+        assert!(has(c, "location / {", "{", Punctuation));
+        assert!(has(c, "  }", "}", Punctuation));
+        assert!(has(c, "server_name a.vn b.vn;", "a.vn b.vn", String));
+        assert!(has(c, "<VirtualHost *:80>", "VirtualHost", Keyword));
+        assert!(has(c, "</VirtualHost>", "</", Punctuation));
+        // INI files keep `;` comments and literal values.
+        assert!(has(Language::Ini, "a = b;c", "b;c", String));
+    }
+
+    #[test]
     fn ini_family_sections_keys_and_values() {
         assert_eq!(
             tokens(Language::Ini, "[server] ; main", LineState::Normal),
@@ -1514,6 +1629,7 @@ mod tests {
             LineState::MarkupValue('\''),
             LineState::MarkupComment,
             LineState::Cdata,
+            LineState::BlockComment,
         ];
         let languages = [
             Language::Toml,
@@ -1524,6 +1640,8 @@ mod tests {
             Language::Env,
             Language::Xml,
             Language::Html,
+            Language::Sql,
+            Language::Dockerfile,
         ];
         let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
         for _ in 0..4000 {

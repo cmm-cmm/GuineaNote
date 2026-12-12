@@ -28,8 +28,8 @@ precedence, and `--language vi` / `--language en` overrides both.
 
 ## Key/value colors
 
-TOML, YAML, XML/HTML, INI, Config, Properties and ENV have their own lexers,
-used by the editor and by the review's formatted views. Keys are a separate
+TOML, YAML, XML/HTML, INI, Config, Properties, ENV, SQL and Dockerfile have
+their own lexers, used by the editor and by the review. Keys are a separate
 color (sky blue; light cyan in 16-color terminals). Values are colored by
 type: strings green, numbers, dates and booleans/null amber, comments muted
 italic.
@@ -50,6 +50,21 @@ italic.
   `!` comments, inline comments after a space, `${VAR}` / `$VAR` references,
   `export` in ENV files and properties continuation lines. INI and config
   quoted values are literal, so `"C:\new"` shows no escape.
+- **Config files:** `key value;` directives with `;`, `{` and `}` as
+  punctuation (nginx), `<Section>` lines as tags (Apache), `Key value` (SSH).
+  A `.config` file starting with `<` is XML (web.config); one starting with
+  `{` is JSON5/JSONC (`.eslintrc`, `.babelrc`).
+- **Docker Compose:** `compose.yaml` and `docker-compose*.yml` are YAML.
+  `${VAR}` / `${VAR:-default}` / `$VAR` interpolation is marked in values, and
+  `- NAME=value` list items (environment, build args) show a key and a value.
+- **Dockerfile:** instructions, `AS` stage names, `--flag=value` options,
+  `KEY=value` pairs (ENV, ARG, LABEL), references, exec-form arrays, parser
+  directives (`# syntax=`) and `RUN … \` continuation lines.
+- **SQL:** case-insensitive keywords, data types, functions (`COUNT(`),
+  `NULL` / `TRUE` / `FALSE`, strings with `''` and `N'…'` / `E'…'`, quoted
+  identifiers (`"…"`, `` `…` ``, `[…]`) and qualified column names,
+  parameters (`:name`, `@var`, `$1`, `?`), operators, `--` / `#` comments and
+  `/* … */` comments across lines.
 
 JSON keeps its keys in the key color, and `true`, `false` and `null` are
 colored as values. The review uses the same colors in the JSON tree, the XML

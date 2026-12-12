@@ -8,7 +8,10 @@ string. That shows the multi-line lexer state reached the bottom. Typing at the
 end is timed. A small TOML file opens in split view and its formatted review
 uses the key colour. An invalid line typed into it shows the error view
 ("Line N, column M" and ▶), and Undo restores the formatted view. An XML file
-shows tag, attribute-key and attribute-value colours.
+shows tag, attribute-key and attribute-value colours. SQL (block comment
+across lines, keywords, functions, strings), a Compose file (interpolation,
+`- KEY=value`), nginx.conf and a Dockerfile (references, a continued
+`RUN`) show their colours.
 
 Every key's visible feedback is timed from key to fresh screen and fails above
 50 ms; the end-of-file colour scan and review refreshes are reported as
@@ -27,7 +30,7 @@ F8 = "\x1b[19~"
 CTRL_HOME, CTRL_END = "\x1b[1;5H", "\x1b[1;5F"
 LIMIT_MS = 50
 # Theme colours as pyte reports truecolor cells.
-KEY, WARM, ACCENT, KEYWORD = "82c4ec", "dbad5b", "86d38a", "bad68a"
+KEY, WARM, ACCENT, KEYWORD, MUTED, SECONDARY = "82c4ec", "dbad5b", "86d38a", "bad68a", "bbb6a5", "bdd9b3"
 RESULTS = []
 COMPLETIONS = []
 
@@ -213,12 +216,85 @@ def xml_colours(root):
         raise
 
 
+def small_file(root, name, text, checks, locale="en"):
+    """Open a small file and check `(label, needle, colour, offset)` cells."""
+    path = root / name
+    original = text.encode()
+    path.write_bytes(original)
+    ui = Session([str(BINARY), "--language", locale, str(path)], colors=True, preferences_path=root / "prefs.toml")
+    try:
+        ui.resize(30, 120)
+        last = text.rstrip("\n").splitlines()[-1].strip()[:20]
+        wait_for(ui, f"open {name}", lambda s: last in s and "Opening" not in s and "Đang mở" not in s, timeout=30)
+        for label, needle, expected, offset in checks:
+            expect_colour(ui, f"{name}: {label}", needle, expected, offset=offset)
+        discard_and_quit(ui)
+        assert path.read_bytes() == original, f"{name} changed"
+    except BaseException:
+        ui.close()
+        raise
+
+
+def config_and_sql(root):
+    small_file(root, "schema.sql", (
+        "/* Báo cáo\n"
+        "   SELECT inside a comment */\n"
+        "SELECT u.id, COUNT(*) AS n FROM users u\n"
+        "WHERE u.name LIKE 'Nguy%' AND u.flag IS NULL; -- note\n"
+    ), [
+        ("block comment line", "SELECT inside", MUTED, 0),
+        ("keyword", "SELECT u.id", KEYWORD, 0),
+        ("function", "COUNT(", SECONDARY, 0),
+        ("string", "'Nguy%'", ACCENT, 0),
+        ("null", "NULL;", WARM, 0),
+        ("line comment", "-- note", MUTED, 0),
+    ])
+    small_file(root, "compose.yaml", (
+        "services:\n"
+        "  web:\n"
+        "    image: \"nginx:${NGINX_TAG:-1.27}\"\n"
+        "    environment:\n"
+        "      - API_URL=http://api:3000\n"
+        "    ports: [\"8080:80\"]\n"
+    ), [
+        ("service key", "web:", KEY, 0),
+        ("interpolation", "${NGINX_TAG", KEYWORD, 0),
+        ("environment item key", "API_URL", KEY, 0),
+        ("environment item value", "http://api", ACCENT, 0),
+    ])
+    small_file(root, "nginx.conf", (
+        "worker_processes auto;\n"
+        "http {\n"
+        "    server {\n"
+        "        listen 80;\n"
+        "        location / { proxy_pass http://127.0.0.1:3000; }\n"
+        "    }\n"
+        "}\n"
+    ), [
+        ("directive", "listen", KEY, 0),
+        ("number", "listen 80", WARM, 7),
+        ("terminator", "80;", MUTED, 2),
+    ], locale="vi")
+    small_file(root, "Dockerfile", (
+        "FROM rust:1.98 AS build\n"
+        "ENV APP_HOME=/app PATH=\"/usr/bin:${PATH}\"\n"
+        "RUN apt-get update \\\n"
+        "    && apt-get install -y curl\n"
+    ), [
+        ("instruction", "FROM", KEYWORD, 0),
+        ("env key", "APP_HOME", KEY, 0),
+        ("reference", "${PATH}", KEYWORD, 0),
+        ("continued operator", "&& apt", WARM, 0),
+    ])
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="guinea-data-formats-") as temp:
         root = Path(temp)
         large_yaml(root)
         toml_review(root)
         xml_colours(root)
+        config_and_sql(root)
     values = sorted(ms for _, ms in RESULTS)
     p95 = values[min(len(values) - 1, int(len(values) * 0.95))]
     print(f"{len(values)} keys: p50 {statistics.median(values):.1f} ms · p95 {p95:.1f} ms · max {values[-1]:.1f} ms")

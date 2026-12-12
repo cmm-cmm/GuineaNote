@@ -35,6 +35,12 @@ text:
   restores the formatted view.
 - An XML file shows tag, attribute-key, attribute-value and entity colors,
   including a value that continues on the next line.
+- Small files are checked for their colors:
+  - `schema.sql`: a block comment across lines, keyword, function, string,
+    `NULL`, line comment;
+  - `compose.yaml`: key, `${VAR}`, `- NAME=value`;
+  - `nginx.conf`: directive, number, `;`;
+  - `Dockerfile`: instruction, ENV key, reference, a continued `RUN`.
 
 Every key's feedback must stay under 50 ms, and the files must be unchanged.
 Linux container, 12/12, two runs after the 6 ms state-scan cap:
