@@ -2706,9 +2706,11 @@ mod tests {
     #[test]
     fn find_in_files_lists_results_by_file_and_enter_opens_the_match() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir(dir.path().join("sub")).unwrap();
-        let a_txt = dir.path().join("a.txt");
-        let b_txt = dir.path().join("sub").join("b.txt");
+        // Canonical, as documents are (Windows temp paths may be 8.3 short).
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        std::fs::create_dir(root.join("sub")).unwrap();
+        let a_txt = root.join("a.txt");
+        let b_txt = root.join("sub").join("b.txt");
         std::fs::write(&a_txt, "alpha\nneedle một\n").unwrap();
         std::fs::write(&b_txt, "needle two\n").unwrap();
         let mut a = App::new(vec![b_txt.clone()], false, Config::default());
@@ -2724,7 +2726,7 @@ mod tests {
         };
         assert_eq!(
             form.fields[1],
-            crate::paths::text(&dir.path().join("sub")),
+            crate::paths::text(&root.join("sub")),
             "active file's folder"
         );
         a.handle(Event::Paste("needle".into()));
@@ -2737,7 +2739,7 @@ mod tests {
             matches!(&a.modal, Some(Modal::FindFiles(f)) if f.error.as_deref() == Some("Folder not found"))
         );
         a.handle(keym(KeyCode::Char('u'), KeyModifiers::CONTROL));
-        a.handle(Event::Paste(crate::paths::text(dir.path())));
+        a.handle(Event::Paste(crate::paths::text(&root)));
         a.handle(key(KeyCode::Enter));
         assert!(a.modal.is_none());
         finish_find(&mut a);
