@@ -242,6 +242,9 @@ impl Locale {
                 "Hàng đợi phím đã đầy; phím gõ thêm bị bỏ qua cho tới khi xử lý nền hoàn tất"
             }
             "Cancelled; the document is unchanged" => "Đã hủy; tài liệu không đổi",
+            "Saving unsaved tabs, then quitting; Esc cancels" => {
+                "Đang lưu các thẻ chưa lưu rồi thoát; Esc để hủy"
+            }
             "Quits when the save completes; Esc cancels" => "Sẽ thoát khi lưu xong; Esc để hủy",
             "Closes the tab when the save completes; Esc cancels" => {
                 "Sẽ đóng tab khi lưu xong; Esc để hủy"

@@ -176,9 +176,17 @@ find-next temporarily block edits while allowing status feedback and resize;
 saving allows continued editing and preserves later edits as dirty. The search
 panel allows query changes during scans, cancelling/coalescing stale work, and
 can close during replacement preparation before changes are applied.
-Closing or quitting dirty tabs and every reload shows explicit decision buttons.
-Keep working is initially selected; Enter activates the current choice,
-Tab/Left/Right switches choices, Y confirms and N/Esc cancels. Save-as only creates a new path;
+Closing or quitting dirty tabs and every reload shows explicit decision buttons,
+each with its key. Closing a dirty tab offers **Save** (focused; Save as… for
+an untitled tab, which closes once saved), **Don't save** and **Cancel**.
+Quitting offers **Save all & quit** (each unsaved file tab is saved in turn;
+offered only when none is untitled), **Discard & quit** and **Cancel**, and
+names the unsaved tabs. Reload and large-file opens offer the action and
+**Cancel**, with Cancel focused. Enter or Space activates the focused button,
+Tab/Left/Right moves the focus, S saves, Y or D performs the action (discard,
+reload, open) and N/Esc cancels. A failed save keeps every tab open and says
+why. The dialog is sized to its text and laid out from the buttons up, so
+text never runs under them at any size down to 30×9. Save-as only creates a new path;
 an existing unrelated destination is never overwritten. External modifications
 require reload (with confirmation), a different save path, or cancel.
 

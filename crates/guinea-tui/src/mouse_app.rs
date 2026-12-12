@@ -326,9 +326,14 @@ impl App {
         {
             match action {
                 action if action.starts_with("search-") => self.search_action(action),
-                "confirm-accept" => {
+                id @ ("confirm-accept" | "confirm-save") => {
                     if let Some(Modal::Confirm { action, .. }) = self.modal.take() {
-                        self.confirm(action);
+                        let choice = if id == "confirm-save" {
+                            Choice::Save
+                        } else {
+                            Choice::Accept
+                        };
+                        self.confirm_choice(action, choice);
                     }
                 }
                 "input-submit" => {

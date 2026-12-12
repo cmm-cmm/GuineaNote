@@ -54,7 +54,7 @@ def main():
             action(ui, "history:details-close", "\x1b", lambda s: "FILE DETAILS · F9" not in s)
             after = editor.memory_info().rss
             ui.send("\x11")
-            ui.wait("Discard ALL")
+            ui.wait("Save changes before quitting")
             ui.send("y")
             ui.wait("TERM_STATE_OK")
             ui.wait("CHILD_EXIT=0")

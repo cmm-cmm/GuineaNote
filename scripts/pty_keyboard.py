@@ -174,15 +174,19 @@ def main():
             ui.send("\x14draft")
             ui.wait("MODIFIED")
             ui.send("\x17")
-            ui.wait("Discard unsaved changes")
+            ui.wait("If you don't save")
+            # Alt+Right/F12 must not move the focus: Enter still chooses Save,
+            # which for this untitled tab opens Save As.
             ui.send("\x1b[1;3C\x1b[24~\r")
-            ui.wait_until(lambda rows: "UNSAVED CHANGES / CONFIRM" not in "\n".join(rows))
-            ui.wait("Tabs 3/3")  # Alt+Right/F12 must not select Discard.
+            ui.wait("Save to NEW path")
+            ui.send("\x1b")
+            ui.wait_until(lambda rows: "UNSAVED CHANGES" not in "\n".join(rows))
+            ui.wait("Tabs 3/3")
             ui.send("\x17")
-            ui.wait("Discard unsaved changes")
+            ui.wait("If you don't save")
             ui.send("\t\r")
             ui.wait("Tabs 2/2")
-            completed.append("Dirty close keeps Cancel as default; tab shortcuts cannot select Discard; Tab+Enter explicitly discards")
+            completed.append("Dirty close focuses Save; tab shortcuts cannot move the focus; Tab+Enter (Don't save) explicitly discards")
 
             ui.send("\x1b[21~")
             ui.wait("SETTINGS")

@@ -47,7 +47,7 @@ def main():
                 memory=editor.memory_info()
                 sessions.append({'fixture':name,'bytes':path.stat().st_size,'open_feedback_ms':opened,
                                  'rss_at_open':rss[0],'max_sampled_rss':max(rss),'os_peak_working_set':getattr(memory,'peak_wset',None)})
-                ui.send('\x11');ui.wait('Discard ALL');ui.send('y');ui.wait('TERM_STATE_OK');ui.wait('CHILD_EXIT=0')
+                ui.send('\x11');ui.wait('Save changes before quitting');ui.send('y');ui.wait('TERM_STATE_OK');ui.wait('CHILD_EXIT=0')
                 assert path.read_bytes()==original.encode()
             finally:
                 (out/(name+'.log')).write_bytes(ui.output);ui.close()

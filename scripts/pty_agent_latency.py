@@ -86,7 +86,7 @@ def main():
             assert data(cli(root, {"op": "read_document", "document": document, "limit": 16}, session))["text"].startswith('[0,0'), "Human changed the locked source"
             settle(ui)
             ui.send("\x11")
-            ui.wait("UNSAVED CHANGES")
+            ui.wait("Save changes before quitting")
             ui.send("y")
             ui.wait("TERM_STATE_OK")
             ui.wait("CHILD_EXIT=0")

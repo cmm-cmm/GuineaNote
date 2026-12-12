@@ -178,6 +178,9 @@ impl Tab {
 pub enum InputKind {
     Open,
     SaveAs,
+    /// Save As chosen in the unsaved-changes dialog of an untitled tab: the
+    /// tab (document id) closes once the save succeeds.
+    SaveAsThenClose(u64),
     Command,
     GoToLine,
 }
@@ -186,7 +189,7 @@ impl InputKind {
     pub fn label(&self) -> &str {
         match self {
             Self::Open => "File path to open",
-            Self::SaveAs => "Save to NEW path",
+            Self::SaveAs | Self::SaveAsThenClose(_) => "Save to NEW path",
             Self::Command => "Command (F1 lists commands)",
             Self::GoToLine => "Go to line[:column] (1-based)",
         }
@@ -198,8 +201,21 @@ impl InputKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AfterSave {
     Quit,
+    /// "Save all & quit": save the next unsaved file tab, then repeat; quit
+    /// once nothing is unsaved.
+    SaveAllQuit,
     /// Tab key: document id and whether it is a review tab.
     Close(u64, bool),
+}
+
+/// A button of the confirmation dialog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    /// Save (or Save As / Save all), then perform the action.
+    Save,
+    /// Perform the action: discard, reload or open.
+    Accept,
+    Cancel,
 }
 
 #[derive(Debug, Clone)]
@@ -226,7 +242,9 @@ pub enum Modal {
     Confirm {
         action: Action,
         message: String,
-        selected: bool,
+        /// Index into `choices` of the focused button.
+        selected: usize,
+        choices: Vec<Choice>,
     },
     Help,
     /// F10: language and word wrap; nothing changes before Apply.
@@ -877,11 +895,9 @@ impl App {
                         session.deferred(&path);
                     }
                     self.session_file_done(&path, None);
-                    self.modal = Some(Modal::Confirm {
-                        selected: false,
-                        action: Action::OpenLarge { path, replace },
-                        message: self.config.language.render(Msg::LargeFile { size, limit }),
-                    });
+                    let message = self.config.language.render(Msg::LargeFile { size, limit });
+                    self.modal =
+                        Some(self.confirm_modal(Action::OpenLarge { path, replace }, message));
                 }
             }
             Err(error) => {
@@ -1491,6 +1507,87 @@ impl App {
         }
     }
 
+    /// The confirmation dialog for `action`. Closing or quitting with unsaved
+    /// changes offers Save first (focused, as in Notepad++); "Save all" only
+    /// when every unsaved file tab has a path. Other actions focus Cancel.
+    pub(crate) fn confirm_modal(&self, action: Action, message: String) -> Modal {
+        let unsaved = |tab: &Tab| tab.review_source.is_none() && tab.document.is_dirty();
+        let can_save = match &action {
+            Action::Close | Action::CloseTab(_) => {
+                let index = match action {
+                    Action::CloseTab(index) => index,
+                    _ => self.active,
+                };
+                self.tabs
+                    .get(index)
+                    .is_some_and(|tab| !tab.document.readonly && tab.ai_action.is_none())
+            }
+            Action::Quit => self.tabs.iter().filter(|t| unsaved(t)).all(|tab| {
+                tab.document.path.is_some() && !tab.document.readonly && tab.ai_action.is_none()
+            }),
+            Action::Reload | Action::OpenLarge { .. } => false,
+        };
+        let choices = if can_save {
+            vec![Choice::Save, Choice::Accept, Choice::Cancel]
+        } else {
+            vec![Choice::Accept, Choice::Cancel]
+        };
+        let selected = if can_save { 0 } else { choices.len() - 1 };
+        Modal::Confirm {
+            action,
+            message,
+            selected,
+            choices,
+        }
+    }
+
+    /// A confirmation dialog button was chosen.
+    pub(crate) fn confirm_choice(&mut self, action: Action, choice: Choice) {
+        match choice {
+            Choice::Cancel => self.message = "Cancelled".into(),
+            Choice::Accept => self.confirm(action),
+            Choice::Save => match action {
+                Action::Close | Action::CloseTab(_) => {
+                    if let Action::CloseTab(index) = action
+                        && index < self.tabs.len()
+                    {
+                        self.active = index;
+                    }
+                    let id = self.document().id;
+                    match self.document().path.clone() {
+                        Some(path) => {
+                            self.start_save(path);
+                            if self.saving {
+                                self.queue_after_save(AfterSave::Close(id, false));
+                            }
+                        }
+                        None => self.prompt(InputKind::SaveAsThenClose(id)),
+                    }
+                }
+                Action::Quit => self.save_all_then_quit(),
+                Action::Reload | Action::OpenLarge { .. } => self.confirm(action),
+            },
+        }
+    }
+
+    /// Save the next unsaved file tab and come back here when it is saved;
+    /// quit (with the usual checks) once none is left.
+    fn save_all_then_quit(&mut self) {
+        let next = self.tabs.iter().position(|tab| {
+            tab.review_source.is_none() && tab.document.is_dirty() && tab.document.path.is_some()
+        });
+        let Some(index) = next else {
+            self.command("quit");
+            return;
+        };
+        self.active = index;
+        let path = self.document().path.clone().expect("checked above");
+        self.start_save(path);
+        if self.saving {
+            self.queue_after_save(AfterSave::SaveAllQuit);
+        }
+    }
+
     fn request_quit(&mut self) {
         if self.preferences.busy() {
             self.quit_after_settings = true;
@@ -1506,6 +1603,7 @@ impl App {
         self.after_save = Some(action);
         self.message = match action {
             AfterSave::Quit => "Quits when the save completes; Esc cancels",
+            AfterSave::SaveAllQuit => "Saving unsaved tabs, then quitting; Esc cancels",
             AfterSave::Close(..) => "Closes the tab when the save completes; Esc cancels",
         }
         .into();
@@ -1519,7 +1617,7 @@ impl App {
             return;
         };
         if !saved {
-            let quit = action == AfterSave::Quit;
+            let quit = matches!(action, AfterSave::Quit | AfterSave::SaveAllQuit);
             self.message = self.config.language.render(Msg::AfterSaveCancelled {
                 error: &self.message,
                 quit,
@@ -1528,6 +1626,7 @@ impl App {
         }
         match action {
             AfterSave::Quit => self.command("quit"),
+            AfterSave::SaveAllQuit => self.save_all_then_quit(),
             AfterSave::Close(id, review) => {
                 if let Some(index) = self
                     .tabs
@@ -1568,15 +1667,7 @@ impl App {
         } else if self.busy() {
             self.message = "Background operation in progress; retry when complete".into();
         } else if self.tabs[index].review_source.is_none() && self.tabs[index].document.is_dirty() {
-            self.modal = Some(Modal::Confirm {
-                selected: false,
-                action: Action::CloseTab(index),
-                message: format!(
-                    "{}\n{}",
-                    self.tabs[index].title(self.config.language),
-                    self.config.language.tr("Discard unsaved changes in this tab? Y discard / N cancel (Ctrl+S saves after cancel)")
-                ),
-            });
+            self.modal = Some(self.confirm_modal(Action::CloseTab(index), String::new()));
         } else {
             self.close_at(index);
         }
@@ -2908,6 +2999,106 @@ mod tests {
         ));
         a.handle(key(KeyCode::Char('n')));
         assert_eq!(a.document().text(), "");
+    }
+
+    #[test]
+    fn unsaved_changes_dialog_saves_then_closes_or_quits() {
+        let dir = tempfile::tempdir().unwrap();
+        let one = dir.path().join("một.txt");
+        let two = dir.path().join("two.txt");
+        std::fs::write(&one, "1\r\n").unwrap();
+        std::fs::write(&two, "2\n").unwrap();
+        let mut a = App::new(vec![one.clone(), two.clone()], false, Config::default());
+        drain_jobs(&mut a);
+        // Close a file tab: Save is focused, Enter saves and then closes.
+        a.handle(Event::Paste("é".into()));
+        a.command("close");
+        let Some(Modal::Confirm {
+            selected, choices, ..
+        }) = &a.modal
+        else {
+            panic!("confirm expected")
+        };
+        assert_eq!(choices, &[Choice::Save, Choice::Accept, Choice::Cancel]);
+        assert_eq!(*selected, 0);
+        a.handle(key(KeyCode::Enter));
+        drain_jobs(&mut a);
+        assert_eq!(std::fs::read_to_string(&two).unwrap(), "é2\n");
+        assert_eq!(a.tabs.len(), 1, "closed once saved");
+        // An untitled tab: S opens Save As; the tab closes after that save.
+        a.command("new");
+        a.handle(Event::Paste("mới".into()));
+        a.command("close");
+        a.handle(key(KeyCode::Char('s')));
+        assert!(matches!(
+            a.modal,
+            Some(Modal::Input {
+                kind: InputKind::SaveAsThenClose(_),
+                ..
+            })
+        ));
+        let three = dir.path().join("three.txt");
+        a.handle(Event::Paste(three.to_string_lossy().into_owned()));
+        a.handle(key(KeyCode::Enter));
+        drain_jobs(&mut a);
+        assert_eq!(std::fs::read_to_string(&three).unwrap(), "mới");
+        assert_eq!(a.tabs.len(), 1);
+        // Cancelling that Save As keeps the tab, and a later Save As does
+        // not close it.
+        a.command("new");
+        a.handle(Event::Paste("x".into()));
+        a.command("close");
+        a.handle(key(KeyCode::Char('s')));
+        a.handle(key(KeyCode::Esc));
+        let four = dir.path().join("four.txt");
+        a.submit(InputKind::SaveAs, four.to_string_lossy().into_owned());
+        drain_jobs(&mut a);
+        assert_eq!(a.tabs.len(), 2);
+        // D discards without saving.
+        a.handle(Event::Paste("y".into()));
+        a.command("close");
+        a.handle(key(KeyCode::Char('d')));
+        assert_eq!(a.tabs.len(), 1);
+        assert_eq!(std::fs::read_to_string(&four).unwrap(), "x");
+        // Quit: Save all writes every unsaved file tab, then quits.
+        a.handle(Event::Paste("A".into()));
+        a.submit(InputKind::Open, three.to_string_lossy().into_owned());
+        drain_jobs(&mut a);
+        a.handle(Event::Paste("B".into()));
+        a.command("quit");
+        a.handle(key(KeyCode::Enter));
+        drain_jobs(&mut a);
+        assert!(a.exit);
+        assert_eq!(std::fs::read_to_string(&one).unwrap(), "A1\r\n");
+        assert_eq!(std::fs::read_to_string(&three).unwrap(), "Bmới");
+    }
+
+    #[test]
+    fn quit_with_an_untitled_tab_offers_no_save_all_and_focuses_cancel() {
+        let mut a = app();
+        a.handle(Event::Paste("draft".into()));
+        a.command("quit");
+        let Some(Modal::Confirm {
+            selected, choices, ..
+        }) = &a.modal
+        else {
+            panic!("confirm expected")
+        };
+        assert_eq!(choices, &[Choice::Accept, Choice::Cancel]);
+        assert_eq!(*selected, 1);
+        a.handle(key(KeyCode::Char('s')));
+        assert!(a.modal.is_some(), "S does nothing without Save");
+        a.handle(key(KeyCode::Tab));
+        a.handle(key(KeyCode::Tab));
+        a.handle(key(KeyCode::Enter));
+        assert!(
+            !a.exit && a.modal.is_none(),
+            "Cancel again after a full cycle"
+        );
+        a.command("quit");
+        a.handle(key(KeyCode::Left));
+        a.handle(key(KeyCode::Enter));
+        assert!(a.exit);
     }
 
     #[test]

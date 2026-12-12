@@ -115,7 +115,7 @@ def main():
                     action(ui,'search-close:'+label,'\x1b',lambda s:'FIND / REPLACE' not in s)
                     # Query persists; clear it next time through the panel's Ctrl+U.
                     ui.send('\x06\x15');ui.wait('› │');ui.send('\x1b');ui.read(.01)
-                ui.send('\x11');ui.wait('Discard ALL');ui.send('y');ui.wait('TERM_STATE_OK');ui.wait('CHILD_EXIT=0')
+                ui.send('\x11');ui.wait('Save changes before quitting');ui.send('y');ui.wait('TERM_STATE_OK');ui.wait('CHILD_EXIT=0')
             finally:
                 (out/(label+'.log')).write_bytes(ui.output);ui.close()
             if trace.exists():

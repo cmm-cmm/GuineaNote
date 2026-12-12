@@ -188,7 +188,7 @@ def main():
             source.write_bytes(committed)
             settle(ui)
             ui.command("reload")
-            ui.wait("Reload from disk")
+            ui.wait("unsaved edits and Undo history")
             ui.send("y")
             ui.wait("Reloaded")
 

@@ -129,8 +129,13 @@ Chọn file (Ctrl+O):
 **Ctrl+R** chuyển giữa thư mục và 20 file mở/lưu gần đây (F2 `open-recent` mở
 thẳng danh sách này); file không còn tồn tại hiện mờ với dấu ×, **Delete** bỏ
 mục đang chọn khỏi danh sách. Xem
-trước: mũi tên/Page/Home/End cuộn, Esc về nguồn. Xác nhận mặc định **Tiếp
-tục/Keep working**; Tab/←→ chọn, Enter chạy, Y xác nhận bỏ, N/Esc hủy.
+trước: mũi tên/Page/Home/End cuộn, Esc về nguồn.
+
+Hộp xác nhận: đóng thẻ chưa lưu có **Lưu** (được chọn sẵn; thẻ chưa đặt tên là
+**Lưu thành…** rồi tự đóng sau khi lưu), **Không lưu**, **Hủy**; thoát có **Lưu
+hết & thoát** (chỉ khi mọi thẻ chưa lưu đều đã có tên file), **Bỏ & thoát**,
+**Hủy**; tải lại và mở file lớn chọn sẵn **Hủy**. Tab/←→ chọn, Enter/Space thực
+hiện, **S** lưu, **Y** hoặc **D** thực hiện (bỏ, tải lại, mở), **N**/Esc hủy.
 
 ## Khi terminal giữ phím
 

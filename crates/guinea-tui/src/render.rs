@@ -805,10 +805,7 @@ mod tests {
             ));
             assert!(matches!(
                 app.modal,
-                Some(crate::app::Modal::Confirm {
-                    selected: false,
-                    ..
-                })
+                Some(crate::app::Modal::Confirm { selected: 0, .. })
             ));
             terminal.draw(|f| draw(f, &mut app)).unwrap();
             let accept = app
@@ -842,10 +839,8 @@ mod tests {
                     accept.y + 1,
                 ));
             } else {
-                app.handle(Event::Key(KeyEvent::new(
-                    KeyCode::Enter,
-                    KeyModifiers::NONE,
-                )));
+                // Save is focused (Enter would save); Esc keeps the tab.
+                app.handle(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
             }
             assert!(app.modal.is_none());
             assert_eq!(app.document().id, active);

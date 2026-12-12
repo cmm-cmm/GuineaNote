@@ -6,6 +6,13 @@ released.
 
 ## Unreleased
 
+### Changed
+- Unsaved-changes dialogs offer Save first, as Notepad++ does. Closing a
+  tab offers Save (focused; Save as… for an untitled tab, which then closes),
+  Don't save and Cancel. Quitting offers Save all & quit, Discard & quit and
+  Cancel. Each button shows its key (S, D/Y, Esc). Dialogs are sized to
+  their text, and text no longer runs under the buttons in small windows.
+
 ### Removed
 - Page Map, including its Settings option and Alt+P shortcut. Older config
   files with `page_map` still load.
