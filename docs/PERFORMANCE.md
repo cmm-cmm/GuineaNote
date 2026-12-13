@@ -12,6 +12,44 @@ timings. This corrects the measurement predicate; it is not an editor speedup.
 The [ASCII pause checkpoint](performance/ASCII_LAYOUT_PAUSE.md) retains earlier
 results, failed samples and RAM trade-offs. Historical measurements remain intact.
 
+## Themes, review and file open, 2026-12-13 (round 4)
+
+Instructions counted by Callgrind, `dev` at `f5ce574` against this change
+(review: inclusive `render_content` for 4 MiB input at width 100; open:
+`Document::from_text` on 8 MiB of Rust):
+
+| Case | Before | After |
+| --- | --- | --- |
+| Review, Markdown | 1.037 G | 0.652 G (−37%) |
+| Review, JSON | 1.103 G | 0.890 G (−19%) |
+| Review, CSV | 0.530 G | 0.528 G (same) |
+| Open, LF | 133.2 M | 106.1 M (−20%) |
+| Open, CRLF | 137.4 M | 119.7 M (−13%) |
+
+Job times, Linux x86_64 (cloud VM), release build, median of four
+interleaved runs of `work_profile` (5 runs each, p50 ms). Search and compare
+code did not change; their rows show this machine's noise (±5–10%):
+
+| Job | Before | After |
+| --- | --- | --- |
+| Review, 4 MiB Markdown | 103.4 | 84.4 (−18%) |
+| Review, 4 MiB JSON | 148.8 | 132.7 (−11%) |
+| Review, 4 MiB CSV | 30.8 | 29.8 (same) |
+| Open 8 MiB, LF | 15.2 | 13.0 (−15%) |
+| Open 8 MiB, CRLF | 15.1 | 15.6 (same) |
+
+The review writer takes runs of printable ASCII a row at a time instead of
+one grapheme at a time, and a code line without tabs pushes its tokens
+straight to the writer instead of building a styled line first; tests
+compare both with the old paths (3,000 random texts with combining marks,
+emoji, CJK, control characters and the display budget nearly spent). Word
+counts for ASCII and precomposed Latin text (Vietnamese included) follow
+the letter, digit and in-word punctuation rules of UAX #29 directly; other
+scalars still use `unicode_words`, and a test checks every character in
+those ranges in context plus 20,000 random strings. Line-ending counts use
+one vectorised pass per byte value. The theme setting itself adds no work
+per frame: the palette is a copy of 13 colors.
+
 ## Display, review, search and tab compare, 2026-12-13
 
 Instructions counted by Callgrind in `workspace_render::draw` for 30 samples

@@ -72,6 +72,7 @@ impl App {
             Modal::Settings {
                 mut selected,
                 mut wrap,
+                mut theme,
                 mut focus,
             } => {
                 let mut open = true;
@@ -81,19 +82,24 @@ impl App {
                         self.message = "Cancelled".into();
                     }
                     // Up/Down (or Tab) choose an option, Left/Right or Space
-                    // change it; Enter applies both at once.
-                    KeyCode::Up | KeyCode::Down | KeyCode::BackTab | KeyCode::Tab => {
-                        focus = 1 - focus;
-                    }
-                    KeyCode::Left | KeyCode::Right | KeyCode::Char(' ') => match focus {
+                    // change it; Enter applies them all at once.
+                    KeyCode::Down | KeyCode::Tab => focus = (focus + 1) % 3,
+                    KeyCode::Up | KeyCode::BackTab => focus = (focus + 2) % 3,
+                    KeyCode::Left => match focus {
                         0 => selected = selected.toggle(),
-                        _ => wrap = !wrap,
+                        1 => wrap = !wrap,
+                        _ => theme = theme.previous(),
+                    },
+                    KeyCode::Right | KeyCode::Char(' ') => match focus {
+                        0 => selected = selected.toggle(),
+                        1 => wrap = !wrap,
+                        _ => theme = theme.next(),
                     },
                     KeyCode::Char('v' | 'V') => (selected, focus) = (Locale::Vi, 0),
                     KeyCode::Char('e' | 'E') => (selected, focus) = (Locale::En, 0),
                     KeyCode::Enter => {
                         open = false;
-                        self.apply_settings(selected, wrap);
+                        self.apply_settings(selected, wrap, theme);
                     }
                     _ => {}
                 }
@@ -101,6 +107,7 @@ impl App {
                     self.modal = Some(Modal::Settings {
                         selected,
                         wrap,
+                        theme,
                         focus,
                     });
                 }

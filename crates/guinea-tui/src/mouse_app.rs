@@ -395,23 +395,47 @@ impl App {
                     self.modal = None;
                     self.message = "Cancelled".into();
                 }
-                "settings-vi" | "settings-en" | "settings-wrap" => {
+                "settings-vi"
+                | "settings-en"
+                | "settings-wrap"
+                | "settings-theme"
+                | "settings-theme-navy"
+                | "settings-theme-graphite"
+                | "settings-theme-light"
+                | "settings-theme-contrast" => {
                     if let Some(Modal::Settings {
                         selected,
                         wrap,
+                        theme,
                         focus,
                     }) = &mut self.modal
                     {
                         match action {
                             "settings-vi" => (*selected, *focus) = (Locale::Vi, 0),
                             "settings-en" => (*selected, *focus) = (Locale::En, 0),
-                            _ => (*wrap, *focus) = (!*wrap, 1),
+                            "settings-wrap" => (*wrap, *focus) = (!*wrap, 1),
+                            // The compact dialog has one button that cycles.
+                            "settings-theme" => (*theme, *focus) = (theme.next(), 2),
+                            name => {
+                                if let Some(chosen) = crate::theme::ThemeName::ALL
+                                    .into_iter()
+                                    .find(|t| name.strip_prefix("settings-theme-") == Some(t.key()))
+                                {
+                                    (*theme, *focus) = (chosen, 2);
+                                }
+                            }
                         }
                     }
                 }
                 "settings-apply" => {
-                    if let Some(Modal::Settings { selected, wrap, .. }) = self.modal.take() {
-                        self.apply_settings(selected, wrap);
+                    if let Some(Modal::Settings {
+                        selected,
+                        wrap,
+                        theme,
+                        ..
+                    }) = self.modal.take()
+                    {
+                        self.apply_settings(selected, wrap, theme);
                     }
                 }
                 "review-split" => {

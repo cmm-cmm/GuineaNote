@@ -159,8 +159,11 @@ pub fn clusters(text: &str) -> impl Iterator<Item = (usize, &str)> {
 /// crate's ASCII path, and only pieces with other scalars are segmented with
 /// the full Unicode tables.
 pub fn word_count(text: &str) -> usize {
+    if let Some(words) = latin_words(text) {
+        return words;
+    }
     let bytes = text.as_bytes();
-    let count = |piece: &str| piece.unicode_words().count();
+    let count = |piece: &str| latin_words(piece).unwrap_or_else(|| piece.unicode_words().count());
     let (mut total, mut run, mut piece) = (0, 0, 0);
     let mut run_ascii = true;
     let mut piece_ascii = true;
@@ -184,6 +187,94 @@ pub fn word_count(text: &str) -> usize {
         run = piece;
     }
     total + count(&text[run..])
+}
+
+/// Word-break class of a scalar for [`latin_words`]; `None` for scalars
+/// whose UAX #29 rules need the full tables.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WordClass {
+    Letter,
+    Digit,
+    /// `_`, which joins letters, digits and itself.
+    Join,
+    /// Joins two letters (`:`, `·`).
+    MidLetter,
+    /// Joins two digits (`,`, `;`).
+    MidNum,
+    /// Joins two letters or two digits (`.`, `'`).
+    MidBoth,
+    /// A digit-like symbol (`²`, `½`): never joins, but is a word itself.
+    Lone,
+    Other,
+}
+
+fn word_class(ch: char) -> Option<WordClass> {
+    use WordClass::*;
+    Some(match ch {
+        'a'..='z' | 'A'..='Z' => Letter,
+        '0'..='9' => Digit,
+        '_' => Join,
+        ':' => MidLetter,
+        ',' | ';' => MidNum,
+        '.' | '\'' => MidBoth,
+        '\0'..='\x7f' => Other,
+        '\u{b7}' => MidLetter,
+        '\u{aa}' | '\u{b5}' | '\u{ba}' => Letter,
+        '\u{b2}' | '\u{b3}' | '\u{b9}' | '\u{bc}'..='\u{be}' => Lone,
+        // The cedilla is ignored inside words like a combining mark.
+        '\u{b8}' => return None,
+        '\u{d7}' | '\u{f7}' => Other,
+        '\u{c0}'..='\u{24f}' | '\u{1e00}'..='\u{1eff}' => Letter,
+        '\u{a0}'..='\u{ac}' | '\u{ae}'..='\u{bf}' | '\u{2500}'..='\u{259f}' => Other,
+        _ => return None,
+    })
+}
+
+/// `text.unicode_words().count()` for ASCII and precomposed Latin text
+/// (Vietnamese included), which only needs the letter, digit and
+/// in-word punctuation rules of UAX #29; `None` if any other scalar occurs.
+fn latin_words(text: &str) -> Option<usize> {
+    use WordClass::*;
+    let mut words = 0;
+    // The current segment of word characters: its last class, whether it
+    // holds a letter or digit, and a pending in-word punctuation mark.
+    let mut segment: Option<(WordClass, bool)> = None;
+    let mut mid: Option<WordClass> = None;
+    for ch in text.chars() {
+        let class = word_class(ch)?;
+        match class {
+            Letter | Digit | Join => {
+                let joins = segment.is_some_and(|(last, _)| match mid {
+                    None => true,
+                    Some(mark) => matches!(
+                        (last, class, mark),
+                        (Letter, Letter, MidLetter | MidBoth) | (Digit, Digit, MidNum | MidBoth)
+                    ),
+                });
+                let alnum = class != Join;
+                segment = Some(match segment {
+                    Some((_, seen)) if joins => (class, seen || alnum),
+                    _ => {
+                        words += usize::from(segment.is_some_and(|(_, seen)| seen));
+                        (class, alnum)
+                    }
+                });
+                mid = None;
+            }
+            MidLetter | MidNum | MidBoth
+                if mid.is_none() && segment.is_some_and(|(last, _)| last != Join) =>
+            {
+                mid = Some(class);
+            }
+            _ => {
+                words += usize::from(segment.is_some_and(|(_, seen)| seen));
+                words += usize::from(class == Lone);
+                segment = None;
+                mid = None;
+            }
+        }
+    }
+    Some(words + usize::from(segment.is_some_and(|(_, seen)| seen)))
 }
 
 /// Safe printable representation; control characters cannot inject terminal
@@ -215,6 +306,51 @@ pub fn cell_column(text: &str, idx: CharIndex, tab_width: usize) -> Result<CellC
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn latin_word_counts_match_unicode_words() {
+        let mut domain: Vec<char> = ('\0'..='\x7f').collect();
+        domain.extend(('\u{a0}'..='\u{24f}').filter(|&ch| ch != '\u{ad}'));
+        domain.extend('\u{1e00}'..='\u{1eff}');
+        domain.extend('\u{2500}'..='\u{259f}');
+        let reps = [
+            'a', 'Z', '\u{1ec7}', '\u{e9}', '0', '7', '_', ':', ',', ';', '.', '\'', ' ', '\n',
+            '\r', '-', '"', '\u{b7}', '\u{d7}', '\u{a0}', '\u{2500}',
+        ];
+        let check = |text: &str| {
+            let words = text.unicode_words().count();
+            let expected = (!text.contains('\u{b8}')).then_some(words);
+            assert_eq!(latin_words(text), expected, "{text:?}");
+            assert_eq!(word_count(text), words, "{text:?}");
+        };
+        for &c in &domain {
+            for &x in &reps {
+                for &y in &reps {
+                    check(&format!("{x}{c}{y}"));
+                    check(&format!("{x}{x}{c}{y}{y}"));
+                }
+            }
+        }
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        for _ in 0..20_000 {
+            let text: String = (0..(seed % 24))
+                .map(|_| {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 7;
+                    seed ^= seed << 17;
+                    if seed.is_multiple_of(3) {
+                        domain[(seed / 3 % domain.len() as u64) as usize]
+                    } else {
+                        reps[(seed / 3 % reps.len() as u64) as usize]
+                    }
+                })
+                .collect();
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            check(&text);
+        }
+        assert_eq!(latin_words("emoji \u{1f600}"), None);
+        assert_eq!(word_count("Xin chào 👋 thế giới, 1,000.5 can't"), 6);
+    }
 
     #[test]
     fn coordinates_are_distinct_and_checked() {

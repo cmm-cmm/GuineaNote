@@ -136,6 +136,8 @@ struct Key {
     width: usize,
     language: Language,
     locale: Locale,
+    /// Rendered text carries colours, so a new palette renders again.
+    theme: Theme,
     json_lines: bool,
     data_view: DataView,
     table: TableOptions,
@@ -185,6 +187,8 @@ impl Rendered {
 
 #[derive(Default)]
 pub struct Review {
+    /// The palette of the last poll; part of the render key.
+    theme: Theme,
     pub mode: ViewMode,
     pub data_view: DataView,
     pub top: usize,
@@ -242,6 +246,7 @@ impl Review {
             },
             language,
             locale,
+            theme: self.theme,
             json_lines: json_lines(document),
             data_view: self.data_view,
             table: self.table,
@@ -494,8 +499,9 @@ impl Review {
             .saturating_add_signed(delta)
             .min(total.saturating_sub(height));
     }
-    pub fn poll(&mut self, document: &Document, basic: bool, locale: Locale) -> bool {
+    pub fn poll(&mut self, document: &Document, theme: Theme, locale: Locale) -> bool {
         let mut redraw = false;
+        self.theme = theme;
         if self.mode != ViewMode::Source {
             redraw |= self.poll_order();
         }
@@ -573,7 +579,7 @@ impl Review {
                         key.language,
                         path.as_deref(),
                         key.width,
-                        Theme::new(basic),
+                        theme,
                         locale,
                         key.table,
                         key.data_view,
@@ -587,7 +593,7 @@ impl Review {
                             key.language,
                             &error,
                             key.width,
-                            Theme::new(basic),
+                            theme,
                             locale,
                         ),
                         true,
@@ -670,6 +676,79 @@ impl Writer {
         }
     }
     fn push(&mut self, text: &str, style: Style) {
+        let mut rest = text;
+        while !rest.is_empty() {
+            // Printable ASCII is one cell per byte and its own grapheme, so a
+            // run of it is taken a row at a time instead of byte by byte.
+            let mut ascii = rest
+                .bytes()
+                .position(|b| !(b' '..=b'~').contains(&b))
+                .unwrap_or(rest.len());
+            // A combining mark or joiner after the run belongs to its last
+            // character, which then goes with it through segmentation.
+            if ascii > 0
+                && rest[ascii..]
+                    .chars()
+                    .next()
+                    .is_some_and(|ch| !ch.is_ascii() && !guinea_core::coordinates::standalone(ch))
+            {
+                ascii -= 1;
+            }
+            if ascii > 0 {
+                if !self.push_ascii(&rest[..ascii], style) {
+                    return;
+                }
+                rest = &rest[ascii..];
+                continue;
+            }
+            // One grapheme (or CRLF) of anything else.
+            let end = guinea_core::coordinates::clusters(rest)
+                .nth(1)
+                .map_or(rest.len(), |(at, _)| at);
+            self.push_clusters(&rest[..end], style);
+            if self.full() {
+                return;
+            }
+            rest = &rest[end..];
+        }
+    }
+    /// Pushes printable ASCII exactly as `push_clusters` would, one row at a
+    /// time; returns false once the display budget is spent.
+    fn push_ascii(&mut self, mut run: &str, style: Style) -> bool {
+        let cost = 1 + std::mem::size_of::<Span>();
+        while !run.is_empty() {
+            if self.full() {
+                return false;
+            }
+            if self.cell >= self.width {
+                // The next character wraps: the slow path keeps the order of
+                // budget checks around the new row.
+                self.push_clusters(&run[..1], style);
+                run = &run[1..];
+                continue;
+            }
+            let room = (self.width - self.cell).min(run.len());
+            let fits = (MAX_RENDER_BYTES - 1 - self.allocated) / cost;
+            let take = room.min(fits);
+            if take > 0 {
+                self.allocated += take * cost;
+                if let Some(last) = self.spans.last_mut().filter(|span| span.style == style) {
+                    last.content.to_mut().push_str(&run[..take]);
+                } else {
+                    self.spans.push(Span::styled(run[..take].to_owned(), style));
+                }
+                self.cell += take;
+                run = &run[take..];
+            }
+            if take < room {
+                // The next character would spend the budget.
+                self.allocated += cost;
+                return false;
+            }
+        }
+        true
+    }
+    fn push_clusters(&mut self, text: &str, style: Style) {
         for (_, g) in guinea_core::coordinates::clusters(text) {
             if self.full() {
                 return;
@@ -768,7 +847,32 @@ fn code_line(
         .map_or(raw.len(), |(byte, _)| byte);
     let prefix = &raw[..end];
     let (highlights, next) = BasicSyntax.highlight_line_from(language, prefix, 0, state);
-    {
+    if !prefix.contains('\t') {
+        // Push each token's text with its colour: the writer maps graphemes
+        // to cells itself, so building a styled line first only copied it.
+        let plain = Style::default().fg(theme.text);
+        let mut chars = prefix.char_indices();
+        let (mut byte, mut scalar) = (0, 0);
+        for span in &highlights.spans {
+            for (to_scalar, style) in [
+                (span.chars.start, plain),
+                (span.chars.end, crate::render::token_style(span.kind, theme)),
+            ] {
+                if to_scalar > scalar {
+                    for _ in scalar..to_scalar {
+                        chars.next();
+                    }
+                    scalar = to_scalar;
+                    let to = chars.offset();
+                    writer.push(&prefix[byte..to], style);
+                    byte = to;
+                }
+            }
+        }
+        writer.push(&prefix[byte..], plain);
+        writer.push(&raw[end..], plain);
+        writer.newline();
+    } else {
         let line = styled_line(
             prefix,
             0,
@@ -1001,6 +1105,158 @@ fn cell(text: &str, width: usize) -> String {
 mod tests {
     use super::*;
     use guinea_core::TextBuffer;
+
+    /// The ASCII fast path must leave the writer exactly as pushing one
+    /// grapheme at a time does, including at wraps and the display budget.
+    #[test]
+    fn writer_fast_paths_match_grapheme_pushes() {
+        const PIECES: &[&str] = &[
+            "a",
+            "Hello",
+            " ",
+            "~",
+            "e\u{301}",
+            "n\u{303}x",
+            "a\u{200d}b",
+            "\u{1f469}\u{200d}\u{1f4bb}",
+            "\u{4e2d}\u{6587}",
+            "Vi\u{1ec7}t",
+            "\t",
+            "\u{7}",
+            "\n",
+            "\r\n",
+            "\r",
+            "x\u{94d}",
+            "\u{1f1fb}\u{1f1f3}",
+            "\u{a9}",
+            "1234567890",
+            "k\u{fe0f}",
+            "\u{e01}\u{e33}",
+        ];
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let snapshot = |w: &Writer| {
+            let show = |spans: &[Span]| {
+                spans
+                    .iter()
+                    .map(|s| (s.content.to_string(), s.style))
+                    .collect::<Vec<_>>()
+            };
+            (
+                w.lines.iter().map(|l| show(&l.spans)).collect::<Vec<_>>(),
+                show(&w.spans),
+                w.cell,
+                w.allocated,
+            )
+        };
+        let styles = [
+            Style::default(),
+            Style::default().fg(ratatui::style::Color::Red),
+        ];
+        for case in 0..3000 {
+            let width = 1 + (next() % 20) as usize;
+            let mut fast = Writer::new(width, Locale::En);
+            let mut slow = Writer::new(width, Locale::En);
+            // Some cases start just under the budget so it runs out mid-text.
+            if case % 3 == 0 {
+                let start = MAX_RENDER_BYTES - (next() % 400) as usize;
+                fast.allocated = start;
+                slow.allocated = start;
+            }
+            for _ in 0..(1 + next() % 12) {
+                let text: String = (0..(1 + next() % 6))
+                    .map(|_| PIECES[(next() % PIECES.len() as u64) as usize])
+                    .collect();
+                let style = styles[(next() % 2) as usize];
+                fast.push(&text, style);
+                slow.push_clusters(&text, style);
+                assert_eq!(
+                    snapshot(&fast),
+                    snapshot(&slow),
+                    "width {width}, text {text:?}"
+                );
+            }
+        }
+    }
+
+    /// Without tabs, code lines skip building a styled line but must show
+    /// the same text in the same colours.
+    #[test]
+    fn code_lines_without_tabs_match_styled_lines() {
+        let theme = Theme::new(false);
+        let samples = [
+            (
+                Language::Rust,
+                "fn main() {\n    let s = \"chào thế giới\"; // ghi chú\n    let n = 0x1f_u8 as usize + 3;\n    /* khối\n còn tiếp */ println!(\"{s} {n}\");\n}\n",
+            ),
+            (
+                Language::Json,
+                "{\"tên\": \"Min\", \"số\": [1, 2.5e3, -4], \"ok\": true, \"không\": null}\n",
+            ),
+            (
+                Language::Python,
+                "def f(x):\n    \"\"\"chuỗi\n    nhiều dòng\"\"\"\n    return x * 2  # nhân đôi\n",
+            ),
+            (
+                Language::Yaml,
+                "khóa: giá trị\nlist:\n  - a\n  - \"b\"\nblock: |\n  dòng một\n  dòng hai\n",
+            ),
+            (Language::Markdown, "# Tiêu đề\n\n- mục **đậm** và `mã`\n"),
+            (
+                Language::Html,
+                "<div class=\"a\">Xin chào <!-- chú thích\n còn --> <b>đậm</b></div>\n",
+            ),
+        ];
+        for width in [3, 8, 17, 40, 200] {
+            for (language, text) in samples {
+                let mut fast = Writer::new(width, Locale::En);
+                code(&mut fast, text, language, theme);
+                let mut slow = Writer::new(width, Locale::En);
+                let mut state = LineState::Normal;
+                for raw in text.lines() {
+                    let (highlights, next) =
+                        BasicSyntax.highlight_line_from(language, raw, 0, state);
+                    let line = styled_line(
+                        raw,
+                        0,
+                        0..0,
+                        0,
+                        usize::MAX / 2,
+                        4,
+                        crate::render::LinePaint {
+                            cell_start: 0,
+                            theme,
+                            highlights: &highlights.spans,
+                            marks: &[],
+                            tint: None,
+                        },
+                    );
+                    for span in line.spans {
+                        slow.push(&span.content, span.style);
+                    }
+                    slow.newline();
+                    state = next;
+                }
+                let flat = |w: &Writer| {
+                    w.lines
+                        .iter()
+                        .map(|l| {
+                            l.spans
+                                .iter()
+                                .map(|s| (s.content.to_string(), s.style))
+                                .collect::<Vec<_>>()
+                        })
+                        .collect::<Vec<_>>()
+                };
+                assert_eq!(flat(&fast), flat(&slow), "{language:?} at width {width}");
+            }
+        }
+    }
     #[test]
     fn markdown_review_resolves_relative_images_again_after_save_as() {
         let dir = tempfile::tempdir().unwrap();
@@ -1023,7 +1279,7 @@ mod tests {
         let mut settle = |doc: &Document| {
             let deadline = Instant::now() + Duration::from_secs(5);
             while review.needs_poll(doc, Locale::En) {
-                review.poll(doc, false, Locale::En);
+                review.poll(doc, Theme::new(false), Locale::En);
                 assert!(Instant::now() < deadline, "review did not finish");
                 thread::sleep(Duration::from_millis(2));
             }
@@ -1085,6 +1341,44 @@ mod tests {
         }
     }
     #[test]
+    fn a_new_theme_renders_the_review_again_in_its_colours() {
+        use crate::theme::ThemeName;
+        let mut d = Document::from_text("# Title\n\nSome *text*.\n");
+        d.path = Some("notes.md".into());
+        let mut review = Review {
+            mode: ViewMode::Split,
+            width: 60,
+            ..Review::default()
+        };
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let navy = Theme::new(false);
+        review.poll(&d, navy, Locale::En);
+        while review.needs_poll(&d, Locale::En) {
+            review.poll(&d, navy, Locale::En);
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(2));
+        }
+        let light = Theme::of(ThemeName::Light, false);
+        review.poll(&d, light, Locale::En);
+        while review.needs_poll(&d, Locale::En) {
+            review.poll(&d, light, Locale::En);
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(review.cached.as_ref().unwrap().key.theme, light);
+        let colours: Vec<_> = review
+            .lines()
+            .iter()
+            .flat_map(|l| l.spans.iter().filter_map(|s| s.style.fg))
+            .collect();
+        assert!(
+            colours.contains(&light.accent),
+            "heading uses the light accent"
+        );
+        assert!(!colours.contains(&navy.accent));
+    }
+
+    #[test]
     fn stale_results_locale_and_resize_never_replace_source() {
         let mut d = Document::from_text("{\"old\": 1}");
         d.path = Some("data.json".into());
@@ -1093,13 +1387,13 @@ mod tests {
             width: 60,
             ..Review::default()
         };
-        review.poll(&d, false, Locale::En);
+        review.poll(&d, Theme::new(false), Locale::En);
         d.replace_range(0..d.buffer().len_chars(), "{\"latest\": 42}")
             .unwrap();
         review.width = 33;
         let deadline = Instant::now() + Duration::from_secs(5);
         while review.needs_poll(&d, Locale::Vi) {
-            review.poll(&d, false, Locale::Vi);
+            review.poll(&d, Theme::new(false), Locale::Vi);
             assert!(Instant::now() < deadline);
             thread::sleep(Duration::from_millis(2));
         }
@@ -1129,7 +1423,7 @@ mod tests {
                 width: 60,
                 ..Review::default()
             };
-            review.poll(&d, false, Locale::En);
+            review.poll(&d, Theme::new(false), Locale::En);
             review.suspend();
             assert!(!review.busy());
             reviews.push(review);
@@ -1141,7 +1435,7 @@ mod tests {
         };
         let deadline = Instant::now() + Duration::from_secs(5);
         while !active.ready() {
-            active.poll(&d, false, Locale::En);
+            active.poll(&d, Theme::new(false), Locale::En);
             assert!(
                 Instant::now() < deadline,
                 "inactive results held all permits"

@@ -2,11 +2,14 @@
 use super::*;
 
 impl App {
-    /// Remember word wrap for the next run (`view.toml`).
-    fn save_view(&mut self) {
+    /// Remember word wrap and a non-default theme for the next run
+    /// (`view.toml`).
+    pub(super) fn save_view(&mut self) {
         self.preferences
             .request_view(crate::preferences::ViewPrefs {
                 wrap: Some(self.config.wrap),
+                theme: (self.config.theme != crate::theme::ThemeName::Navy)
+                    .then_some(self.config.theme),
             });
     }
 
@@ -585,6 +588,7 @@ mod tests {
             Some(Modal::Settings {
                 selected: Locale::Vi,
                 wrap: true,
+                theme: crate::theme::ThemeName::Navy,
                 focus: 0,
             })
         ));
@@ -648,6 +652,151 @@ mod tests {
                 app.handle(click(apply));
                 assert!(app.config.wrap, "{size:?}");
                 assert!(app.modal.is_none());
+                // The theme option is clickable at every size: a chip per
+                // palette when they fit, else one button that cycles.
+                app.command("settings");
+                draw(&mut app, &mut terminal);
+                let actions = app.hits.modal_actions.clone();
+                let target = actions
+                    .iter()
+                    .find(|(_, a)| *a == "settings-theme-light" || *a == "settings-theme")
+                    .unwrap_or_else(|| panic!("{size:?}: no theme option"))
+                    .to_owned();
+                assert!(target.0.right() <= size.0 && target.0.bottom() <= size.1);
+                for (i, (a, x)) in actions.iter().enumerate() {
+                    for (b, y) in &actions[i + 1..] {
+                        assert!(a.intersection(*b).is_empty(), "{size:?}: {x} overlaps {y}");
+                    }
+                }
+                app.handle(click(target.0));
+                let expected = if target.1 == "settings-theme" {
+                    crate::theme::ThemeName::Graphite
+                } else {
+                    crate::theme::ThemeName::Light
+                };
+                assert!(
+                    matches!(app.modal, Some(Modal::Settings { theme, focus: 2, .. }) if theme == expected),
+                    "{size:?}"
+                );
+                app.handle(key(KeyCode::Esc, KeyModifiers::NONE));
+                assert_eq!(app.config.theme, crate::theme::ThemeName::Navy, "{size:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn settings_theme_previews_until_apply_and_is_remembered() {
+        use crate::theme::{Theme, ThemeName};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.toml");
+        let mut app = app_with("fn main() {}\n", Config::default());
+        app.preferences.path = Some(path.clone());
+        let mut terminal = Terminal::new(TestBackend::new(110, 32)).unwrap();
+        app.handle(key(KeyCode::F(10), KeyModifiers::NONE));
+        app.handle(key(KeyCode::Down, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Down, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Right, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Right, KeyModifiers::NONE));
+        // The screen behind the dialog already uses the light palette.
+        let light = Theme::of(ThemeName::Light, app.config.basic_colors);
+        assert_eq!(app.theme(), light);
+        draw(&mut app, &mut terminal);
+        let corner = &terminal.backend().buffer()[(0, 31)];
+        assert_eq!(corner.bg, light.canvas, "status row painted in the preview");
+        // Esc puts everything back.
+        app.handle(key(KeyCode::Esc, KeyModifiers::NONE));
+        assert_eq!(app.config.theme, ThemeName::Navy);
+        assert_eq!(
+            app.theme(),
+            Theme::of(ThemeName::Navy, app.config.basic_colors)
+        );
+        // Left from Navy wraps round to High contrast; Enter applies it.
+        app.handle(key(KeyCode::F(10), KeyModifiers::NONE));
+        app.handle(key(KeyCode::Up, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Left, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(app.config.theme, ThemeName::Contrast);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while app.preferences.busy() {
+            app.poll_jobs();
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let view = std::fs::read_to_string(crate::preferences::view_path(&path)).unwrap();
+        assert_eq!(view, "wrap = false\ntheme = \"contrast\"\n");
+        // Back to the default palette: view.toml no longer names one.
+        app.handle(key(KeyCode::F(10), KeyModifiers::NONE));
+        app.handle(key(KeyCode::Up, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Right, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(app.config.theme, ThemeName::Navy);
+        while app.preferences.busy() {
+            app.poll_jobs();
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let view = std::fs::read_to_string(crate::preferences::view_path(&path)).unwrap();
+        assert_eq!(view, "wrap = false\n");
+    }
+
+    #[test]
+    fn every_theme_draws_the_workspace_and_dialogs_at_every_size() {
+        use crate::theme::{Theme, ThemeName};
+        for name in ThemeName::ALL {
+            for basic in [false, true] {
+                for size in [(30, 9), (80, 24), (148, 42)] {
+                    let mut app = app_with(
+                        "# Title\nfn main() { let x = 1; } // note\n",
+                        Config {
+                            theme: name,
+                            basic_colors: basic,
+                            ..Config::default()
+                        },
+                    );
+                    let mut terminal = Terminal::new(TestBackend::new(size.0, size.1)).unwrap();
+                    draw(&mut app, &mut terminal);
+                    let palette = Theme::of(name, basic);
+                    let buffer = terminal.backend().buffer();
+                    let canvas = buffer
+                        .content
+                        .iter()
+                        .filter(|c| c.bg == palette.canvas)
+                        .count();
+                    assert!(
+                        canvas > 0,
+                        "{name:?} {basic} {size:?}: canvas colour unused"
+                    );
+                    let foreign = buffer
+                        .content
+                        .iter()
+                        .flat_map(|c| [c.fg, c.bg])
+                        .filter(|color| {
+                            !matches!(color, ratatui::style::Color::Reset)
+                                && ![
+                                    palette.canvas,
+                                    palette.panel,
+                                    palette.raised,
+                                    palette.line,
+                                    palette.text,
+                                    palette.muted,
+                                    palette.faint,
+                                    palette.accent,
+                                    palette.secondary,
+                                    palette.warm,
+                                    palette.keyword,
+                                    palette.key,
+                                    palette.danger,
+                                ]
+                                .contains(color)
+                        })
+                        .count();
+                    assert_eq!(
+                        foreign, 0,
+                        "{name:?} {basic} {size:?}: colour outside the palette"
+                    );
+                    app.command("settings");
+                    draw(&mut app, &mut terminal);
+                }
             }
         }
     }

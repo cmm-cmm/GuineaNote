@@ -1291,8 +1291,13 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
         Some(Modal::Settings {
             selected,
             wrap,
+            theme: chosen_theme,
             focus,
         }) => {
+            let theme_label = |name: crate::theme::ThemeName| {
+                let (en, vi) = name.label();
+                tr(locale, en, vi)
+            };
             let body = surface(
                 frame,
                 area,
@@ -1310,7 +1315,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 }
             };
             let marker = |index: u8| if *focus == index { "›" } else { " " };
-            if body.height < 19 {
+            if body.height < 20 {
                 // Compact: one button per row above Apply/Cancel; the label
                 // row is dropped first when the dialog is very short.
                 let mut items = Vec::new();
@@ -1351,6 +1356,16 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                         ),
                         *wrap,
                         "settings-wrap",
+                    )),
+                    Some((
+                        format!(
+                            "{} {}: {}",
+                            marker(2),
+                            tr(locale, "Theme", "Giao diện"),
+                            theme_label(*chosen_theme)
+                        ),
+                        false,
+                        "settings-theme",
                     )),
                 ]);
                 let rows = body.height.saturating_sub(1);
@@ -1476,6 +1491,65 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 },
             );
             hits.modal_actions.push((rect, "settings-wrap"));
+            // Theme: one chip per palette; the screen behind the dialog
+            // already shows the chosen one.
+            let rect = row(body, 16, 1);
+            let focused = *focus == 2;
+            text(
+                frame,
+                Rect::new(body.x, rect.y, 1, 1),
+                Line::from(marker(2)),
+                bold(theme.accent),
+            );
+            let label = format!("{}  ", tr(locale, "Theme", "Giao diện"));
+            let label_width = Line::from(label.as_str()).width() as u16;
+            text(
+                frame,
+                Rect::new(rect.x, rect.y, label_width.min(rect.width), 1),
+                Line::from(label.clone()),
+                bold(if focused { theme.accent } else { theme.text }),
+            );
+            let chips: Vec<(crate::theme::ThemeName, String, u16)> = crate::theme::ThemeName::ALL
+                .into_iter()
+                .map(|name| {
+                    let text = format!(" {} ", theme_label(name));
+                    let width = Line::from(text.as_str()).width() as u16;
+                    (name, text, width)
+                })
+                .collect();
+            let needed = label_width + chips.iter().map(|(_, _, w)| w + 1).sum::<u16>();
+            if needed <= rect.width {
+                let mut x = rect.x + label_width;
+                for (name, text, width) in chips {
+                    let chip = Rect::new(x, rect.y, width, 1);
+                    button(frame, chip, &text, theme, name == *chosen_theme);
+                    hits.modal_actions.push((
+                        chip,
+                        match name {
+                            crate::theme::ThemeName::Navy => "settings-theme-navy",
+                            crate::theme::ThemeName::Graphite => "settings-theme-graphite",
+                            crate::theme::ThemeName::Light => "settings-theme-light",
+                            crate::theme::ThemeName::Contrast => "settings-theme-contrast",
+                        },
+                    ));
+                    x += width + 1;
+                }
+            } else {
+                let chip = Rect::new(
+                    rect.x + label_width.min(rect.width),
+                    rect.y,
+                    rect.width.saturating_sub(label_width),
+                    1,
+                );
+                button(
+                    frame,
+                    chip,
+                    &format!(" ‹ {} › ", theme_label(*chosen_theme)),
+                    theme,
+                    true,
+                );
+                hits.modal_actions.push((chip, "settings-theme"));
+            }
             let footer = body.bottom().saturating_sub(2);
             let apply = Rect::new(body.x + 2, footer, 22.min(body.width.saturating_sub(4)), 1);
             button(

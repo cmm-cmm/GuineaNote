@@ -89,14 +89,21 @@ impl NewlineCounts {
         counts
     }
     /// Counts `text`, given the byte that preceded it; returns the last byte.
-    pub(crate) fn extend(&mut self, text: &str, mut previous: u8) -> u8 {
-        for byte in text.bytes() {
-            self.cr += usize::from(byte == b'\r');
-            self.lf += usize::from(byte == b'\n');
-            self.pairs += usize::from(previous == b'\r' && byte == b'\n');
-            previous = byte;
+    pub(crate) fn extend(&mut self, text: &str, previous: u8) -> u8 {
+        let bytes = text.as_bytes();
+        let (Some(&first), Some(&last)) = (bytes.first(), bytes.last()) else {
+            return previous;
+        };
+        // One simple pass per byte value vectorises; pairs need a second
+        // look only when the text has a carriage return at all.
+        let cr = bytes.iter().filter(|&&byte| byte == b'\r').count();
+        self.cr += cr;
+        self.lf += bytes.iter().filter(|&&byte| byte == b'\n').count();
+        self.pairs += usize::from(previous == b'\r' && first == b'\n');
+        if cr > 0 {
+            self.pairs += crlf_pairs(bytes);
         }
-        previous
+        last
     }
     fn add(self, other: Self) -> Self {
         Self {
@@ -105,6 +112,26 @@ impl NewlineCounts {
             pairs: self.pairs + other.pairs,
         }
     }
+}
+
+/// `\r\n` pairs within `bytes`, counted in byte lanes 255 at a time so the
+/// loop vectorises.
+fn crlf_pairs(bytes: &[u8]) -> usize {
+    let Some(len) = bytes.len().checked_sub(1) else {
+        return 0;
+    };
+    let (left, right) = (&bytes[..len], &bytes[1..]);
+    left.chunks(255)
+        .zip(right.chunks(255))
+        .map(|(cr, lf)| {
+            let lf = &lf[..cr.len()];
+            let mut lanes = 0u8;
+            for index in 0..cr.len() {
+                lanes += u8::from(cr[index] == b'\r') & u8::from(lf[index] == b'\n');
+            }
+            usize::from(lanes)
+        })
+        .sum()
 }
 
 /// Inputs shorter than this are built on the calling thread.
@@ -291,6 +318,49 @@ mod tests {
 
     fn sequential(text: &str) -> (RopeyBuffer, NewlineCounts) {
         (RopeyBuffer(Rope::from_str(text)), NewlineCounts::of(text))
+    }
+
+    #[test]
+    fn newline_counts_match_a_byte_walk_across_chunks() {
+        let walk = |text: &str| {
+            let (mut counts, mut previous) = (NewlineCounts::default(), 0u8);
+            for byte in text.bytes() {
+                counts.cr += usize::from(byte == b'\r');
+                counts.lf += usize::from(byte == b'\n');
+                counts.pairs += usize::from(previous == b'\r' && byte == b'\n');
+                previous = byte;
+            }
+            counts
+        };
+        let pieces = ["\r", "\n", "\r\n", "a", "đ", "\n\r", ""];
+        let mut seed = 0x1234_5678_9abc_def1_u64;
+        for _ in 0..5000 {
+            let mut text = String::new();
+            let mut cuts = vec![];
+            for _ in 0..(seed % 20) {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                text.push_str(pieces[(seed % pieces.len() as u64) as usize]);
+                if seed.is_multiple_of(4) {
+                    cuts.push(text.len());
+                }
+            }
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            assert_eq!(NewlineCounts::of(&text), walk(&text), "{text:?}");
+            // Chunked, as a rope hands its text over.
+            let (mut counts, mut previous, mut start) = (NewlineCounts::default(), 0u8, 0);
+            for cut in cuts.into_iter().chain([text.len()]) {
+                previous = counts.extend(&text[start..cut], previous);
+                start = cut;
+            }
+            assert_eq!(counts, walk(&text), "{text:?}");
+        }
+        // Pairs that straddle the 255-byte lanes.
+        for pad in 250..262 {
+            let text = format!("{}\r\n{}\r\r\n\n", "a".repeat(pad), "b".repeat(pad));
+            assert_eq!(NewlineCounts::of(&text), walk(&text), "{pad}");
+        }
     }
 
     #[test]

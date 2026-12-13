@@ -6,7 +6,20 @@ released.
 
 ## Unreleased
 
+### Added
+- Color themes in F10 Settings: Navy (the default), Graphite, Light and
+  High contrast. Choosing one previews it at once; Enter keeps it, Esc goes
+  back. The choice is remembered in `view.toml`, and `theme = "..."` in a
+  `--config` file takes precedence. 256-color terminals get the nearest
+  palette colors; ANSI 16-color mode and `NO_COLOR` are unchanged.
+
 ### Changed
+- Review renders source and data with fewer allocations: a 4 MiB JSON file
+  takes about a fifth fewer instructions and a 4 MiB Markdown file about a
+  third fewer (word counts for Latin and Vietnamese text no longer go
+  through the Unicode word tables).
+- Opening a large file counts its line endings in vectorised passes: an
+  8 MiB file is read into a document with 13–20% fewer instructions.
 - Typing on a very long line is faster: on a 1 MiB single line, a key plus
   its frame takes about 0.55 ms instead of 2.1 ms (no wrap) and 1.9 ms
   instead of 4.4 ms (wrap). Small and normal files were already below 1 ms

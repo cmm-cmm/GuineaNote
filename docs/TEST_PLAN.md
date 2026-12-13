@@ -4,11 +4,13 @@
 
 `cargo test -p guinea-tui --release work_profile -- --ignored --nocapture`
 times whole jobs and prints CSV (`job,case,runs,p50_ms,max_ms,result`):
-search over a 10 MiB Rust corpus (literal, ignore case, whole word, regex,
+opening an 8 MiB Rust text with LF and CRLF line endings, search over a 10 MiB Rust corpus (literal, ignore case, whole word, regex,
 Vietnamese with and without ignore case), compare of two 8 MiB tabs
 (identical, and an edit every 997 lines) and review of 4 MiB Markdown, JSON
-and CSV at width 100. `GUINEANOTE_WORK_PROFILE_RUNS` (default 5) and
-`GUINEANOTE_WORK_PROFILE_ONLY` (`search`, `compare`, `review`) narrow a run.
+and CSV at width 100. `GUINEANOTE_WORK_PROFILE_RUNS` (default 5) sets runs
+per job; `GUINEANOTE_WORK_PROFILE_ONLY` (`open`, `search`, `compare`,
+`review`) and `GUINEANOTE_WORK_PROFILE_CASE` (for example `json,markdown`)
+narrow a run, which keeps Callgrind runs to the job being studied.
 
 ## Frame profile — 2026-12-12
 

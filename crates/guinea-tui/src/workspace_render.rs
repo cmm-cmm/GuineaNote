@@ -1694,7 +1694,7 @@ fn halves(area: Rect) -> [Rect; 2] {
 pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
     let area = frame.area();
     let locale = app.config.language;
-    let theme = Theme::new(app.config.basic_colors);
+    let theme = app.theme();
     app.hits = HitRegions::default();
     frame.render_widget(Block::default().style(theme.base()), area);
     if area.width < 30 || area.height < 9 {

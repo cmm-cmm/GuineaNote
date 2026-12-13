@@ -19,6 +19,9 @@ struct Stored {
 #[serde(default)]
 pub struct ViewPrefs {
     pub wrap: Option<bool>,
+    /// The palette chosen in Settings; an unknown name reads as unset.
+    #[serde(default, deserialize_with = "crate::theme::ThemeName::lenient")]
+    pub theme: Option<crate::theme::ThemeName>,
 }
 
 pub fn path() -> Option<PathBuf> {
@@ -68,8 +71,13 @@ fn language_file(language: Locale) -> String {
 }
 
 fn view_file(view: ViewPrefs) -> String {
-    view.wrap
-        .map_or_else(String::new, |wrap| format!("wrap = {wrap}\n"))
+    let mut text = view
+        .wrap
+        .map_or_else(String::new, |wrap| format!("wrap = {wrap}\n"));
+    if let Some(theme) = view.theme {
+        text.push_str(&format!("theme = \"{}\"\n", theme.key()));
+    }
+    text
 }
 
 /// Atomic replace: a crash leaves the previous file or the new one.
@@ -203,8 +211,14 @@ mod tests {
             ..Preferences::default()
         };
         state.request(Locale::Vi);
-        state.request_view(ViewPrefs { wrap: Some(false) });
-        state.request_view(ViewPrefs { wrap: Some(true) });
+        state.request_view(ViewPrefs {
+            wrap: Some(false),
+            theme: None,
+        });
+        state.request_view(ViewPrefs {
+            wrap: Some(true),
+            theme: Some(crate::theme::ThemeName::Light),
+        });
         drain(&mut state);
         // The language file keeps the format older releases accept.
         assert_eq!(
@@ -213,14 +227,28 @@ mod tests {
         );
         let view: ViewPrefs =
             toml::from_str(&std::fs::read_to_string(view_path(&path)).unwrap()).unwrap();
-        assert_eq!(view, ViewPrefs { wrap: Some(true) });
         assert_eq!(
-            toml::from_str::<ViewPrefs>("wrap = true\npage_map = true").unwrap(),
+            view,
+            ViewPrefs {
+                wrap: Some(true),
+                theme: Some(crate::theme::ThemeName::Light),
+            }
+        );
+        assert_eq!(
+            toml::from_str::<ViewPrefs>("wrap = true\ntheme = \"light\"\npage_map = true").unwrap(),
             view
         );
         assert_eq!(
             std::fs::read_to_string(view_path(&path)).unwrap(),
-            "wrap = true\n"
+            "wrap = true\ntheme = \"light\"\n"
+        );
+        // A theme from a newer release keeps the rest of the file.
+        assert_eq!(
+            toml::from_str::<ViewPrefs>("wrap = true\ntheme = \"aurora\"").unwrap(),
+            ViewPrefs {
+                wrap: Some(true),
+                theme: None
+            }
         );
         // A damaged view file is ignored rather than fatal.
         assert!(toml::from_str::<ViewPrefs>("wrap = 'maybe'").is_err());

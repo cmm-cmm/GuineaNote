@@ -12,6 +12,8 @@ pub struct Config {
     #[serde(rename = "sidebar_width")]
     pub _sidebar_width: Option<u16>,
     pub basic_colors: bool,
+    /// Palette: `navy`, `graphite`, `light` or `contrast` (Settings, F10).
+    pub theme: crate::theme::ThemeName,
     pub mouse: bool,
     pub recovery: bool,
     /// Reopen the previous session's files when launched without files, and
@@ -42,6 +44,7 @@ impl Default for Config {
             basic_colors: !cfg!(windows)
                 && !std::env::var("COLORTERM")
                     .is_ok_and(|value| matches!(value.as_str(), "truecolor" | "24bit")),
+            theme: crate::theme::ThemeName::Navy,
             mouse: true,
             recovery: true,
             session: true,
@@ -63,6 +66,7 @@ impl Config {
                 let value: toml::Value = toml::from_str(&fs::read_to_string(path)?)?;
                 let explicit_language = value.get("language").is_some();
                 let explicit_wrap = value.get("wrap").is_some();
+                let explicit_theme = value.get("theme").is_some();
                 let mut config: Self = value.try_into()?;
                 if !explicit_language && let Some(language) = crate::preferences::load()? {
                     config.language = language;
@@ -70,6 +74,9 @@ impl Config {
                 let view = crate::preferences::load_view();
                 if !explicit_wrap && let Some(wrap) = view.wrap {
                     config.wrap = wrap;
+                }
+                if !explicit_theme && let Some(theme) = view.theme {
+                    config.theme = theme;
                 }
                 config
             }
@@ -80,6 +87,7 @@ impl Config {
                 }
                 let view = crate::preferences::load_view();
                 config.wrap = view.wrap.unwrap_or(config.wrap);
+                config.theme = view.theme.unwrap_or(config.theme);
                 config
             }
         };
@@ -119,5 +127,11 @@ page_map = true",
         )
         .unwrap();
         assert!(view.wrap);
+        assert_eq!(config.theme, crate::theme::ThemeName::Navy);
+        assert_eq!(
+            toml::from_str::<Config>("theme = \"light\"").unwrap().theme,
+            crate::theme::ThemeName::Light
+        );
+        assert!(toml::from_str::<Config>("theme = \"solarized\"").is_err());
     }
 }

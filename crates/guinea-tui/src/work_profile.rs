@@ -2,8 +2,9 @@
 //! large inputs, timed as the workers run them. Run with
 //! `cargo test -p guinea-tui --release work_profile -- --ignored --nocapture`.
 //! `GUINEANOTE_WORK_PROFILE_RUNS` (default 5) sets runs per job and
-//! `GUINEANOTE_WORK_PROFILE_ONLY` (`search`, `compare`, `review`, comma
-//! separated) narrows the run. Output is CSV:
+//! `GUINEANOTE_WORK_PROFILE_ONLY` (`open`, `search`, `compare`, `review`,
+//! comma separated) and `GUINEANOTE_WORK_PROFILE_CASE` (case names, comma
+//! separated) narrow the run. Output is CSV:
 //! `job,case,runs,p50_ms,max_ms,result`.
 use crate::compare::{Request, Side, compare};
 use crate::i18n::Locale;
@@ -101,10 +102,28 @@ fn work_profile() {
         .max(1);
     let only = std::env::var("GUINEANOTE_WORK_PROFILE_ONLY").unwrap_or_default();
     let wanted = |job: &str| only.is_empty() || only.split(',').any(|j| j == job);
+    let case_filter = std::env::var("GUINEANOTE_WORK_PROFILE_CASE").unwrap_or_default();
+    let case_wanted =
+        |case: &str| case_filter.is_empty() || case_filter.split(',').any(|c| c == case);
     println!("job,case,runs,p50_ms,max_ms,result");
-    let row = |job: &str, case: &str, (p50, max, result): (f64, f64, String)| {
-        println!("{job},{case},{runs},{p50:.3},{max:.3},{result}");
+    let row = |job: &str, case: &str, timing: &dyn Fn() -> (f64, f64, String)| {
+        if case_wanted(case) {
+            let (p50, max, result) = timing();
+            println!("{job},{case},{runs},{p50:.3},{max:.3},{result}");
+        }
     };
+    if wanted("open") {
+        let lf = rust(8 << 20);
+        let crlf = lf.replace('\n', "\r\n");
+        for (case, text) in [("lf", &lf), ("crlf", &crlf)] {
+            row("open", case, &|| {
+                time(runs, || {
+                    let doc = Document::from_text(text);
+                    format!("{:?}", doc.line_ending())
+                })
+            });
+        }
+    }
     if wanted("search") {
         let text = rust(10 << 20);
         let plain = SearchOptions::default();
@@ -145,14 +164,12 @@ fn work_profile() {
             ),
         ];
         for (case, query, options) in cases {
-            row(
-                "search",
-                case,
+            row("search", case, &|| {
                 time(runs, || {
                     let (total, page) = crate::search::profile_scan(&text, query, options);
                     format!("{total} matches/{page} shown")
-                }),
-            );
+                })
+            });
         }
     }
     if wanted("compare") {
@@ -172,14 +189,12 @@ fn work_profile() {
                 b: side(2, "b.rs", right),
                 locale: Locale::En,
             };
-            row(
-                "compare",
-                case,
+            row("compare", case, &|| {
                 time(runs, || {
                     let outcome = compare(&request, &AtomicBool::new(false)).unwrap();
                     format!("{} changes", outcome.diff.changes)
-                }),
-            );
+                })
+            });
         }
     }
     if wanted("review") {
@@ -188,16 +203,14 @@ fn work_profile() {
             ("json", json(4 << 20), Language::Json),
             ("csv", csv(4 << 20), Language::Csv),
         ] {
-            row(
-                "review",
-                case,
+            row("review", case, &|| {
                 time(runs, || {
                     format!(
                         "{} lines",
                         crate::review::profile_render(&text, language, 100)
                     )
-                }),
-            );
+                })
+            });
         }
     }
 }

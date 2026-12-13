@@ -168,6 +168,7 @@ impl App {
                 self.modal = Some(Modal::Settings {
                     selected: self.config.language,
                     wrap: self.config.wrap,
+                    theme: self.config.theme,
                     focus: 0,
                 })
             }

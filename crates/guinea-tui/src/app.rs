@@ -266,11 +266,13 @@ pub enum Modal {
         choices: Vec<Choice>,
     },
     Help,
-    /// F10: language and word wrap; nothing changes before Apply.
+    /// F10: language, word wrap and theme; nothing is saved before Apply.
+    /// The screen previews the chosen theme while the dialog is open.
     Settings {
         selected: Locale,
         wrap: bool,
-        /// Focused option: 0 language, 1 word wrap.
+        theme: crate::theme::ThemeName,
+        /// Focused option: 0 language, 1 word wrap, 2 theme.
         focus: u8,
     },
     ReviewOptions {
@@ -881,12 +883,9 @@ impl App {
         if documents_changed && let Some(Modal::Tabs(manager)) = &mut self.modal {
             manager.refresh(&self.tabs, self.active, self.config.language);
         }
+        let theme = self.theme();
         let tab = &mut self.tabs[self.active];
-        if tab.review.poll(
-            &tab.document,
-            self.config.basic_colors,
-            self.config.language,
-        ) {
+        if tab.review.poll(&tab.document, theme, self.config.language) {
             self.redraw = true;
         }
         if self.quit_after_settings && !self.preferences.busy() {
@@ -1941,12 +1940,17 @@ impl App {
             self.active = self.tabs.len() - 1;
         }
     }
-    fn apply_settings(&mut self, selected: Locale, wrap: bool) {
+    fn apply_settings(&mut self, selected: Locale, wrap: bool, theme: crate::theme::ThemeName) {
         self.config.language = selected;
         self.preferences.request(selected);
-        // Toggling wrap resets scroll state and remembers the choice.
+        let theme_changed = theme != self.config.theme;
+        self.config.theme = theme;
+        // Toggling wrap resets scroll state and remembers the choice (and
+        // the theme with it); a theme change alone is remembered here.
         if wrap != self.config.wrap {
             self.toggle_wrap();
+        } else if theme_changed {
+            self.save_view();
         }
         self.message = if self.preferences.path.is_some() {
             "Saving settings…"
@@ -1954,6 +1958,15 @@ impl App {
             "Settings applied for this session"
         }
         .into();
+    }
+    /// The palette to draw with: the one being previewed in Settings, or
+    /// the configured one.
+    pub(crate) fn theme(&self) -> crate::theme::Theme {
+        let name = match &self.modal {
+            Some(Modal::Settings { theme, .. }) => *theme,
+            _ => self.config.theme,
+        };
+        crate::theme::Theme::of(name, self.config.basic_colors)
     }
     fn picker_action(&mut self, action: PickerAction, mut picker: Box<FilePicker>) {
         for path in picker.removed.drain(..) {

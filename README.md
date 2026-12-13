@@ -278,7 +278,7 @@ size is 100×28 or larger, and the layout still works down to small windows.
 | F6 / F7, Ctrl+PageUp / Ctrl+PageDown | Previous / next tab |
 | F12 or Ctrl+P | Tab manager |
 | F8 | Split preview or linked review tab |
-| F9 / F10 | File details / Settings (language, word wrap) |
+| F9 / F10 | File details / Settings (language, word wrap, theme) |
 | F11 or Shift+F11 | Focus mode |
 | Alt+Z | Word wrap on or off |
 | Ctrl+Up / Ctrl+Down, Alt+PageUp / Alt+PageDown | Scroll the view up/down a row, left/right half a screen (caret stays) |
@@ -395,8 +395,12 @@ wrap = false                     # word wrap (Alt+Z)
   next to `preferences.toml`. An explicit `wrap` in a `--config` file
   takes precedence.
 
-- **Language and view.** In F10 Settings, use ↑↓ to choose language or word
-  wrap, ← → or Space to change it, and Enter to apply and remember both.
+- **Language and view.** In F10 Settings, use ↑↓ to choose language, word
+  wrap or theme, ← → or Space to change it, and Enter to apply and remember
+  them. Themes are Navy (default), Graphite, Light and High contrast; the
+  screen previews a theme while it is selected and Esc restores the old one.
+  The theme is saved in `view.toml`; `theme = "..."` in a `--config` file
+  takes precedence.
   Preferences are saved to `%APPDATA%\GuineaNote\preferences.toml` on Windows,
   or `$XDG_CONFIG_HOME/guineanote/preferences.toml` (default
   `~/.config/guineanote/`) on Linux.

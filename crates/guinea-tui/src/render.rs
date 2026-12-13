@@ -169,6 +169,26 @@ pub(crate) enum Mark {
     Changed,
 }
 
+/// The colour and weight of one syntax token.
+pub(crate) fn token_style(kind: TokenKind, theme: Theme) -> Style {
+    let base = Style::default();
+    match kind {
+        TokenKind::Keyword => base.fg(theme.keyword).add_modifier(Modifier::BOLD),
+        TokenKind::String => base.fg(theme.accent),
+        TokenKind::Number | TokenKind::Constant => base.fg(theme.warm),
+        TokenKind::Comment => base.fg(theme.muted).add_modifier(Modifier::ITALIC),
+        TokenKind::Heading => base.fg(theme.accent).add_modifier(Modifier::BOLD),
+        TokenKind::Key => base.fg(theme.key),
+        TokenKind::Property => base.fg(theme.secondary),
+        TokenKind::Function => base.fg(theme.secondary).add_modifier(Modifier::BOLD),
+        TokenKind::Type => base.fg(theme.warm).add_modifier(Modifier::ITALIC),
+        TokenKind::Operator => base.fg(theme.warm),
+        TokenKind::Punctuation => base.fg(theme.muted),
+        TokenKind::Attribute => base.fg(theme.keyword).add_modifier(Modifier::ITALIC),
+        TokenKind::Escape => base.fg(theme.warm).add_modifier(Modifier::BOLD),
+    }
+}
+
 pub(crate) fn styled_line(
     text: &str,
     start_char: usize,
@@ -223,26 +243,7 @@ pub(crate) fn styled_line(
                 .filter(|span| span.chars.contains(&relative));
             let base = paint.tint.unwrap_or(paint.theme.text);
             let mut style = token.map_or(Style::default().fg(base), |span| {
-                let base = Style::default();
-                match span.kind {
-                    TokenKind::Keyword => base.fg(paint.theme.keyword).add_modifier(Modifier::BOLD),
-                    TokenKind::String => base.fg(paint.theme.accent),
-                    TokenKind::Number | TokenKind::Constant => base.fg(paint.theme.warm),
-                    TokenKind::Comment => base.fg(paint.theme.muted).add_modifier(Modifier::ITALIC),
-                    TokenKind::Heading => base.fg(paint.theme.accent).add_modifier(Modifier::BOLD),
-                    TokenKind::Key => base.fg(paint.theme.key),
-                    TokenKind::Property => base.fg(paint.theme.secondary),
-                    TokenKind::Function => {
-                        base.fg(paint.theme.secondary).add_modifier(Modifier::BOLD)
-                    }
-                    TokenKind::Type => base.fg(paint.theme.warm).add_modifier(Modifier::ITALIC),
-                    TokenKind::Operator => base.fg(paint.theme.warm),
-                    TokenKind::Punctuation => base.fg(paint.theme.muted),
-                    TokenKind::Attribute => {
-                        base.fg(paint.theme.keyword).add_modifier(Modifier::ITALIC)
-                    }
-                    TokenKind::Escape => base.fg(paint.theme.warm).add_modifier(Modifier::BOLD),
-                }
+                token_style(span.kind, paint.theme)
             });
             match paint
                 .marks
@@ -322,7 +323,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
                 .set_bg(ratatui::style::Color::Reset);
         }
     } else if app.config.ansi_colors {
-        let theme = Theme::new(app.config.basic_colors);
+        let theme = app.theme();
         for cell in &mut frame.buffer_mut().content {
             cell.set_fg(ansi_color(cell.fg, theme, false));
             cell.set_bg(ansi_color(cell.bg, theme, true));
