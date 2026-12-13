@@ -6,6 +6,8 @@ released.
 
 ## Unreleased
 
+## [0.1.8] — 2026-12-13
+
 ### Added
 - Color themes in F10 Settings: Navy (the default), Graphite, Light and
   High contrast. Choosing one previews it at once; Enter keeps it, Esc goes
@@ -440,6 +442,7 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.1.8]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.8
 [0.1.7]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.7
 [0.1.6]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.6
 [0.1.5]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.5
