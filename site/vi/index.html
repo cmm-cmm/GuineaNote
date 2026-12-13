@@ -99,7 +99,7 @@
         { "@type": "Question", "name": "Guinea Note là gì?",
           "acceptedAnswer": { "@type": "Answer", "text": "Guinea Note là trình soạn thảo văn bản miễn phí, mã nguồn mở cho terminal, viết bằng Rust. Cách dùng giống Notepad++: tab, một bảng Tìm/Thay thế có biểu thức chính quy, công cụ dòng, bookmark và khôi phục phiên, không có chế độ (mode) phải học. Lệnh chạy là guinea." } },
         { "@type": "Question", "name": "Cài Guinea Note trên Windows thế nào?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Nếu có Node.js 18 trở lên, chạy npx guinea-note notes.md, hoặc npm install -g guinea-note để có lệnh guinea. Nếu không có Node.js, tải guinea-0.1.8-x86_64-pc-windows-msvc.zip từ GitHub Releases, kiểm tra SHA-256, giải nén và thêm thư mục vào PATH. Gói winget cmm-cmm.GuineaNote đang chờ duyệt." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "Nếu có Node.js 18 trở lên, chạy npx guinea-note notes.md, hoặc npm install -g guinea-note để có lệnh guinea. Nếu không có Node.js, tải guinea-0.1.8-x86_64-pc-windows-msvc.zip từ GitHub Releases, kiểm tra SHA-256, giải nén và thêm thư mục vào PATH." } },
         { "@type": "Question", "name": "Cài Guinea Note trên Linux thế nào?",
           "acceptedAnswer": { "@type": "Answer", "text": "Tải guinea-0.1.8-x86_64-unknown-linux-musl.tar.gz và SHA256SUMS từ GitHub Releases, kiểm tra bằng sha256sum --ignore-missing -c SHA256SUMS, giải nén rồi chép guinea vào ~/.local/bin. File chạy tĩnh này chạy trên Debian 11 và 12, Ubuntu 22.04, Alpine 3.20 và các bản phân phối x64 khác." } },
         { "@type": "Question", "name": "Có cần cài Rust hay Node.js không?",
@@ -200,8 +200,6 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3zM12.5 4.2 21 3v8.5h-8.5zM3 12.5h7.5v7L3 18.5zM12.5 12.5H21V21l-8.5-1.2z"/></svg>Windows .zip</button>
         <button type="button" role="tab" id="tab-linux" aria-controls="install-linux" aria-selected="false" tabindex="-1" data-hash="install-linux">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c-2.5 0-3.5 2.2-3.5 4.5 0 1.6-.5 2.7-1.6 4.2C5.6 13.5 5 15 5 16.5 5 19 7 21 12 21s7-2 7-4.5c0-1.5-.6-3-1.9-4.8-1.1-1.5-1.6-2.6-1.6-4.2C15.5 5.2 14.5 3 12 3z"/></svg>Linux</button>
-        <button type="button" role="tab" id="tab-winget" aria-controls="install-winget" aria-selected="false" tabindex="-1" data-hash="install-winget">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8l8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/></svg>winget <span class="tag wait">chờ duyệt</span></button>
         <button type="button" role="tab" id="tab-cargo" aria-controls="install-cargo" aria-selected="false" tabindex="-1" data-hash="install-cargo">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6.5l3 3M4 20l3.5-1 10-10-2.5-2.5-10 10z"/></svg>Cargo <span class="tag dev">developer</span></button>
       </div>
@@ -295,27 +293,6 @@
         </aside>
       </div>
 
-      <div class="panel" role="tabpanel" id="install-winget" aria-labelledby="tab-winget" hidden>
-        <div>
-          <h3>winget <span class="tag wait">chờ duyệt</span></h3>
-          <p class="sub">Gói <code>cmm-cmm.GuineaNote</code> cho Windows Package Manager đang chờ duyệt tại <a href="https://github.com/microsoft/winget-pkgs/pull/480530">microsoft/winget-pkgs</a>.</p>
-          <ol class="how">
-            <li><b>Cài, sau khi gói được chấp nhận</b>
-              <div class="cmd"><pre><span class="p">&gt; </span>winget install cmm-cmm.GuineaNote</pre></div></li>
-            <li><b>Cập nhật về sau</b>
-              <div class="cmd"><pre><span class="p">&gt; </span>winget upgrade cmm-cmm.GuineaNote</pre></div></li>
-          </ol>
-          <p class="note">Trước khi duyệt xong, các lệnh này chưa tìm thấy gói. Hiện tại hãy dùng <a href="#install-npm">npm</a> hoặc <a href="#install-zip">bản .zip</a>.</p>
-        </div>
-        <aside class="facts" aria-label="Thông tin winget">
-          <h4>Tóm tắt</h4>
-          <dl>
-            <dt>Gói</dt><dd>cmm-cmm.GuineaNote</dd>
-            <dt>Phiên bản</dt><dd>0.1.3 (đã nộp)</dd>
-            <dt>Lệnh</dt><dd>guinea, guineanote-agent, guineanote-mcp</dd>
-          </dl>
-        </aside>
-      </div>
 
       <div class="panel" role="tabpanel" id="install-cargo" aria-labelledby="tab-cargo" hidden>
         <div>
@@ -348,7 +325,6 @@
             <tr><td data-label="Cách cài"><span><a href="#install-npm">npm / npx</a></span></td><td data-label="Phù hợp với"><span>Developer đã có Node.js</span></td><td data-label="Cần có"><span>Node.js 18+</span></td><td data-label="Nền tảng"><span>Windows x64</span></td><td data-label="Phiên bản"><span>0.1.8</span></td></tr>
             <tr><td data-label="Cách cài"><span><a href="#install-zip">Windows .zip</a></span></td><td data-label="Phù hợp với"><span>Mọi máy Windows; dùng offline, không cần quyền quản trị</span></td><td data-label="Cần có"><span><span class="no">Không cần gì</span></span></td><td data-label="Nền tảng"><span>Windows x64</span></td><td data-label="Phiên bản"><span><span class="yes">0.1.8</span></span></td></tr>
             <tr><td data-label="Cách cài"><span><a href="#install-linux">Bản Linux</a></span></td><td data-label="Phù hợp với"><span>Mọi bản phân phối x64, server, container</span></td><td data-label="Cần có"><span><span class="no">Không cần gì</span></span></td><td data-label="Nền tảng"><span>Linux x64</span></td><td data-label="Phiên bản"><span>0.1.8</span></td></tr>
-            <tr><td data-label="Cách cài"><span><a href="#install-winget">winget</a></span></td><td data-label="Phù hợp với"><span>Người dùng Windows quản lý ứng dụng bằng winget</span></td><td data-label="Cần có"><span>winget</span></td><td data-label="Nền tảng"><span>Windows x64</span></td><td data-label="Phiên bản"><span><span class="wait">chờ duyệt</span></span></td></tr>
             <tr><td data-label="Cách cài"><span><a href="#install-cargo">Cargo</a></span></td><td data-label="Phù hợp với"><span>Developer Rust tự build từ mã nguồn</span></td><td data-label="Cần có"><span>Rust 1.98+</span></td><td data-label="Nền tảng"><span>Windows, Linux</span></td><td data-label="Phiên bản"><span><span class="yes">0.1.8</span></span></td></tr>
           </tbody>
         </table>
@@ -493,7 +469,7 @@
       <details open><summary>Guinea Note là gì?</summary>
         <p>Guinea Note là trình soạn thảo văn bản miễn phí, mã nguồn mở cho terminal, viết bằng Rust. Cách dùng giống Notepad++: tab, một bảng Tìm/Thay thế có biểu thức chính quy, công cụ dòng, bookmark và khôi phục phiên, không có chế độ (mode) phải học. Lệnh chạy là <code>guinea</code>.</p></details>
       <details><summary>Cài Guinea Note trên Windows thế nào?</summary>
-        <p>Nếu có Node.js 18 trở lên, chạy <code>npx guinea-note notes.md</code>, hoặc <code>npm install -g guinea-note</code> để có lệnh <code>guinea</code>. Nếu không có Node.js, tải <code>guinea-0.1.8-x86_64-pc-windows-msvc.zip</code> từ GitHub Releases, kiểm tra SHA-256, giải nén và thêm thư mục vào PATH (<a href="#install-zip">xem từng bước</a>). Gói winget <code>cmm-cmm.GuineaNote</code> đang chờ duyệt.</p></details>
+        <p>Nếu có Node.js 18 trở lên, chạy <code>npx guinea-note notes.md</code>, hoặc <code>npm install -g guinea-note</code> để có lệnh <code>guinea</code>. Nếu không có Node.js, tải <code>guinea-0.1.8-x86_64-pc-windows-msvc.zip</code> từ GitHub Releases, kiểm tra SHA-256, giải nén và thêm thư mục vào PATH (<a href="#install-zip">xem từng bước</a>).</p></details>
       <details><summary>Cài Guinea Note trên Linux thế nào?</summary>
         <p>Tải <code>guinea-0.1.8-x86_64-unknown-linux-musl.tar.gz</code> và <code>SHA256SUMS</code> từ GitHub Releases, kiểm tra bằng <code>sha256sum --ignore-missing -c SHA256SUMS</code>, giải nén rồi chép <code>guinea</code> vào <code>~/.local/bin</code> (<a href="#install-linux">xem từng bước</a>). File chạy tĩnh này chạy trên Debian 11 và 12, Ubuntu 22.04, Alpine 3.20 và các bản phân phối x64 khác.</p></details>
       <details><summary>Có cần cài Rust hay Node.js không?</summary>

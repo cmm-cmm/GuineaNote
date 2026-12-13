@@ -62,10 +62,6 @@ guinea notes.md
 
 The archive is 7.3 MB. The system clipboard works through wl-clipboard, xclip or xsel when one is installed.
 
-### winget (in review)
-
-`winget install cmm-cmm.GuineaNote` will work once the package is accepted in microsoft/winget-pkgs (pull request https://github.com/microsoft/winget-pkgs/pull/480530). Until then it finds nothing.
-
 ### Cargo (developers, Rust 1.98+)
 
 ```
@@ -145,7 +141,7 @@ Off unless the editor starts with `--agent`; `--agent-write` allows edits and sa
 
 **What is Guinea Note?** A free, open-source text editor for the terminal, written in Rust. It works like Notepad++: tabs, one Find/Replace panel with regular expressions, line tools, bookmarks and session restore, with no modes to learn. The command is `guinea`.
 
-**How do I install Guinea Note on Windows?** With Node.js 18 or newer, run `npx guinea-note notes.md`, or `npm install -g guinea-note`. Without Node.js, download `guinea-0.1.8-x86_64-pc-windows-msvc.zip` from GitHub Releases, check its SHA-256, unpack it and add the folder to PATH. A winget package, `cmm-cmm.GuineaNote`, is in review.
+**How do I install Guinea Note on Windows?** With Node.js 18 or newer, run `npx guinea-note notes.md`, or `npm install -g guinea-note`. Without Node.js, download `guinea-0.1.8-x86_64-pc-windows-msvc.zip` from GitHub Releases, check its SHA-256, unpack it and add the folder to PATH.
 
 **How do I install Guinea Note on Linux?** Download the 0.1.8 static musl archive and SHA256SUMS from GitHub Releases, check them with `sha256sum --ignore-missing -c SHA256SUMS`, unpack and copy `guinea` into `~/.local/bin`.
 

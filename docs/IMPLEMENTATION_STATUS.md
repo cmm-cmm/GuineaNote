@@ -1,5 +1,14 @@
 # Implementation status
 
+## winget removed 13/12/2026
+
+- Owner decision: Guinea Note drops winget entirely. Removed the
+  `release.yml` winget job and manifest staging, `scripts/release/winget.py`,
+  `packaging/winget/`, and the README, website and `llms*.txt` mentions;
+  `docs/RELEASE.md` marks the channel removed. The unmerged submission
+  microsoft/winget-pkgs#480530 is closed from the `cmm-cmm` account by the
+  owner. Older entries below keep their winget notes as history.
+
 ## Release 13/12/2026 — v0.1.8
 
 - Six rounds on `dev` since 0.1.7 (PRs #10–#15: long-line frames, drawing,

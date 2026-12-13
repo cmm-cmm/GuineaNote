@@ -6,6 +6,12 @@ released.
 
 ## Unreleased
 
+### Removed
+- winget is no longer a release channel: the release workflow no longer
+  prepares or submits winget manifests, and the README and website no
+  longer mention a winget package. Install with npm, the GitHub Release
+  archives or Cargo.
+
 ## [0.1.8] — 2026-12-13
 
 ### Added

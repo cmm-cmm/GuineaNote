@@ -11,11 +11,9 @@
 #   build-linux   -> build static Linux x64 musl with --locked, check static
 #                    linkage, --version and the PTY smoke, recovery and Review tests
 #   package       -> generate third-party notices, pack Windows + Linux archives,
-#                    stage npm tarballs, release notes and winget manifests
+#                    stage npm tarballs and release notes
 #   publish       -> annotated tag, GitHub Release, anonymous SHA256SUMS check
 #   publish-npm   -> independent npm jobs via Trusted Publishing
-#   winget        -> wingetcreate submit, once cmm-cmm.GuineaNote is in winget-pkgs
-#                    and the WINGET_TOKEN secret exists; otherwise skipped
 # The website is not deployed here: Cloudflare Workers Builds deploys site/
 # on every push to main (see wrangler.toml).
 # Re-running failed jobs is safe: every publish step skips what already exists.
@@ -276,15 +274,13 @@ jobs:
           folder="target/check-linux/guinea-$VERSION-x86_64-unknown-linux-musl"
           file "$folder/guinea" | grep -Eq "static-pie linked|statically linked"
           "$folder/guinea" --version
-      - name: Stage npm packages, release notes and winget manifests
+      - name: Stage npm packages and release notes
         run: |
           python3 -X utf8 scripts/release/npm.py --tag "v$VERSION" --dist "target/dist/v$VERSION" --out "target/npm/v$VERSION"
-          python3 -X utf8 scripts/release/winget.py --dist "target/dist/v$VERSION" --date "$(date -u +%F)"
           out=target/release-out
-          mkdir -p "$out/dist" "$out/npm" "$out/winget"
+          mkdir -p "$out/dist" "$out/npm"
           cp "target/dist/v$VERSION"/* "$out/dist/"
           cp "target/npm/v$VERSION"/*.tgz "target/npm/v$VERSION/npm-manifest.json" "$out/npm/"
-          cp "packaging/winget/manifests/c/cmm-cmm/GuineaNote/$VERSION"/*.yaml "$out/winget/"
           python3 -X utf8 scripts/release/notes.py --dist "target/dist/v$VERSION" --out "$out/notes.md"
           ls -R "$out"
       - uses: actions/upload-artifact@v4
@@ -407,37 +403,3 @@ jobs:
           fi
           python3 -X utf8 scripts/release/npm_publish.py "$NPM_TARGET" \
             --version "$VERSION" --artifacts out "${args[@]}"
-
-  winget:
-    name: winget (wingetcreate)
-    needs: [plan, publish]
-    runs-on: windows-latest
-    timeout-minutes: 20
-    env:
-      VERSION: ${{ needs.plan.outputs.version }}
-      # wingetcreate reads the token from this variable (not logged).
-      WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-${{ env.VERSION }}
-          path: out
-      - name: Submit the manifest to microsoft/winget-pkgs
-        shell: pwsh
-        run: |
-          if (-not $env:WINGET_CREATE_GITHUB_TOKEN) {
-            "::notice::WINGET_TOKEN is not set; open the winget pull request by hand (docs/RELEASE.md)"
-            exit 0
-          }
-          $api = 'https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/c/cmm-cmm/GuineaNote'
-          $headers = @{ 'User-Agent' = 'guinea-note-release' }
-          try { $versions = Invoke-RestMethod -Uri $api -Headers $headers }
-          catch {
-            "::notice::cmm-cmm.GuineaNote is not in winget-pkgs yet (first pull request not merged); skipped"
-            exit 0
-          }
-          if ($versions.name -contains $env:VERSION) { "winget-pkgs already has $env:VERSION"; exit 0 }
-          Invoke-WebRequest -Uri https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
-          .\wingetcreate.exe submit --no-open `
-            --prtitle "New version: cmm-cmm.GuineaNote version $env:VERSION" out/winget
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

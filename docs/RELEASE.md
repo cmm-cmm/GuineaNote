@@ -8,6 +8,11 @@ and `cargo install --git` first (done with v0.1.1), then winget and npm/npx.
 Homebrew is deferred until macOS ships or users ask; Scoop and AUR are not
 planned.
 
+**winget removed (owner, 13/12/2026):** Guinea Note no longer ships on
+winget. The workflow job, `scripts/release/winget.py` and
+`packaging/winget/` were deleted; earlier notes below that mention winget
+are history.
+
 **Update 14–15/11/2026 (Notion and owner):**
 - Distribution standard (Notion, 14/11): end users never need Rust; each
   target is built once from the tag and every channel reuses the GitHub
@@ -34,7 +39,7 @@ planned.
 | --- | --- |
 | GitHub Releases | **v0.1.8 is Latest for Windows x64 and Linux x64 musl** (13/12/2026). The annotated tag points to `30c916a`. The workflow re-checked both archives against `SHA256SUMS` after an anonymous download, and a local download of the Linux archive matched `SHA256SUMS` and printed `guinea 0.1.8`. v0.1.7 (`38c6b6b`) remains. [Release](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.8) · [Workflow](https://github.com/cmm-cmm/GuineaNote/actions/runs/49061227425) |
 | `cargo install --git` | **Available from v0.1.1**: `cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.1 --locked guineanote` (plus `guinea-agent`); verified from the tag in a clean `rust:1.98-bookworm` container and from GitHub on Windows. Git installs use the user's toolchain defaults (dynamic VC runtime on Windows, glibc on Linux) |
-| winget `cmm-cmm.GuineaNote` | **In review:** [microsoft/winget-pkgs#480530](https://github.com/microsoft/winget-pkgs/pull/480530) from the `cmm-cmm` fork, opened 15/11 for 0.1.2 and moved to the **0.1.3** manifest (schema 1.28.0, commit `88ea79a`; one version per PR). Automated validation steps 01–06 pass; waiting for the owner's Microsoft CLA (the bot asked at 05:16 UTC) and a moderator. `winget install` works only after the merge |
+| winget | **Removed (owner, 13/12/2026).** The `release.yml` job, manifests and `winget.py` are gone. The submission [microsoft/winget-pkgs#480530](https://github.com/microsoft/winget-pkgs/pull/480530) from the `cmm-cmm` fork was never merged and is to be closed from that account |
 | npm / npx `guinea-note` | **0.1.8 is available for Windows x64.** `@cmm_cmm/guinea-note-win32-x64` and the `guinea-note` launcher (latest) were published by `release.yml` through Trusted Publishing with signed provenance. `@cmm_cmm/guinea-note-linux-x64` is still not registered, so the launcher leaves it out and links the GitHub release on Linux. [Release run](https://github.com/cmm-cmm/GuineaNote/actions/runs/49061227425) |
 | Homebrew tap | Deferred (macOS is not released; few Homebrew users on Linux) |
 
@@ -84,7 +89,7 @@ not). Channels that need popularity or long reviews wait.
 | --- | --- | --- |
 | GitHub Releases | **Now** | Source of every other channel; SHA-256 checked |
 | `cargo install --git` | **Now** | No publishing; only README instructions |
-| winget | **Next** | Built into Windows 10/11; no popularity requirement (bot validation plus a moderator, one version per PR) |
+| winget | **Removed** (owner, 13/12/2026) | Owner decision; the review never completed |
 | npm / npx | **Next** | Reaches developers with Node; three packages per release, owner's 2FA login |
 | Homebrew tap | Later | Linux/WSL only without macOS; an extra repository to update per release |
 | .deb / .rpm assets | Later | When Linux users ask |
@@ -96,19 +101,15 @@ not). Channels that need popularity or long reviews wait.
 
 ### Next steps
 
-1. **winget (owner):** sign the Microsoft CLA on #480530 by commenting
-   `@microsoft-github-policy-service agree`, then answer moderator feedback;
-   after the merge check `winget install cmm-cmm.GuineaNote`.
-2. **Automatic release setup (owner, once):** on npmjs.com add a Trusted
+1. **Automatic release setup (owner, once):** on npmjs.com add a Trusted
    Publisher (GitHub Actions, `cmm-cmm/GuineaNote`, workflow `release.yml`,
-   environment `release`) to both `guinea-note` and
-   `@cmm_cmm/guinea-note-win32-x64`; create a classic token with the
-   `public_repo` scope and store it as the `WINGET_TOKEN` repository secret.
-   A missing Trusted Publisher affects its npm package. Winget checks its
-   own secret and package registration separately.
-3. **Linux:** resume Docker/WSL, run `scripts/linux/run.sh` and the musl
+   environment `release`) to `@cmm_cmm/guinea-note-linux-x64` once it is
+   registered (`guinea-note` and `@cmm_cmm/guinea-note-win32-x64` have one).
+   A missing Trusted Publisher affects its npm package only. The
+   `WINGET_TOKEN` repository secret is no longer used and can be deleted.
+2. **Linux:** resume Docker/WSL, run `scripts/linux/run.sh` and the musl
    build, then add the Linux build to `release.yml` (and its npm package).
-4. Update the README install section only after each channel works.
+3. Update the README install section only after each channel works.
 
 Done: npm 0.1.2 and 0.1.3 released by npm and checked from the registry;
 the elevated-save failure found by CI is fixed in 0.1.3.
@@ -120,7 +121,7 @@ channel points at those exact files.
 
 | Target | Archive | Channels |
 | --- | --- | --- |
-| `x86_64-pc-windows-msvc` (static CRT) | `guinea-<v>-x86_64-pc-windows-msvc.zip` | GitHub, winget, npm |
+| `x86_64-pc-windows-msvc` (static CRT) | `guinea-<v>-x86_64-pc-windows-msvc.zip` | GitHub, npm |
 | `x86_64-unknown-linux-musl` (static) | `guinea-<v>-x86_64-unknown-linux-musl.tar.gz` | GitHub, npm |
 
 Each archive: `guinea`, `guineanote-agent`, `guineanote-mcp` (`.exe` on
@@ -151,16 +152,16 @@ added only after running on ARM hardware.
   `main` on GitHub-hosted runners (Windows x64 only for now).
 - **D4 — Names:** npm `guinea-note` (launcher, unscoped); platform packages
   `@cmm_cmm/guinea-note-win32-x64` and `@cmm_cmm/guinea-note-linux-x64`
-  (scoped since 15/11: npm refused the unscoped name as spam); winget
-  `cmm-cmm.GuineaNote`; the command stays `guinea`.
+  (scoped since 15/11: npm refused the unscoped name as spam); the command
+  stays `guinea`. (The winget name `cmm-cmm.GuineaNote` was dropped with
+  winget on 13/12/2026.)
 - **D5 — First version:** `v0.1.0`, published as a GitHub **pre-release**
   labelled preview.
 - **D6 — Signing:** SHA-256 only for v0.1 (`SHA256SUMS`,
   `release-manifest.json`); SmartScreen may warn on browser downloads.
 
-Channel order: GitHub Release first. The winget manifest and npm packages are
-prepared from the published archives (`packaging/`) but submitted only on a
-separate decision (npm needs the owner's login).
+Channel order: GitHub Release first. The npm packages are prepared from the
+published archives (`packaging/`).
 
 ## Automatic release
 
@@ -181,8 +182,8 @@ separate decision (npm needs the owner's login).
    third-party notices (`notices.py`), packs both archives with `package.py`,
    checks `SHA256SUMS` and static Linux archive extraction, stages both npm
    platform packages (`@cmm_cmm/guinea-note-win32-x64`,
-   `@cmm_cmm/guinea-note-linux-x64`) plus `guinea-note` (`npm.py`), winget
-   manifests (`winget.py`) and release notes (`notes.py`), and uploads them
+   `@cmm_cmm/guinea-note-linux-x64`) plus `guinea-note` (`npm.py`) and release
+   notes (`notes.py`), and uploads them
    as the `release-X.Y.Z` artifact. (Note: npm Trusted Publishing needs a
    Trusted Publisher entry for `@cmm_cmm/guinea-note-linux-x64` as well.)
 5. **publish** (environment `release`) creates the annotated tag on the
@@ -195,9 +196,6 @@ separate decision (npm needs the owner's login).
    pins a missing version; on that platform it then points to the GitHub
    release. Automated releases skip an unregistered Linux package. The
    Windows package and launcher can publish while Linux is deferred.
-7. **winget** submits the manifests with `wingetcreate submit` (token from
-   the `WINGET_TOKEN` secret), only when `cmm-cmm.GuineaNote` already exists
-   in winget-pkgs; otherwise it is skipped with a notice.
 
 The website is not part of this workflow: Cloudflare **Workers Builds**
 (trigger "Deploy default branch" on the `guinea-note` Worker, connected to
@@ -237,7 +235,7 @@ CHANGELOG section, update the website (`site/index.html`, `site/vi/index.html`,
 `site/llms.txt`, `site/llms-full.txt`: version, dates and download links;
 checksums are not written there, the pages compare with `SHA256SUMS`; CI's `scripts/site/check.py` fails until the version matches), run the local gate (`scripts/windows/verify.sh`; latency
 rules apply), then fast-forward `main` to `dev` and push. Afterwards record
-the channel status (step 7 below) and check npm and winget reviews.
+the channel status (step 7 below) and check npm.
 
 ## Manual runbook
 
@@ -257,9 +255,7 @@ Used for v0.1.0–v0.1.3, and as the fallback when the workflow cannot run.
 4. Push `main` and the tag; `gh release create` (pre-release while 0.x
    preview) with the archives, `SHA256SUMS` and `release-manifest.json`;
    download anonymously and re-check `SHA256SUMS`.
-5. winget: update `packaging/winget/` (portable zip, `cmm-cmm.GuineaNote`),
-   validate with `winget validate` and install in Windows Sandbox, then open
-   the PR to `microsoft/winget-pkgs`.
+5. (Removed 13/12/2026: winget.)
 6. npm: `python -X utf8 scripts/release/npm.py --tag vX.Y.Z` stages the
    platform packages from the archive binaries (same SHA-256) and the
    `guinea-note` launcher; test `npx` from the staged tarballs on both OSes,
@@ -276,4 +272,4 @@ missing platform; README download commands keep Linux on the last Linux
 release.
 
 Rollback: never overwrite a published asset; publish a patch version
-(`npm deprecate` + dist-tag, winget PR for the fix).
+(`npm deprecate` + dist-tag).

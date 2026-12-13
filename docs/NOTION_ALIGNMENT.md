@@ -1,5 +1,12 @@
 # Đối chiếu quyết định Notion — 10/11/2026
 
+## Cập nhật 13/12/2026 — bỏ winget
+
+- Chủ dự án quyết định bỏ hẳn winget. Đã xóa job winget trong `release.yml`,
+  `scripts/release/winget.py`, `packaging/winget/` và mọi chỗ nhắc winget trong
+  README, website và `llms*.txt`. Các mục cũ bên dưới giữ nguyên làm lịch sử.
+  Trang Notion về kế hoạch phát hành chưa được cập nhật theo quyết định này.
+
 ## Cập nhật 29/11/2026 — v0.1.4, npm qua Trusted Publishing
 
 - **v0.1.4** (chỉ Windows x64, tag trên `bac964e`): tự xuống dòng, cuộn dọc và
