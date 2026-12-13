@@ -11,6 +11,7 @@ Publish (owner's npm login with 2FA; unscoped names): platform packages first,
 then the launcher, each with `npm publish <tgz> --access public`.
 """
 import argparse
+import gzip
 import hashlib
 import io
 import json
@@ -93,6 +94,34 @@ def extract(archive, folder, names):
     return data
 
 
+def executable(tarball, member_name):
+    """Give `member_name` mode 0755 inside the packed npm tarball.
+
+    npm keeps the file mode it finds on disk, and a binary staged on Windows
+    (or written without chmod) has none. The launcher could chmod it at run
+    time only if the user owns the file, so a global install by root would
+    stay unusable for everyone else (EACCES). The rewrite is deterministic:
+    member order, headers and contents stay the same and the gzip header has
+    no timestamp.
+    """
+    with tarfile.open(tarball, "r:gz") as source:
+        members = [(member, source.extractfile(member).read() if member.isfile() else None)
+                   for member in source.getmembers()]
+        fmt = source.format
+    target = next(member for member, _ in members if member.name == member_name)
+    if target.mode & 0o111:
+        return False
+    target.mode = 0o755
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w", format=fmt) as archive:
+        for member, data in members:
+            archive.addfile(member, io.BytesIO(data) if data is not None else None)
+    with open(tarball, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0,
+                                                   filename="", compresslevel=9) as packed:
+        packed.write(buffer.getvalue())
+    return True
+
+
 def npm(*args, cwd):
     exe = shutil.which("npm") or shutil.which("npm.cmd")
     return subprocess.run([exe, *args], cwd=cwd, check=True, capture_output=True,
@@ -131,21 +160,25 @@ def main():
         directory = stage / suffix
         (directory / "bin").mkdir(parents=True)
         (directory / "bin" / f"guinea{exe}").write_bytes(files[f"guinea{exe}"])
+        (directory / "bin" / f"guinea{exe}").chmod(0o755)
         (directory / "LICENSE").write_bytes(files["LICENSE"])
         (directory / "THIRD_PARTY_NOTICES.txt").write_bytes(files["THIRD_PARTY_NOTICES.txt"])
         (directory / "README.md").write_text(
             f"# {name}\n\nThe `guinea` binary of Guinea Note {version} for {os_name}-{cpu} "
             f"(`{target}`), installed by the [`guinea-note`](https://www.npmjs.com/package/guinea-note) "
-            "launcher. Same file as in the GitHub Release archive.\n", encoding="utf-8")
+            "launcher. Same file as in the GitHub Release archive.\n", encoding="utf-8", newline="\n")
         manifest = {"name": name, "version": version,
                     "description": f"Guinea Note terminal text editor binary for {os_name}-{cpu}",
                     **COMMON, "os": [os_name], "cpu": [cpu],
                     "files": ["bin/", "LICENSE", "THIRD_PARTY_NOTICES.txt", "README.md"],
                     "preferUnplugged": True}
-        (directory / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        (directory / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8",
+                                           newline="\n")
         optional[name] = version
         packed[name] = {"binary_sha256": entry["contents"][f"guinea{exe}"]["sha256"],
-                        "directory": directory}
+                        "directory": directory,
+                        # Windows ignores the mode; the Linux binary needs it.
+                        "executable": None if exe else f"package/bin/guinea{exe}"}
     launcher = stage / "guinea-note"
     shutil.copytree(ROOT / "packaging" / "npm" / "guinea-note", launcher)
     shutil.copyfile(ROOT / "LICENSE", launcher / "LICENSE")
@@ -159,11 +192,15 @@ def main():
                 "files": ["bin/", "LICENSE", "README.md"],
                 "engines": {"node": ">=18"},
                 "optionalDependencies": optional}
-    (launcher / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    packed["guinea-note"] = {"directory": launcher}
+    (launcher / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8",
+                                           newline="\n")
+    # bin/guinea.js keeps its git mode only where git records one (not on Windows).
+    packed["guinea-note"] = {"directory": launcher, "executable": "package/bin/guinea.js"}
     result = {"version": version, "tag": args.tag, "packages": {}}
     for name, info in packed.items():
         tgz = npm("pack", "--pack-destination", str(out), cwd=info["directory"]).splitlines()[-1]
+        if info.get("executable") and executable(out / tgz, info["executable"]):
+            print(f"{tgz}: set mode 0755 on {info['executable']}")
         data = (out / tgz).read_bytes()
         result["packages"][name] = {"tarball": tgz, "sha256": sha256(data), "bytes": len(data),
                                     **({"binary_sha256": info["binary_sha256"]}

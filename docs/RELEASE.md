@@ -221,14 +221,34 @@ gh workflow run release.yml --ref main -f dry_run=false \
   -f npm_version=0.1.5 -f npm_source_run=47052253386 -f npm_target=windows-and-launcher
 ```
 
-For the first Linux publication, an npm maintainer with access to
-`@cmm_cmm` can publish the Linux tarball from that artifact and configure
-Trusted Publishing for the package. The launcher pins the Linux package as
-an optional dependency, so it can resolve the matching version once npm
-makes that package available. (0.1.5 is the last launcher published that
-way: until the Linux package exists, `npx guinea-note@0.1.5` on Linux stops
-with a message that links the release. Later launchers leave out platform
-packages npm does not serve.)
+**First Linux publication (by hand, once).** Trusted Publishing cannot
+create a package, so `@cmm_cmm/guinea-note-linux-x64` must first be
+published by an npm maintainer of `@cmm_cmm`; until then the workflow defers
+it (`--defer-unregistered-linux`) and launchers leave it out. Prepared
+13/12/2026 for 0.1.8:
+
+1. Restage from the public 0.1.8 archives with the fixed `npm.py` (the
+   release artifact's Linux tarball has `bin/guinea` without the executable
+   bit): `gh run download 49061227425 -n release-0.1.8`, check `dist/` with
+   `SHA256SUMS`, then `python -X utf8 scripts/release/npm.py --tag v0.1.8
+   --dist <artifact>/dist --out <folder>`. The binary is the release file
+   (SHA-256 `db89082e…feba`); only its mode differs from the artifact.
+2. Checked in `node:22-bookworm-slim` (Debian 12): local install and a
+   global install by root used by another user both print `guinea 0.1.8`
+   (the artifact tarball fails the second case with `EACCES`).
+3. Owner: `npm login`, then `npm publish
+   cmm_cmm-guinea-note-linux-x64-0.1.8.tgz --access public` (npm may ask
+   for a one-time password or a browser confirmation).
+4. On npmjs.com add the same Trusted Publisher as for the other packages
+   (`cmm-cmm` / `GuineaNote` / `release.yml` / environment `release`, only
+   "Allow npm publish").
+
+The 0.1.8 launcher was published without the Linux dependency, so
+`npx guinea-note` works on Linux from the next release on: its workflow
+publishes the Linux package through Trusted Publishing and the launcher
+keeps the dependency once npm serves it. (0.1.5 is the last launcher that
+pins the Linux package unconditionally; on Linux it stops with a message
+that links the release.)
 
 To release: on `dev`, bump the version (`Cargo.toml`, `Cargo.lock`), add the
 CHANGELOG section, update the website (`site/index.html`, `site/vi/index.html`,

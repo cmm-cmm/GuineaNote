@@ -6,6 +6,13 @@ released.
 
 ## Unreleased
 
+### Fixed
+- The Linux npm package carries `bin/guinea` as executable (mode 0755).
+  Before, the launcher had to chmod it at first run, which fails when root
+  installed the package globally and another user runs `guinea` (`EACCES`).
+  Staging npm packages on Windows now gives the same tarballs as the
+  release workflow (LF text files, executable launcher script).
+
 ### Removed
 - winget is no longer a release channel: the release workflow no longer
   prepares or submits winget manifests, and the README and website no
