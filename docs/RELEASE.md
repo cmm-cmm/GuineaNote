@@ -249,7 +249,12 @@ confirmation, so it ran in an interactive terminal). npm served
 npm's `0.0.0-stage` placeholder). Installed from the registry in Debian 12,
 `bin/guinea` is `-rwxr-xr-x`, matches the release binary
 (`db89082e…feba`) and prints `guinea 0.1.8` for a non-root user of a root
-global install. Step 4 (Trusted Publisher) is up to the owner.
+global install. Step 4 done the same day: `npm trust list
+@cmm_cmm/guinea-note-linux-x64` (after a browser 2FA confirmation) shows
+type `github`, repository `cmm-cmm/GuineaNote`, file `release.yml`,
+environment `release`, permissions `publish, stage publish` (stage publish
+is always allowed). The next release publishes all three packages through
+Trusted Publishing, and its launcher keeps the Linux dependency.
 
 The 0.1.8 launcher was published without the Linux dependency, so
 `npx guinea-note` works on Linux from the next release on: its workflow
