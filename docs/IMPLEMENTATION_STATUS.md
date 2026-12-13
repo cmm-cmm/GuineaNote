@@ -1,5 +1,22 @@
 # Implementation status
 
+## Release 13/12/2026 — v0.1.8
+
+- Six rounds on `dev` since 0.1.7 (PRs #10–#15: long-line frames, drawing,
+  review, search and tab compare, color themes in Settings, smart Home and
+  click selection, CSV review, one synchronized write per frame). PR #16
+  ("Prepare 0.1.8") fast-forwarded into `dev` and `main` at `30c916a`;
+  `release.yml` run 49061227425 passed every job and tagged `v0.1.8`.
+  GitHub Release (Latest) with Windows x64 and Linux x64 musl archives; the
+  Linux archive downloaded anonymously matched `SHA256SUMS` and printed
+  `guinea 0.1.8`. npm `@cmm_cmm/guinea-note-win32-x64` and the
+  `guinea-note` launcher 0.1.8 published with provenance; Linux npm package
+  still unregistered (deferred); winget skipped (`WINGET_TOKEN` unset).
+- Gate before the merge: Linux fmt, Clippy (also Windows GNU target for
+  `guinea-tui`), 365 tests, release build, site and CHANGELOG checks, all
+  14 Linux PTY probes on the round-6 code and `pty_smoke` on 0.1.8; CI green
+  on Windows and Ubuntu. `scripts/windows/verify.sh` was not run.
+
 ## Release 12/12/2026 — v0.1.7
 
 - PR #9 (raw data format colors, parse errors in context, SQL, Dockerfile,

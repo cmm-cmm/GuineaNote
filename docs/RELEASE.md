@@ -32,11 +32,18 @@ planned.
 
 | Channel | Status |
 | --- | --- |
-| GitHub Releases | **v0.1.7 is Latest for Windows x64 and Linux x64 musl** (12/12/2026). The annotated tag points to `38c6b6b`. The workflow re-checked both archives against `SHA256SUMS` after an anonymous download, and a local download of the Linux archive matched `SHA256SUMS` and printed `guinea 0.1.7`. v0.1.6 (`9fe3dd8`) remains. [Release](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.7) · [Workflow](https://github.com/cmm-cmm/GuineaNote/actions/runs/49018530183) |
+| GitHub Releases | **v0.1.8 is Latest for Windows x64 and Linux x64 musl** (13/12/2026). The annotated tag points to `30c916a`. The workflow re-checked both archives against `SHA256SUMS` after an anonymous download, and a local download of the Linux archive matched `SHA256SUMS` and printed `guinea 0.1.8`. v0.1.7 (`38c6b6b`) remains. [Release](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.8) · [Workflow](https://github.com/cmm-cmm/GuineaNote/actions/runs/49061227425) |
 | `cargo install --git` | **Available from v0.1.1**: `cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.1 --locked guineanote` (plus `guinea-agent`); verified from the tag in a clean `rust:1.98-bookworm` container and from GitHub on Windows. Git installs use the user's toolchain defaults (dynamic VC runtime on Windows, glibc on Linux) |
 | winget `cmm-cmm.GuineaNote` | **In review:** [microsoft/winget-pkgs#480530](https://github.com/microsoft/winget-pkgs/pull/480530) from the `cmm-cmm` fork, opened 15/11 for 0.1.2 and moved to the **0.1.3** manifest (schema 1.28.0, commit `88ea79a`; one version per PR). Automated validation steps 01–06 pass; waiting for the owner's Microsoft CLA (the bot asked at 05:16 UTC) and a moderator. `winget install` works only after the merge |
-| npm / npx `guinea-note` | **0.1.7 is available for Windows x64.** `@cmm_cmm/guinea-note-win32-x64` and the `guinea-note` launcher (latest) were published by `release.yml` through Trusted Publishing with signed provenance. `@cmm_cmm/guinea-note-linux-x64` is still not registered, so the launcher leaves it out and links the GitHub release on Linux. [Release run](https://github.com/cmm-cmm/GuineaNote/actions/runs/49018530183) |
+| npm / npx `guinea-note` | **0.1.8 is available for Windows x64.** `@cmm_cmm/guinea-note-win32-x64` and the `guinea-note` launcher (latest) were published by `release.yml` through Trusted Publishing with signed provenance. `@cmm_cmm/guinea-note-linux-x64` is still not registered, so the launcher leaves it out and links the GitHub release on Linux. [Release run](https://github.com/cmm-cmm/GuineaNote/actions/runs/49061227425) |
 | Homebrew tap | Deferred (macOS is not released; few Homebrew users on Linux) |
+
+The 0.1.8 release run (13/12/2026) published both GitHub archives, the
+Windows npm package and the launcher in one pass. The Linux npm package was
+deferred (unregistered) and winget skipped (`WINGET_TOKEN` unset). Windows
+PTY verification (`scripts/windows/verify.sh`) was not run; Windows CI and
+the workflow's Windows `pty_smoke` passed. The website deploy was not
+checked from the release session.
 
 The 0.1.7 release run (12/12/2026) published both GitHub archives, the
 Windows npm package and the launcher in one pass. As with 0.1.6, the Linux
