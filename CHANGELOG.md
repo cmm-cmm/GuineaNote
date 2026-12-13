@@ -22,6 +22,13 @@ released.
   terminals that send it as Ctrl+7 and in the Windows console.
 
 ### Changed
+- Less flicker while scrolling, typing and opening dialogs: each frame now
+  reaches the terminal as one write (PageDown used to take about 11 writes
+  per frame) and is marked as a synchronized update where the terminal
+  supports it, so a half-drawn screen is never shown. Legacy Windows
+  consoles get the single write without the marks.
+- The large-file prompt no longer leaves "Opening… typing is queued" on the
+  message line while it waits for Y or Esc.
 - CSV, TSV and other delimited files open in Review about twice as fast: a
   4 MiB CSV in about 17 ms instead of 31 ms. Column statistics read each
   cell once, and files without quote characters are split in place.

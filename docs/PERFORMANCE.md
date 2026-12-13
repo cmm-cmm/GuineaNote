@@ -12,6 +12,40 @@ timings. This corrects the measurement predicate; it is not an editor speedup.
 The [ASCII pause checkpoint](performance/ASCII_LAYOUT_PAUSE.md) retains earlier
 results, failed samples and RAM trade-offs. Historical measurements remain intact.
 
+## Frame output and large-file prompt, 2026-12-13 (round 6)
+
+Writes to the terminal per action, counted with `strace -e trace=write` on
+the release binary in a 40×140 PTY, a 3,883-line Rust file, `dev` at
+`67e1e7c` against this change (identical across repeated runs):
+
+| Action | Writes before | Writes after | Bytes before | Bytes after |
+| --- | --- | --- | --- | --- |
+| PageDown ×30 | 343 | 31 | 303,710 | 304,206 |
+| Down ×60 | 827 | 60 | 755,004 | 755,964 |
+| Type 60 characters | 126 | 63 | 9,783 | 10,791 |
+| Open/close Find ×10 | 190 | 20 | 162,022 | 162,342 |
+| Open/close Help ×5 | 115 | 10 | 109,905 | 110,065 |
+
+Standard output is line buffered with a 1 KiB buffer, and Ratatui flushes
+again around the cursor, so one frame used to reach the terminal as about
+eleven small writes. A terminal can paint in between, which shows as
+flicker or a half-drawn screen, most visibly in the Windows console. Frames
+are now collected in memory and sent as one write, wrapped in the
+synchronized-update marks (DEC mode 2026, 16 bytes per frame) where the
+terminal speaks VT; terminals that do not know the mode ignore it, and
+legacy Windows consoles get the single write without marks. Exiting or
+panicking never leaves the terminal holding a frame back.
+
+Input to complete frame in the PTY (`pty_interaction_latency`, p95): the
+slowest group is 6.26 ms against 6.35 ms before, no sample above 50 ms.
+Find and the dialogs now arrive about 1 ms later at p50 because the whole
+frame is sent at once instead of its first pieces; typing, caret moves,
+undo and tabs are unchanged or faster.
+
+A 50 MiB Vietnamese text file opens about 0.19 s after Y on the large-file
+prompt and saves in about 0.1 s. The prompt no longer leaves the stale
+"Opening… typing is queued" line under it.
+
 ## Interaction and CSV review, 2026-12-13 (round 5)
 
 Instructions counted by Callgrind (inclusive `render_content`, 4 MiB CSV

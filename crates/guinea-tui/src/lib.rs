@@ -14,6 +14,7 @@ mod i18n;
 mod input;
 mod keyboard;
 mod layout_worker;
+mod output;
 mod paths;
 mod preferences;
 mod recent;
@@ -70,6 +71,8 @@ impl TerminalGuard {
             let _span = trace::span("screen_restore");
             let _ = execute!(
                 stdout(),
+                // Never leave the terminal holding back a frame.
+                crossterm::terminal::EndSynchronizedUpdate,
                 DisableBracketedPaste,
                 LeaveAlternateScreen,
                 crossterm::cursor::Show
@@ -134,10 +137,11 @@ pub fn run_with_agent(
         execute!(stdout(), EnableMouseCapture)?;
     }
     let write_times = trace::WriteTimes::default();
-    let mut terminal = Terminal::new(CrosstermBackend::new(trace::Writer::new(
-        stdout(),
-        write_times.clone(),
-    )))?;
+    let (writer, frame_output) = output::FrameWriter::new(
+        trace::Writer::new(stdout(), write_times.clone()),
+        output::virtual_terminal(),
+    );
+    let mut terminal = Terminal::new(CrosstermBackend::new(writer))?;
     let mut interactions = trace::Frames::default();
     let preferences_path = preferences::path();
     // Notepad++-style session: reopened only when no files were named.
@@ -183,10 +187,12 @@ pub fn run_with_agent(
         app.poll_selection_scroll(Instant::now());
         if app.redraw {
             let _draw = trace::span("draw_total");
+            frame_output.begin(terminal.backend_mut())?;
             terminal.draw(|frame| {
                 let _build = trace::span("frame_build");
                 render::draw(frame, &mut app)
             })?;
+            frame_output.end(terminal.backend_mut())?;
             interactions.flushed();
             write_times.frame();
             app.redraw = false;

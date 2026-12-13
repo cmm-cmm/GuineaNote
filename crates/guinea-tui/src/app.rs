@@ -960,6 +960,9 @@ impl App {
                         session.deferred(&path);
                     }
                     self.session_file_done(&path, None);
+                    // The question replaces the "Opening…" line; leaving it would
+                    // say the open is still running while it waits on the user.
+                    self.message.clear();
                     let message = self.config.language.render(Msg::LargeFile { size, limit });
                     self.modal =
                         Some(self.confirm_modal(Action::OpenLarge { path, replace }, message));
@@ -3525,6 +3528,7 @@ mod tests {
         let path = dir.path().join("large");
         std::fs::write(&path, "larger than warning").unwrap();
         a.start_open(path, None, 1);
+        assert!(a.message.contains("typing is queued"));
         drain_jobs(&mut a);
         assert!(matches!(
             a.modal,
@@ -3533,6 +3537,10 @@ mod tests {
                 ..
             })
         ));
+        assert!(
+            a.message.is_empty(),
+            "the question replaces the Opening line"
+        );
         a.handle(key(KeyCode::Char('n')));
         assert_eq!(a.document().text(), "");
     }
