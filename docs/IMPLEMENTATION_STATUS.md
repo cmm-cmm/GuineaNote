@@ -9,6 +9,23 @@
   microsoft/winget-pkgs#480530 is closed from the `cmm-cmm` account by the
   owner. Older entries below keep their winget notes as history.
 
+## Release 13/12/2026 — v0.1.9
+
+- Release channels only, no editor change since 0.1.8: winget removed as a
+  channel; `scripts/release/npm.py` packs `bin/guinea` (and the launcher
+  script) as executable, so a root global install works for other users
+  (it failed with `EACCES` before; `scripts/release/test_npm.py` covers
+  the rewrite). `@cmm_cmm/guinea-note-linux-x64@0.1.8` was published by
+  hand once to register it, then given the same Trusted Publisher.
+- "Prepare 0.1.9" (`3955e71`) fast-forwarded `dev` into `main`;
+  `release.yml` run 49081009677 passed every job and tagged `v0.1.9`.
+  npm serves the Windows and Linux packages and the launcher 0.1.9 with
+  provenance; `npx guinea-note@0.1.9` prints `guinea 0.1.9` on Windows 11
+  and in Debian 12.
+- Gate before the merge: fmt, Clippy, `cargo test --workspace` (18 suites)
+  on Windows, the npm unit tests, the site check; CI green on Windows and
+  Ubuntu. PTY probes were not rerun (no editor code changed).
+
 ## Release 13/12/2026 — v0.1.8
 
 - Six rounds on `dev` since 0.1.7 (PRs #10–#15: long-line frames, drawing,
