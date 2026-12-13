@@ -72,23 +72,35 @@ pub fn parse_number(raw: &str, comma: bool) -> Option<f64> {
 }
 
 pub fn classify_in(raw: &str, comma: bool) -> Kind {
-    let s = raw.trim();
+    classify_value(raw.trim(), comma).0
+}
+
+/// Kind of an already trimmed, non-empty `s`, with its number when it is
+/// one. Column statistics need both, so a cell is parsed once.
+fn classify_value(s: &str, comma: bool) -> (Kind, Option<f64>) {
     if s.is_empty() {
-        return Kind::Empty;
+        return (Kind::Empty, None);
     }
     if s.eq_ignore_ascii_case("true") || s.eq_ignore_ascii_case("false") {
-        return Kind::Boolean;
+        return (Kind::Boolean, None);
     }
-    if s.parse::<i64>().is_ok() {
-        return Kind::Integer;
+    if let Ok(n) = s.parse::<i64>() {
+        // An integer converts to the same f64 as parsing its text, apart
+        // from the sign of zero.
+        let v = if n == 0 && s.starts_with('-') {
+            -0.0
+        } else {
+            n as f64
+        };
+        return (Kind::Integer, Some(v));
     }
-    if parse_number(s, comma).is_some() {
-        return Kind::Number;
+    if let Some(v) = parse_number(s, comma) {
+        return (Kind::Number, Some(v));
     }
     if looks_like_date(s) {
-        return Kind::Date;
+        return (Kind::Date, None);
     }
-    Kind::Text
+    (Kind::Text, None)
 }
 
 fn looks_like_date(s: &str) -> bool {
@@ -593,8 +605,13 @@ fn column_stats(grid: &Grid, col: usize) -> Column {
     let mut width = display_width(&grid.headers[col]).clamp(3, MAX_CELL_WIDTH);
     let mut filled = 0;
     let mut empty = 0;
-    let mut counts: HashMap<&str, usize> = HashMap::new();
+    // Per-process seeded, several times cheaper than SipHash on short cells.
+    let mut counts: foldhash::HashMap<&str, usize> = foldhash::HashMap::default();
     let mut capped = false;
+    let mut min = f64::INFINITY;
+    let mut max = f64::NEG_INFINITY;
+    let mut sum = 0.0;
+    let mut numbers = 0usize;
     for row in 0..grid.rows() {
         let raw = grid.cell(row, col);
         let value = raw.trim();
@@ -606,7 +623,17 @@ fn column_stats(grid: &Grid, col: usize) -> Column {
             continue;
         }
         filled += 1;
-        kind = merge(kind, grid.kind_of(value));
+        // Text absorbs every other kind, so a text column skips parsing.
+        if kind != Kind::Text {
+            let (cell, number) = classify_value(value, grid.decimal_comma);
+            kind = merge(kind, cell);
+            if let Some(v) = number {
+                min = min.min(v);
+                max = max.max(v);
+                sum += v;
+                numbers += 1;
+            }
+        }
         if let Some(count) = counts.get_mut(value) {
             *count += 1;
         } else if counts.len() < MAX_DISTINCT {
@@ -628,25 +655,12 @@ fn column_stats(grid: &Grid, col: usize) -> Column {
         mean: None,
         top: Vec::new(),
     };
-    if kind.numeric() {
-        let mut min = f64::INFINITY;
-        let mut max = f64::NEG_INFINITY;
-        let mut sum = 0.0;
-        let mut n = 0usize;
-        for row in 0..grid.rows() {
-            if let Some(v) = grid.number(row, col) {
-                min = min.min(v);
-                max = max.max(v);
-                sum += v;
-                n += 1;
-            }
-        }
-        if n > 0 {
-            column.min = Some(format_number(min, grid.decimal_comma));
-            column.max = Some(format_number(max, grid.decimal_comma));
-            column.sum = sum;
-            column.mean = Some(sum / n as f64);
-        }
+    // A numeric column holds only numbers, so every filled cell was summed.
+    if kind.numeric() && numbers > 0 {
+        column.min = Some(format_number(min, grid.decimal_comma));
+        column.max = Some(format_number(max, grid.decimal_comma));
+        column.sum = sum;
+        column.mean = Some(sum / numbers as f64);
     } else if matches!(kind, Kind::Date | Kind::Text) && filled > 0 {
         column.min = counts.keys().min().map(|s| s.to_string());
         column.max = counts.keys().max().map(|s| s.to_string());
@@ -678,6 +692,19 @@ pub(super) fn delimited(
     let mut builder = Builder::new();
     builder.decimal_comma = delim == Delim::Semicolon;
     match delim.byte() {
+        // Without a quote character every record is one line and every field
+        // a slice of it, so the text is split in place: no copy into the CSV
+        // reader and no second UTF-8 check. Records end at `\r`, `\n` or
+        // both, blank lines are skipped and a leading byte order mark is
+        // dropped, exactly as the CSV reader does.
+        Some(byte) if !text.as_bytes().contains(&b'"') => {
+            let body = text.strip_prefix('\u{feff}').unwrap_or(text);
+            for line in split_bytes(body, |b| b == b'\n' || b == b'\r') {
+                if !line.is_empty() {
+                    builder.row(split_bytes(line, |b| b == byte));
+                }
+            }
+        }
         Some(byte) => {
             let mut reader = csv::ReaderBuilder::new()
                 .has_headers(false)
@@ -711,6 +738,26 @@ pub(super) fn delimited(
         }
     }
     Ok(builder.finish(format.to_string(), Some(delim), Headers::FirstRow(header)))
+}
+
+/// Pieces of `text` between bytes matching `at` (always ASCII here, so every
+/// cut is a character boundary). Cells are short, so a plain byte scan beats
+/// the setup of a substring search per cell.
+fn split_bytes(text: &str, at: impl Fn(u8) -> bool) -> impl Iterator<Item = &str> {
+    let mut rest = Some(text);
+    std::iter::from_fn(move || {
+        let current = rest?;
+        match current.bytes().position(&at) {
+            Some(i) => {
+                rest = Some(&current[i + 1..]);
+                Some(&current[..i])
+            }
+            None => {
+                rest = None;
+                Some(current)
+            }
+        }
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -1123,6 +1170,119 @@ mod tests {
         assert_eq!(grid.columns[1].min.as_deref(), Some("2025-12-31"));
         assert_eq!(grid.columns[2].top, [("x".to_string(), 2)]);
         assert_eq!(grid.columns[2].distinct, 2);
+    }
+
+    #[test]
+    fn one_pass_statistics_match_parsing_every_cell_again() {
+        let text = "id,amount,flag,mixed\n\
+            -0, 9007199254740993 ,true,7\n\
+            12,-2.5,false,x\n\
+            ,1e3,TRUE,8\n\
+            -40,+4,false,\n";
+        let grid = csv(text);
+        for col in 0..grid.headers.len() {
+            let column = &grid.columns[col];
+            let numbers: Vec<f64> = (0..grid.rows())
+                .filter_map(|row| grid.number(row, col))
+                .collect();
+            if column.kind.numeric() {
+                let sum: f64 = numbers.iter().sum();
+                let min = numbers.iter().copied().fold(f64::INFINITY, f64::min);
+                let max = numbers.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                assert_eq!(column.sum.to_bits(), sum.to_bits(), "column {col}");
+                assert_eq!(column.mean, Some(sum / numbers.len() as f64));
+                assert_eq!(column.min, Some(format_number(min, false)));
+                assert_eq!(column.max, Some(format_number(max, false)));
+            } else {
+                assert_eq!(column.mean, None, "column {col}");
+            }
+        }
+        assert_eq!(grid.columns[0].kind, Kind::Integer);
+        assert_eq!(grid.columns[0].min.as_deref(), Some("-40"));
+        assert_eq!(grid.columns[1].kind, Kind::Number);
+        assert_eq!(grid.columns[2].kind, Kind::Boolean);
+        assert_eq!(grid.columns[3].kind, Kind::Text);
+        assert_eq!(grid.columns[3].distinct, 3);
+        let comma = delimited("a;b\n9,5;-0\n1,25;3\n", "CSV", Delim::Semicolon, None).unwrap();
+        assert_eq!(comma.columns[0].kind, Kind::Number);
+        assert_eq!(comma.columns[0].min.as_deref(), Some("1,25"));
+        assert_eq!(comma.columns[0].sum, 10.75);
+        assert_eq!(comma.columns[1].kind, Kind::Integer);
+        assert_eq!(comma.columns[1].sum, 3.0);
+    }
+
+    #[test]
+    fn quote_free_text_splits_exactly_like_the_csv_reader() {
+        fn reader(text: &str, byte: u8) -> Vec<Vec<String>> {
+            let mut reader = csv::ReaderBuilder::new()
+                .has_headers(false)
+                .flexible(true)
+                .delimiter(byte)
+                .from_reader(text.as_bytes());
+            reader
+                .records()
+                .map(|r| r.unwrap().iter().map(str::to_string).collect())
+                .collect()
+        }
+        fn grid_rows(grid: &Grid) -> Vec<Vec<String>> {
+            let mut rows = Vec::new();
+            for row in 0..grid.rows() {
+                rows.push(
+                    (0..grid.fields(row))
+                        .map(|col| grid.cell(row, col).to_string())
+                        .collect(),
+                );
+            }
+            rows
+        }
+        let pieces = [
+            "a",
+            "",
+            " ",
+            "1",
+            "-2,5",
+            "Hà Nội",
+            "\u{feff}x",
+            ",",
+            ";",
+            "\t",
+            "|",
+            "\n",
+            "\r",
+            "\r\n",
+            "\n\n",
+            "\r\r\n",
+            "  \t ",
+        ];
+        let mut seed = 0x2545_f491_u64;
+        for case in 0..400 {
+            let mut text = String::new();
+            for _ in 0..(case % 23) {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                text.push_str(pieces[(seed % pieces.len() as u64) as usize]);
+            }
+            for delim in [Delim::Comma, Delim::Semicolon, Delim::Tab, Delim::Pipe] {
+                let byte = delim.byte().unwrap();
+                let grid = delimited(&text, "CSV", delim, Some(false)).unwrap();
+                let mut expected = reader(&text, byte);
+                // The grid pads ragged rows; compare only the stored fields.
+                for row in &mut expected {
+                    while row.len() > 1 && row.last().is_some_and(String::is_empty) {
+                        row.pop();
+                    }
+                }
+                let mut actual = grid_rows(&grid);
+                for row in &mut actual {
+                    while row.len() > 1 && row.last().is_some_and(String::is_empty) {
+                        row.pop();
+                    }
+                }
+                assert_eq!(actual, expected, "{text:?} split on {delim:?}");
+                assert_eq!(grid.total_rows, expected.len(), "{text:?}");
+            }
+        }
     }
 
     #[test]

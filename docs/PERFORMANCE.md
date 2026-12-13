@@ -12,6 +12,35 @@ timings. This corrects the measurement predicate; it is not an editor speedup.
 The [ASCII pause checkpoint](performance/ASCII_LAYOUT_PAUSE.md) retains earlier
 results, failed samples and RAM trade-offs. Historical measurements remain intact.
 
+## Interaction and CSV review, 2026-12-13 (round 5)
+
+Instructions counted by Callgrind (inclusive `render_content`, 4 MiB CSV
+of `work_profile` at width 100), `dev` at `592a35b` against this change:
+
+| Case | Before | After |
+| --- | --- | --- |
+| Review, CSV | 526.1 M | 258.8 M (−51%) |
+
+Job time, Linux x86_64 (cloud VM), release build, median of five
+interleaved runs of `work_profile` (7 runs each, p50 ms):
+
+| Job | Before | After |
+| --- | --- | --- |
+| Review, 4 MiB CSV | 30.9 | 17.0 (−45%) |
+
+Column statistics classify each cell and take its number in one pass (the
+second pass that parsed every number again is gone), skip parsing once a
+column is text, and count distinct values with a per-process seeded
+`foldhash` map instead of SipHash (`foldhash` was already in the build
+through `hashbrown`). Delimited text without a `"` byte is split in place by
+a byte scan instead of being copied through the CSV reader and checked as
+UTF-8 a second time; a test compares both readers on 1,600 random texts with
+`\r`, `\n`, blank lines, a byte order mark, Vietnamese text and every
+delimiter. Files that contain quotes still use the CSV reader.
+
+The new interactions (smart Home, double/triple-click, Esc, Ctrl+/) add no
+work per frame.
+
 ## Themes, review and file open, 2026-12-13 (round 4)
 
 Instructions counted by Callgrind, `dev` at `f5ce574` against this change

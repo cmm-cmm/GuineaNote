@@ -877,6 +877,7 @@ dependencies = [
  "crossterm",
  "crossterm_winapi",
  "csv",
+ "foldhash",
  "guinea-core",
  "guinea-io",
  "guinea-service",

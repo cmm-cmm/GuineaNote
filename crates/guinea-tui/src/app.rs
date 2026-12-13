@@ -315,6 +315,16 @@ struct Completed {
     warning: Option<String>,
 }
 
+/// One left click in the editor text, for counting quick clicks.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct EditorClick {
+    at: Instant,
+    column: u16,
+    row: u16,
+    count: u8,
+    document: u64,
+}
+
 pub struct App {
     pub agent: Option<guinea_service::ipc::Bridge>,
     agent_leases: std::collections::HashMap<u64, agent::LeaseState>,
@@ -354,6 +364,8 @@ pub struct App {
     mouse_selecting: Option<u64>,
     selection_scroll: Option<SelectionScroll>,
     last_modal_click: Option<(std::time::Instant, ModalClick)>,
+    /// The last left click in the editor, to tell double and triple clicks.
+    editor_clicks: Option<EditorClick>,
     saving: bool,
     after_save: Option<AfterSave>,
     quit_after_settings: bool,
@@ -467,6 +479,7 @@ impl App {
             mouse_selecting: None,
             selection_scroll: None,
             last_modal_click: None,
+            editor_clicks: None,
             readonly,
             next_untitled: 2,
             saving: false,
@@ -1613,6 +1626,15 @@ impl App {
             }
             return;
         }
+        // Esc in the editor drops the selection and keeps the caret.
+        if key.code == KeyCode::Esc
+            && key.modifiers.is_empty()
+            && !self.document().selection().is_empty()
+        {
+            let head = self.document().selection().head;
+            let _ = self.document_mut().select(head, head);
+            return;
+        }
         if ctrl {
             match key.code {
                 KeyCode::Home => self.document_mut().move_cursor(Movement::Start, shift),
@@ -1626,7 +1648,7 @@ impl App {
             KeyCode::Right => Some(Movement::Right),
             KeyCode::Up => Some(Movement::Up),
             KeyCode::Down => Some(Movement::Down),
-            KeyCode::Home => Some(Movement::Home),
+            KeyCode::Home => Some(Movement::SmartHome),
             KeyCode::End => Some(Movement::End),
             _ => None,
         };

@@ -40,7 +40,8 @@ files) are cut every row width in cells through the long-line index; a
 multi-MiB line shows its start until the layout worker has indexed it. Tab stops
 keep counting from the start of the logical line. Continuation rows leave the
 line number blank. With wrap, Up/Down and PageUp/PageDown move by screen rows
-and keep the goal column across rows (Home/End stay logical); there is no
+and keep the goal column across rows (Home/End stay logical: Home goes to
+the first non-blank character, then to the line start); there is no
 horizontal scrolling. While the caret line itself is being indexed the editor
 falls back to the unwrapped, caret-anchored view for that frame.
 
@@ -262,7 +263,9 @@ file that no longer exists is dimmed and marked × and does not open; Delete
 forgets the selected entry. Opening a file that is already open switches to
 its tab. Clicks can activate tabs and visible
 actions; clicking
-text positions the caret on a grapheme boundary. Drag/Shift-click extends a
+text positions the caret on a grapheme boundary; a double-click selects the
+word (UAX #29 word bounds within the line) and a triple-click the whole line
+with its line break. Esc clears an editor selection. Drag/Shift-click extends a
 selection; the wheel scrolls without moving the caret, Shift+wheel/horizontal
 wheel scrolls sideways. Keyboard navigation follows the caret again. Middle-click
 closes tabs with normal safeguards. File-picker/tab-manager rows support

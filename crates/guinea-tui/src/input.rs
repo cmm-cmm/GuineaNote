@@ -296,6 +296,9 @@ impl WindowsKeys {
                         .to_ascii_lowercase(),
                 )
             }
+            // Ctrl+/ (0x1F, or no character on some layouts): toggle comment.
+            0xbf if modifiers.contains(KeyModifiers::CONTROL) && unit < 0x20 => KeyCode::Char('/'),
+            _ if unit == 0x1f && modifiers.contains(KeyModifiers::CONTROL) => KeyCode::Char('/'),
             _ if unit >= 0x20 => KeyCode::Char(char::from_u32(u32::from(unit))?),
             _ => return None,
         };
@@ -387,6 +390,14 @@ mod tests {
         let key = decoder.decode(0, true, 0x41, 0x02).unwrap();
         assert_eq!(key.code, KeyCode::Char('a'));
         assert_eq!(key.modifiers, KeyModifiers::ALT);
+        for (unit, vk) in [(0x1f, 0xbf), (0, 0xbf), (0x1f, 0x37)] {
+            let key = decoder.decode(unit, true, vk, 0x08).unwrap();
+            assert_eq!(key.code, KeyCode::Char('/'));
+            assert_eq!(
+                crate::commands::lookup(key, true, false),
+                Some("toggle-comment")
+            );
+        }
         let key = decoder.decode(0, true, 0x09, 0x18).unwrap();
         assert_eq!(key.code, KeyCode::BackTab);
         assert_eq!(crate::keyboard::tab_command(key), Some("prev"));

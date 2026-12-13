@@ -209,12 +209,30 @@ impl App {
                     self.toggle_bookmark(line);
                 }
             } else if self.hits.editor.contains(position) {
-                self.place_cursor(
-                    mouse.column,
-                    mouse.row,
-                    mouse.modifiers.contains(KeyModifiers::SHIFT),
-                );
-                self.mouse_selecting = Some(self.document().id);
+                let shift = mouse.modifiers.contains(KeyModifiers::SHIFT);
+                let clicks = if shift {
+                    self.editor_clicks = None;
+                    1
+                } else {
+                    self.count_editor_click(mouse.column, mouse.row)
+                };
+                match (clicks, self.char_at_click(mouse.column, mouse.row)) {
+                    // Double-click selects a word, triple-click the line.
+                    (2, Some(at)) => {
+                        let _ = self.document_mut().select_word_at(at);
+                        self.tabs[self.active].follow_cursor = true;
+                        self.mouse_selecting = None;
+                    }
+                    (3, Some(at)) => {
+                        let _ = self.document_mut().select_line_at(at);
+                        self.tabs[self.active].follow_cursor = true;
+                        self.mouse_selecting = None;
+                    }
+                    _ => {
+                        self.place_cursor(mouse.column, mouse.row, shift);
+                        self.mouse_selecting = Some(self.document().id);
+                    }
+                }
                 self.redraw = true;
             }
         }
@@ -555,27 +573,66 @@ impl App {
         }
     }
 
-    pub(super) fn place_cursor(&mut self, column: u16, row: u16, extend: bool) {
+    /// Counts a left click in the editor as the first, second or third of a
+    /// quick series on the same cell (450 ms apart at most); a fourth starts
+    /// over.
+    fn count_editor_click(&mut self, column: u16, row: u16) -> u8 {
+        let now = Instant::now();
+        let id = self.document().id;
+        let count = match self.editor_clicks {
+            Some(click)
+                if click.document == id
+                    && click.column == column
+                    && click.row == row
+                    && now.duration_since(click.at) < Duration::from_millis(450) =>
+            {
+                click.count % 3 + 1
+            }
+            _ => 1,
+        };
+        self.editor_clicks = Some(EditorClick {
+            at: now,
+            column,
+            row,
+            count,
+            document: id,
+        });
+        count
+    }
+
+    /// The character a click at this cell lands on, from the last frame's
+    /// rows; `None` (with a status message) while a long line is indexed.
+    fn char_at_click(&mut self, column: u16, row: u16) -> Option<usize> {
         let rect = self.hits.editor_text;
         if rect.height == 0 || row < rect.y || row >= rect.bottom() {
-            return;
+            return None;
         }
         if self.caret_layout_pending() {
             // The visible caret line is an approximation until indexed.
             self.message = "Indexing long line… click again when it finishes".into();
-            return;
+            return None;
         }
         // The rows of the last frame map the click, with or without wrap.
-        let Some(hit) = self.hits.rows.get((row - rect.y) as usize) else {
-            return;
-        };
+        let hit = self.hits.rows.get((row - rect.y) as usize)?;
         if !hit.clickable {
             self.message = "Indexing long line… click again when it finishes".into();
-            return;
+            return None;
         }
         let target = hit.left + column.saturating_sub(rect.x) as usize;
         let tab_width = self.config.tab_width;
-        let at = crate::wrap::char_at_cell(&hit.window, target, tab_width, true, hit.last);
+        Some(crate::wrap::char_at_cell(
+            &hit.window,
+            target,
+            tab_width,
+            true,
+            hit.last,
+        ))
+    }
+
+    pub(super) fn place_cursor(&mut self, column: u16, row: u16, extend: bool) {
+        let Some(at) = self.char_at_click(column, row) else {
+            return;
+        };
         let anchor = if extend {
             self.document().selection().anchor
         } else {

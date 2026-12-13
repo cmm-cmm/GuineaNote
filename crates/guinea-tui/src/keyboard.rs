@@ -58,6 +58,9 @@ Ctrl+Backspace / Alt+Backspace delete previous word
 Ctrl+Delete / Alt+D delete next word
 Tab / Shift+Tab indent / outdent selected lines
 Enter keeps the line's indentation
+Home code start, again line start · Esc clears the selection
+Double-click selects a word, triple-click the line
+Ctrl+/ toggle line comment
 Ctrl+D duplicate line or selection
 Alt+Up / Alt+Down move line(s) up / down
 Ctrl+C / Ctrl+X without a selection: whole line
@@ -157,6 +160,9 @@ Ctrl+Backspace / Alt+Backspace xóa từ phía trước
 Ctrl+Delete / Alt+D xóa từ phía sau
 Tab / Shift+Tab thụt / lùi lề các dòng đã chọn
 Enter giữ thụt lề của dòng
+Home về đầu mã, bấm lần nữa về đầu dòng · Esc bỏ vùng chọn
+Nhấp đúp chọn một từ, nhấp ba lần chọn cả dòng
+Ctrl+/ bật/tắt comment dòng
 Ctrl+D nhân đôi dòng hoặc vùng chọn
 Alt+Up / Alt+Down đưa dòng lên / xuống
 Ctrl+C / Ctrl+X khi không chọn: cả dòng

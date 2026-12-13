@@ -90,6 +90,9 @@ pub enum Movement {
     Up,
     Down,
     Home,
+    /// First non-blank character of the line, or the line start when the
+    /// caret is already there (Notepad++ / VS Code Home).
+    SmartHome,
     End,
     Start,
     Finish,
@@ -1033,6 +1036,7 @@ impl Document {
             Movement::Start => 0,
             Movement::Finish => self.buffer.len_chars(),
             Movement::Home => self.buffer.line_to_char(line).expect("valid line"),
+            Movement::SmartHome => self.smart_home(line, self.cursor()),
             Movement::End => self.line_end(line),
             Movement::WordLeft => self.word_left(self.cursor()),
             Movement::WordRight => self.word_right(self.cursor()),

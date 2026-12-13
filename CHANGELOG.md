@@ -12,8 +12,19 @@ released.
   back. The choice is remembered in `view.toml`, and `theme = "..."` in a
   `--config` file takes precedence. 256-color terminals get the nearest
   palette colors; ANSI 16-color mode and `NO_COLOR` are unchanged.
+- Home goes to the first non-blank character of the line, and a second
+  press to the line start, as in Notepad++ and VS Code. Shift+Home selects
+  the same way.
+- Double-clicking text selects the word under the pointer (Vietnamese words
+  with diacritics included); a triple-click selects the whole line.
+- Esc in the editor clears a selection and leaves the caret where it was.
+- Ctrl+/ toggles a line comment (the `toggle-comment` command), also on
+  terminals that send it as Ctrl+7 and in the Windows console.
 
 ### Changed
+- CSV, TSV and other delimited files open in Review about twice as fast: a
+  4 MiB CSV in about 17 ms instead of 31 ms. Column statistics read each
+  cell once, and files without quote characters are split in place.
 - Review renders source and data with fewer allocations: a 4 MiB JSON file
   takes about a fifth fewer instructions and a 4 MiB Markdown file about a
   third fewer (word counts for Latin and Vietnamese text no longer go

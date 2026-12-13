@@ -510,7 +510,7 @@ pub const COMMANDS: &[Command] = &[
         "Toggle line comment",
         "Bật/tắt comment dòng",
         Editor,
-        []
+        [key(Char('/'), CTRL, "Ctrl+/")]
     ),
     // Editing.
     command!(
@@ -693,6 +693,8 @@ fn normalize(key: KeyEvent) -> (KeyCode, KeyModifiers) {
         }
         // Letters may arrive upper-case with SHIFT; bindings use lower case.
         Char(c) if c.is_ascii_alphabetic() => Char(c.to_ascii_lowercase()),
+        // Most terminals send Ctrl+/ as 0x1F, which is read as Ctrl+7.
+        Char('7') if modifiers == CTRL => Char('/'),
         other => other,
     };
     (code, modifiers)
@@ -885,6 +887,12 @@ mod tests {
             lookup(KeyEvent::new(Char('g'), CTRL), true, false),
             Some("goto")
         );
+        for slash in [
+            KeyEvent::new(Char('/'), CTRL),
+            KeyEvent::new(Char('7'), CTRL),
+        ] {
+            assert_eq!(lookup(slash, true, false), Some("toggle-comment"));
+        }
         assert_eq!(find("info").unwrap().id, "file-info");
         assert!(description(find("save").unwrap(), Locale::Vi).ends_with("· Ctrl+S"));
     }
@@ -957,6 +965,9 @@ mod tests {
             ("workspace", ui_literals[1].as_str()),
             ("i18n", ui_literals[2].as_str()),
         ] {
+            // "Ctrl+/" holds the separator '/', so it is checked whole.
+            assert!(bound.contains(&"Ctrl+/"));
+            let guide = guide.replace("Ctrl+/", "");
             for token in guide.split(|c: char| {
                 c.is_whitespace() || matches!(c, '/' | ',' | '·' | ':' | '(' | ')')
             }) {

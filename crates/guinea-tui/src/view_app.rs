@@ -345,6 +345,69 @@ mod tests {
     }
 
     #[test]
+    fn clicks_select_words_and_lines_and_home_and_esc_follow_editors() {
+        let mut app = app_with("    let tên_biến = 42;\nsecond line", Config::default());
+        let mut terminal = Terminal::new(TestBackend::new(80, 20)).unwrap();
+        draw(&mut app, &mut terminal);
+        let text = app.hits.editor_text;
+        let row = app.hits.rows.iter().position(|r| r.line == 0).unwrap() as u16;
+        // "tên_biến" starts at column 8 of the line.
+        let (x, y) = (
+            text.x + 10 - app.hits.rows[row as usize].left as u16,
+            text.y + row,
+        );
+        let click = |app: &mut App, x, y| {
+            app.handle(mouse(MouseEventKind::Down(MouseButton::Left), x, y));
+            app.handle(mouse(MouseEventKind::Up(MouseButton::Left), x, y));
+        };
+        click(&mut app, x, y);
+        assert!(
+            app.document().selection().is_empty(),
+            "one click places the caret"
+        );
+        click(&mut app, x, y);
+        assert_eq!(app.document().selected_text(), "tên_biến", "double-click");
+        click(&mut app, x, y);
+        assert_eq!(
+            app.document().selected_text(),
+            "    let tên_biến = 42;\n",
+            "triple-click"
+        );
+        click(&mut app, x, y);
+        assert!(
+            app.document().selection().is_empty(),
+            "a fourth click starts over"
+        );
+        // A click on another cell is a new first click.
+        click(&mut app, x + 1, y);
+        click(&mut app, x, y);
+        assert!(app.document().selection().is_empty());
+        // Double-click then Esc drops the selection, keeping the caret.
+        click(&mut app, x, y);
+        assert_eq!(app.document().selected_text(), "tên_biến");
+        let head = app.document().selection().head;
+        app.handle(key(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(app.document().selection().is_empty());
+        assert_eq!(app.document().cursor(), head);
+        // Home: the code first, then the line start, then the code again.
+        app.handle(key(KeyCode::Home, KeyModifiers::NONE));
+        assert_eq!(app.document().cursor(), 4);
+        app.handle(key(KeyCode::Home, KeyModifiers::NONE));
+        assert_eq!(app.document().cursor(), 0);
+        app.handle(key(KeyCode::Home, KeyModifiers::NONE));
+        assert_eq!(app.document().cursor(), 4);
+        // Shift+click extends and never counts as a double-click.
+        app.handle(Event::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: x,
+            row: y,
+            modifiers: KeyModifiers::SHIFT,
+        }));
+        assert_eq!(app.document().selection().anchor, 4);
+        assert_eq!(app.document().cursor(), 10);
+    }
+
+    #[test]
     fn scrollbars_scroll_with_click_and_drag() {
         let mut text = (0..500).map(|i| format!("line {i}")).collect::<Vec<_>>();
         text[0] = "w".repeat(400);

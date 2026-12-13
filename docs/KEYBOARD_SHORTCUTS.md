@@ -50,7 +50,11 @@ chuyển, Ctrl+S lưu, Ctrl+W đóng, Ctrl+N tạo; Esc/Ctrl+P/F12 đóng danh s
 | Xóa từ phía trước / sau | Ctrl+Backspace / Ctrl+Delete | Alt+Backspace / Alt+D |
 | Thụt / lùi lề (vùng chọn nhiều dòng) | Tab / Shift+Tab | |
 | Nhân đôi dòng hoặc vùng chọn | Ctrl+D | |
+| Bật/tắt comment dòng | **Ctrl+/** | F2 `toggle-comment` |
 | Đưa dòng lên / xuống | Alt+↑ / Alt+↓ | |
+| Đầu mã của dòng (sau thụt lề), bấm lần nữa về đầu dòng | Home | Shift+Home chọn tới đó |
+| Bỏ vùng chọn, giữ con trỏ | Esc | |
+| Chọn một từ / cả dòng (kèm xuống dòng) | Nhấp đúp / nhấp ba lần | Shift+nhấp mở rộng vùng chọn |
 | Đầu / cuối tài liệu | Ctrl+Home / Ctrl+End | |
 | Đến dòng[:cột grapheme], 1-based | Ctrl+L | Ctrl+G (như Notepad++) |
 | Bật/tắt bookmark dòng hiện tại | **Ctrl+F2** | Nhấp vào số dòng |
@@ -79,7 +83,7 @@ Công cụ dòng/chữ kiểu Notepad++ chạy từ **F2** (không gán phím đ
 đột): `sort-lines`, `sort-lines-desc`, `remove-duplicate-lines`,
 `remove-empty-lines`, `trim-trailing`, `reverse-lines`, `join-lines`,
 `tabs-to-spaces`, `leading-spaces-to-tabs`, `upper-case`, `lower-case`,
-`title-case`, `toggle-comment`; kiểu xuống dòng: `eol-lf`, `eol-crlf`; bookmark: `bookmark-copy`, `bookmark-remove-lines`,
+`title-case`, `toggle-comment` (cũng là Ctrl+/); kiểu xuống dòng: `eol-lf`, `eol-crlf`; bookmark: `bookmark-copy`, `bookmark-remove-lines`,
 `bookmark-clear`. Notepad++ dùng F2 cho bookmark sau, nhưng F2 của Guinea Note là
 danh sách thao tác nên bookmark sau là Alt+F2. Thao tác dòng áp dụng cho các dòng đã chọn, hoặc cả file khi
 không chọn nhiều dòng; đổi hoa thường áp dụng cho vùng chọn hoặc dòng hiện tại.

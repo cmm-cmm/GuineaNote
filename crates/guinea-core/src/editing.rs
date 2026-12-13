@@ -84,6 +84,64 @@ impl Document {
         self.boundary_at_or_before(idx - chars.min(idx - bounds.start))
     }
 
+    /// Where Home goes from `idx` on `line`: the first character after the
+    /// indentation (spaces and tabs), or the line start when the caret is
+    /// already there or the indentation is longer than the word window.
+    pub(crate) fn smart_home(&self, line: usize, idx: usize) -> usize {
+        let bounds = self.line_bounds(line).expect("valid line");
+        let end = bounds.end.min(bounds.start.saturating_add(WORD_WINDOW));
+        let text = self.buffer().slice(bounds.start..end).expect("valid range");
+        let indent = text
+            .chars()
+            .take_while(|&ch| ch == ' ' || ch == '\t')
+            .count();
+        let first = bounds.start + indent;
+        if indent == 0 || idx == first || (indent == end - bounds.start && end < bounds.end) {
+            bounds.start
+        } else {
+            first
+        }
+    }
+
+    /// Selects the word, run of spaces or punctuation (UAX #29 segment) at
+    /// `idx`, as a double-click does; at a line end, the segment before it.
+    pub fn select_word_at(&mut self, idx: usize) -> Result<(), EditError> {
+        let idx = idx.min(self.buffer().len_chars());
+        let bounds = self.line_bounds(self.line_of(idx))?;
+        if bounds.is_empty() {
+            return self.select(bounds.start, bounds.start);
+        }
+        let idx = idx.clamp(bounds.start, bounds.end);
+        let start = bounds.start.max(idx.saturating_sub(WORD_WINDOW));
+        let end = bounds.end.min(idx.saturating_add(WORD_WINDOW));
+        let text = self.buffer().slice(start..end)?;
+        let offset = (idx - start).min((end - start).saturating_sub(1));
+        let mut at = 0;
+        for segment in text.split_word_bounds() {
+            let next = at + segment.chars().count();
+            if offset < next {
+                let from = self.boundary_at_or_before(start + at);
+                let to = self.boundary_at_or_after(start + next);
+                return self.select(from, to);
+            }
+            at = next;
+        }
+        self.select(idx, idx)
+    }
+
+    /// Selects the whole line at `idx` with its line break, as a triple-click
+    /// does, so copying or deleting it takes the line.
+    pub fn select_line_at(&mut self, idx: usize) -> Result<(), EditError> {
+        let line = self.line_of(idx.min(self.buffer().len_chars()));
+        let start = self.buffer().line_to_char(line)?;
+        let end = if line + 1 < self.buffer().len_lines() {
+            self.buffer().line_to_char(line + 1)?
+        } else {
+            self.buffer().len_chars()
+        };
+        self.select(start, end)
+    }
+
     /// Delete from the previous word start to the caret (or the selection).
     pub fn delete_word_left(&mut self) -> Result<(), EditError> {
         let range = if self.selection().is_empty() {
@@ -329,6 +387,61 @@ mod tests {
         let mut d = Document::from_text(text);
         d.select(cursor, cursor).unwrap();
         d
+    }
+
+    #[test]
+    fn home_goes_to_the_indent_first_then_the_line_start() {
+        let mut d = Document::from_text("    let x = 1;\n\tif y {\nnone\n   \n");
+        let home = |d: &mut Document, extend| {
+            d.move_cursor(Movement::SmartHome, extend);
+            d.cursor()
+        };
+        d.select(10, 10).unwrap();
+        assert_eq!(home(&mut d, false), 4, "to the code");
+        assert_eq!(home(&mut d, false), 0, "then the line start");
+        assert_eq!(home(&mut d, false), 4, "and back");
+        d.select(20, 20).unwrap();
+        assert_eq!(home(&mut d, true), 16, "tab indent");
+        assert_eq!(d.selection().anchor, 20, "Shift+Home extends");
+        d.select(26, 26).unwrap();
+        assert_eq!(home(&mut d, false), 23, "no indent: line start");
+        d.select(30, 30).unwrap();
+        assert_eq!(home(&mut d, false), 31, "blank line: after its spaces");
+        assert_eq!(home(&mut d, false), 28, "then its start");
+        // Indentation longer than the scan window falls back to the start.
+        let long = format!("{}x", " ".repeat(super::WORD_WINDOW + 5));
+        let mut d = Document::from_text(&long);
+        d.move_cursor(Movement::Finish, false);
+        assert_eq!(home(&mut d, false), 0);
+    }
+
+    #[test]
+    fn double_and_triple_click_select_a_word_and_a_line() {
+        let mut d = Document::from_text("xin chào thế_giới, e\u{301}x!\r\nsecond   gap\nlast");
+        let word = |d: &mut Document, at| {
+            d.select_word_at(at).unwrap();
+            d.selected_text()
+        };
+        assert_eq!(word(&mut d, 0), "xin");
+        assert_eq!(word(&mut d, 5), "chào");
+        assert_eq!(word(&mut d, 12), "thế_giới");
+        assert_eq!(word(&mut d, 17), ",");
+        assert_eq!(
+            word(&mut d, 20),
+            "e\u{301}x",
+            "combining mark stays in the word"
+        );
+        assert_eq!(word(&mut d, 24), "!", "line end takes the segment before");
+        assert_eq!(word(&mut d, 33), "   ", "a run of spaces");
+        d.select_line_at(5).unwrap();
+        assert_eq!(d.selected_text(), "xin chào thế_giới, e\u{301}x!\r\n");
+        d.select_line_at(30).unwrap();
+        assert_eq!(d.selected_text(), "second   gap\n");
+        d.select_line_at(d.buffer().len_chars()).unwrap();
+        assert_eq!(d.selected_text(), "last");
+        let mut empty = Document::from_text("a\n\nb");
+        empty.select_word_at(2).unwrap();
+        assert!(empty.selection().is_empty());
     }
 
     #[test]
