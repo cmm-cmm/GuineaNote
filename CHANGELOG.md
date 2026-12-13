@@ -21,6 +21,14 @@ released.
 - Command list (F2): descriptions start in one column even when a command
   name is long, and a long description is shortened instead of hiding the
   command's key.
+- Drawing the editor takes about a third fewer instructions per frame for
+  plain, Latin and Vietnamese text.
+- Review opens faster: a 4 MiB Markdown file in about 100 ms instead of
+  160 ms, a 4 MiB JSON file in 150 ms instead of 170 ms.
+- Ignore-case search is about a quarter faster on large files, and comparing
+  two identical large tabs takes half the time.
+- Find/Replace: when nothing matches and Match case is on, the status says so
+  and names Alt+C.
 
 ## [0.1.7] — 2026-12-12
 

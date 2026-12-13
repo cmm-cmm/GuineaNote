@@ -2,8 +2,10 @@ use guinea_core::coordinates::display_grapheme;
 use guinea_syntax::{HighlightSpan, TokenKind};
 use ratatui::{
     Frame,
+    layout::{Alignment, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
+    widgets::Paragraph,
 };
 
 use crate::{app::App, theme::Theme};
@@ -368,6 +370,43 @@ fn ansi_color(
     }
 }
 
+/// Paints one row the way `Paragraph::new(line).style(base)` does. A row of
+/// standalone scalars (ASCII, Latin and Vietnamese letters, box drawing),
+/// which covers most source lines and the gutter, is written a cell per
+/// scalar without segmenting graphemes; any other row goes through
+/// `Paragraph`.
+pub(crate) fn paint_row(frame: &mut Frame<'_>, line: Line<'_>, base: Style, area: Rect) {
+    let plain = matches!(line.alignment, None | Some(Alignment::Left))
+        && line.spans.iter().all(|span| {
+            span.content
+                .chars()
+                .all(guinea_core::coordinates::standalone)
+        });
+    if !plain {
+        frame.render_widget(Paragraph::new(line).style(base), area);
+        return;
+    }
+    let buffer = frame.buffer_mut();
+    let area = area.intersection(buffer.area);
+    if area.is_empty() {
+        return;
+    }
+    buffer.set_style(area, base);
+    let mut x = area.x;
+    for span in &line.spans {
+        let style = line.style.patch(span.style);
+        for (at, ch) in span.content.char_indices() {
+            if x >= area.right() {
+                return;
+            }
+            buffer[(x, area.y)]
+                .set_symbol(&span.content[at..at + ch.len_utf8()])
+                .set_style(style);
+            x += 1;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -433,6 +472,54 @@ mod tests {
             visible_line("hello world", 0, 0..0, 0, 20, 4).spans.len(),
             1
         );
+    }
+    #[test]
+    fn painted_rows_match_paragraph_cell_for_cell() {
+        use ratatui::{Terminal, backend::TestBackend, style::Color, widgets::Paragraph};
+        let red = Style::default().fg(Color::Red);
+        let blue = Style::default().fg(Color::Blue).bg(Color::Yellow);
+        let rows: Vec<Line<'static>> = vec![
+            Line::from(vec![
+                Span::styled("  12 ", red),
+                Span::styled("│", blue),
+                Span::raw(" "),
+            ]),
+            Line::from(vec![Span::styled("fn main() { let x = 1; }", red)]),
+            Line::from(vec![Span::styled("═▌┃━ ascii ▓", blue)]).style(red),
+            Line::from(vec![Span::raw("e\u{301}x 中文 👍🏽 tab\tend")]),
+            Line::from(vec![Span::raw("◆ bookmark ◽ wide shape")]),
+            Line::from(vec![
+                Span::styled("Nguyễn Văn Ă, đ", red),
+                Span::raw(" ơ\u{301}"),
+            ]),
+            Line::from(vec![Span::raw(
+                ('\u{a0}'..='\u{24f}')
+                    .chain('\u{1e00}'..='\u{1eff}')
+                    .chain('\u{2500}'..='\u{259f}')
+                    .collect::<String>(),
+            )]),
+            Line::from(vec![Span::raw("")]),
+            Line::from("centered").alignment(Alignment::Center),
+        ];
+        let base = Style::default().bg(Color::Blue);
+        for line in rows {
+            for width in [0u16, 1, 3, 7, 30, 700] {
+                let area = Rect::new(2, 1, width, 1);
+                let mut fast = Terminal::new(TestBackend::new(710, 3)).unwrap();
+                let mut slow = Terminal::new(TestBackend::new(710, 3)).unwrap();
+                fast.draw(|frame| super::paint_row(frame, line.clone(), base, area))
+                    .unwrap();
+                slow.draw(|frame| {
+                    frame.render_widget(Paragraph::new(line.clone()).style(base), area)
+                })
+                .unwrap();
+                assert_eq!(
+                    fast.backend().buffer(),
+                    slow.backend().buffer(),
+                    "{line:?} width {width}"
+                );
+            }
+        }
     }
     #[test]
     fn unified_search_keeps_both_fields_and_focused_actions_visible_without_mouse() {

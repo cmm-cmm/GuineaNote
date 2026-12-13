@@ -670,7 +670,7 @@ impl Writer {
         }
     }
     fn push(&mut self, text: &str, style: Style) {
-        for g in text.graphemes(true) {
+        for (_, g) in guinea_core::coordinates::clusters(text) {
             if self.full() {
                 return;
             }
@@ -684,7 +684,19 @@ impl Writer {
                 self.newline();
                 continue;
             }
-            let (display, cells) = guinea_core::coordinates::display_grapheme(g, self.cell, 4);
+            // A lone standalone scalar shows as itself in one cell; only the
+            // rest needs `display_grapheme` and its allocation.
+            let mut scalars = g.chars();
+            let (display, cells) = match (scalars.next(), scalars.next()) {
+                (Some(ch), None) if guinea_core::coordinates::standalone(ch) => {
+                    (std::borrow::Cow::Borrowed(g), 1)
+                }
+                _ => {
+                    let (display, cells) =
+                        guinea_core::coordinates::display_grapheme(g, self.cell, 4);
+                    (std::borrow::Cow::Owned(display), cells)
+                }
+            };
             if self.cell + cells > self.width && self.cell > 0 {
                 self.newline();
             }
@@ -694,7 +706,7 @@ impl Writer {
             if let Some(last) = self.spans.last_mut().filter(|span| span.style == style) {
                 last.content.to_mut().push_str(&display);
             } else {
-                self.spans.push(Span::styled(display, style));
+                self.spans.push(Span::styled(display.into_owned(), style));
             }
             self.cell += cells;
         }
@@ -911,6 +923,22 @@ fn render_content(
         stats,
         grid,
     })
+}
+
+/// Review lines rendered for `text`, for the work profile.
+#[cfg(test)]
+pub(crate) fn profile_render(text: &str, language: Language, width: usize) -> usize {
+    render_content(
+        text,
+        language,
+        None,
+        width,
+        Theme::new(false),
+        Locale::En,
+        TableOptions::default(),
+        DataView::Primary,
+    )
+    .map_or(0, |content| content.lines.len())
 }
 
 #[cfg(test)]

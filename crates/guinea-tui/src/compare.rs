@@ -306,7 +306,21 @@ pub fn compare(request: &Request, cancel: &AtomicBool) -> Option<Outcome> {
     let b_text = request.b.1.text();
     let (a_lines, a_crlf) = lines(&a_text);
     let (b_lines, b_crlf) = lines(&b_text);
-    // Exact equality through interned line ids.
+    // Equal starts and ends are trimmed by comparing the lines themselves;
+    // only the middle is interned, so its lines compare as integer ids.
+    let prefix = a_lines
+        .iter()
+        .zip(&b_lines)
+        .take_while(|(x, y)| x == y)
+        .count();
+    let suffix = a_lines[prefix..]
+        .iter()
+        .rev()
+        .zip(b_lines[prefix..].iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    let a_middle = &a_lines[prefix..a_lines.len() - suffix];
+    let b_middle = &b_lines[prefix..b_lines.len() - suffix];
     let mut ids: HashMap<&str, u32> = HashMap::new();
     fn intern<'t>(ids: &mut HashMap<&'t str, u32>, lines: &[&'t str]) -> Vec<u32> {
         lines
@@ -317,19 +331,9 @@ pub fn compare(request: &Request, cancel: &AtomicBool) -> Option<Outcome> {
             })
             .collect()
     }
-    let a_ids = intern(&mut ids, &a_lines);
-    let b_ids = intern(&mut ids, &b_lines);
-    let prefix = a_ids.iter().zip(&b_ids).take_while(|(x, y)| x == y).count();
-    let suffix = a_ids[prefix..]
-        .iter()
-        .rev()
-        .zip(b_ids[prefix..].iter().rev())
-        .take_while(|(x, y)| x == y)
-        .count();
-    let (a_mid, b_mid) = (
-        &a_ids[prefix..a_ids.len() - suffix],
-        &b_ids[prefix..b_ids.len() - suffix],
-    );
+    let a_ids = intern(&mut ids, a_middle);
+    let b_ids = intern(&mut ids, b_middle);
+    let (a_mid, b_mid) = (&a_ids[..], &b_ids[..]);
     let mut coarse = false;
     let middle = match myers(a_mid, b_mid, MAX_DISTANCE, cancel) {
         Some(ops) => ops,

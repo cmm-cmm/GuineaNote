@@ -5,7 +5,6 @@ use std::{
     thread,
     time::SystemTime,
 };
-use unicode_segmentation::UnicodeSegmentation;
 
 pub struct Field {
     pub en: &'static str,
@@ -80,9 +79,15 @@ fn inspect(document: &Document, locale: Locale, history: guinea_core::HistorySta
     add(
         "Graphemes",
         "Cụm ký tự",
-        text.graphemes(true).count().to_string(),
+        guinea_core::coordinates::clusters(&text)
+            .count()
+            .to_string(),
     );
-    add("Words", "Số từ", text.unicode_words().count().to_string());
+    add(
+        "Words",
+        "Số từ",
+        guinea_core::coordinates::word_count(&text).to_string(),
+    );
     add(
         "Encoding",
         "Mã hóa",

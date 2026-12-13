@@ -27,6 +27,8 @@ mod tab_manager;
 mod theme;
 mod trace;
 mod work;
+#[cfg(test)]
+mod work_profile;
 mod workspace_render;
 mod wrap;
 

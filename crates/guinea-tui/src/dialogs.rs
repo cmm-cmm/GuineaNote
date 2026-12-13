@@ -404,7 +404,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
             } else if search.query.is_empty() {
                 tr(locale, "Type the text to find", "Nhập nội dung cần tìm").into()
             } else if search.total == 0 {
-                tr(locale, "No matches", "Không có kết quả").into()
+                no_matches(locale, &search.query, search.options)
             } else if locale == Locale::Vi {
                 format!(
                     "Kết quả {} / {}",
@@ -2086,5 +2086,55 @@ fn find_files_dialog(
             )),
             fg(theme.muted),
         );
+    }
+}
+
+/// Status line for a search that found nothing. When the query has letters
+/// that differ by case and Match case is on, say so: a wrong case is the
+/// most common reason for an empty result.
+fn no_matches(locale: Locale, query: &str, options: guinea_core::search::SearchOptions) -> String {
+    let cased = query
+        .chars()
+        .any(|ch| ch.is_lowercase() || ch.is_uppercase());
+    if cased && !options.ignore_case && !options.regex {
+        tr(
+            locale,
+            "No matches · Match case is on (Alt+C)",
+            "Không có kết quả · đang phân biệt hoa thường (Alt+C)",
+        )
+        .into()
+    } else {
+        tr(locale, "No matches", "Không có kết quả").into()
+    }
+}
+
+#[cfg(test)]
+mod no_matches_tests {
+    use super::{Locale, no_matches};
+    use guinea_core::search::SearchOptions;
+
+    #[test]
+    fn hint_names_match_case_only_when_it_could_matter() {
+        let exact = SearchOptions::default();
+        let folded = SearchOptions {
+            ignore_case: true,
+            ..SearchOptions::default()
+        };
+        let regex = SearchOptions {
+            regex: true,
+            ..SearchOptions::default()
+        };
+        assert_eq!(
+            no_matches(Locale::En, "Nguyễn", exact),
+            "No matches · Match case is on (Alt+C)"
+        );
+        assert_eq!(
+            no_matches(Locale::Vi, "nguyễn", exact),
+            "Không có kết quả · đang phân biệt hoa thường (Alt+C)"
+        );
+        assert_eq!(no_matches(Locale::En, "Nguyễn", folded), "No matches");
+        assert_eq!(no_matches(Locale::En, "Nguyễn", regex), "No matches");
+        assert_eq!(no_matches(Locale::En, "1234 ->", exact), "No matches");
+        assert_eq!(no_matches(Locale::Vi, "12", exact), "Không có kết quả");
     }
 }

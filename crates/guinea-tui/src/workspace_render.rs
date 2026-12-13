@@ -3,7 +3,7 @@ use guinea_core::TextBuffer;
 use guinea_syntax::Language;
 use ratatui::{
     Frame,
-    layout::{Alignment, Constraint, Layout, Rect},
+    layout::{Alignment, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph},
@@ -13,7 +13,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::{
     app::{App, HitRegions},
     i18n::Locale,
-    render::{LinePaint, safe, styled_line},
+    render::{LinePaint, paint_row, safe, styled_line},
     review::ViewMode,
     theme::Theme,
 };
@@ -781,7 +781,7 @@ fn welcome(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
 fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     let locale = app.config.language;
     // One tab bar row; path and file context live in the panel border.
-    let regions = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(area);
+    let regions = stack(area, [1, 0], 1);
     if app.focus_mode {
         let label = format!(
             " {} · {}/{} · F11 {}",
@@ -806,9 +806,7 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     let mode = app.tabs[app.active].review.mode;
     if mode != ViewMode::Source && !app.welcome() {
         if mode == ViewMode::Split && editor_area.width >= crate::app::SPLIT_MIN_WIDTH {
-            let halves =
-                Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)])
-                    .split(editor_area);
+            let halves = halves(editor_area);
             editor_area = halves[0];
             review_panel(frame, app, halves[1], theme);
         } else {
@@ -1033,12 +1031,14 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
             } else {
                 format!("{:>digits$} ", "", digits = gutter - 3)
             };
-            frame.render_widget(
-                Paragraph::new(Line::from(vec![
+            paint_row(
+                frame,
+                Line::from(vec![
                     Span::styled(number, number_style),
                     Span::styled(marker, marker_style),
                     Span::styled(" ", number_style),
-                ])),
+                ]),
+                Style::default(),
                 Rect::new(body.x, body.y + offset, gutter as u16, 1),
             );
         }
@@ -1123,12 +1123,14 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
                 tint,
             },
         );
-        frame.render_widget(
-            Paragraph::new(line).style(Style::default().bg(if active_line {
+        paint_row(
+            frame,
+            line,
+            Style::default().bg(if active_line {
                 theme.raised
             } else {
                 theme.panel
-            })),
+            }),
             Rect::new(body.x + gutter as u16, body.y + offset, width as u16, 1),
         );
         if active_line && (!wrap || row == caret_row) {
@@ -1652,6 +1654,43 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
     frame.render_widget(Paragraph::new(hints), areas[2]);
 }
 
+/// Rows of `area` from the top, each `heights[i]` tall, except the row at
+/// `grow`, which takes the height left over. This is what `Layout::vertical`
+/// gives for `Length` rows around one `Min` row while they fit, without
+/// running the layout solver on every frame.
+fn stack<const N: usize>(area: Rect, heights: [u16; N], grow: usize) -> [Rect; N] {
+    let fixed: u16 = heights
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| *index != grow)
+        .map(|(_, height)| *height)
+        .sum();
+    debug_assert!(fixed < area.height, "fixed rows must leave room");
+    let mut y = area.y;
+    let mut index = 0;
+    heights.map(|height| {
+        let height = if index == grow {
+            area.height - fixed
+        } else {
+            height
+        };
+        index += 1;
+        let row = Rect::new(area.x, y, area.width, height);
+        y += height;
+        row
+    })
+}
+
+/// Left and right halves of `area`, as `Layout::horizontal` gives for two
+/// `Percentage(50)` columns.
+fn halves(area: Rect) -> [Rect; 2] {
+    let left = area.width.div_ceil(2);
+    [
+        Rect::new(area.x, area.y, left, area.height),
+        Rect::new(area.x + left, area.y, area.width - left, area.height),
+    ]
+}
+
 pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
     let area = frame.area();
     let locale = app.config.language;
@@ -1678,15 +1717,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
     } else {
         2
     };
-    let areas = Layout::vertical([
-        Constraint::Length(header_height),
-        Constraint::Length(u16::from(header_height > 0)),
-        Constraint::Min(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-    ])
-    .split(area);
+    let areas = stack(
+        area,
+        [header_height, u16::from(header_height > 0), 0, 1, 1, 1],
+        2,
+    );
     if header_height > 0 {
         header(frame, app, areas[0], theme);
     }
@@ -1706,4 +1741,54 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
         completion_popup(frame, app.completion.as_ref(), locale, caret, area, theme);
     }
     crate::dialogs::draw(frame, app, area, theme);
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use ratatui::layout::{Constraint, Layout, Rect};
+
+    #[test]
+    fn stacked_rows_match_the_layout_solver() {
+        for height in 9..=80 {
+            for header in 0..=2 {
+                let area = Rect::new(3, 2, 47, height);
+                let separator = u16::from(header > 0);
+                let solved = Layout::vertical([
+                    Constraint::Length(header),
+                    Constraint::Length(separator),
+                    Constraint::Min(1),
+                    Constraint::Length(1),
+                    Constraint::Length(1),
+                    Constraint::Length(1),
+                ])
+                .split(area);
+                let stacked = super::stack(area, [header, separator, 0, 1, 1, 1], 2);
+                assert_eq!(
+                    &solved[..],
+                    &stacked[..],
+                    "height {height}, header {header}"
+                );
+            }
+        }
+        for height in 2..=80 {
+            let area = Rect::new(1, 4, 30, height);
+            let solved = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(area);
+            assert_eq!(
+                &solved[..],
+                &super::stack(area, [1, 0], 1)[..],
+                "height {height}"
+            );
+        }
+    }
+
+    #[test]
+    fn halves_match_the_layout_solver() {
+        for width in 0..=400 {
+            let area = Rect::new(1, 3, width, 20);
+            let solved =
+                Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)])
+                    .split(area);
+            assert_eq!(&solved[..], &super::halves(area)[..], "width {width}");
+        }
+    }
 }

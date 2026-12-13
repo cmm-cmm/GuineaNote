@@ -115,6 +115,17 @@ fn is_word(c: char) -> bool {
 }
 
 fn grapheme_boundary(text: &str, byte: usize) -> bool {
+    // Between two standalone scalars (or ASCII) only CR LF holds together.
+    if text.is_char_boundary(byte)
+        && let (Some(before), Some(after)) = (
+            text[..byte].chars().next_back(),
+            text[byte..].chars().next(),
+        )
+        && (before.is_ascii() || crate::coordinates::standalone(before))
+        && (after.is_ascii() || crate::coordinates::standalone(after))
+    {
+        return !(before == '\r' && after == '\n');
+    }
     GraphemeCursor::new(byte, text.len(), true)
         .is_boundary(text, 0)
         .unwrap_or(false)
@@ -177,27 +188,40 @@ pub fn find_matches<'a>(
         );
     }
     let folded: Vec<char> = needle.chars().map(fold).collect();
-    let mut next = 0;
-    Box::new(text.char_indices().filter_map(move |(byte, c)| {
-        if byte < next || fold(c) != folded[0] {
-            return None;
-        }
-        let mut end = byte;
-        let mut chars = text[byte..].chars();
-        for &want in &folded {
-            let got = chars.next()?;
-            if fold(got) != want {
-                return None;
+    let first = folded[0];
+    let bytes = text.as_bytes();
+    let mut at = 0;
+    // Steps a byte at a time over ASCII, where folding is one comparison, and
+    // decodes only the other scalars; a candidate is then checked in full.
+    Box::new(std::iter::from_fn(move || {
+        while let Some(&byte) = bytes.get(at) {
+            let start = at;
+            let candidate = if byte.is_ascii() {
+                at += 1;
+                char::from(byte.to_ascii_lowercase()) == first
+            } else {
+                let c = text[at..].chars().next()?;
+                at += c.len_utf8();
+                fold(c) == first
+            };
+            if !candidate {
+                continue;
             }
-            end += got.len_utf8();
+            let mut end = start;
+            let mut chars = text[start..].chars();
+            let whole = folded.iter().all(|&want| {
+                chars.next().is_some_and(|got| {
+                    end += got.len_utf8();
+                    fold(got) == want
+                })
+            });
+            let range = start..end;
+            if whole && accepted(text, &range, options) {
+                at = end;
+                return Some(range);
+            }
         }
-        let range = byte..end;
-        if accepted(text, &range, options) {
-            next = end;
-            Some(range)
-        } else {
-            None
-        }
+        None
     }))
 }
 
@@ -209,6 +233,84 @@ mod tests {
         find_matches(text, needle, options)
             .map(|r| &text[r])
             .collect()
+    }
+
+    /// The scalar-by-scalar matcher this module used before the byte walk.
+    fn folded_reference(text: &str, needle: &str, options: SearchOptions) -> Vec<Range<usize>> {
+        let folded: Vec<char> = needle.chars().map(fold).collect();
+        let mut next = 0;
+        text.char_indices()
+            .filter_map(|(byte, c)| {
+                if byte < next || fold(c) != folded[0] {
+                    return None;
+                }
+                let mut end = byte;
+                let mut chars = text[byte..].chars();
+                for &want in &folded {
+                    let got = chars.next()?;
+                    if fold(got) != want {
+                        return None;
+                    }
+                    end += got.len_utf8();
+                }
+                let range = byte..end;
+                let boundary = |at| {
+                    GraphemeCursor::new(at, text.len(), true)
+                        .is_boundary(text, 0)
+                        .unwrap_or(false)
+                };
+                let edges = boundary(range.start) && boundary(range.end);
+                let word = !options.whole_word
+                    || (text[..range.start]
+                        .chars()
+                        .next_back()
+                        .is_none_or(|c| !is_word(c))
+                        && text[range.end..].chars().next().is_none_or(|c| !is_word(c)));
+                (edges && word).then(|| {
+                    next = end;
+                    range
+                })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn ignore_case_byte_walk_matches_the_scalar_matcher() {
+        let alphabet = [
+            "a", "A", "k", "K", "\u{212a}", "s", "ß", "ẞ", "İ", "i", "é", "É", "e\u{301}",
+            "\u{301}", "ễ", "Ễ", "\r", "\n", "\r\n", " ", "_", "中", "👍", "🇻🇳", "Ω", "ω",
+        ];
+        let needles = [
+            "a", "k", "ka", "é", "ễ a", "e\u{301}", "\n", "ß", "aa", "ω k",
+        ];
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        for _ in 0..6_000 {
+            let mut text = String::new();
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            for _ in 0..(seed % 20) {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                text.push_str(alphabet[(seed % alphabet.len() as u64) as usize]);
+            }
+            for needle in needles {
+                for whole_word in [false, true] {
+                    let options = SearchOptions {
+                        ignore_case: true,
+                        whole_word,
+                        regex: false,
+                    };
+                    let fast: Vec<_> = find_matches(&text, needle, options).collect();
+                    assert_eq!(
+                        fast,
+                        folded_reference(&text, needle, options),
+                        "{text:?} {needle:?} {whole_word}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

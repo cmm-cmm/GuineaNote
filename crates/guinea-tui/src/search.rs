@@ -667,6 +667,13 @@ fn scan(
     Ok(Scan { entries, total })
 }
 
+/// Matches counted and the first page kept, for the work profile.
+#[cfg(test)]
+pub(crate) fn profile_scan(text: &str, query: &str, options: SearchOptions) -> (usize, usize) {
+    let scan = scan(text, query, options, 0, &AtomicBool::new(false)).unwrap();
+    (scan.total, scan.entries.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -12,6 +12,52 @@ timings. This corrects the measurement predicate; it is not an editor speedup.
 The [ASCII pause checkpoint](performance/ASCII_LAYOUT_PAUSE.md) retains earlier
 results, failed samples and RAM trade-offs. Historical measurements remain intact.
 
+## Display, review, search and tab compare, 2026-12-13
+
+Instructions counted by Callgrind in `workspace_render::draw` for 30 samples
+of every `frame_profile` operation, `dev` at `1bcf5a8` against this change:
+
+| Case | Before | After |
+| --- | --- | --- |
+| 1 MiB line, wrap | 4.96 G | 3.28 G (−34%) |
+| 10 MiB Rust, no wrap | 2.77 G | 1.94 G (−30%) |
+| 1 MiB Markdown, wrap | 1.76 G | 1.09 G (−38%) |
+| 1 MiB line, no wrap | 1.26 G | 0.86 G (−32%) |
+
+Gutter and text rows whose characters each take one cell on their own
+(ASCII, Latin, Vietnamese precomposed letters, box drawing) are written
+straight into the buffer; any other row still goes through `Paragraph`. A
+test compares both paths cell for cell. The fixed header, tab bar and status
+rows are stacked by arithmetic instead of the layout solver each frame,
+checked against `Layout::split` for every height up to 80 and width up to
+400. `clusters()` treats those same characters as single-scalar clusters
+without grapheme segmentation, checked against `grapheme_indices`.
+
+Job times, Linux x86_64 (cloud VM), release build, median of three
+interleaved runs of `cargo test -p guinea-tui --release work_profile --
+--ignored --nocapture` (new; 7 runs each, p50 ms):
+
+| Job | Before | After |
+| --- | --- | --- |
+| Review, 4 MiB Markdown, width 100 | 158.7 | 102.4 (−35%) |
+| Review, 4 MiB JSON | 170.4 | 150.8 (−11%) |
+| Review, 4 MiB CSV | 31.8 | 32.0 (same) |
+| Search 10 MiB, ignore case | 31.4 | 22.5 (−28%) |
+| Search 10 MiB, Vietnamese, ignore case | 26.5 | 21.4 (−19%) |
+| Search 10 MiB, literal / whole word / regex | 10.3 / 10.4 / 10.5 | 9.9 / 9.8 / 10.2 |
+| Compare two 8 MiB tabs, identical | 31.2 | 15.4 (−51%) |
+| Compare two 8 MiB tabs, an edit every 997 lines | 34.3 | 33.6 (same) |
+
+Review text runs and word counts skip grapheme segmentation for the same
+one-cell characters, and the word count splits text into ASCII and
+non-ASCII runs at spaces so `unicode_words` takes its ASCII path (a test
+compares 20,000 random strings with the plain count). Ignore-case search
+walks bytes and folds only non-ASCII scalars; a test compares it with the
+previous matcher on 6,000 random texts. Tab compare drops the common first
+and last lines before numbering the rest. A faster hash for that numbering
+cut instructions by 43% but was slower in wall time, so it was not kept.
+Not measured: a real terminal emulator and Windows.
+
 ## Rows of long lines, 2026-12-12 (second pass)
 
 Instructions counted by Callgrind (deterministic, unlike wall time on a

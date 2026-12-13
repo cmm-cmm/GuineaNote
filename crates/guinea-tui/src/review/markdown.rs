@@ -547,7 +547,7 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
         | Options::ENABLE_GFM;
     let mut events = Parser::new_ext(text, options).peekable();
     let mut meta = Metadata::default();
-    meta.stats.words = text.unicode_words().count();
+    meta.stats.words = guinea_core::coordinates::word_count(text);
     let mut style = fg(theme.text);
     let mut stack = Vec::new();
     let mut lists: Vec<Option<u64>> = Vec::new();

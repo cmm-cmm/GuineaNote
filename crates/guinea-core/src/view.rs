@@ -1445,11 +1445,78 @@ mod tests {
             "a\u{200d}b 👩\u{200d}💻 🇻🇳🇺🇸🇫 x",
             "Tiếng Việt 中文 a\u{0600}1 \u{1b}[0m",
             "abc\u{94c}\u{93f}",
+            "Nguyễn Văn A, ơ\u{301}, ă\u{200d}x, ▌┃━\u{301} é\r\n",
+            "ễ\u{1f44d}\u{1f3fd}ă\u{e00}\u{e31}",
         ] {
             let fast: Vec<_> = crate::coordinates::clusters(text).collect();
             let slow: Vec<_> = text.grapheme_indices(true).collect();
             assert_eq!(fast, slow, "{text:?}");
         }
+    }
+
+    #[test]
+    fn word_count_matches_unicode_words() {
+        let alphabet: Vec<&str> = vec![
+            "a", "Z", "0", "9", "_", ".", ":", "'", ",", ";", "\"", "-", "!", " ", " ", "  ", "\t",
+            "\n", "\r", "\r\n", "é", "ễ", "Đ", "×", "·", "中", "文", "👍", "e\u{301}", "\u{301}",
+            "\u{200d}", "🇻🇳", "١", "can't", "3.14", "a.b", "foo_bar", "x1", "Tiếng", "Việt",
+        ];
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        for _ in 0..20_000 {
+            let mut text = String::new();
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            for _ in 0..(seed % 24) {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                text.push_str(alphabet[(seed % alphabet.len() as u64) as usize]);
+            }
+            assert_eq!(
+                crate::coordinates::word_count(&text),
+                text.unicode_words().count(),
+                "{text:?}"
+            );
+        }
+        for text in [
+            "",
+            " ",
+            "plain words only",
+            "Một đoạn văn tiếng Việt dài, có *nhấn mạnh* và [liên kết](https://example.com).",
+            "## Heading `code`\n\n- item one\n- e\u{301}x\n\u{301}tail",
+        ] {
+            assert_eq!(
+                crate::coordinates::word_count(text),
+                text.unicode_words().count(),
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn standalone_scalars_are_one_cluster_of_one_cell() {
+        use unicode_width::UnicodeWidthStr;
+        let ranges = [
+            ' '..='~',
+            '\u{a0}'..='\u{ac}',
+            '\u{ae}'..='\u{24f}',
+            '\u{1e00}'..='\u{1eff}',
+            '\u{2500}'..='\u{259f}',
+        ];
+        let all: Vec<char> = ranges.into_iter().flatten().collect();
+        assert!(all.iter().all(|&ch| crate::coordinates::standalone(ch)));
+        assert!(!crate::coordinates::standalone('\u{ad}'));
+        assert!(!crate::coordinates::standalone('\u{25c6}'));
+        for &ch in &all {
+            let text = format!("{ch}{ch}a{ch}\r\n{ch}");
+            assert_eq!(text.graphemes(true).count(), 6, "{ch:?}");
+            assert_eq!(ch.to_string().width(), 1, "{ch:?}");
+        }
+        let text: String = all.iter().collect();
+        let fast: Vec<_> = crate::coordinates::clusters(&text).collect();
+        let slow: Vec<_> = text.grapheme_indices(true).collect();
+        assert_eq!(fast, slow);
     }
 
     #[test]
