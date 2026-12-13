@@ -12,7 +12,7 @@ body:
     attributes:
       label: Version
       description: Output of `guinea --version` (or the commit if built from source)
-      placeholder: guinea 0.1.8
+      placeholder: guinea 0.1.9
     validations:
       required: true
   - type: dropdown

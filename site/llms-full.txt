@@ -5,7 +5,7 @@ Guinea Note is a free, open-source text editor for the terminal, written in Rust
 - Website: https://guineanote.konexforge.com/ (Vietnamese: https://guineanote.konexforge.com/vi/)
 - Source: https://github.com/cmm-cmm/GuineaNote
 - Command: `guinea`
-- Current version: 0.1.8 (2026-12-13), Windows x64 and Linux x64.
+- Current version: 0.1.9 (2026-12-13), Windows x64 and Linux x64.
 - Made by Konex Forge (https://konexforge.com/).
 - Built with Ratatui, Crossterm and Ropey.
 
@@ -13,8 +13,8 @@ Guinea Note is a free, open-source text editor for the terminal, written in Rust
 
 | Platform | Status |
 | --- | --- |
-| Windows x64 (Windows Terminal, conhost) | Released (0.1.8). Verified on Windows 11 with ConPTY, and by CI on an elevated runner. |
-| Linux x64 (static musl) | Released (0.1.8). Verified in a Debian 12 container; runs on Debian 11/12, Ubuntu 22.04, Alpine 3.20. |
+| Windows x64 (Windows Terminal, conhost) | Released (0.1.9). Verified on Windows 11 with ConPTY, and by CI on an elevated runner. |
+| Linux x64 (static musl) | Released (0.1.9). Verified in a Debian 12 container; runs on Debian 11/12, Ubuntu 22.04, Alpine 3.20. |
 | macOS | Not released and not tested. |
 | ARM64, real Linux terminal emulators, Wayland clipboard, SSH/tmux | Not verified yet. |
 
@@ -22,7 +22,7 @@ Guinea Note is a free, open-source text editor for the terminal, written in Rust
 
 Every method installs the same binary as the GitHub Release archive (same SHA-256). None needs Rust.
 
-### Windows: npm / npx (Node.js 18 or newer)
+### Windows and Linux: npm / npx (Node.js 18 or newer)
 
 ```
 npx guinea-note notes.md          # run once without installing
@@ -30,19 +30,19 @@ npm install -g guinea-note        # install the guinea command
 guinea notes.md
 ```
 
-The registry serves 0.1.8 for Windows x64 via `guinea-note` and
-`@cmm_cmm/guinea-note-win32-x64`. Update with `npm install -g guinea-note@latest`.
-Remove with `npm uninstall -g guinea-note`. Use the static GitHub release
-archive on Linux x64 while its npm package is pending.
+The registry serves 0.1.9 for Windows x64 and Linux x64 via `guinea-note`
+with `@cmm_cmm/guinea-note-win32-x64` or `@cmm_cmm/guinea-note-linux-x64`.
+Update with `npm install -g guinea-note@latest`. Remove with
+`npm uninstall -g guinea-note`.
 
 ### Windows: portable zip (no Node.js, no administrator rights)
 
 ```
-Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.8/guinea-0.1.8-x86_64-pc-windows-msvc.zip -OutFile guinea.zip
-Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.8/SHA256SUMS -OutFile SHA256SUMS
+Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.9/guinea-0.1.9-x86_64-pc-windows-msvc.zip -OutFile guinea.zip
+Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.9/SHA256SUMS -OutFile SHA256SUMS
 (Get-FileHash guinea.zip -Algorithm SHA256).Hash -eq ((Select-String windows-msvc.zip SHA256SUMS).Line -split ' ')[0]   # must print True
 Expand-Archive guinea.zip -DestinationPath "$env:LOCALAPPDATA\GuineaNote"
-[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$env:LOCALAPPDATA\GuineaNote\guinea-0.1.8-x86_64-pc-windows-msvc", "User")
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$env:LOCALAPPDATA\GuineaNote\guinea-0.1.9-x86_64-pc-windows-msvc", "User")
 # open a new terminal, then:
 guinea notes.md
 ```
@@ -52,11 +52,11 @@ The zip contains `guinea.exe`, `guineanote-agent.exe`, `guineanote-mcp.exe`, `LI
 ### Linux x64: static binary
 
 ```
-curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.8/guinea-0.1.8-x86_64-unknown-linux-musl.tar.gz
-curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.8/SHA256SUMS
+curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.9/guinea-0.1.9-x86_64-unknown-linux-musl.tar.gz
+curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.9/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
-tar -xzf guinea-0.1.8-x86_64-unknown-linux-musl.tar.gz
-install -m 755 guinea-0.1.8-x86_64-unknown-linux-musl/guinea ~/.local/bin/
+tar -xzf guinea-0.1.9-x86_64-unknown-linux-musl.tar.gz
+install -m 755 guinea-0.1.9-x86_64-unknown-linux-musl/guinea ~/.local/bin/
 guinea notes.md
 ```
 
@@ -65,11 +65,11 @@ The archive is 7.3 MB. The system clipboard works through wl-clipboard, xclip or
 ### Cargo (developers, Rust 1.98+)
 
 ```
-cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.8 --locked guineanote
-cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.8 --locked guinea-agent   # optional Agent tools
+cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.9 --locked guineanote
+cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.9 --locked guinea-agent   # optional Agent tools
 ```
 
-Check any installation with `guinea --version` (prints `guinea 0.1.8`).
+Check any installation with `guinea --version` (prints `guinea 0.1.9`).
 
 ## Quick start
 
@@ -141,9 +141,9 @@ Off unless the editor starts with `--agent`; `--agent-write` allows edits and sa
 
 **What is Guinea Note?** A free, open-source text editor for the terminal, written in Rust. It works like Notepad++: tabs, one Find/Replace panel with regular expressions, line tools, bookmarks and session restore, with no modes to learn. The command is `guinea`.
 
-**How do I install Guinea Note on Windows?** With Node.js 18 or newer, run `npx guinea-note notes.md`, or `npm install -g guinea-note`. Without Node.js, download `guinea-0.1.8-x86_64-pc-windows-msvc.zip` from GitHub Releases, check its SHA-256, unpack it and add the folder to PATH.
+**How do I install Guinea Note on Windows?** With Node.js 18 or newer, run `npx guinea-note notes.md`, or `npm install -g guinea-note`. Without Node.js, download `guinea-0.1.9-x86_64-pc-windows-msvc.zip` from GitHub Releases, check its SHA-256, unpack it and add the folder to PATH.
 
-**How do I install Guinea Note on Linux?** Download the 0.1.8 static musl archive and SHA256SUMS from GitHub Releases, check them with `sha256sum --ignore-missing -c SHA256SUMS`, unpack and copy `guinea` into `~/.local/bin`.
+**How do I install Guinea Note on Linux?** With Node.js 18 or newer, run `npx guinea-note notes.md`, or `npm install -g guinea-note`. Without Node.js, download the 0.1.9 static musl archive and SHA256SUMS from GitHub Releases, check them with `sha256sum --ignore-missing -c SHA256SUMS`, unpack and copy `guinea` into `~/.local/bin`.
 
 **Do I need Rust or Node.js?** No. Node.js 18+ is needed only for the npm install, and Rust 1.98+ only to build from source.
 

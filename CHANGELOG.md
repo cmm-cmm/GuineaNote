@@ -6,6 +6,13 @@ released.
 
 ## Unreleased
 
+## [0.1.9] — 2026-12-13
+
+### Added
+- npm on Linux x64: `npx guinea-note` and `npm install -g guinea-note`
+  install `@cmm_cmm/guinea-note-linux-x64`, the static musl binary of the
+  release archive.
+
 ### Fixed
 - The Linux npm package carries `bin/guinea` as executable (mode 0755).
   Before, the launcher had to chmod it at first run, which fails when root
@@ -455,6 +462,7 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.1.9]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.9
 [0.1.8]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.8
 [0.1.7]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.7
 [0.1.6]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.6
