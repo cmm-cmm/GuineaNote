@@ -40,7 +40,7 @@ are history.
 | GitHub Releases | **v0.1.8 is Latest for Windows x64 and Linux x64 musl** (13/12/2026). The annotated tag points to `30c916a`. The workflow re-checked both archives against `SHA256SUMS` after an anonymous download, and a local download of the Linux archive matched `SHA256SUMS` and printed `guinea 0.1.8`. v0.1.7 (`38c6b6b`) remains. [Release](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.8) · [Workflow](https://github.com/cmm-cmm/GuineaNote/actions/runs/49061227425) |
 | `cargo install --git` | **Available from v0.1.1**: `cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.1 --locked guineanote` (plus `guinea-agent`); verified from the tag in a clean `rust:1.98-bookworm` container and from GitHub on Windows. Git installs use the user's toolchain defaults (dynamic VC runtime on Windows, glibc on Linux) |
 | winget | **Removed (owner, 13/12/2026).** The `release.yml` job, manifests and `winget.py` are gone. The submission [microsoft/winget-pkgs#480530](https://github.com/microsoft/winget-pkgs/pull/480530) from the `cmm-cmm` fork was never merged and is to be closed from that account |
-| npm / npx `guinea-note` | **0.1.8 is available for Windows x64.** `@cmm_cmm/guinea-note-win32-x64` and the `guinea-note` launcher (latest) were published by `release.yml` through Trusted Publishing with signed provenance. `@cmm_cmm/guinea-note-linux-x64` is still not registered, so the launcher leaves it out and links the GitHub release on Linux. [Release run](https://github.com/cmm-cmm/GuineaNote/actions/runs/49061227425) |
+| npm / npx `guinea-note` | **0.1.8 is available for Windows x64.** `@cmm_cmm/guinea-note-win32-x64` and the `guinea-note` launcher (latest) were published by `release.yml` through Trusted Publishing with signed provenance. `@cmm_cmm/guinea-note-linux-x64@0.1.8` was published by hand on 13/12/2026 (first publication, see below); the 0.1.8 launcher was published before it and leaves it out, so `npx guinea-note` on Linux works from the next release. [Release run](https://github.com/cmm-cmm/GuineaNote/actions/runs/49061227425) |
 | Homebrew tap | Deferred (macOS is not released; few Homebrew users on Linux) |
 
 The 0.1.8 release run (13/12/2026) published both GitHub archives, the
@@ -242,6 +242,14 @@ it (`--defer-unregistered-linux`) and launchers leave it out. Prepared
 4. On npmjs.com add the same Trusted Publisher as for the other packages
    (`cmm-cmm` / `GuineaNote` / `release.yml` / environment `release`, only
    "Allow npm publish").
+
+Done 13/12/2026: the owner published it (npm asked for a browser 2FA
+confirmation, so it ran in an interactive terminal). npm served
+`0.1.8` as `latest` about a minute later (shasum `e0d6af82…75c6`, next to
+npm's `0.0.0-stage` placeholder). Installed from the registry in Debian 12,
+`bin/guinea` is `-rwxr-xr-x`, matches the release binary
+(`db89082e…feba`) and prints `guinea 0.1.8` for a non-root user of a root
+global install. Step 4 (Trusted Publisher) is up to the owner.
 
 The 0.1.8 launcher was published without the Linux dependency, so
 `npx guinea-note` works on Linux from the next release on: its workflow
