@@ -2085,16 +2085,15 @@ fn parse_mermaid_mindmap(raw: &str) -> Option<MindMap> {
 }
 
 fn render_mindmap(map: &MindMap, width: usize, theme: Theme) -> Vec<Line<'static>> {
-    let n = map.nodes.len();
-    let mut is_last = vec![true; n];
-    for i in 0..n {
-        let d = map.nodes[i].depth;
+    let mut is_last = vec![true; map.nodes.len()];
+    for (i, (node, last)) in map.nodes.iter().zip(&mut is_last).enumerate() {
+        let d = node.depth;
         for node in map.nodes.iter().skip(i + 1) {
             if node.depth < d {
                 break;
             }
             if node.depth == d {
-                is_last[i] = false;
+                *last = false;
                 break;
             }
         }
@@ -2102,7 +2101,7 @@ fn render_mindmap(map: &MindMap, width: usize, theme: Theme) -> Vec<Line<'static
 
     let mut out = Vec::new();
     let mut active_guides: Vec<bool> = Vec::new();
-    for (i, node) in map.nodes.iter().enumerate() {
+    for (node, last) in map.nodes.iter().zip(is_last) {
         if out.len() >= MAX_LINES {
             break;
         }
@@ -2122,12 +2121,12 @@ fn render_mindmap(map: &MindMap, width: usize, theme: Theme) -> Vec<Line<'static
         for &has_more in active_guides.iter().take(depth.saturating_sub(1)) {
             prefix.push_str(if has_more { "│  " } else { "   " });
         }
-        let branch = if is_last[i] { "└─ " } else { "├─ " };
+        let branch = if last { "└─ " } else { "├─ " };
         while active_guides.len() < depth {
             active_guides.push(false);
         }
         if let Some(slot) = active_guides.get_mut(depth - 1) {
-            *slot = !is_last[i];
+            *slot = !last;
         }
         let color = match depth {
             1 => theme.secondary,
