@@ -764,8 +764,16 @@ mod tests {
         let light = Theme::of(ThemeName::Light, app.config.basic_colors);
         assert_eq!(app.theme(), light);
         draw(&mut app, &mut terminal);
-        let corner = &terminal.backend().buffer()[(0, 31)];
-        assert_eq!(corner.bg, light.canvas, "status row painted in the preview");
+        let message_corner = &terminal.backend().buffer()[(0, 30)];
+        let status_corner = &terminal.backend().buffer()[(0, 31)];
+        assert_eq!(
+            message_corner.bg, light.canvas,
+            "message row painted in the preview"
+        );
+        assert_eq!(
+            status_corner.bg, light.accent,
+            "status badge painted in the preview"
+        );
         // Esc puts everything back.
         app.handle(key(KeyCode::Esc, KeyModifiers::NONE));
         assert_eq!(app.config.theme, ThemeName::Navy);

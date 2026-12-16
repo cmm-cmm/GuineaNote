@@ -64,27 +64,6 @@ pub(crate) fn input_tail(text: &str, width: usize) -> String {
     format!("…{}", &safe[start..])
 }
 
-/// Keyboard hints as keycaps (inspired by kapybara-git): each key sits in a
-/// raised accent badge followed by its muted label.
-fn hint_line(items: &[(&str, &str)], locale: Locale, theme: Theme) -> Line<'static> {
-    let mut spans = Vec::new();
-    for (index, (k, l)) in crate::commands::hint_parts(items, locale)
-        .into_iter()
-        .enumerate()
-    {
-        spans.push(Span::raw(if index == 0 { " " } else { "  " }));
-        spans.push(Span::styled(
-            format!(" {k} "),
-            Style::default()
-                .bg(theme.raised)
-                .fg(theme.accent)
-                .add_modifier(Modifier::BOLD),
-        ));
-        spans.push(Span::styled(format!(" {l}"), text_style(theme.muted)));
-    }
-    Line::from(spans)
-}
-
 pub(crate) fn panel(title: &str, theme: Theme, focused: bool) -> Block<'static> {
     let block = Block::default()
         .borders(Borders::ALL)
@@ -2066,82 +2045,6 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
             .style(Style::default().bg(theme.raised)),
         Rect::new(areas[1].right() - right_width, areas[1].y, right_width, 1),
     );
-    // Footer hints as keycaps (kapybara-git style); keys come from commands.rs.
-    let hints = if app.focus_mode {
-        hint_line(
-            &[
-                ("focus-mode", "Exit focus"),
-                ("save", "Save"),
-                ("open", "Open"),
-                ("find", "Find"),
-                ("tabs", "Tabs"),
-                ("commands", "Commands"),
-            ],
-            locale,
-            theme,
-        )
-    } else if app.tabs[app.active].ai_action.is_some() {
-        let mut line = Line::from(vec![
-            Span::raw(" "),
-            Span::styled(
-                " ↑↓ ",
-                Style::default()
-                    .bg(theme.raised)
-                    .fg(theme.accent)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(
-                format!(" {} ", locale.tr("Navigate")),
-                text_style(theme.muted),
-            ),
-        ]);
-        line.spans.extend(
-            hint_line(
-                &[
-                    ("copy", "Copy"),
-                    ("prev", "Prev"),
-                    ("next", "Next"),
-                    ("new", "New tab"),
-                    ("settings", "Settings"),
-                ],
-                locale,
-                theme,
-            )
-            .spans,
-        );
-        line
-    } else if app.tabs[app.active].review.mode == ViewMode::Split {
-        hint_line(
-            &[
-                ("save", "Save"),
-                ("find", "Find/Replace"),
-                ("source", "Close split"),
-                ("prev", "Prev"),
-                ("next", "Next"),
-                ("tabs", "Tabs"),
-                ("help", "Help"),
-                ("quit", "Quit"),
-            ],
-            locale,
-            theme,
-        )
-    } else {
-        hint_line(
-            &[
-                ("save", "Save"),
-                ("find", "Find/Replace"),
-                ("prev", "Prev"),
-                ("next", "Next"),
-                ("tabs", "Tabs"),
-                ("help", "Help"),
-                ("preview", "Review"),
-                ("quit", "Quit"),
-            ],
-            locale,
-            theme,
-        )
-    };
-    frame.render_widget(Paragraph::new(hints), areas[2]);
 }
 
 /// Rows of `area` from the top, each `heights[i]` tall, except the row at
@@ -2229,7 +2132,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
     };
     let areas = stack(
         area,
-        [header_height, u16::from(header_height > 0), 0, 1, 1, 1],
+        [header_height, u16::from(header_height > 0), 0, 1, 1],
         2,
     );
     if header_height > 0 {
@@ -2269,10 +2172,9 @@ mod layout_tests {
                     Constraint::Min(1),
                     Constraint::Length(1),
                     Constraint::Length(1),
-                    Constraint::Length(1),
                 ])
                 .split(area);
-                let stacked = super::stack(area, [header, separator, 0, 1, 1, 1], 2);
+                let stacked = super::stack(area, [header, separator, 0, 1, 1], 2);
                 assert_eq!(
                     &solved[..],
                     &stacked[..],

@@ -2200,7 +2200,10 @@ mod tests {
                 // The caret starts on the change header; the rows below it
                 // are the removed and added lines (a 30×9 editor shows one row).
                 if rows.len() < 3 {
-                    assert!(rows[0].contains("@@"), "{language:?} {width}x{height}");
+                    assert!(
+                        rows.iter().any(|r| r.contains("@@")),
+                        "{language:?} {width}x{height}"
+                    );
                     continue;
                 }
                 let removed = rows
@@ -2572,9 +2575,12 @@ mod tests {
             full.contains("× Close Shift+F8"),
             "Split header must advertise Shift+F8 close shortcut:\n{full}"
         );
+        // The last row is the status bar (no duplicated bottom shortcut menu).
+        let rows = screen(&terminal);
+        let last_row = rows.last().unwrap();
         assert!(
-            full.contains("Close split"),
-            "Split footer keycaps must advertise Close split:\n{full}"
+            last_row.contains("EDIT") && last_row.contains("Ln 1, Col 1"),
+            "Status bar should be the bottom row without duplicated footer menu:\n{full}"
         );
         app.handle(Event::Mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
