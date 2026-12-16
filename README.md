@@ -137,13 +137,13 @@ same steps with copy buttons):
 
 | You have | Run | Version |
 | --- | --- | --- |
-| Windows x64 or Linux x64 with Node.js 18+ | `npx guinea-note notes.md`, or `npm install -g guinea-note` for the `guinea` command ([details](#install-with-npm)) | 0.1.9 |
-| Windows x64, nothing else | [Download the zip](https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.9/guinea-0.1.9-x86_64-pc-windows-msvc.zip), unpack it, add it to PATH ([commands](#download-a-release)) | 0.1.9 |
-| Linux x64 | [Download the static archive](https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.9/guinea-0.1.9-x86_64-unknown-linux-musl.tar.gz), copy `guinea` to `~/.local/bin` ([commands](#download-a-release)) | 0.1.9 |
-| Rust 1.98+ (developers) | `cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.9 --locked guineanote` ([details](#install-with-cargo-developers)) | 0.1.9 |
+| Windows x64 or Linux x64 with Node.js 18+ | `npx guinea-note notes.md`, or `npm install -g guinea-note` for the `guinea` command ([details](#install-with-npm)) | 0.1.10 |
+| Windows x64, nothing else | [Download the zip](https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.10/guinea-0.1.10-x86_64-pc-windows-msvc.zip), unpack it, add it to PATH ([commands](#download-a-release)) | 0.1.10 |
+| Linux x64 | [Download the static archive](https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.10/guinea-0.1.10-x86_64-unknown-linux-musl.tar.gz), copy `guinea` to `~/.local/bin` ([commands](#download-a-release)) | 0.1.10 |
+| Rust 1.98+ (developers) | `cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.10 --locked guineanote` ([details](#install-with-cargo-developers)) | 0.1.10 |
 
-Check the installation with `guinea --version`. Version 0.1.9 prints
-`guinea 0.1.9` on both platforms.
+Check the installation with `guinea --version`. Version 0.1.10 prints
+`guinea 0.1.10` on both platforms.
 
 ### Published packages
 
@@ -152,10 +152,10 @@ Every channel installs the same binaries as the GitHub Release archives
 
 | Channel | Package | Version | Platforms | Install |
 | --- | --- | --- | --- | --- |
-| GitHub Releases | [`guinea-0.1.9-x86_64-pc-windows-msvc.zip`](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.9) | 0.1.9 (latest) | Windows x64 | [Download a release](#download-a-release) |
-| GitHub Releases | [`guinea-0.1.9-x86_64-unknown-linux-musl.tar.gz`](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.9) | 0.1.9 | Linux x64 | [Download a release](#download-a-release) |
-| npm | [`guinea-note`](https://www.npmjs.com/package/guinea-note) (launcher) with `@cmm_cmm/guinea-note-win32-x64` or `@cmm_cmm/guinea-note-linux-x64` | 0.1.9 | Windows x64, Linux x64 | `npx guinea-note` ([details](#install-with-npm)) |
-| Cargo (developers) | builds from the Git tag | 0.1.9 | Windows x64, Linux x64 | [Install with Cargo](#install-with-cargo-developers) |
+| GitHub Releases | [`guinea-0.1.10-x86_64-pc-windows-msvc.zip`](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.10) | 0.1.10 (latest) | Windows x64 | [Download a release](#download-a-release) |
+| GitHub Releases | [`guinea-0.1.10-x86_64-unknown-linux-musl.tar.gz`](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.10) | 0.1.10 | Linux x64 | [Download a release](#download-a-release) |
+| npm | [`guinea-note`](https://www.npmjs.com/package/guinea-note) (launcher) with `@cmm_cmm/guinea-note-win32-x64` or `@cmm_cmm/guinea-note-linux-x64` | 0.1.10 | Windows x64, Linux x64 | `npx guinea-note` ([details](#install-with-npm)) |
+| Cargo (developers) | builds from the Git tag | 0.1.10 | Windows x64, Linux x64 | [Install with Cargo](#install-with-cargo-developers) |
 
 ### Download a release
 
@@ -169,22 +169,22 @@ contains:
 **Linux x64** (static: Debian 11+, Ubuntu 22.04+, Alpine and others).
 
 ```sh
-curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.9/guinea-0.1.9-x86_64-unknown-linux-musl.tar.gz
-curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.9/SHA256SUMS
+curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.10/guinea-0.1.10-x86_64-unknown-linux-musl.tar.gz
+curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.10/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
-tar -xzf guinea-0.1.9-x86_64-unknown-linux-musl.tar.gz
-install -m 755 guinea-0.1.9-x86_64-unknown-linux-musl/guinea ~/.local/bin/
+tar -xzf guinea-0.1.10-x86_64-unknown-linux-musl.tar.gz
+install -m 755 guinea-0.1.10-x86_64-unknown-linux-musl/guinea ~/.local/bin/
 ```
 
 **Windows x64** (PowerShell; no Visual C++ redistributable needed):
 
 ```powershell
-Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.9/guinea-0.1.9-x86_64-pc-windows-msvc.zip -OutFile guinea.zip
-Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.9/SHA256SUMS -OutFile SHA256SUMS
+Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.10/guinea-0.1.10-x86_64-pc-windows-msvc.zip -OutFile guinea.zip
+Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.10/SHA256SUMS -OutFile SHA256SUMS
 (Get-FileHash guinea.zip -Algorithm SHA256).Hash -eq ((Select-String windows-msvc.zip SHA256SUMS).Line -split ' ')[0]   # must print True
 Expand-Archive guinea.zip -DestinationPath "$env:LOCALAPPDATA\GuineaNote"
 # add the folder to your user PATH, then open a new terminal
-[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$env:LOCALAPPDATA\GuineaNote\guinea-0.1.9-x86_64-pc-windows-msvc", "User")
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$env:LOCALAPPDATA\GuineaNote\guinea-0.1.10-x86_64-pc-windows-msvc", "User")
 ```
 
 The binaries are not code-signed yet, so SmartScreen may warn about a browser
@@ -200,7 +200,7 @@ npx guinea-note notes.md          # run once
 npm install -g guinea-note        # then: guinea notes.md
 ```
 
-npm serves 0.1.9 for Windows x64 and Linux x64 (the static musl binary).
+npm serves 0.1.10 for Windows x64 and Linux x64 (the static musl binary).
 See the [release plan](docs/RELEASE.md).
 
 ### Install with Cargo (developers)
@@ -210,9 +210,9 @@ with Rust 1.98 or newer (and the MSVC build tools on Windows), Cargo can
 build and install a tagged release from source instead:
 
 ```sh
-cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.9 --locked guineanote
+cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.10 --locked guineanote
 # Agent access (optional): guineanote-agent and guineanote-mcp
-cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.9 --locked guinea-agent
+cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.10 --locked guinea-agent
 ```
 
 The binaries go to `~/.cargo/bin` (`%USERPROFILE%\.cargo\bin` on Windows).
@@ -433,8 +433,8 @@ editable. See the [Agent guide](docs/AGENT_USAGE.md) (Vietnamese) and
 
 | Platform | Status |
 | --- | --- |
-| Windows x64 (Windows Terminal, conhost) | Released (latest 0.1.9); verified on Windows 11 with ConPTY, and by CI on an elevated runner |
-| Linux x64 (static musl) | Released (latest 0.1.9). Verified in a Debian 12 container and runs on Debian 11/12, Ubuntu 22.04 and Alpine 3.20. |
+| Windows x64 (Windows Terminal, conhost) | Released (latest 0.1.10); verified on Windows 11 with ConPTY, and by CI on an elevated runner |
+| Linux x64 (static musl) | Released (latest 0.1.10). Verified in a Debian 12 container and runs on Debian 11/12, Ubuntu 22.04 and Alpine 3.20. |
 | macOS | Not released and not verified |
 | ARM64, real Linux terminal emulators, Wayland clipboard, SSH/tmux | Not yet verified |
 

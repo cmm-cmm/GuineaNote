@@ -6,6 +6,41 @@ released.
 
 ## Unreleased
 
+## [0.1.10] — 2026-12-16
+
+### Added
+- Split view close controls and synced scrolling: close Split/Review directly with
+  `Shift+F8` or `Alt+F8`, the clickable `× Close Shift+F8` chip on the Split
+  review border, or `F8 → 3 Close view`. Scrolling the source editor keeps the
+  Split review pane (Markdown, structured data, and CSV/TSV Data Grid) in sync
+  while preserving manual wheel scrolling over the review pane.
+- Markdown review diagrams and embedded images: Mermaid `xychart-beta`, `gantt`,
+  `mindmap`, `timeline`, generic `chart`/`bar`/`sparkline` blocks, offline
+  `data:image/...;base64,...` and `data:image/svg+xml` previews with remote/UNC
+  guards, plus upgraded SVG rasterization (`<polygon>`, `<polyline>`, `<title>`,
+  `rgb()`).
+- Visual structured data review upgrades: YAML Tree view and outline (cycling
+  Formatted → Tree → Interactive Grid via `v`), true last-child connectors and
+  entity references in XML Tree, rounded summary cards, semantically colored
+  record cards, and visual mode pills in the full review header.
+
+### Changed
+- Smart highlighting paints other visible occurrences of any single-line
+  non-blank selection with a distinct background fill across all four themes
+  (Navy, Graphite, Light, High contrast) instead of underlining, and reports
+  visible match counts (`SEL n · m×`) in the status bar.
+- Top header and tab bar layout: tab management controls (`Tabs n/m`, `+ New`,
+  `Save`, `Close`, `<`, `>`, `All F12`) moved up into the top header row so the
+  tab strip uses 100% of the row width for open tabs, 1-cell Consolas-safe menu
+  icons were added to the menu and command palette, Split view content now
+  starts on the exact same row on both panes with a 1-cell gap between frames,
+  and the duplicated bottom shortcut menu row was removed to give more vertical
+  editing space.
+
+### Fixed
+- Removed the redundant `Cargo.toml` `homepage` Cargo warning by pointing it at
+  `https://guineanote.konexforge.com/`.
+
 ## [0.1.9] — 2026-12-13
 
 ### Added
@@ -462,6 +497,7 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.1.10]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.10
 [0.1.9]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.9
 [0.1.8]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.8
 [0.1.7]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.7
