@@ -1,5 +1,18 @@
 # Implementation status
 
+## Release 16/12/2026 — v0.1.10
+
+- Improved Split view scrolling and close controls, expanded Markdown and
+  structured-data Review, updated selection highlighting and moved tab
+  controls to the top header. Removed the duplicated bottom shortcut row.
+- Fast-forwarded `dev` into `main` at `f0e91af`. The annotated tag
+  `v0.1.10` points to that commit. Both public archives matched `SHA256SUMS`.
+  The [release workflow](https://github.com/cmm-cmm/GuineaNote/actions/runs/49730703288)
+  published the two npm platform packages and the launcher with provenance.
+- Windows and Ubuntu CI passed. The local Windows gate passed all 30
+  executed steps, with a 21.24 ms maximum across five latency and navigation
+  reports. The system clipboard probe was skipped.
+
 ## winget removed 13/12/2026
 
 - Owner decision: Guinea Note drops winget entirely. Removed the

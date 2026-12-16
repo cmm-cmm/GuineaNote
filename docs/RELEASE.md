@@ -37,16 +37,28 @@ are history.
 
 | Channel | Status |
 | --- | --- |
-| GitHub Releases | **v0.1.9 is Latest for Windows x64 and Linux x64 musl** (13/12/2026). The annotated tag points to `3955e71`. The workflow re-checked both archives against `SHA256SUMS` after an anonymous download, and a local download of the Linux archive matched `SHA256SUMS` (binary SHA-256 `e11a1b9a…fae7`). v0.1.8 (`30c916a`) remains. [Release](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.9) · [Workflow](https://github.com/cmm-cmm/GuineaNote/actions/runs/49081009677) |
+| GitHub Releases | **v0.1.10 is Latest for Windows x64 and Linux x64 musl** (16/12/2026). The annotated tag points to `f0e91af`. Both archives matched `SHA256SUMS` after anonymous downloads in the workflow and locally. [Release](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.10) · [Workflow](https://github.com/cmm-cmm/GuineaNote/actions/runs/49730703288) |
 | `cargo install --git` | **Available from v0.1.1**: `cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.1 --locked guineanote` (plus `guinea-agent`); verified from the tag in a clean `rust:1.98-bookworm` container and from GitHub on Windows. Git installs use the user's toolchain defaults (dynamic VC runtime on Windows, glibc on Linux) |
 | winget | **Removed (owner, 13/12/2026).** The `release.yml` job, manifests and `winget.py` are gone. The submission [microsoft/winget-pkgs#480530](https://github.com/microsoft/winget-pkgs/pull/480530) from the `cmm-cmm` fork was never merged and is to be closed from that account |
-| npm / npx `guinea-note` | **0.1.9 is available for Windows x64 and Linux x64.** `@cmm_cmm/guinea-note-win32-x64`, `@cmm_cmm/guinea-note-linux-x64` and the `guinea-note` launcher (latest) were published by `release.yml` through Trusted Publishing with signed provenance; the launcher pins both platform packages at 0.1.9. Checked from the registry: `npx guinea-note@0.1.9 --version` prints `guinea 0.1.9` on Windows 11 and in Debian 12, where a global install by root gives other users an executable `bin/guinea` (`-rwxr-xr-x`, same SHA-256 as the release archive). [Release run](https://github.com/cmm-cmm/GuineaNote/actions/runs/49081009677) |
+| npm / npx `guinea-note` | **0.1.10 for Windows x64 and Linux x64.** `@cmm_cmm/guinea-note-win32-x64`, `@cmm_cmm/guinea-note-linux-x64` and the `guinea-note` launcher were published through npm Trusted Publishing with signed provenance. The launcher pins both platform packages at 0.1.10. [Release run](https://github.com/cmm-cmm/GuineaNote/actions/runs/49730703288) |
 | Homebrew tap | Deferred (macOS is not released; few Homebrew users on Linux) |
+
+The 0.1.10 release run (16/12/2026) published both GitHub archives and all
+three npm packages. Both npm platform binaries match the SHA-256 digests in
+the public release manifest. On Windows, `npx guinea-note@0.1.10 --version`
+prints `guinea 0.1.10`. The Windows and Ubuntu CI checks passed, and
+all 30 executed steps of the local Windows gate passed. The peak PTY time
+across the five latency and navigation reports was 21.24 ms. The system
+clipboard probe was skipped.
 
 The 0.1.9 release run (13/12/2026) published both GitHub archives and all
 three npm packages in one pass; the launcher job waited until npm served
 both platform packages, then kept both as optional dependencies. This is
-the first release with npm on Linux. Windows PTY verification
+the first release with npm on Linux. The annotated tag points to `3955e71`,
+and the local Linux archive matched `SHA256SUMS` (binary SHA-256
+`e11a1b9a…fae7`). The launcher printed `guinea 0.1.9` on Windows 11 and in
+Debian 12, where other users could run `bin/guinea` after a root global install.
+Windows PTY verification
 (`scripts/windows/verify.sh`) was not run; Windows CI and the workflow's
 Windows `pty_smoke` passed. The website served 0.1.9 on `/` and `/vi/`
 right after the push to `main`.
