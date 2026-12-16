@@ -117,7 +117,7 @@ def large_grid(root):
         completed(ui, "back to grid", start, lambda s: "Row 1/100,000" in s)
         ui.send("must not edit")
         ui.read(0.1)
-        timed(ui, "source", "\x1b", lambda s: "EDIT" in s.splitlines()[-2])
+        timed(ui, "source", "\x1b", lambda s: s.splitlines()[-1].lstrip().startswith("EDIT "))
         quit(ui)
         assert path.read_bytes() == original, "CSV changed"
     except BaseException:

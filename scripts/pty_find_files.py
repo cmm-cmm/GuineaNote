@@ -22,7 +22,7 @@ import time
 from pty_smoke import ROOT, Session
 
 BINARY = ROOT / "target/release" / ("guinea.exe" if os.name == "nt" else "guinea")
-CTRL_F3 = "\x1b[13;5~"
+CTRL_F3 = "\x1b[1;5R" if os.name == "nt" else "\x1b[13;5~"
 DOWN, END, CTRL_HOME = "\x1b[B", "\x1b[F", "\x1b[1;5H"
 LIMIT_MS = 50
 RESULTS = []

@@ -1,6 +1,6 @@
 """Word completion and compare of two tabs in a real terminal.
 
-Word completion: in an ~8 MiB file, Ctrl+Space (NUL) after a prefix opens the
+Word completion: in an ~8 MiB file, Ctrl+Space after a prefix opens the
 popup; the index is built on a worker, typing narrows the list, Down and
 Enter insert a word. Compare: two ~5 MiB files with 30 changed lines are
 compared with F2 compare-tabs; n / p move between changes and Enter opens the
@@ -21,7 +21,13 @@ from pty_smoke import ROOT, Session
 BINARY = ROOT / "target/release" / ("guinea.exe" if os.name == "nt" else "guinea")
 F2, DOWN = "\x1bOQ", "\x1b[B"
 CTRL_END = "\x1b[1;5F"
-CTRL_SPACE = "\x00"
+# A literal NUL does not reach the editor as Ctrl+Space through ConPTY.
+if os.name == "nt":
+    CTRL_SPACE = "\x1b[32;57;0;1;8;1_\x1b[32;57;0;0;8;1_"
+    ESC = "\x1b[27;1;27;1;0;1_\x1b[27;1;27;0;0;1_"
+else:
+    CTRL_SPACE = "\x00"
+    ESC = "\x1b"
 LIMIT_MS = 50
 RESULTS = []
 COMPLETIONS = []
@@ -102,7 +108,7 @@ def completion(root):
         ui.wait(" ide")
         ui.send(CTRL_SPACE)
         wait_for(ui, "second popup", popup)
-        timed(ui, "Esc closes", "\x1b", lambda s: not popup(s))
+        timed(ui, "Esc closes", ESC, lambda s: not popup(s))
         assert re.search(r" ide\s*\S\s*$", row_with(ui, "180001 ")), row_with(ui, "180001 ")
         discard_and_quit(ui)
         assert path.read_bytes() == original, "source changed"
@@ -115,10 +121,10 @@ def compare(root):
     a = root / "a.txt"
     b = root / "b.txt"
     lines = [f"dòng {n:06} · nội dung giống nhau ở cả hai file" for n in range(100_000)]
-    a.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    a.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     for n in range(30):
         lines[n * 3000 + 7] = f"dòng {n * 3000 + 7:06} · ĐÃ SỬA ở file b"
-    b.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    b.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     ui = Session([str(BINARY), "--language", "en", str(a), str(b)], preferences_path=root / "prefs.toml")
     try:
         ui.resize(32, 130)
