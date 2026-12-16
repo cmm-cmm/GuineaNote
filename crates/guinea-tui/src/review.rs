@@ -54,7 +54,7 @@ pub enum DataView {
 
 impl DataView {
     /// Next view for `v`: delimited data alternates grid and record cards;
-    /// JSON and XML go formatted → tree → grid; YAML and TOML formatted ↔ grid.
+    /// JSON, XML and YAML go formatted/structure → tree → grid; TOML formatted ↔ grid.
     pub fn cycle(self, language: Language, as_table: bool) -> Self {
         if as_table || matches!(language, Language::Csv | Language::Tsv) {
             return match self {
@@ -63,12 +63,12 @@ impl DataView {
             };
         }
         match language {
-            Language::Json | Language::Xml => match self {
+            Language::Json | Language::Xml | Language::Yaml => match self {
                 Self::Primary => Self::Tree,
                 Self::Tree => Self::Table,
                 Self::Table => Self::Primary,
             },
-            Language::Yaml | Language::Toml => match self {
+            Language::Toml => match self {
                 Self::Primary => Self::Table,
                 Self::Tree | Self::Table => Self::Primary,
             },
@@ -166,6 +166,7 @@ struct Content {
     outline: Vec<OutlineEntry>,
     stats: Option<MarkdownStats>,
     grid: Option<grid::Grid>,
+    source_map: Vec<(usize, usize)>,
 }
 struct Rendered {
     bytes: usize,
@@ -176,6 +177,7 @@ struct Rendered {
     outline: Vec<OutlineEntry>,
     stats: Option<MarkdownStats>,
     grid: Option<Arc<grid::Grid>>,
+    source_map: Vec<(usize, usize)>,
     generation: u64,
 }
 
@@ -203,6 +205,8 @@ pub struct Review {
     pub detail: bool,
     /// Data rows the last frame showed (grid paging).
     pub grid_page: usize,
+    /// Last editor viewport synced into Split view: `(doc_id, top, total, gen)`.
+    synced_editor: Option<(u64, usize, usize, u64)>,
     desired: Option<(Key, Instant)>,
     pending: Option<Receiver<Rendered>>,
     cached: Option<Rendered>,
@@ -255,10 +259,86 @@ impl Review {
 
     pub fn suspend(&mut self) {
         self.desired = None;
+        self.synced_editor = None;
         // A rendezvous channel has no queued payload to destroy on the UI.
         // Disconnect lets a completed inactive worker discard its own output.
         self.pending = None;
         self.order_pending = None;
+    }
+
+    pub fn reset_sync(&mut self) {
+        self.synced_editor = None;
+    }
+
+    /// Synchronizes the Split review viewport to the editor's scroll position.
+    /// Runs only when the editor viewport or rendered revision changes, so
+    /// direct mouse-wheel scrolling over the review pane is preserved until
+    /// the editor itself moves again.
+    pub fn sync_to_editor(
+        &mut self,
+        doc_id: u64,
+        editor_top: usize,
+        editor_visible: usize,
+        editor_total: usize,
+        review_height: usize,
+    ) {
+        if self.mode != ViewMode::Split {
+            return;
+        }
+        let Some(cached) = self.cached.as_ref() else {
+            return;
+        };
+        let key = (doc_id, editor_top, editor_total, cached.generation);
+        if self.synced_editor == Some(key) {
+            return;
+        }
+        self.synced_editor = Some(key);
+
+        if let Some(grid) = cached.grid.as_ref() {
+            let view_rows = self.view_rows();
+            if view_rows == 0 {
+                return;
+            }
+            let target = if self.query.filter.is_empty()
+                && self.query.sort.is_none()
+                && grid.delimiter.is_some()
+            {
+                editor_top
+                    .saturating_sub(usize::from(grid.header_row == Some(true)))
+                    .min(view_rows - 1)
+            } else {
+                let editor_max = editor_total.saturating_sub(editor_visible);
+                if editor_top == 0 || editor_max == 0 {
+                    0
+                } else if editor_top >= editor_max {
+                    view_rows - 1
+                } else {
+                    (editor_top * (view_rows - 1) + editor_max / 2) / editor_max
+                }
+            };
+            let page = self.grid_page.max(1);
+            self.cursor.row = target;
+            self.top = target.min(view_rows.saturating_sub(page));
+            return;
+        }
+
+        let review_total = cached.lines.len();
+        let review_max = review_total.saturating_sub(review_height.max(1));
+        if editor_top == 0 || review_max == 0 || editor_total <= editor_visible {
+            self.top = 0;
+            return;
+        }
+        let editor_max = editor_total.saturating_sub(editor_visible);
+        if editor_top >= editor_max {
+            self.top = review_max;
+            return;
+        }
+        let mapped = if !cached.source_map.is_empty() {
+            interpolate_source_map(&cached.source_map, editor_top, editor_total, review_total)
+        } else {
+            (editor_top * review_max + editor_max / 2) / editor_max
+        };
+        self.top = mapped.min(review_max);
     }
     pub fn needs_poll(&self, document: &Document, locale: Locale) -> bool {
         self.busy()
@@ -528,6 +608,7 @@ impl Review {
                         outline: Vec::new(),
                         stats: None,
                         grid: None,
+                        source_map: Vec::new(),
                         generation: 0,
                     });
                     redraw = true;
@@ -621,6 +702,7 @@ impl Review {
                     outline: content.outline,
                     stats: content.stats,
                     grid: content.grid.map(Arc::new),
+                    source_map: content.source_map,
                     generation: GENERATION.fetch_add(1, Ordering::Relaxed),
                 });
             });
@@ -641,6 +723,7 @@ struct Writer {
     outline: Vec<OutlineEntry>,
     stats: Option<MarkdownStats>,
     images: media::ImageBudget,
+    source_map: Vec<(usize, usize)>,
 }
 impl Writer {
     fn new(width: usize, locale: Locale) -> Self {
@@ -650,10 +733,22 @@ impl Writer {
             outline: vec![],
             stats: None,
             images: Default::default(),
+            source_map: vec![],
             lines: vec![],
             spans: vec![],
             cell: 0,
             width: width.max(1),
+        }
+    }
+    fn mark_source(&mut self, source_line: usize) {
+        if self.source_map.len() >= 50_000 {
+            return;
+        }
+        let row = self.lines.len();
+        match self.source_map.last_mut() {
+            Some((last_line, _)) if *last_line == source_line => {}
+            Some((last_line, _)) if *last_line > source_line => {}
+            _ => self.source_map.push((source_line, row)),
         }
     }
     fn full(&self) -> bool {
@@ -975,7 +1070,14 @@ fn render_content(
                 ),
                 title,
             );
-            code(&mut writer, text, language, theme);
+            let mut state = LineState::Normal;
+            for (line_idx, raw) in text.lines().enumerate() {
+                if writer.full() {
+                    break;
+                }
+                writer.mark_source(line_idx);
+                state = code_line(&mut writer, raw, language, theme, state);
+            }
         }
     }
     if let Some(grid) = &grid {
@@ -1021,12 +1123,35 @@ fn render_content(
     } else {
         None
     };
+    let source_map = std::mem::take(&mut writer.source_map);
     Ok(Content {
         lines: writer.finish(),
         outline,
         stats,
         grid,
+        source_map,
     })
+}
+
+/// Piecewise-linear interpolation on monotonic `(source_line, review_row)` anchors.
+fn interpolate_source_map(
+    anchors: &[(usize, usize)],
+    source_line: usize,
+    source_total: usize,
+    review_total: usize,
+) -> usize {
+    let idx = anchors.partition_point(|&(src, _)| src <= source_line);
+    let (s0, r0) = if idx == 0 { (0, 0) } else { anchors[idx - 1] };
+    if s0 == source_line {
+        return r0;
+    }
+    let (s1, r1) = anchors
+        .get(idx)
+        .copied()
+        .unwrap_or((source_total.max(s0 + 1), review_total));
+    let ds = s1.saturating_sub(s0).max(1);
+    let dr = r1.saturating_sub(r0);
+    r0.saturating_add(source_line.saturating_sub(s0).saturating_mul(dr) / ds)
 }
 
 /// Review lines rendered for `text`, for the work profile.
@@ -2111,5 +2236,99 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn yaml_review_supports_formatted_tree_grid_multidoc_and_outline() {
+        let yaml = "---\nservices:\n  - name: api\n    port: 8080\n    tls: true\n  - name: web\n    port: 443\n    tls: false\n---\nratio: .nan\nlimit: .inf\n";
+        assert_eq!(
+            DataView::Primary.cycle(Language::Yaml, false),
+            DataView::Tree
+        );
+        assert_eq!(DataView::Tree.cycle(Language::Yaml, false), DataView::Table);
+        assert_eq!(
+            DataView::Table.cycle(Language::Yaml, false),
+            DataView::Primary
+        );
+        for width in [36, 90] {
+            for view in [DataView::Primary, DataView::Tree] {
+                let content = render_content(
+                    yaml,
+                    Language::Yaml,
+                    Some(std::path::Path::new("stack.yaml")),
+                    width,
+                    Theme::new(false),
+                    Locale::En,
+                    TableOptions::default(),
+                    view,
+                )
+                .unwrap();
+                assert!(
+                    content.lines.iter().all(|l| l.width() <= width),
+                    "YAML {view:?} overflowed width {width}"
+                );
+                assert!(!content.outline.is_empty(), "YAML {view:?} needs outline");
+                let flat: String = content
+                    .lines
+                    .iter()
+                    .flat_map(|l| l.spans.iter().map(|s| s.content.as_ref()))
+                    .collect();
+                assert!(flat.contains("document 1"), "{view:?}: {flat}");
+                assert!(flat.contains("document 2"), "{view:?}: {flat}");
+                if view == DataView::Tree {
+                    assert!(flat.contains("tree view"));
+                    assert!(flat.contains("├─") || flat.contains("└─"));
+                    assert!(flat.contains(".nan") && flat.contains(".inf"));
+                } else {
+                    assert!(flat.contains("formatted view"));
+                }
+            }
+        }
+        // Table view uses v0.1.9 interactive Data Grid.
+        let single_yaml =
+            "services:\n  - name: api\n    port: 8080\n  - name: web\n    port: 443\n";
+        let grid_content = render_content(
+            single_yaml,
+            Language::Yaml,
+            Some(std::path::Path::new("stack.yaml")),
+            90,
+            Theme::new(false),
+            Locale::En,
+            TableOptions::default(),
+            DataView::Table,
+        )
+        .unwrap();
+        let grid = grid_content.grid.expect("YAML table view builds Grid");
+        assert_eq!(grid.format, "YAML · services");
+        assert_eq!(grid.rows(), 2);
+        assert_eq!(grid.cell(0, 0), "api");
+        assert_eq!(grid.cell(0, 1), "8080");
+    }
+
+    #[test]
+    fn xml_tree_uses_true_last_child_connectors() {
+        let xml = "<root><first>a</first><second><leaf>b</leaf></second></root>";
+        let tree = render_content(
+            xml,
+            Language::Xml,
+            Some(std::path::Path::new("tree.xml")),
+            80,
+            Theme::new(false),
+            Locale::En,
+            TableOptions::default(),
+            DataView::Tree,
+        )
+        .unwrap();
+        let rows: Vec<String> = tree
+            .lines
+            .iter()
+            .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect())
+            .collect();
+        assert!(rows.iter().any(|r| r.contains("├─ first: a")), "{rows:?}");
+        assert!(rows.iter().any(|r| r.contains("└─ second")), "{rows:?}");
+        assert!(
+            rows.iter().any(|r| r.starts_with("   └─ leaf: b")),
+            "last-child branch should indent with spaces, not stray pipe: {rows:?}"
+        );
     }
 }

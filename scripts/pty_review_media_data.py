@@ -1,5 +1,6 @@
-"""End-to-end PTY probe for Markdown image/diagram review and JSON/CSV/XML data review."""
+"""End-to-end PTY probe for Markdown image/chart/diagram review and JSON/CSV/XML/YAML data review."""
 import argparse
+import base64
 import os
 import shutil
 import tempfile
@@ -27,10 +28,20 @@ def main():
         local_png = root / "shot.png"
         shutil.copyfile(src_png, local_png)
 
+        inline_svg = (
+            '<svg viewBox="0 0 20 10"><title>Badge</title>'
+            '<polygon points="2,8 10,1 18,8" fill="rgb(40,180,90)"/></svg>'
+        )
+        inline_svg_uri = (
+            "data:image/svg+xml;base64,"
+            + base64.b64encode(inline_svg.encode("utf-8")).decode("ascii")
+        )
+
         md_file = root / "media.md"
         md_content = (
             "# Media and Diagrams\n\n"
             "![Editor Shot](shot.png)\n\n"
+            f"![Inline Badge]({inline_svg_uri})\n\n"
             "```mermaid\n"
             "flowchart TD\n"
             "  A[Start] -->|ok| B[Done]\n"
@@ -46,9 +57,35 @@ def main():
             "pie title Share\n"
             "  \"Rust\" : 75\n"
             "  \"Other\" : 25\n"
+            "```\n\n"
+            "```mermaid\n"
+            "xychart-beta\n"
+            "  title \"Revenue\"\n"
+            "  x-axis [Q1, Q2, Q3]\n"
+            "  y-axis 0 --> 100\n"
+            "  bar [40, 75, 95]\n"
+            "```\n\n"
+            "```mermaid\n"
+            "gantt\n"
+            "  title Plan\n"
+            "  section Build\n"
+            "  Core :done, c1, 2026-01-01, 3d\n"
+            "  UI :active, after c1, 2d\n"
             "```\n"
         )
         md_file.write_text(md_content, encoding="utf-8")
+
+        yaml_file = root / "services.yaml"
+        yaml_content = (
+            "services:\n"
+            "  - name: api\n"
+            "    port: 8080\n"
+            "    tls: true\n"
+            "  - name: web\n"
+            "    port: 443\n"
+            "    tls: false\n"
+        )
+        yaml_file.write_text(yaml_content, encoding="utf-8")
 
         json_file = root / "items.json"
         json_content = '[{"id":1,"name":"Alpha","active":true},{"id":2,"name":"Beta","active":false}]\n'
@@ -69,7 +106,7 @@ def main():
         invalid_xml = root / "invalid.xml"
         invalid_xml.write_text("<![CDATA[outside]]><root/>", encoding="utf-8")
 
-        # 1. Markdown image & diagrams
+        # 1. Markdown images (local + inline data URI), charts & diagrams
         s = Session([str(binary), "--language", "en", str(md_file)], colors=True, preferences_path=prefs)
         try:
             s.resize(44, 130)
@@ -80,18 +117,24 @@ def main():
             s.wait("MARKDOWN READER")
             s.wait("PNG")
             s.wait("▀")
-            s.wait("Images 1 · Diagrams 3")
+            s.wait("Images 2 · Diagrams 5")
+            s.send(" ")
+            s.wait("INLINE")
             s.send(" ")
             s.wait("Mermaid TD")
             s.send(" ")
             s.wait("75.0%")
+            s.send(" ")
+            s.wait("Revenue")
+            s.send(" ")
+            s.wait("Gantt")
             s.send("\x11")
             s.wait("TERM_STATE_OK")
             s.wait("CHILD_EXIT=0")
         finally:
             s.close()
 
-        # 2. JSON review: formatted -> tree -> table
+        # 2. JSON review: visual header + formatted -> tree -> interactive grid
         s = Session([str(binary), "--language", "en", str(json_file)], colors=True, preferences_path=prefs)
         try:
             s.resize(36, 120)
@@ -99,6 +142,7 @@ def main():
             s.send(F8)
             s.wait("REVIEW OPTIONS")
             s.send("2")
+            s.wait("JSON DATA VIEWER")
             s.wait("JSON · formatted view")
             s.wait("STRUCTURE")
             s.send("v")
@@ -182,12 +226,36 @@ def main():
         finally:
             s.close()
 
+        # 5. YAML review: visual header + formatted -> tree -> interactive grid
+        s = Session([str(binary), "--language", "en", str(yaml_file)], colors=True, preferences_path=prefs)
+        try:
+            s.resize(36, 120)
+            s.wait("Opened")
+            s.send(F8)
+            s.wait("REVIEW OPTIONS")
+            s.send("2")
+            s.wait("YAML DATA VIEWER")
+            s.wait("YAML · formatted view")
+            s.wait("STRUCTURE")
+            s.send("v")
+            s.wait("tree view")
+            s.send("v")
+            s.wait("YAML · services · 2 rows × 3 cols")
+            s.wait("COLUMNS")
+            s.wait("8080")
+            s.send("\x11")
+            s.wait("TERM_STATE_OK")
+            s.wait("CHILD_EXIT=0")
+        finally:
+            s.close()
+
         # Source files remain untouched.
         assert md_file.read_text(encoding="utf-8") == md_content
         assert json_file.read_text(encoding="utf-8") == json_content
         assert csv_file.read_text(encoding="utf-8") == csv_content
         assert xml_file.read_text(encoding="utf-8") == xml_content
-        print("PASS: Markdown image/diagram review and JSON/CSV/XML data review (PTY)")
+        assert yaml_file.read_text(encoding="utf-8") == yaml_content
+        print("PASS: Markdown image/chart/diagram review and JSON/CSV/XML/YAML data review (PTY)")
 
 
 if __name__ == "__main__":

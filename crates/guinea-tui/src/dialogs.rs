@@ -22,6 +22,24 @@ fn fg(color: ratatui::style::Color) -> Style {
 fn bold(color: ratatui::style::Color) -> Style {
     fg(color).add_modifier(Modifier::BOLD)
 }
+/// 1-cell Consolas-safe (`EAW = Neutral`) icon for F2 Command Palette rows.
+fn command_icon(id: &str) -> &'static str {
+    match id {
+        "open" | "open-path" | "open-recent" => "⌂",
+        "new" => "+",
+        "save" | "save-as" | "reload" => "▪",
+        "find" | "replace" | "find-next" | "find-prev" | "find-in-files" | "goto" => "◊",
+        "preview" | "split" | "review" | "review-tab" | "review-table" | "source" | "outline" => {
+            "►"
+        }
+        "settings" | "wrap" | "focus" | "line-ending" | "crlf" | "lf" => "☼",
+        "file-info" | "tabs" | "compare" | "compare-previous" => "♦",
+        "bookmark" | "next-bookmark" | "prev-bookmark" | "mark" | "clear-marks" => "◆",
+        "help" => "?",
+        "commands" | "complete" => "»",
+        _ => "▸",
+    }
+}
 fn surface(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -511,7 +529,10 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 ];
                 if ok {
                     let mark = if focused {
-                        base.add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
+                        Style::default()
+                            .fg(theme.text)
+                            .bg(theme.line)
+                            .add_modifier(Modifier::BOLD)
                     } else {
                         base.fg(theme.warm).add_modifier(Modifier::BOLD)
                     };
@@ -934,12 +955,17 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     } else {
                         command.en
                     };
+                    let width = rect.width as usize;
+                    let icon_prefix = if width >= 48 {
+                        format!("{} ", command_icon(command.id))
+                    } else {
+                        String::new()
+                    };
                     let described = format!(
-                        "{:<names$} {text_only}{}",
+                        "{:<names$} {icon_prefix}{text_only}{}",
                         command.id,
                         reason.map_or(String::new(), |r| format!(" — {}", locale.tr(r)))
                     );
-                    let width = rect.width as usize;
                     // As many bindings as fit beside the description; the
                     // primary key always comes first.
                     let room = width.saturating_sub(Line::from(described.as_str()).width() + 3);
@@ -1586,27 +1612,41 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
             );
         }
         Some(Modal::ReviewOptions { selected }) => {
+            let can_close = app.tabs[active].review.mode != crate::review::ViewMode::Source;
             let body = surface(
                 frame,
                 area,
                 90,
-                18,
+                if can_close { 20 } else { 18 },
                 tr(locale, "REVIEW OPTIONS · F8", "CHẾ ĐỘ REVIEW · F8"),
                 theme,
                 hits,
             );
-            if body.height < 14 {
+            if body.height < if can_close { 15 } else { 14 } {
                 text(
                     frame,
                     row(body, 0, 1),
                     Line::from(tr(locale, "Choose a view", "Chọn chế độ xem")),
                     bold(theme.text),
                 );
-                for (index, en, vi, action) in [
+                let mut compact_items = vec![
                     (0, "1 Split view", "1 Xem song song", "review-split"),
                     (1, "2 Review tab", "2 Tab review", "review-tab"),
-                ] {
-                    let rect = row(body, index as u16 + 2, 1);
+                ];
+                if can_close {
+                    compact_items.push((
+                        2,
+                        "3 Close view (Shift+F8)",
+                        "3 Đóng xem (Shift+F8)",
+                        "review-close",
+                    ));
+                }
+                for (index, en, vi, action) in compact_items {
+                    let y = index as u16 + 2;
+                    if y >= body.height {
+                        break;
+                    }
+                    let rect = row(body, y, 1);
                     button(frame, rect, tr(locale, en, vi), theme, *selected == index);
                     hits.modal_actions.push((rect, action));
                 }
@@ -1614,7 +1654,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
             }
             text(
                 frame,
-                row(body, 1, 1),
+                row(body, 0, 1),
                 Line::from(tr(
                     locale,
                     "Choose your reading space.",
@@ -1624,28 +1664,28 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
             );
             text(
                 frame,
-                row(body, 3, 1),
+                row(body, 2, 1),
                 Line::from(tr(
                     locale,
-                    "Both views follow changes in the source document.",
-                    "Cả hai chế độ đều cập nhật theo nội dung nguồn.",
+                    "Split and review tab stay synced with changes in the source document.",
+                    "Chế độ song song và tab review luôn đồng bộ theo nội dung nguồn.",
                 )),
                 fg(theme.muted),
             );
-            for (index, title, description, action) in [
+            let mut options = vec![
                 (
                     0,
-                    tr(locale, "1  Split view", "1  Xem song song"),
+                    tr(locale, "1  ▸ Split view", "1  ▸ Xem song song"),
                     tr(
                         locale,
-                        "Source + review, side by side.",
-                        "Nguồn + bản xem trong hai khung.",
+                        "Source + review, side by side with synced scrolling.",
+                        "Nguồn + bản xem trong hai khung, cuộn đồng bộ.",
                     ),
                     "review-split",
                 ),
                 (
                     1,
-                    tr(locale, "2  Review tab", "2  Tab review riêng"),
+                    tr(locale, "2  ♦ Review tab", "2  ♦ Tab review riêng"),
                     tr(
                         locale,
                         "A dedicated read-only reading tab.",
@@ -1653,8 +1693,27 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     ),
                     "review-tab",
                 ),
-            ] {
-                let rect = row(body, 5 + index as u16 * 4, 4);
+            ];
+            if can_close {
+                options.push((
+                    2,
+                    tr(
+                        locale,
+                        "3  × Close view · Shift+F8",
+                        "3  × Đóng chế độ xem · Shift+F8",
+                    ),
+                    tr(
+                        locale,
+                        "Close split/review and return to the full-width editor.",
+                        "Đóng khung xem trước và quay lại trình soạn thảo toàn màn hình.",
+                    ),
+                    "review-close",
+                ));
+            }
+            let card_h = if can_close { 3u16 } else { 4u16 };
+            let start_y = if can_close { 4u16 } else { 5u16 };
+            for (index, title, description, action) in options {
+                let rect = row(body, start_y + index as u16 * card_h, card_h);
                 let block = panel(title, theme, *selected == index);
                 let inner = block.inner(rect);
                 frame.render_widget(block, rect);
@@ -1671,11 +1730,19 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
             text(
                 frame,
                 row(body, body.height.saturating_sub(1), 1),
-                Line::from(tr(
-                    locale,
-                    "↑↓ Choose · Enter Open · 1 / 2 Quick select · Esc Cancel",
-                    "↑↓ Chọn · Enter Mở · 1 / 2 Chọn nhanh · Esc Hủy",
-                )),
+                Line::from(if can_close {
+                    tr(
+                        locale,
+                        "↑↓ Choose · Enter Apply · 1 / 2 / 3 Quick select · Esc Cancel",
+                        "↑↓ Chọn · Enter Áp dụng · 1 / 2 / 3 Chọn nhanh · Esc Hủy",
+                    )
+                } else {
+                    tr(
+                        locale,
+                        "↑↓ Choose · Enter Open · 1 / 2 Quick select · Esc Cancel",
+                        "↑↓ Chọn · Enter Mở · 1 / 2 Chọn nhanh · Esc Hủy",
+                    )
+                }),
                 fg(theme.secondary),
             );
         }

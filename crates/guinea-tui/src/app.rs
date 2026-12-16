@@ -344,6 +344,8 @@ pub struct App {
     pub text_width: usize,
     /// Logical lines shown in the last frame, for scrollbars and the map.
     pub visible_lines: usize,
+    /// Other visible smart-highlight occurrences counted in the last frame.
+    pub(crate) visible_occurrences: usize,
     /// Widest visible line in the last frame (cells), the horizontal
     /// scrollbar's extent.
     pub content_cells: usize,
@@ -463,6 +465,7 @@ impl App {
             pane_width: u16::MAX,
             text_width: 0,
             visible_lines: 1,
+            visible_occurrences: 0,
             content_cells: 0,
             scroll_drag: None,
             root,

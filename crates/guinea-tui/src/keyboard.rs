@@ -71,7 +71,7 @@ Change history margin: amber ▌ unsaved, green ┃ saved since opening
 F2 change-next / change-prev jump between changed lines
 Ctrl+Space complete the word from open tabs (↑↓ choose, Enter/Tab insert, Esc close)
 F2 compare-tabs compare with the previous tab · n / p change · Enter opens the line
-Selecting a word underlines its other visible occurrences
+Selecting text highlights its other visible occurrences
 F2 line tools: sort-lines, remove-duplicate-lines, remove-empty-lines,
   trim-trailing, reverse-lines, join-lines, tabs-to-spaces,
   leading-spaces-to-tabs, upper-case, lower-case, title-case, toggle-comment
@@ -87,6 +87,7 @@ File picker: arrows choose · Tab complete · Alt+Up parent
 File picker: Ctrl+R recent files (F2 open-recent) · Delete forgets one
 F11 / Shift+F11 focus mode · F10 settings · F9 file details
 F8 split/review chooser: arrows or Tab, Enter apply
+Shift+F8 / Alt+F8 close split or review and return to source
 Review: arrows / PgUp/PgDn / Home/End · Esc source
 Alt+M Markdown contents · Tab focus outline
 v switches view: grid / cards / tree / formatted
@@ -173,7 +174,7 @@ Lề lịch sử thay đổi: ▌ cam là chưa lưu, ┃ xanh là đã lưu t�
 F2 change-next / change-prev nhảy giữa các dòng đã sửa
 Ctrl+Space gợi ý từ lấy từ các thẻ đang mở (↑↓ chọn, Enter/Tab chèn, Esc đóng)
 F2 compare-tabs so sánh với thẻ trước · n / p chỗ khác · Enter mở dòng
-Chọn một từ sẽ gạch chân các chỗ trùng đang hiển thị
+Chọn nội dung 1 dòng sẽ tô nền các chỗ trùng đang hiển thị
 Công cụ dòng trong F2: sort-lines, remove-duplicate-lines, remove-empty-lines,
   trim-trailing, reverse-lines, join-lines, tabs-to-spaces,
   leading-spaces-to-tabs, upper-case, lower-case, title-case, toggle-comment
@@ -189,6 +190,7 @@ Chọn file: mũi tên chọn · Tab điền · Alt+Up thư mục cha
 Chọn file: Ctrl+R file gần đây (F2 open-recent) · Delete bỏ một mục
 F11 / Shift+F11 tập trung · F10 thiết lập · F9 thông tin file
 F8 chọn xem: mũi tên hoặc Tab, Enter áp dụng
+Shift+F8 / Alt+F8 đóng xem song song hoặc xem trước, về nguồn
 Xem trước: mũi tên / PgUp/PgDn / Home/End · Esc nguồn
 Alt+M mục lục Markdown · Tab chuyển vùng mục lục
 v đổi kiểu xem: bảng / thẻ / cây / định dạng

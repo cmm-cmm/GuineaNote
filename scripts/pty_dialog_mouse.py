@@ -44,9 +44,9 @@ def main():
             ui.wait("alpha first line")
             nav=next(i for i,line in enumerate(ui.screen.display) if "Tabs 1/2" in line)
             tab=locate(ui,"alpha.txt"," x ")[1]
-            # One tab bar row below the rule that separates it from the menu.
-            assert tab==nav,"Tabs and tab controls share one row"
-            assert set(ui.screen.display[nav-1].strip())=={"─"},"Menu/tab-bar separator"
+            # Tab controls live in the top header above the menu divider, freeing the full tab strip row below it.
+            assert nav<tab,"Tab controls sit in the top header above the tab strip"
+            assert set(ui.screen.display[tab-1].strip())=={"─"},"Menu/tab-bar separator"
             footer=next(line for line in ui.screen.display if "Ln 1, Col" in line)
             assert footer.index("UTF-8")>ui.screen.columns//2
             x,y=locate(ui,"alpha first line")

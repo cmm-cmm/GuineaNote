@@ -1099,6 +1099,23 @@ impl Document {
             .then_some(text)
     }
 
+    /// Selection target for smart highlighting of other visible occurrences:
+    /// any non-blank single-line selection up to 128 scalars. Returns
+    /// `(needle, whole_word)` where pure identifier selections match whole
+    /// words and general phrases/hyphenated/dotted text match literally.
+    pub fn smart_highlight_target(&self) -> Option<(String, bool)> {
+        let range = self.selection().range();
+        if range.is_empty() || range.len() > 128 {
+            return None;
+        }
+        let text = self.selected_text();
+        if text.contains(['\n', '\r']) || text.trim().is_empty() {
+            return None;
+        }
+        let whole_word = text.chars().all(|c| c.is_alphanumeric() || c == '_');
+        Some((text, whole_word))
+    }
+
     /// What Mark All uses without a query (Notepad++ Search › Mark All): the
     /// selection if it is on one line and at most 1024 scalars, else the word
     /// (letters, digits, `_`) at or just before the caret.
@@ -1502,6 +1519,25 @@ mod final_newline_tests {
         let mut d = Document::from_text("x\n\n\ny\n");
         assert!(d.apply_line_operation(LineOperation::RemoveEmpty).unwrap());
         assert_eq!(d.text(), "x\ny\n");
+    }
+
+    #[test]
+    fn smart_highlight_target_handles_words_phrases_and_rejects_blank_or_multiline() {
+        let mut d = Document::from_text("guinea-tui total_count\nsecond line");
+        d.select(11, 22).unwrap();
+        assert_eq!(
+            d.smart_highlight_target(),
+            Some(("total_count".into(), true))
+        );
+        d.select(0, 10).unwrap();
+        assert_eq!(
+            d.smart_highlight_target(),
+            Some(("guinea-tui".into(), false))
+        );
+        d.select(10, 11).unwrap();
+        assert_eq!(d.smart_highlight_target(), None);
+        d.select(0, 26).unwrap();
+        assert_eq!(d.smart_highlight_target(), None);
     }
 }
 

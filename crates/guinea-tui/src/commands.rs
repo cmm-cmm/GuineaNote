@@ -317,10 +317,10 @@ pub const COMMANDS: &[Command] = &[
     ),
     command!(
         "source",
-        "Return to source",
-        "Trở về nội dung nguồn",
+        "Close split/review and return to source",
+        "Đóng xem song song/xem trước và về nguồn",
         Global,
-        []
+        [key(F(8), SHIFT, "Shift+F8"), key(F(8), ALT, "Alt+F8")]
     ),
     command!(
         "split",

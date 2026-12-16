@@ -172,8 +172,8 @@ fn summary(review: &Review, grid: &Grid, locale: Locale, theme: Theme) -> Line<'
 fn layout(grid: &Grid, left: usize, available: usize) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut used = 0;
-    for col in left..grid.cols() {
-        let width = grid.columns[col].width.clamp(3, grid::MAX_CELL_WIDTH);
+    for (col, column) in grid.columns.iter().enumerate().take(grid.cols()).skip(left) {
+        let width = column.width.clamp(3, grid::MAX_CELL_WIDTH);
         let block = width + 3;
         if used + block <= available {
             out.push((col, width));

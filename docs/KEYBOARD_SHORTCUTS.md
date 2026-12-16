@@ -157,6 +157,7 @@ trong thư mục mạng (UNC).
 | Hướng dẫn / danh sách thao tác | F1 / F2 | |
 | Tìm kết quả tiếp theo | F3 | |
 | Chọn bố cục xem trước | F8 | |
+| Đóng chế độ xem song song / xem trước (về nguồn) | **Shift+F8** | **Alt+F8** (hoặc nút `× Close`) |
 | Thông tin file / thiết lập (ngôn ngữ, xuống dòng, giao diện) | F9 / F10 | ↑↓ chọn mục, ← → / Space đổi, Enter áp dụng |
 | Chế độ tập trung | F11 | **Shift+F11** |
 | Mục lục Markdown | Alt+M | |

@@ -101,6 +101,7 @@ impl Locale {
             "Find/Replace" => "Tìm/Thay",
             "Find" => "Tìm",
             "Review" => "Xem trước",
+            "Close split" => "Đóng chia đôi",
             "View" => "Xem",
             "Settings" => "Thiết lập",
             "Info" => "Chi tiết",
@@ -328,6 +329,8 @@ impl Locale {
             "Invalid data · fix the source to refresh review" => {
                 "Dữ liệu chưa hợp lệ · sửa nguồn để cập nhật bản xem"
             }
+            "Rendering review…" => "Đang dựng bản xem…",
+            "Invalid data" => "Dữ liệu không hợp lệ",
             "Updating review…" => "Đang cập nhật bản xem…",
             "Source is unchanged; fix the marked line to refresh the review." => {
                 "Nguồn không đổi; sửa dòng được đánh dấu để cập nhật bản xem."

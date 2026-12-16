@@ -1,13 +1,233 @@
 //! Textual data/config review. All evaluation, interpolation and execution is
 //! deliberately absent: displayed values come only from the document snapshot.
 use super::value::Value;
-use super::{DataView, Writer, code, grid, markdown};
-use crate::{i18n::Locale, theme::Theme};
+use super::{DataView, OutlineEntry, Writer, code, grid, markdown, structured};
+use crate::{i18n::Locale, render::safe, theme::Theme, workspace_render::clipped};
 use guinea_syntax::Language;
 use ratatui::{
     style::{Modifier, Style},
-    text::Line,
+    text::{Line, Span},
 };
+
+const MAX_YAML_TREE_DEPTH: usize = 48;
+
+fn label<'a>(locale: Locale, en: &'a str, vi: &'a str) -> &'a str {
+    if locale == Locale::Vi { vi } else { en }
+}
+
+struct YamlMetrics {
+    nodes: usize,
+    max_depth: usize,
+}
+
+fn measure_yaml(value: &Value, depth: usize, metrics: &mut YamlMetrics) {
+    if metrics.nodes >= 200_000 {
+        return;
+    }
+    metrics.nodes += 1;
+    metrics.max_depth = metrics.max_depth.max(depth);
+    match value {
+        Value::Sequence(items) => {
+            for item in items {
+                measure_yaml(item, depth + 1, metrics);
+            }
+        }
+        Value::Mapping(pairs) => {
+            for (_, v) in pairs {
+                measure_yaml(v, depth + 1, metrics);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn format_yaml_float(v: f64) -> String {
+    if v.is_nan() {
+        ".nan".into()
+    } else if v.is_infinite() {
+        if v.is_sign_positive() {
+            ".inf".into()
+        } else {
+            "-.inf".into()
+        }
+    } else {
+        v.to_string()
+    }
+}
+
+fn yaml_key_display(key: &Value) -> String {
+    match key {
+        Value::Null => "null".into(),
+        Value::Bool(b) => b.to_string(),
+        Value::I64(n) => n.to_string(),
+        Value::U64(n) => n.to_string(),
+        Value::F64(n) => format_yaml_float(*n),
+        Value::Text(s) => safe(s),
+        Value::Sequence(items) => format!(
+            "[{}]",
+            items
+                .iter()
+                .take(4)
+                .map(yaml_key_display)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Value::Mapping(pairs) => format!("{{{}}}", pairs.len()),
+    }
+}
+
+fn yaml_type_name(value: &Value, locale: Locale) -> String {
+    match value {
+        Value::Null => "null".into(),
+        Value::Bool(_) => label(locale, "Boolean", "Logic").into(),
+        Value::I64(_) | Value::U64(_) | Value::F64(_) => label(locale, "Number", "Số").into(),
+        Value::Text(_) => label(locale, "String", "Chuỗi").into(),
+        Value::Sequence(items) => format!(
+            "{} ({} {})",
+            label(locale, "Sequence", "Danh sách"),
+            items.len(),
+            label(locale, "items", "phần tử")
+        ),
+        Value::Mapping(pairs) => format!(
+            "{} ({} {})",
+            label(locale, "Mapping", "Ánh xạ"),
+            pairs.len(),
+            label(locale, "keys", "khóa")
+        ),
+    }
+}
+
+fn yaml_value_summary(value: &Value) -> (String, bool) {
+    match value {
+        Value::Null => ("null".into(), true),
+        Value::Bool(b) => (b.to_string(), true),
+        Value::I64(n) => (n.to_string(), true),
+        Value::U64(n) => (n.to_string(), true),
+        Value::F64(n) => (format_yaml_float(*n), true),
+        Value::Text(s) => (format!("\"{}\"", clipped(&safe(s), 64)), true),
+        Value::Sequence(a) => (format!("[{}]", a.len()), false),
+        Value::Mapping(m) => (format!("{{{}}}", m.len()), false),
+    }
+}
+
+fn push_yaml_tree(
+    writer: &mut Writer,
+    value: &Value,
+    key_name: Option<&str>,
+    prefix: &str,
+    is_last: bool,
+    depth: usize,
+    theme: Theme,
+) {
+    if writer.full() {
+        return;
+    }
+    let branch = if depth == 0 {
+        ""
+    } else if is_last {
+        "└─ "
+    } else {
+        "├─ "
+    };
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    if !prefix.is_empty() {
+        spans.push(Span::styled(
+            prefix.to_string(),
+            Style::default().fg(theme.line),
+        ));
+    }
+    if !branch.is_empty() {
+        spans.push(Span::styled(
+            branch.to_string(),
+            Style::default().fg(theme.line),
+        ));
+    }
+    if let Some(k) = key_name {
+        if depth == 1 && writer.outline.len() < structured::MAX_OUTLINE {
+            writer.outline.push(OutlineEntry {
+                level: 1,
+                title: clipped(&safe(k), 120),
+                row: writer.lines.len(),
+                column: None,
+            });
+        }
+        spans.push(Span::styled(
+            clipped(&safe(k), 48),
+            Style::default().fg(theme.key).add_modifier(Modifier::BOLD),
+        ));
+        spans.push(Span::styled(": ", Style::default().fg(theme.muted)));
+    }
+    let (summary, leaf) = yaml_value_summary(value);
+    let val_style = match value {
+        Value::Null | Value::Bool(_) | Value::I64(_) | Value::U64(_) | Value::F64(_) => {
+            Style::default().fg(theme.warm)
+        }
+        Value::Text(_) => Style::default().fg(theme.accent),
+        Value::Sequence(_) | Value::Mapping(_) => Style::default().fg(theme.secondary),
+    };
+    spans.push(Span::styled(summary, val_style));
+    writer.row(structured::clip_line(Line::from(spans), writer.width));
+
+    if leaf {
+        return;
+    }
+    if depth >= MAX_YAML_TREE_DEPTH {
+        writer.row(structured::clip_line(
+            Line::styled(
+                format!("{prefix}   … (max depth)"),
+                Style::default().fg(theme.muted),
+            ),
+            writer.width,
+        ));
+        return;
+    }
+    let child_prefix = if depth == 0 {
+        String::new()
+    } else if is_last {
+        format!("{prefix}   ")
+    } else {
+        format!("{prefix}│  ")
+    };
+    match value {
+        Value::Mapping(pairs) => {
+            let total = pairs.len();
+            for (idx, (k, v)) in pairs.iter().enumerate() {
+                if writer.full() {
+                    break;
+                }
+                let k_str = yaml_key_display(k);
+                push_yaml_tree(
+                    writer,
+                    v,
+                    Some(&k_str),
+                    &child_prefix,
+                    idx + 1 == total,
+                    depth + 1,
+                    theme,
+                );
+            }
+        }
+        Value::Sequence(items) => {
+            let total = items.len();
+            for (idx, item) in items.iter().enumerate() {
+                if writer.full() {
+                    break;
+                }
+                let tag = format!("[{idx}]");
+                push_yaml_tree(
+                    writer,
+                    item,
+                    Some(&tag),
+                    &child_prefix,
+                    idx + 1 == total,
+                    depth + 1,
+                    theme,
+                );
+            }
+        }
+        _ => {}
+    }
+}
 
 fn heading(writer: &mut Writer, en: &str, vi: &str, theme: Theme) {
     writer.push(
@@ -41,19 +261,108 @@ pub(super) fn yaml(
         };
         return Ok(table(writer, "YAML", &value, theme));
     }
-    for (index, value) in documents.into_iter().enumerate() {
+    let locale = writer.locale;
+    let mode_tag = if view == DataView::Tree {
+        label(locale, "tree view", "bản xem dạng cây")
+    } else {
+        label(locale, "formatted view", "bản xem có định dạng")
+    };
+    let mut total_nodes = 0usize;
+    let mut max_depth = 0usize;
+    for doc in &documents {
+        let mut m = YamlMetrics {
+            nodes: 0,
+            max_depth: 0,
+        };
+        measure_yaml(doc, 0, &mut m);
+        total_nodes = total_nodes.saturating_add(m.nodes);
+        max_depth = max_depth.max(m.max_depth);
+    }
+    let detail = if documents.len() == 1 {
+        format!(
+            "{} · {} {} · {} {}",
+            yaml_type_name(&documents[0], locale),
+            total_nodes,
+            label(locale, "nodes", "nút"),
+            label(locale, "depth", "độ sâu"),
+            max_depth
+        )
+    } else {
+        format!(
+            "{} {} · {} {} · {} {}",
+            documents.len(),
+            label(locale, "documents", "tài liệu"),
+            total_nodes,
+            label(locale, "nodes", "nút"),
+            label(locale, "depth", "độ sâu"),
+            max_depth
+        )
+    };
+    structured::summary_card(
+        writer,
+        &format!("YAML · {mode_tag}"),
+        &detail,
+        theme.accent,
+        theme,
+    );
+    let multi = documents.len() > 1;
+    for (index, value) in documents.iter().enumerate() {
         if writer.full() {
             continue;
         }
-        heading(
-            writer,
-            &format!("YAML · document {}", index + 1),
-            &format!("YAML · tài liệu {}", index + 1),
-            theme,
-        );
-        let formatted = serde_saphyr::to_string(&value).map_err(|e| format!("YAML: {e}"))?;
-        code(writer, &formatted, Language::Yaml, theme);
-        writer.blank();
+        let doc_title = if locale == Locale::Vi {
+            format!("YAML · tài liệu {}", index + 1)
+        } else {
+            format!("YAML · document {}", index + 1)
+        };
+        if multi && writer.outline.len() < structured::MAX_OUTLINE {
+            writer.outline.push(OutlineEntry {
+                level: 1,
+                title: clipped(&doc_title, 120),
+                row: writer.lines.len(),
+                column: None,
+            });
+        }
+        writer.row(Line::styled(
+            clipped(&doc_title, writer.width),
+            Style::default()
+                .fg(theme.secondary)
+                .add_modifier(Modifier::BOLD),
+        ));
+        if view == DataView::Tree {
+            push_yaml_tree(writer, value, None, "", true, 0, theme);
+            writer.blank();
+        } else {
+            let formatted = serde_saphyr::to_string(value).map_err(|e| format!("YAML: {e}"))?;
+            let start_row = writer.lines.len();
+            if let Value::Mapping(pairs) = value {
+                let lines_vec: Vec<&str> = formatted.lines().collect();
+                let mut cursor = start_row;
+                for (k, _) in pairs {
+                    if writer.outline.len() >= structured::MAX_OUTLINE {
+                        break;
+                    }
+                    let key_str = yaml_key_display(k);
+                    let needle = format!("{key_str}:");
+                    if let Some(off) = lines_vec
+                        .iter()
+                        .skip(cursor.saturating_sub(start_row))
+                        .position(|l| l.starts_with(&needle))
+                    {
+                        let row = cursor + off;
+                        writer.outline.push(OutlineEntry {
+                            level: if multi { 2 } else { 1 },
+                            title: clipped(&key_str, 120),
+                            row,
+                            column: None,
+                        });
+                        cursor = row + 1;
+                    }
+                }
+            }
+            code(writer, &formatted, Language::Yaml, theme);
+            writer.blank();
+        }
     }
     Ok(None)
 }

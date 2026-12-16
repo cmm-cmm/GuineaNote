@@ -30,6 +30,53 @@ fn label<'a>(locale: Locale, en: &'a str, vi: &'a str) -> &'a str {
     if locale == Locale::Vi { vi } else { en }
 }
 
+/// Visual bordered summary header card for structured data views.
+pub(super) fn summary_card(
+    writer: &mut Writer,
+    badge: &str,
+    detail: &str,
+    accent: Color,
+    theme: Theme,
+) {
+    let w = writer.width;
+    if w < 30 {
+        writer.row(Line::styled(clipped(badge, w), bold(accent)));
+        if !detail.is_empty() {
+            writer.row(Line::styled(clipped(detail, w), fg(theme.secondary)));
+        }
+        writer.blank();
+        return;
+    }
+    let card_w = w.min(108);
+    let badge_short = clipped(badge, card_w.saturating_sub(6));
+    let badge_w = Line::from(badge_short.as_str()).width();
+    let top_fill = card_w.saturating_sub(badge_w + 5);
+    writer.row(Line::from(vec![
+        Span::styled("╭─ ", fg(accent)),
+        Span::styled(badge_short, bold(accent)),
+        Span::styled(format!(" {}╮", "─".repeat(top_fill)), fg(accent)),
+    ]));
+    if !detail.is_empty() {
+        let inner = card_w.saturating_sub(4);
+        let detail_short = clipped(detail, inner);
+        let dw = Line::from(detail_short.as_str()).width().min(inner);
+        writer.row(
+            Line::from(vec![
+                Span::styled("│ ", fg(accent)),
+                Span::styled(detail_short, fg(theme.secondary)),
+                Span::raw(" ".repeat(inner - dw)),
+                Span::styled(" │", fg(accent)),
+            ])
+            .style(Style::default().bg(theme.raised)),
+        );
+    }
+    writer.row(Line::styled(
+        format!("╰{}╯", "─".repeat(card_w.saturating_sub(2))),
+        fg(accent),
+    ));
+    writer.blank();
+}
+
 // ---------------------------------------------------------------------------
 // JSON & JSONL / NDJSON
 // ---------------------------------------------------------------------------
@@ -238,21 +285,13 @@ pub(super) fn json(
                 return Ok(Some(grid));
             }
         }
-        let header = if locale == Locale::Vi {
-            format!(
-                "JSONL · {} bản ghi · {}",
-                records.len(),
-                view_label_json(view, locale)
-            )
+        let header = format!("JSONL · {}", view_label_json(view, locale));
+        let detail = if locale == Locale::Vi {
+            format!("{} bản ghi · newline-delimited JSON", records.len())
         } else {
-            format!(
-                "JSONL · {} records · {}",
-                records.len(),
-                view_label_json(view, locale)
-            )
+            format!("{} records · newline-delimited JSON", records.len())
         };
-        writer.row(Line::styled(clipped(&header, writer.width), title));
-        writer.blank();
+        summary_card(writer, &header, &detail, theme.accent, theme);
 
         for (record_no, value) in &records {
             if writer.full() {
@@ -301,15 +340,13 @@ pub(super) fn json(
     );
 
     if view == DataView::Tree {
-        writer.row(Line::styled(
-            clipped(&format!("JSON · {mode_tag}"), writer.width),
-            title,
-        ));
-        writer.row(Line::styled(
-            clipped(&summary, writer.width),
-            fg(theme.secondary),
-        ));
-        writer.blank();
+        summary_card(
+            writer,
+            &format!("JSON · {mode_tag}"),
+            &summary,
+            theme.accent,
+            theme,
+        );
         push_json_tree(writer, &value, None, "", true, 0, theme);
         return Ok(None);
     }
@@ -330,12 +367,12 @@ pub(super) fn json(
     }
 
     // Primary: Formatted view (preserves exact serde_json pretty output & keys)
-    writer.push(&locale.tr("JSON · formatted view\n"), title);
-    writer.row(Line::styled(
-        clipped(&summary, writer.width),
-        fg(theme.secondary),
-    ));
-    writer.blank();
+    let badge = if locale == Locale::Vi {
+        "JSON · bản xem có định dạng"
+    } else {
+        "JSON · formatted view"
+    };
+    summary_card(writer, badge, &summary, theme.accent, theme);
 
     let pretty = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
     let start_row = writer.lines.len();
@@ -419,27 +456,17 @@ fn view_label_json(view: DataView, locale: Locale) -> &'static str {
 /// One card per row with every field untruncated (multi-line values kept).
 pub(super) fn cards(writer: &mut Writer, grid: &Grid, theme: Theme) {
     let locale = writer.locale;
-    writer.row(Line::styled(
-        clipped(
-            &if locale == Locale::Vi {
-                format!(
-                    "{} · {} dòng dữ liệu · {} cột · thẻ bản ghi",
-                    grid.format,
-                    grid.total_rows,
-                    grid.cols()
-                )
-            } else {
-                format!(
-                    "{} · {} data rows · {} columns · record cards",
-                    grid.format,
-                    grid.total_rows,
-                    grid.cols()
-                )
-            },
-            writer.width,
-        ),
-        bold(theme.accent),
-    ));
+    let badge = format!(
+        "{} · {}",
+        grid.format,
+        label(locale, "record cards", "thẻ bản ghi")
+    );
+    let detail = if locale == Locale::Vi {
+        format!("{} dòng dữ liệu · {} cột", grid.total_rows, grid.cols())
+    } else {
+        format!("{} data rows · {} columns", grid.total_rows, grid.cols())
+    };
+    summary_card(writer, &badge, &detail, theme.accent, theme);
     let key_w = grid
         .headers
         .iter()
@@ -447,7 +474,7 @@ pub(super) fn cards(writer: &mut Writer, grid: &Grid, theme: Theme) {
         .max()
         .unwrap_or(6)
         .clamp(4, 24);
-    writer.blank();
+    let card_w = writer.width.min(96);
     for row in 0..grid.rows() {
         if writer.full() {
             break;
@@ -464,18 +491,35 @@ pub(super) fn cards(writer: &mut Writer, grid: &Grid, theme: Theme) {
                 column: None,
             });
         }
-        let card_title = format!("╭─ {} #{} ─", label(locale, "Record", "Bản ghi"), row + 1);
-        writer.row(Line::styled(
-            clipped(&card_title, writer.width),
-            bold(theme.accent),
+        let card_title = format!("{} #{}", label(locale, "Record", "Bản ghi"), row + 1);
+        let title_w = Line::from(card_title.as_str()).width();
+        let top_dash = card_w.saturating_sub(title_w + 5);
+        writer.row(clip_line(
+            Line::from(vec![
+                Span::styled("╭─ ", fg(theme.accent)),
+                Span::styled(card_title, bold(theme.accent)),
+                Span::styled(format!(" {}╮", "─".repeat(top_dash)), fg(theme.line)),
+            ]),
+            writer.width,
         ));
         for (c, col_name) in grid.headers.iter().enumerate() {
             if writer.full() {
                 break;
             }
             let raw = grid.cell(row, c);
-            let tag = grid.columns[c].kind.tag();
+            let kind = grid.columns[c].kind;
+            let tag = kind.tag();
             let key_label = format!("{:>key_w$}", clipped(&safe(col_name), key_w));
+            let val_color = if raw.trim().is_empty() {
+                theme.faint
+            } else {
+                match kind {
+                    grid::Kind::Integer | grid::Kind::Number | grid::Kind::Boolean => theme.warm,
+                    grid::Kind::Date => theme.secondary,
+                    grid::Kind::Empty => theme.faint,
+                    grid::Kind::Text => theme.text,
+                }
+            };
             let mut first_line = true;
             for val_line in if raw.is_empty() {
                 vec!["·"]
@@ -498,21 +542,19 @@ pub(super) fn cards(writer: &mut Writer, grid: &Grid, theme: Theme) {
                 writer.row(clip_line(
                     Line::from(vec![
                         Span::styled(prefix_key, fg(theme.key)),
-                        Span::styled(
-                            clipped(&safe(val_line), val_budget),
-                            fg(if raw.is_empty() {
-                                theme.faint
-                            } else {
-                                theme.text
-                            }),
-                        ),
-                    ]),
+                        Span::styled(clipped(&safe(val_line), val_budget), fg(val_color)),
+                    ])
+                    .style(Style::default().bg(if c % 2 == 0 {
+                        theme.panel
+                    } else {
+                        theme.raised
+                    })),
                     writer.width,
                 ));
             }
         }
         writer.row(Line::styled(
-            format!("╰{}", "─".repeat(writer.width.saturating_sub(1).min(48))),
+            format!("╰{}╯", "─".repeat(card_w.saturating_sub(2))),
             fg(theme.line),
         ));
         writer.blank();
@@ -709,8 +751,6 @@ pub(super) fn xml(
         ));
         writer.blank();
     }
-    let title = bold(theme.accent);
-    writer.push(&locale.tr("XML · structure view\n"), title);
     let ns_part = if namespaces.is_empty() {
         String::new()
     } else {
@@ -725,11 +765,18 @@ pub(super) fn xml(
             "<{root_name}> · {elements} elements · {attr_count} attributes · depth {max_depth}{ns_part}"
         )
     };
-    writer.row(Line::styled(
-        clipped(&summary, writer.width),
-        fg(theme.secondary),
-    ));
-    writer.blank();
+    let xml_badge = if view == DataView::Tree {
+        if locale == Locale::Vi {
+            "XML · bản xem dạng cây"
+        } else {
+            "XML · tree view"
+        }
+    } else if locale == Locale::Vi {
+        "XML · bản xem cấu trúc"
+    } else {
+        "XML · structure view"
+    };
+    summary_card(writer, xml_badge, &summary, theme.secondary, theme);
 
     if view == DataView::Tree {
         render_xml_tree(writer, &items, theme);
@@ -1032,7 +1079,62 @@ fn xml_grid(items: &[XmlItem], capped: bool) -> Option<Grid> {
     Some(grid)
 }
 
+fn xml_item_depth(item: &XmlItem) -> Option<usize> {
+    match item {
+        XmlItem::Start { depth, .. }
+        | XmlItem::Text { depth, .. }
+        | XmlItem::CData { depth, .. }
+        | XmlItem::Comment { depth, .. }
+        | XmlItem::GeneralRef { depth, .. } => Some(*depth),
+        XmlItem::End { .. } | XmlItem::Decl(_) | XmlItem::DocType => None,
+    }
+}
+
+fn xml_has_next_sibling(items: &[XmlItem], idx: usize, depth: usize) -> bool {
+    if depth == 0 {
+        return false;
+    }
+    let mut j = idx + 1;
+    if let XmlItem::Start { empty: false, .. } = &items[idx] {
+        while j < items.len() {
+            if let XmlItem::End { depth: ed, .. } = &items[j]
+                && *ed == depth
+            {
+                j += 1;
+                break;
+            }
+            j += 1;
+        }
+    }
+    while j < items.len() {
+        match &items[j] {
+            XmlItem::End { depth: ed, .. } if *ed < depth => return false,
+            other => {
+                if let Some(d) = xml_item_depth(other) {
+                    if d < depth {
+                        return false;
+                    }
+                    if d == depth {
+                        return true;
+                    }
+                }
+            }
+        }
+        j += 1;
+    }
+    false
+}
+
+fn xml_tree_prefix(active_guides: &[bool], depth: usize) -> String {
+    let mut s = String::new();
+    for &has_more in active_guides.iter().take(depth.saturating_sub(1).min(24)) {
+        s.push_str(if has_more { "│  " } else { "   " });
+    }
+    s
+}
+
 fn render_xml_tree(writer: &mut Writer, items: &[XmlItem], theme: Theme) {
+    let mut active_guides: Vec<bool> = Vec::new();
     let mut i = 0;
     while i < items.len() {
         if writer.full() {
@@ -1045,14 +1147,23 @@ fn render_xml_tree(writer: &mut Writer, items: &[XmlItem], theme: Theme) {
                 attrs,
                 empty,
             } => {
-                if *depth <= 2 && writer.outline.len() < MAX_OUTLINE {
+                let d = *depth;
+                active_guides.truncate(d);
+                let has_sibling = xml_has_next_sibling(items, i, d);
+                if d > 0 {
+                    while active_guides.len() < d {
+                        active_guides.push(false);
+                    }
+                    active_guides[d - 1] = has_sibling;
+                }
+                if d <= 2 && writer.outline.len() < MAX_OUTLINE {
                     let hint = attrs
                         .iter()
                         .find(|(k, _)| matches!(k.as_str(), "id" | "name" | "key"))
                         .map(|(k, v)| format!("{name} {k}=\"{}\"", clipped(&safe(v), 24)))
                         .unwrap_or_else(|| name.clone());
                     writer.outline.push(OutlineEntry {
-                        level: depth + 1,
+                        level: d + 1,
                         title: clipped(&safe(&hint), 120),
                         row: writer.lines.len(),
                         column: None,
@@ -1067,7 +1178,7 @@ fn render_xml_tree(writer: &mut Writer, items: &[XmlItem], theme: Theme) {
                             depth: end_depth, ..
                         },
                     ) = (&items[i + 1], &items[i + 2])
-                    && *end_depth == *depth
+                    && *end_depth == d
                 {
                     i += 2;
                     Some(value.as_str())
@@ -1075,10 +1186,11 @@ fn render_xml_tree(writer: &mut Writer, items: &[XmlItem], theme: Theme) {
                     None
                 };
 
-                let prefix = if *depth == 0 {
+                let prefix = if d == 0 {
                     String::new()
                 } else {
-                    format!("{}├─ ", "│  ".repeat(depth.saturating_sub(1).min(24)))
+                    let branch = if has_sibling { "├─ " } else { "└─ " };
+                    format!("{}{branch}", xml_tree_prefix(&active_guides, d))
                 };
                 let mut spans = vec![
                     Span::styled(prefix, fg(theme.line)),
@@ -1105,8 +1217,14 @@ fn render_xml_tree(writer: &mut Writer, items: &[XmlItem], theme: Theme) {
                 }
                 writer.row(clip_line(Line::from(spans), writer.width));
             }
+            XmlItem::End { depth, .. } => {
+                active_guides.truncate(*depth);
+            }
             XmlItem::Text { depth, value, .. } => {
-                let prefix = format!("{}│  ", "│  ".repeat(depth.saturating_sub(1).min(24)));
+                let d = *depth;
+                let has_sibling = xml_has_next_sibling(items, i, d);
+                let branch = if has_sibling { "├─ " } else { "└─ " };
+                let prefix = format!("{}{branch}", xml_tree_prefix(&active_guides, d));
                 writer.row(clip_line(
                     Line::from(vec![
                         Span::styled(prefix, fg(theme.line)),
@@ -1116,12 +1234,28 @@ fn render_xml_tree(writer: &mut Writer, items: &[XmlItem], theme: Theme) {
                 ));
             }
             XmlItem::CData { depth, value } => {
-                let prefix = format!("{}│  ", "│  ".repeat(depth.saturating_sub(1).min(24)));
+                let d = *depth;
+                let has_sibling = xml_has_next_sibling(items, i, d);
+                let branch = if has_sibling { "├─ " } else { "└─ " };
+                let prefix = format!("{}{branch}", xml_tree_prefix(&active_guides, d));
                 writer.row(clip_line(
                     Line::from(vec![
                         Span::styled(prefix, fg(theme.line)),
                         Span::styled("CDATA: ", fg(theme.warm)),
                         Span::styled(clipped(&safe(value), 72), fg(theme.text)),
+                    ]),
+                    writer.width,
+                ));
+            }
+            XmlItem::GeneralRef { depth, value } => {
+                let d = *depth;
+                let has_sibling = xml_has_next_sibling(items, i, d);
+                let branch = if has_sibling { "├─ " } else { "└─ " };
+                let prefix = format!("{}{branch}", xml_tree_prefix(&active_guides, d));
+                writer.row(clip_line(
+                    Line::from(vec![
+                        Span::styled(prefix, fg(theme.line)),
+                        Span::styled(format!("&{};", safe(value)), fg(theme.keyword)),
                     ]),
                     writer.width,
                 ));
@@ -1133,7 +1267,7 @@ fn render_xml_tree(writer: &mut Writer, items: &[XmlItem], theme: Theme) {
                 ));
             }
             XmlItem::Comment { depth, value } => {
-                let prefix = format!("{}   ", "│  ".repeat(depth.saturating_sub(1).min(24)));
+                let prefix = xml_tree_prefix(&active_guides, *depth);
                 writer.row(clip_line(
                     Line::styled(
                         format!("{prefix}# {}", clipped(&safe(value), 72)),
@@ -1151,13 +1285,12 @@ fn render_xml_tree(writer: &mut Writer, items: &[XmlItem], theme: Theme) {
                     fg(theme.warm),
                 ));
             }
-            _ => {}
         }
         i += 1;
     }
 }
 
-fn clip_line(line: Line<'static>, width: usize) -> Line<'static> {
+pub(super) fn clip_line(line: Line<'static>, width: usize) -> Line<'static> {
     if line.width() <= width {
         return line;
     }

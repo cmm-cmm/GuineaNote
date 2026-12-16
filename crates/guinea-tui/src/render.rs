@@ -252,7 +252,9 @@ pub(crate) fn styled_line(
                 .map(|(_, mark)| *mark)
             {
                 Some(Mark::Occurrence) => {
-                    style = style.add_modifier(Modifier::UNDERLINED | Modifier::BOLD);
+                    style = style
+                        .bg(paint.theme.occurrence)
+                        .add_modifier(Modifier::BOLD);
                 }
                 Some(Mark::Bracket) => {
                     style = style
@@ -352,6 +354,8 @@ fn ansi_color(
         } else {
             Color::LightCyan
         }
+    } else if color == theme.occurrence {
+        if background { Color::Blue } else { Color::Cyan }
     } else if color == theme.warm || color == theme.line {
         Color::Yellow
     } else if color == theme.danger {
@@ -1421,12 +1425,12 @@ mod tests {
             .find(|(_, a)| *a == "tabs")
             .unwrap()
             .0;
-        // One tab bar row: tabs on the left, controls on the right.
+        // Tab controls live in the top header row above the dedicated full-width tab strip.
         assert!(
             app.hits
                 .tabs
                 .iter()
-                .all(|(r, _)| r.y == nav.y && r.right() < nav.x)
+                .all(|(r, _)| r.y > nav.y && !r.intersects(nav))
         );
         let status = terminal.backend().buffer();
         let row = (0..status.area.height)
@@ -1650,19 +1654,28 @@ mod tests {
                         .find(|(_, a)| *a == "new")
                         .unwrap()
                         .0;
-                    assert!(controls.y > menu.bottom(), "{width}x{height}");
+                    assert!(!menu.intersects(controls));
                     for x in 0..width {
                         assert_eq!(
                             terminal.backend().buffer()[(x, menu.bottom())].symbol(),
                             "─"
                         );
                     }
-                    // Tabs share the tab bar row, left of every control.
-                    for (r, _) in &app.hits.tabs {
-                        assert_eq!(r.y, controls.y);
-                        assert!(r.right() <= controls.x, "{width}x{height}");
+                    // On normal viewports tab controls move up into Row 0 above the
+                    // action menu, freeing the entire tab strip row for open tabs;
+                    // compact viewports keep controls on the tab row beside the tabs.
+                    if height >= 16 || (welcome && height >= 14) {
+                        assert!(controls.y < menu.y, "{width}x{height}");
+                        for (r, _) in &app.hits.tabs {
+                            assert_eq!(r.y, menu.bottom() + 1, "{width}x{height}");
+                        }
+                    } else {
+                        assert!(controls.y > menu.bottom(), "{width}x{height}");
+                        for (r, _) in &app.hits.tabs {
+                            assert_eq!(r.y, controls.y);
+                            assert!(r.right() <= controls.x, "{width}x{height}");
+                        }
                     }
-                    assert!(!menu.intersects(controls));
                 }
             }
         }
@@ -2253,23 +2266,37 @@ mod tests {
             row(&terminal, editor.y + 2).contains('◆'),
             "bookmark gutter marker"
         );
-        // Select the first "total": the other two visible ones are underlined.
+        // Select the first "total": the other two visible ones get background fill (no underline).
         let active = app.active;
         let _ = app.tabs[active].document.select(4, 9);
         terminal.draw(|f| draw(f, &mut app)).unwrap();
+        let theme = app.theme();
+        let cell_bg = |terminal: &Terminal<TestBackend>, x: u16, y: u16| {
+            terminal.backend().buffer()[(x, y)].bg
+        };
         let underlined = |terminal: &Terminal<TestBackend>, x: u16, y: u16| {
             terminal.backend().buffer()[(x, y)]
                 .modifier
                 .contains(Modifier::UNDERLINED)
         };
-        assert!(
-            underlined(&terminal, editor.x + 14, editor.y),
-            "second total"
+        assert_eq!(
+            cell_bg(&terminal, editor.x + 14, editor.y),
+            theme.occurrence,
+            "second total gets occurrence background"
         );
-        assert!(underlined(&terminal, editor.x, editor.y + 1), "third total");
         assert!(
-            !underlined(&terminal, editor.x + 4, editor.y),
-            "selection itself"
+            !underlined(&terminal, editor.x + 14, editor.y),
+            "second total is not underlined"
+        );
+        assert_eq!(
+            cell_bg(&terminal, editor.x, editor.y + 1),
+            theme.occurrence,
+            "third total gets occurrence background"
+        );
+        assert_eq!(
+            cell_bg(&terminal, editor.x + 4, editor.y),
+            theme.line,
+            "selection itself keeps selection fill"
         );
         // The caret before "(" highlights the bracket pair.
         let _ = app.tabs[active].document.select(13, 13);
@@ -2298,5 +2325,393 @@ mod tests {
             KeyModifiers::SHIFT,
         )));
         assert_eq!(app.document().cursor_line(), 0);
+    }
+
+    #[test]
+    fn wide_header_shows_single_cell_menu_icons_in_both_locales() {
+        for locale in [crate::i18n::Locale::En, crate::i18n::Locale::Vi] {
+            let mut app = App::new(
+                vec![],
+                false,
+                Config {
+                    language: locale,
+                    ..Config::default()
+                },
+            );
+            let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
+            terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+            let rows = screen(&terminal);
+            let header = rows.iter().find(|row| row.contains("^O")).unwrap();
+            for icon in ["⌂", "◊", "►", "☼", "♦", "?", "»"] {
+                assert!(
+                    header.contains(icon),
+                    "{locale:?}: missing {icon} in {header}"
+                );
+                assert_eq!(
+                    Line::from(icon).width(),
+                    1,
+                    "menu icon {icon} must be exactly 1 cell wide"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn smart_highlight_paints_non_word_selection_across_themes_and_counts_occurrences() {
+        for theme_name in crate::theme::ThemeName::ALL {
+            let config = Config {
+                theme: theme_name,
+                ansi_colors: false,
+                no_color: false,
+                ..Config::default()
+            };
+            let mut app = App::new(vec![], false, config);
+            app.handle(crossterm::event::Event::Paste(
+                "use guinea-tui and guinea-tui again".into(),
+            ));
+            let active = app.active;
+            let _ = app.tabs[active].document.select(4, 14);
+            let mut terminal = Terminal::new(TestBackend::new(110, 24)).unwrap();
+            terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+            let theme = app.theme();
+            let editor = app.hits.editor_text;
+            assert_eq!(
+                terminal.backend().buffer()[(editor.x + 19, editor.y)].bg,
+                theme.occurrence,
+                "{theme_name:?}: second literal match gets occurrence background"
+            );
+            assert!(
+                !terminal.backend().buffer()[(editor.x + 19, editor.y)]
+                    .modifier
+                    .contains(Modifier::UNDERLINED),
+                "{theme_name:?}: smart highlight must not underline"
+            );
+            assert_eq!(app.visible_occurrences, 1);
+            let full = screen(&terminal).join("\n");
+            assert!(
+                full.contains("SEL 10 · 2×"),
+                "{theme_name:?}: status bar shows match count: {full}"
+            );
+        }
+    }
+
+    #[test]
+    fn structured_review_panel_shows_visual_header_and_active_mode_pills() {
+        let cases = [
+            (
+                "data.json",
+                r#"[{"id":1,"name":"Alpha"}]"#,
+                "JSON DATA VIEWER",
+                "Formatted",
+                "Tree",
+                "Table",
+            ),
+            (
+                "stack.yaml",
+                "- name: api\n  port: 8080\n",
+                "YAML DATA VIEWER",
+                "Formatted",
+                "Tree",
+                "Table",
+            ),
+            (
+                "scores.csv",
+                "id,score\n1,9.5\n",
+                "CSV DATA VIEWER",
+                "Table",
+                "Cards",
+                "",
+            ),
+            (
+                "books.xml",
+                "<catalog><book>A</book></catalog>",
+                "XML DATA VIEWER",
+                "Structure",
+                "Tree",
+                "Table",
+            ),
+        ];
+        for (filename, content, title, pill1, pill2, pill3) in cases {
+            let mut app = App::new(vec![], false, Config::default());
+            let active = app.active;
+            app.tabs[active].document = guinea_core::Document::from_text(content);
+            app.tabs[active].document.path = Some(std::path::PathBuf::from(filename));
+            app.tabs[active].untitled = 0;
+            app.tabs[active].review.mode = crate::review::ViewMode::Review;
+            app.tabs[active].review.outline_visible = true;
+
+            let mut terminal = Terminal::new(TestBackend::new(120, 28)).unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            loop {
+                terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+                let active = app.active;
+                let lang = app.config.language;
+                let theme = app.theme();
+                let doc = &app.tabs[active].document;
+                if !app.tabs[active].review.needs_poll(doc, lang) {
+                    break;
+                }
+                let tab = &mut app.tabs[active];
+                tab.review.poll(&tab.document, theme, lang);
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+            let full = screen(&terminal).join("\n");
+            assert!(full.contains(title), "{filename} missing {title}:\n{full}");
+            assert!(full.contains(pill1), "{filename} missing {pill1}:\n{full}");
+            assert!(full.contains(pill2), "{filename} missing {pill2}:\n{full}");
+            if !pill3.is_empty() {
+                assert!(full.contains(pill3), "{filename} missing {pill3}:\n{full}");
+            }
+        }
+    }
+
+    #[test]
+    fn split_view_has_close_button_f8_close_option_and_synced_scrolling() {
+        use crossterm::event::{
+            Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+        };
+
+        // 1. Markdown Split view: synced scrolling tracks editor scroll and preserves manual review scroll.
+        let mut md = String::new();
+        for i in 1..=60 {
+            md.push_str(&format!("## Section {i}\n\nParagraph {i} body text.\n\n"));
+        }
+        let mut app = App::new(vec![], false, Config::default());
+        app.tabs[0].document = guinea_core::Document::from_text(&md);
+        app.tabs[0].document.path = Some(std::path::PathBuf::from("long.md"));
+        app.tabs[0].untitled = 0;
+        app.command("split");
+
+        let mut terminal = Terminal::new(TestBackend::new(120, 26)).unwrap();
+        let settle = |terminal: &mut Terminal<TestBackend>, app: &mut App| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            loop {
+                terminal.draw(|frame| draw(frame, app)).unwrap();
+                let active = app.active;
+                let lang = app.config.language;
+                let theme = app.theme();
+                let doc = &app.tabs[active].document;
+                if !app.tabs[active].review.needs_poll(doc, lang) {
+                    break;
+                }
+                let tab = &mut app.tabs[active];
+                tab.review.poll(&tab.document, theme, lang);
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            terminal.draw(|frame| draw(frame, app)).unwrap();
+        };
+
+        settle(&mut terminal, &mut app);
+        assert_eq!(app.tabs[0].review.top, 0);
+        let full = screen(&terminal).join("\n");
+        assert!(
+            full.contains("× Close"),
+            "Split header must show × Close:\n{full}"
+        );
+
+        // Scroll editor down via Ctrl+End (moves to bottom of file): preview must scroll down too.
+        app.handle(Event::Key(KeyEvent::new(
+            KeyCode::End,
+            KeyModifiers::CONTROL,
+        )));
+        terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+        assert!(app.tabs[0].top > 100, "editor scrolled down");
+        assert!(
+            app.tabs[0].review.top > 100,
+            "Markdown Split review must scroll with editor, got top={}",
+            app.tabs[0].review.top
+        );
+        let synced_top = app.tabs[0].review.top;
+
+        // Direct mouse wheel up over the review pane scrolls it independently without snapping back.
+        let rev_hit = app.hits.review;
+        app.handle(Event::Mouse(MouseEvent {
+            kind: MouseEventKind::ScrollUp,
+            column: rev_hit.x + 2,
+            row: rev_hit.y + 2,
+            modifiers: KeyModifiers::NONE,
+        }));
+        terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+        assert!(
+            app.tabs[0].review.top < synced_top,
+            "manual review scroll should stay until editor moves"
+        );
+
+        // Scroll editor back to top: preview snaps back to top.
+        app.handle(Event::Key(KeyEvent::new(
+            KeyCode::Home,
+            KeyModifiers::CONTROL,
+        )));
+        terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+        assert_eq!(app.tabs[0].top, 0);
+        assert_eq!(app.tabs[0].review.top, 0);
+
+        // Clicking × Close on the Split review panel closes Split view, and
+        // both Split panes align their content start row identically (`editor.y == review.y`).
+        let tab_y = app.hits.tab_strip.y;
+        assert_eq!(
+            app.hits.editor.y, app.hits.review.y,
+            "Split editor and review content must start on the exact same row"
+        );
+        let close_rect = app
+            .hits
+            .actions
+            .iter()
+            .find(|(_, cmd)| *cmd == "source")
+            .map(|(rect, _)| *rect)
+            .expect("Split view must register clickable source/close button");
+        assert!(
+            close_rect.y > tab_y,
+            "× Close (y={}) must sit below the tab strip (y={tab_y})",
+            close_rect.y
+        );
+        assert!(
+            full.contains("× Close Shift+F8"),
+            "Split header must advertise Shift+F8 close shortcut:\n{full}"
+        );
+        assert!(
+            full.contains("Close split"),
+            "Split footer keycaps must advertise Close split:\n{full}"
+        );
+        app.handle(Event::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: close_rect.x + 1,
+            row: close_rect.y,
+            modifiers: KeyModifiers::NONE,
+        }));
+        assert_eq!(app.tabs[0].review.mode, crate::review::ViewMode::Source);
+
+        // Shift+F8 and Alt+F8 close Split view directly from the keyboard.
+        for modifiers in [KeyModifiers::SHIFT, KeyModifiers::ALT] {
+            app.command("split");
+            assert_eq!(app.tabs[0].review.mode, crate::review::ViewMode::Split);
+            app.handle(Event::Key(KeyEvent::new(KeyCode::F(8), modifiers)));
+            assert_eq!(
+                app.tabs[0].review.mode,
+                crate::review::ViewMode::Source,
+                "{modifiers:?}+F8 must close Split view"
+            );
+        }
+
+        // Re-open Split view, then close via F8 -> 3.
+        app.command("split");
+        assert_eq!(app.tabs[0].review.mode, crate::review::ViewMode::Split);
+        app.handle(Event::Key(KeyEvent::new(KeyCode::F(8), KeyModifiers::NONE)));
+        terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+        let modal_screen = screen(&terminal).join("\n");
+        assert!(
+            modal_screen.contains("Close view") && modal_screen.contains("Shift+F8"),
+            "F8 Review Options must include Close view and Shift+F8:\n{modal_screen}"
+        );
+        app.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('3'),
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(app.tabs[0].review.mode, crate::review::ViewMode::Source);
+
+        // 2. CSV Split view (Data Grid): scrolling editor scrolls the grid rows too.
+        let mut csv = String::from("id,name\n");
+        for i in 1..=120 {
+            csv.push_str(&format!("{i},row_{i}\n"));
+        }
+        let mut csv_app = App::new(vec![], false, Config::default());
+        csv_app.tabs[0].document = guinea_core::Document::from_text(&csv);
+        csv_app.tabs[0].document.path = Some(std::path::PathBuf::from("rows.csv"));
+        csv_app.tabs[0].untitled = 0;
+        csv_app.command("split");
+        settle(&mut terminal, &mut csv_app);
+        assert_eq!(csv_app.tabs[0].review.top, 0);
+        csv_app.handle(Event::Key(KeyEvent::new(
+            KeyCode::End,
+            KeyModifiers::CONTROL,
+        )));
+        terminal.draw(|frame| draw(frame, &mut csv_app)).unwrap();
+        assert!(
+            csv_app.tabs[0].review.top > 50,
+            "CSV Split grid must scroll with editor, got top={}",
+            csv_app.tabs[0].review.top
+        );
+    }
+
+    #[test]
+    fn header_tab_controls_full_width_tabs_and_aligned_split_panes_work_across_themes() {
+        for theme_name in crate::theme::ThemeName::ALL {
+            for locale in [crate::i18n::Locale::En, crate::i18n::Locale::Vi] {
+                let mut app = App::new(
+                    vec![],
+                    false,
+                    Config {
+                        language: locale,
+                        theme: theme_name,
+                        ansi_colors: false,
+                        no_color: false,
+                        ..Config::default()
+                    },
+                );
+                app.tabs[0].document = guinea_core::Document::from_text("# Title\n\nBody\n");
+                app.tabs[0].document.path = Some(std::path::PathBuf::from("notes.md"));
+                app.tabs[0].untitled = 0;
+                app.command("split");
+
+                let mut terminal = Terminal::new(TestBackend::new(120, 28)).unwrap();
+                terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+                let rows = screen(&terminal);
+                // Row 0 pairs brand with the tab management menu (`+ New`, `All F12`).
+                assert!(
+                    rows[0].contains("Guinea Note") && rows[0].contains("1/1"),
+                    "{theme_name:?} {locale:?}: top header must hold brand + tab controls:\n{}",
+                    rows[0]
+                );
+                let new_btn = app
+                    .hits
+                    .actions
+                    .iter()
+                    .find(|(_, cmd)| *cmd == "new")
+                    .map(|(rect, _)| *rect)
+                    .expect("new tab button registered");
+                assert_eq!(new_btn.y, 0, "tab controls must live on Row 0");
+                let tab_y = app.hits.tab_strip.y as usize;
+                // Tab strip spans the full workspace width (no controls stealing half the row).
+                assert_eq!(app.hits.tab_strip.width, 118);
+                // Menu divider sits directly above the full-width tab strip.
+                assert!(
+                    rows[tab_y - 1].chars().all(|c| c == '─'),
+                    "{theme_name:?} {locale:?}: menu divider missing:\n{}",
+                    rows.join("\n")
+                );
+                // Split panes start content on the exact same row with a 1-cell gap between frames.
+                assert_eq!(
+                    app.hits.editor.y, app.hits.review.y,
+                    "{theme_name:?} {locale:?}: Split editor and review content must align"
+                );
+                let pane_top_y = tab_y + 1;
+                assert!(
+                    rows[pane_top_y].contains("╮ ╭"),
+                    "{theme_name:?} {locale:?}: split panes must have 1-cell gap:\n{}",
+                    rows[pane_top_y]
+                );
+                let close_rect = app
+                    .hits
+                    .actions
+                    .iter()
+                    .find(|(_, cmd)| *cmd == "source")
+                    .map(|(rect, _)| *rect)
+                    .expect("close action registered");
+                assert_eq!(close_rect.y as usize, pane_top_y);
+                let expected_close = if locale == crate::i18n::Locale::Vi {
+                    "× Đóng Shift+F8"
+                } else {
+                    "× Close Shift+F8"
+                };
+                assert!(
+                    rows[close_rect.y as usize].contains(expected_close),
+                    "{theme_name:?} {locale:?}: missing {expected_close}:\n{}",
+                    rows[close_rect.y as usize]
+                );
+            }
+        }
     }
 }

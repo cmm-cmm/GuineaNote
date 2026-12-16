@@ -1,9 +1,10 @@
-//! Pure-Rust terminal diagram renderer for Markdown review.
+//! Pure-Rust terminal diagram and chart renderer for Markdown review.
 //!
 //! Renders Mermaid (`flowchart`/`graph`, `sequenceDiagram`, `stateDiagram`,
-//! `pie`, `classDiagram`, `erDiagram`), Graphviz DOT (`dot`/`graphviz`), and
-//! ASCII/box-drawing diagram blocks into bordered Unicode graphics that fit
-//! within the current review pane width.
+//! `pie`, `xychart-beta`, `gantt`, `mindmap`, `timeline`, `classDiagram`,
+//! `erDiagram`), Graphviz DOT (`dot`/`graphviz`), lightweight `chart`/`bar`/
+//! `sparkline` blocks, and ASCII/box-drawing diagram blocks into bordered
+//! Unicode graphics that fit within the current review pane width.
 use crate::{i18n::Locale, render::safe, theme::Theme, workspace_render::clipped};
 use ratatui::{
     style::{Color, Modifier, Style},
@@ -47,6 +48,14 @@ pub(super) fn is_diagram_fence(alias: &str, raw: &str) -> bool {
             | "sequence"
             | "plantuml"
             | "puml"
+            | "chart"
+            | "bar"
+            | "barchart"
+            | "sparkline"
+            | "xychart"
+            | "gantt"
+            | "mindmap"
+            | "timeline"
     ) {
         return true;
     }
@@ -111,8 +120,46 @@ pub(super) fn render_diagram(
     let lower = alias.trim().to_ascii_lowercase();
     let kind_label = label(locale, "DIAGRAM", "SƠ ĐỒ");
 
-    let mut result = if matches!(lower.as_str(), "mermaid" | "mmd" | "flowchart" | "sequence") {
+    let mut result = if matches!(
+        lower.as_str(),
+        "mermaid" | "mmd" | "flowchart" | "sequence" | "xychart" | "gantt" | "mindmap" | "timeline"
+    ) {
         render_mermaid(raw, width, theme, locale)
+    } else if matches!(lower.as_str(), "chart" | "bar" | "barchart") {
+        parse_simple_chart(raw).map(|chart| {
+            let chart_label = label(locale, "CHART", "BIỂU ĐỒ");
+            let title = if chart.title.is_empty() {
+                format!(
+                    "{chart_label} · {} ({} {})",
+                    label(locale, "Bar", "Cột"),
+                    chart.items.len(),
+                    label(locale, "items", "mục")
+                )
+            } else {
+                format!("{chart_label} · {}", safe(&chart.title))
+            };
+            RenderedDiagram {
+                title,
+                rows: render_simple_chart(&chart, width, theme, locale),
+            }
+        })
+    } else if lower == "sparkline" {
+        parse_sparkline(raw).map(|spark| {
+            let chart_label = label(locale, "CHART", "BIỂU ĐỒ");
+            let title = if spark.title.is_empty() {
+                format!(
+                    "{chart_label} · Sparkline ({} {})",
+                    spark.values.len(),
+                    label(locale, "pts", "điểm")
+                )
+            } else {
+                format!("{chart_label} · {}", safe(&spark.title))
+            };
+            RenderedDiagram {
+                title,
+                rows: render_sparkline(&spark, width, theme, locale),
+            }
+        })
     } else if matches!(lower.as_str(), "dot" | "graphviz") {
         parse_dot(raw).map(|graph| {
             let rows = render_graph(&graph, width, theme);
@@ -204,12 +251,80 @@ fn render_mermaid(
 
     if lower.starts_with("pie") {
         let pie = parse_mermaid_pie(raw)?;
-        let rows = render_pie(&pie, width, theme);
+        let chart = label(locale, "CHART", "BIỂU ĐỒ");
+        let rows = render_pie(&pie, width, theme, locale);
         return Some(RenderedDiagram {
             title: if pie.title.is_empty() {
-                format!("{kind} · Mermaid Pie")
+                format!("{chart} · Mermaid Pie")
             } else {
-                format!("{kind} · {}", safe(&pie.title))
+                format!("{chart} · {}", safe(&pie.title))
+            },
+            rows,
+        });
+    }
+
+    if lower.starts_with("xychart") {
+        let chart = parse_mermaid_xychart(raw)?;
+        let kind_chart = label(locale, "CHART", "BIỂU ĐỒ");
+        let rows = render_xychart(&chart, width, theme, locale);
+        return Some(RenderedDiagram {
+            title: if chart.title.is_empty() {
+                format!("{kind_chart} · Mermaid XY")
+            } else {
+                format!("{kind_chart} · {}", safe(&chart.title))
+            },
+            rows,
+        });
+    }
+
+    if lower.starts_with("gantt") {
+        let gantt = parse_mermaid_gantt(raw)?;
+        let kind_chart = label(locale, "CHART", "BIỂU ĐỒ");
+        let rows = render_gantt(&gantt, width, theme, locale);
+        return Some(RenderedDiagram {
+            title: if gantt.title.is_empty() {
+                format!(
+                    "{kind_chart} · Gantt ({} {})",
+                    gantt.tasks.len(),
+                    label(locale, "tasks", "việc")
+                )
+            } else {
+                format!("{kind_chart} · Gantt · {}", safe(&gantt.title))
+            },
+            rows,
+        });
+    }
+
+    if lower.starts_with("mindmap") {
+        let map = parse_mermaid_mindmap(raw)?;
+        let rows = render_mindmap(&map, width, theme);
+        return Some(RenderedDiagram {
+            title: format!(
+                "{kind} · Mermaid Mindmap ({} {})",
+                map.nodes.len(),
+                label(locale, "nodes", "nút")
+            ),
+            rows,
+        });
+    }
+
+    if lower.starts_with("timeline") {
+        let tl = parse_mermaid_timeline(raw)?;
+        let kind_chart = label(locale, "CHART", "BIỂU ĐỒ");
+        let rows = render_timeline(&tl, width, theme);
+        return Some(RenderedDiagram {
+            title: if tl.title.is_empty() {
+                format!(
+                    "{kind_chart} · {} ({})",
+                    label(locale, "Timeline", "Dòng thời gian"),
+                    tl.entries.len()
+                )
+            } else {
+                format!(
+                    "{kind_chart} · {} · {}",
+                    label(locale, "Timeline", "Dòng thời gian"),
+                    safe(&tl.title)
+                )
             },
             rows,
         });
@@ -1211,7 +1326,20 @@ fn parse_mermaid_pie(raw: &str) -> Option<PieChart> {
     Some(PieChart { title, slices })
 }
 
-fn render_pie(pie: &PieChart, width: usize, theme: Theme) -> Vec<Line<'static>> {
+fn format_metric(v: f64) -> String {
+    if !v.is_finite() {
+        return "0".into();
+    }
+    if (v - v.round()).abs() < 1e-6 && v.abs() < 1e12 {
+        format!("{:.0}", v)
+    } else if v.abs() >= 100.0 {
+        format!("{v:.1}")
+    } else {
+        format!("{v:.2}")
+    }
+}
+
+fn render_pie(pie: &PieChart, width: usize, theme: Theme, locale: Locale) -> Vec<Line<'static>> {
     let total: f64 = pie.slices.iter().map(|(_, v)| *v).sum();
     let palette = [
         theme.accent,
@@ -1220,9 +1348,9 @@ fn render_pie(pie: &PieChart, width: usize, theme: Theme) -> Vec<Line<'static>> 
         theme.keyword,
         theme.danger,
     ];
-    let bar_max = width.saturating_sub(28).clamp(8, 32);
+    let bar_max = width.saturating_sub(32).clamp(6, 30);
     let mut out = Vec::new();
-    for (idx, (name, val)) in pie.slices.iter().enumerate() {
+    for (idx, (name, val)) in pie.slices.iter().enumerate().take(MAX_NODES) {
         let pct = if total > 0.0 {
             val / total * 100.0
         } else {
@@ -1232,15 +1360,1116 @@ fn render_pie(pie: &PieChart, width: usize, theme: Theme) -> Vec<Line<'static>> 
         let filled = filled.min(bar_max);
         let empty = bar_max - filled;
         let color = palette[idx % palette.len()];
-        let label_budget = width.saturating_sub(bar_max + 10).max(4);
+        let val_str = format_metric(*val);
+        let val_badge = format!(" ({val_str})  ");
+        let label_budget = width.saturating_sub(bar_max + 8 + val_badge.len()).max(4);
         out.push(Line::from(vec![
             Span::styled("█".repeat(filled), fg(color)),
             Span::styled("░".repeat(empty), fg(theme.faint)),
-            Span::styled(format!(" {:>5.1}%  ", pct), bold(theme.text)),
+            Span::styled(format!(" {:>5.1}%", pct), bold(theme.text)),
+            Span::styled(val_badge, fg(theme.muted)),
             Span::styled(clipped(&safe(name), label_budget), fg(theme.text)),
         ]));
     }
+    if pie.slices.len() > 1 && width >= 18 {
+        out.push(Line::styled(
+            clipped(
+                &format!(
+                    "{}: {} · {} {}",
+                    label(locale, "Total", "Tổng"),
+                    format_metric(total),
+                    pie.slices.len(),
+                    label(locale, "slices", "phần")
+                ),
+                width,
+            ),
+            fg(theme.muted),
+        ));
+    }
     out
+}
+
+// ---------------------------------------------------------------------------
+// Mermaid xychart-beta / xychart (bar & line charts)
+// ---------------------------------------------------------------------------
+
+struct XyChart {
+    title: String,
+    x_label: String,
+    y_label: String,
+    x_categories: Vec<String>,
+    y_range: Option<(f64, f64)>,
+    bars: Vec<Vec<f64>>,
+    lines: Vec<Vec<f64>>,
+}
+
+fn parse_bracket_strings(raw: &str) -> Option<Vec<String>> {
+    let start = raw.find('[')?;
+    let end = raw.rfind(']')?;
+    if end <= start {
+        return None;
+    }
+    let items: Vec<String> = raw[start + 1..end]
+        .split(',')
+        .map(|s| s.trim().trim_matches('"').trim_matches('\'').to_string())
+        .filter(|s| !s.is_empty())
+        .take(MAX_NODES)
+        .collect();
+    if items.is_empty() { None } else { Some(items) }
+}
+
+fn parse_bracket_numbers(raw: &str) -> Option<Vec<f64>> {
+    let start = raw.find('[')?;
+    let end = raw.rfind(']')?;
+    if end <= start {
+        return None;
+    }
+    let nums: Vec<f64> = raw[start + 1..end]
+        .split(',')
+        .filter_map(|s| s.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite())
+        .take(MAX_NODES)
+        .collect();
+    if nums.is_empty() { None } else { Some(nums) }
+}
+
+fn extract_quoted_prefix(raw: &str) -> (String, &str) {
+    let trimmed = raw.trim();
+    if let Some(rest) = trimmed.strip_prefix('"')
+        && let Some(end) = rest.find('"')
+    {
+        return (rest[..end].to_string(), rest[end + 1..].trim());
+    }
+    if let Some(rest) = trimmed.strip_prefix('\'')
+        && let Some(end) = rest.find('\'')
+    {
+        return (rest[..end].to_string(), rest[end + 1..].trim());
+    }
+    (String::new(), trimmed)
+}
+
+fn parse_range_pair(raw: &str) -> Option<(f64, f64)> {
+    let (lhs, rhs) = raw.split_once("-->")?;
+    let lo = lhs.trim().parse::<f64>().ok()?;
+    let hi = rhs.trim().parse::<f64>().ok()?;
+    if lo.is_finite() && hi.is_finite() && hi > lo {
+        Some((lo, hi))
+    } else {
+        None
+    }
+}
+
+fn parse_mermaid_xychart(raw: &str) -> Option<XyChart> {
+    let mut title = String::new();
+    let mut x_label = String::new();
+    let mut y_label = String::new();
+    let mut x_categories = Vec::new();
+    let mut y_range = None;
+    let mut bars = Vec::new();
+    let mut lines = Vec::new();
+
+    for raw_line in raw.lines().skip(1) {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with("%%") {
+            continue;
+        }
+        let lower = line.to_ascii_lowercase();
+        if let Some(rest) = line.strip_prefix("title ").or_else(|| {
+            if lower.starts_with("title ") {
+                Some(&line[6..])
+            } else {
+                None
+            }
+        }) {
+            title = rest.trim().trim_matches('"').trim_matches('\'').to_string();
+            continue;
+        }
+        if lower.starts_with("x-axis") {
+            let rest = line[6..].trim();
+            let (lbl, tail) = extract_quoted_prefix(rest);
+            if !lbl.is_empty() {
+                x_label = lbl;
+            }
+            if let Some(cats) = parse_bracket_strings(tail) {
+                x_categories = cats;
+            } else if let Some((lo, hi)) = parse_range_pair(tail) {
+                let steps = ((hi - lo).round() as usize).clamp(1, 24);
+                x_categories = (0..=steps)
+                    .map(|i| format_metric(lo + (hi - lo) * i as f64 / steps as f64))
+                    .collect();
+            }
+            continue;
+        }
+        if lower.starts_with("y-axis") {
+            let rest = line[6..].trim();
+            let (lbl, tail) = extract_quoted_prefix(rest);
+            if !lbl.is_empty() {
+                y_label = lbl;
+            }
+            if let Some(range) = parse_range_pair(tail) {
+                y_range = Some(range);
+            }
+            continue;
+        }
+        if lower.starts_with("bar")
+            && let Some(vals) = parse_bracket_numbers(&line[3..])
+        {
+            bars.push(vals);
+            continue;
+        }
+        if lower.starts_with("line")
+            && let Some(vals) = parse_bracket_numbers(&line[4..])
+        {
+            lines.push(vals);
+        }
+    }
+
+    if bars.is_empty() && lines.is_empty() {
+        return None;
+    }
+    let max_len = bars
+        .iter()
+        .chain(lines.iter())
+        .map(Vec::len)
+        .max()
+        .unwrap_or(0);
+    if max_len == 0 {
+        return None;
+    }
+    if x_categories.len() < max_len {
+        for i in x_categories.len()..max_len {
+            x_categories.push(format!("#{}", i + 1));
+        }
+    }
+    Some(XyChart {
+        title,
+        x_label,
+        y_label,
+        x_categories,
+        y_range,
+        bars,
+        lines,
+    })
+}
+
+fn render_xychart(
+    chart: &XyChart,
+    width: usize,
+    theme: Theme,
+    locale: Locale,
+) -> Vec<Line<'static>> {
+    let n = chart
+        .bars
+        .iter()
+        .chain(chart.lines.iter())
+        .map(Vec::len)
+        .max()
+        .unwrap_or(0);
+    if n == 0 {
+        return Vec::new();
+    }
+    let mut data_min = f64::INFINITY;
+    let mut data_max = f64::NEG_INFINITY;
+    for series in chart.bars.iter().chain(chart.lines.iter()) {
+        for &v in series {
+            data_min = data_min.min(v);
+            data_max = data_max.max(v);
+        }
+    }
+    let (y_min, y_max) = chart.y_range.unwrap_or_else(|| {
+        let lo = if data_min >= 0.0 { 0.0 } else { data_min };
+        let hi = if data_max <= lo { lo + 1.0 } else { data_max };
+        (lo, hi)
+    });
+    let span = (y_max - y_min).max(1e-9);
+
+    let mut out = Vec::new();
+    let y_axis_w = format_metric(y_max)
+        .len()
+        .max(format_metric(y_min).len())
+        .clamp(3, 8);
+    let plot_w = width.saturating_sub(y_axis_w + 3);
+    let col_step = plot_w.checked_div(n).unwrap_or(0);
+
+    // Use crisp vertical Unicode column/line plot when columns have enough room.
+    if n <= 16 && col_step >= 3 && width >= 28 {
+        let rows = 8usize;
+        let blocks = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+        let bar_series = chart.bars.first();
+        let line_series = chart.lines.first();
+
+        if !chart.y_label.is_empty() {
+            out.push(Line::styled(
+                clipped(&format!("{} ↑", safe(&chart.y_label)), width),
+                fg(theme.secondary),
+            ));
+        }
+
+        let col_w = col_step.clamp(3, 8);
+        for row_idx in 0..rows {
+            let row_from_bottom = rows - 1 - row_idx;
+            let tick = if row_idx == 0 {
+                format!("{:>y_axis_w$} ┤", format_metric(y_max))
+            } else if row_idx == rows / 2 {
+                format!("{:>y_axis_w$} ┤", format_metric((y_min + y_max) * 0.5))
+            } else if row_idx + 1 == rows {
+                format!("{:>y_axis_w$} ┤", format_metric(y_min))
+            } else {
+                format!("{} │", " ".repeat(y_axis_w))
+            };
+            let mut spans = vec![Span::styled(tick, fg(theme.muted))];
+            for i in 0..n {
+                let bar_val = bar_series.and_then(|s| s.get(i).copied());
+                let line_val = line_series.and_then(|s| s.get(i).copied());
+
+                let line_row = line_val.map(|v| {
+                    let norm = ((v - y_min) / span).clamp(0.0, 1.0);
+                    ((norm * (rows - 1) as f64).round() as usize).min(rows - 1)
+                });
+                let bar_units = bar_val.map(|v| {
+                    let norm = ((v - y_min) / span).clamp(0.0, 1.0);
+                    norm * rows as f64
+                });
+
+                let (glyph, color) = if line_row == Some(row_from_bottom) {
+                    ('●', theme.warm)
+                } else if let Some(units) = bar_units {
+                    let cell_fill = (units - row_from_bottom as f64).clamp(0.0, 1.0);
+                    let idx = (cell_fill * 8.0).round() as usize;
+                    let ch = blocks[idx.min(8)];
+                    (ch, theme.accent)
+                } else {
+                    (' ', theme.text)
+                };
+
+                let bar_chars = if col_w >= 5 && glyph != '●' && glyph != ' ' {
+                    format!("{glyph}{glyph}")
+                } else {
+                    glyph.to_string()
+                };
+                let pad_left = col_w.saturating_sub(bar_chars.chars().count()) / 2;
+                let pad_right = col_w.saturating_sub(pad_left + bar_chars.chars().count());
+                if pad_left > 0 {
+                    spans.push(Span::raw(" ".repeat(pad_left)));
+                }
+                spans.push(Span::styled(bar_chars, fg(color)));
+                if pad_right > 0 {
+                    spans.push(Span::raw(" ".repeat(pad_right)));
+                }
+            }
+            out.push(Line::from(spans));
+        }
+
+        // X-axis baseline
+        let axis_len = (n * col_w).min(plot_w);
+        out.push(Line::styled(
+            format!("{} └{}", " ".repeat(y_axis_w), "─".repeat(axis_len)),
+            fg(theme.line),
+        ));
+
+        // X-axis category labels
+        let mut x_spans = vec![Span::raw(" ".repeat(y_axis_w + 2))];
+        for i in 0..n {
+            let cat = chart.x_categories.get(i).map(String::as_str).unwrap_or("");
+            let short = clipped(&safe(cat), col_w.saturating_sub(1).max(1));
+            let sw = Line::from(short.as_str()).width();
+            let left = col_w.saturating_sub(sw) / 2;
+            let right = col_w.saturating_sub(left + sw);
+            x_spans.push(Span::raw(" ".repeat(left)));
+            x_spans.push(Span::styled(short, fg(theme.text)));
+            x_spans.push(Span::raw(" ".repeat(right)));
+        }
+        out.push(Line::from(x_spans));
+    } else {
+        // Horizontal fallback for narrow widths or many categories
+        let primary = chart
+            .bars
+            .first()
+            .or_else(|| chart.lines.first())
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let bar_max = width.saturating_sub(24).clamp(6, 28);
+        for (i, &val) in primary.iter().enumerate().take(MAX_NODES) {
+            let cat = chart.x_categories.get(i).map(String::as_str).unwrap_or("");
+            let norm = ((val - y_min) / span).clamp(0.0, 1.0);
+            let filled = (norm * bar_max as f64).round() as usize;
+            let filled = filled.min(bar_max);
+            let empty = bar_max - filled;
+            let label_w = 10usize.min(width / 3);
+            let lbl = clipped(&safe(cat), label_w);
+            let lbl_pad = label_w.saturating_sub(Line::from(lbl.as_str()).width());
+            out.push(Line::from(vec![
+                Span::styled(format!("{lbl}{} ", " ".repeat(lbl_pad)), fg(theme.text)),
+                Span::styled("█".repeat(filled), fg(theme.accent)),
+                Span::styled("░".repeat(empty), fg(theme.faint)),
+                Span::styled(format!(" {}", format_metric(val)), bold(theme.warm)),
+            ]));
+        }
+    }
+
+    // Legend & range summary
+    let mut legend = Vec::new();
+    if !chart.bars.is_empty() {
+        legend.push(Span::styled("█ ", fg(theme.accent)));
+        legend.push(Span::styled(
+            format!("{}  ", label(locale, "Bar", "Cột")),
+            fg(theme.muted),
+        ));
+    }
+    if !chart.lines.is_empty() {
+        legend.push(Span::styled("● ", fg(theme.warm)));
+        legend.push(Span::styled(
+            format!("{}  ", label(locale, "Line", "Đường")),
+            fg(theme.muted),
+        ));
+    }
+    if !chart.x_label.is_empty() {
+        legend.push(Span::styled(
+            format!("{} · ", safe(&chart.x_label)),
+            fg(theme.secondary),
+        ));
+    }
+    legend.push(Span::styled(
+        format!("{}..{}", format_metric(data_min), format_metric(data_max)),
+        fg(theme.muted),
+    ));
+    out.push(Line::from(legend));
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Mermaid gantt chart
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GanttStatus {
+    Normal,
+    Done,
+    Active,
+    Crit,
+    Milestone,
+}
+
+struct GanttTask {
+    section: String,
+    name: String,
+    status: GanttStatus,
+    start: f64,
+    duration: f64,
+    meta: String,
+}
+
+struct GanttChart {
+    title: String,
+    tasks: Vec<GanttTask>,
+}
+
+fn parse_iso_day(token: &str) -> Option<i64> {
+    let parts: Vec<&str> = token.trim().split('-').collect();
+    if parts.len() != 3 {
+        return None;
+    }
+    let y: i64 = parts[0].parse().ok()?;
+    let m: i64 = parts[1].parse().ok()?;
+    let d: i64 = parts[2].parse().ok()?;
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    // Simple monotonic day approximation (365/30) is plenty for visual relative slots.
+    Some(y * 365 + (m - 1) * 30 + (d - 1))
+}
+
+fn parse_gantt_duration(token: &str) -> Option<f64> {
+    let t = token.trim().to_ascii_lowercase();
+    if let Some(num) = t.strip_suffix('w') {
+        return num
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .map(|v| v * 7.0);
+    }
+    if let Some(num) = t.strip_suffix('d') {
+        return num
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite() && *v >= 0.0);
+    }
+    if let Some(num) = t.strip_suffix('h') {
+        return num
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .map(|v| (v / 24.0).max(0.25));
+    }
+    None
+}
+
+fn parse_mermaid_gantt(raw: &str) -> Option<GanttChart> {
+    let mut title = String::new();
+    let mut section = String::new();
+    let mut tasks = Vec::new();
+    let mut id_ends: HashMap<String, f64> = HashMap::new();
+    let mut base_day: Option<i64> = None;
+    let mut cursor = 0.0f64;
+
+    for raw_line in raw.lines().skip(1) {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with("%%") {
+            continue;
+        }
+        let lower = line.to_ascii_lowercase();
+        if lower.starts_with("dateformat")
+            || lower.starts_with("axisformat")
+            || lower.starts_with("excludes")
+            || lower.starts_with("todaymarker")
+            || lower.starts_with("tickinterval")
+        {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("title ") {
+            title = rest.trim().to_string();
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("section ") {
+            section = rest.trim().to_string();
+            continue;
+        }
+        if let Some((name_raw, spec_raw)) = line.split_once(':') {
+            let name = name_raw.trim();
+            if name.is_empty() || tasks.len() >= MAX_NODES {
+                continue;
+            }
+            let tokens: Vec<&str> = spec_raw
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .collect();
+            let mut status = GanttStatus::Normal;
+            let mut task_id: Option<String> = None;
+            let mut start_opt: Option<f64> = None;
+            let mut dur_opt: Option<f64> = None;
+            let mut meta_parts: Vec<String> = Vec::new();
+
+            for &tok in &tokens {
+                let tl = tok.to_ascii_lowercase();
+                if tl == "done" {
+                    status = GanttStatus::Done;
+                } else if tl == "active" {
+                    status = GanttStatus::Active;
+                } else if tl == "crit" {
+                    status = GanttStatus::Crit;
+                } else if tl == "milestone" {
+                    status = GanttStatus::Milestone;
+                } else if let Some(after_id) = tl.strip_prefix("after ") {
+                    if let Some(&end_pos) = id_ends.get(after_id.trim()) {
+                        start_opt = Some(end_pos);
+                    }
+                } else if let Some(day) = parse_iso_day(tok) {
+                    let origin = *base_day.get_or_insert(day);
+                    let rel = (day - origin) as f64;
+                    if start_opt.is_none() {
+                        start_opt = Some(rel);
+                    } else if let Some(s) = start_opt {
+                        dur_opt = Some((rel - s).max(1.0));
+                    }
+                    meta_parts.push(tok.to_string());
+                } else if let Some(d) = parse_gantt_duration(tok) {
+                    dur_opt = Some(d);
+                    meta_parts.push(tok.to_string());
+                } else if task_id.is_none() && !tok.contains(' ') {
+                    task_id = Some(tl);
+                }
+            }
+
+            let start = start_opt.unwrap_or(cursor);
+            let duration = if status == GanttStatus::Milestone {
+                0.5
+            } else {
+                dur_opt.unwrap_or(3.0).max(0.5)
+            };
+            let end = start + duration;
+            cursor = end;
+            if let Some(id) = task_id {
+                id_ends.insert(id, end);
+            }
+            tasks.push(GanttTask {
+                section: section.clone(),
+                name: name.to_string(),
+                status,
+                start,
+                duration,
+                meta: meta_parts.join(" "),
+            });
+        }
+    }
+
+    if tasks.is_empty() {
+        return None;
+    }
+    Some(GanttChart { title, tasks })
+}
+
+fn render_gantt(
+    gantt: &GanttChart,
+    width: usize,
+    theme: Theme,
+    locale: Locale,
+) -> Vec<Line<'static>> {
+    let min_t = gantt
+        .tasks
+        .iter()
+        .map(|t| t.start)
+        .fold(f64::INFINITY, f64::min);
+    let max_t = gantt
+        .tasks
+        .iter()
+        .map(|t| t.start + t.duration)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let total_span = (max_t - min_t).max(1.0);
+
+    let name_w = gantt
+        .tasks
+        .iter()
+        .map(|t| Line::from(safe(&t.name).as_str()).width())
+        .max()
+        .unwrap_or(8)
+        .clamp(6, (width / 3).clamp(6, 24));
+    let track_w = width.saturating_sub(name_w + 6).clamp(8, 52);
+
+    let mut out = Vec::new();
+    let mut current_section = String::new();
+    for task in &gantt.tasks {
+        if out.len() >= MAX_LINES {
+            break;
+        }
+        if !task.section.is_empty() && task.section != current_section {
+            current_section = task.section.clone();
+            out.push(Line::styled(
+                clipped(&format!("▸ {}", safe(&current_section)), width),
+                bold(theme.secondary),
+            ));
+        }
+        let (icon, bar_char, color) = match task.status {
+            GanttStatus::Done => ("✓", '▓', theme.accent),
+            GanttStatus::Active => ("▶", '█', theme.warm),
+            GanttStatus::Crit => ("!", '█', theme.danger),
+            GanttStatus::Milestone => ("◆", '◆', theme.keyword),
+            GanttStatus::Normal => ("·", '█', theme.secondary),
+        };
+        let s_col = (((task.start - min_t) / total_span) * track_w as f64)
+            .floor()
+            .clamp(0.0, track_w.saturating_sub(1) as f64) as usize;
+        let len_cols = if task.status == GanttStatus::Milestone {
+            1
+        } else {
+            ((task.duration / total_span) * track_w as f64)
+                .round()
+                .max(1.0) as usize
+        }
+        .min(track_w.saturating_sub(s_col).max(1));
+        let trailing = track_w.saturating_sub(s_col + len_cols);
+
+        let name_short = clipped(&safe(&task.name), name_w);
+        let pad = name_w.saturating_sub(Line::from(name_short.as_str()).width());
+        let mut spans = vec![
+            Span::styled(format!("{icon} "), bold(color)),
+            Span::styled(format!("{name_short}{} ", " ".repeat(pad)), fg(theme.text)),
+            Span::styled("│", fg(theme.line)),
+            Span::styled("·".repeat(s_col), fg(theme.faint)),
+            Span::styled(bar_char.to_string().repeat(len_cols), fg(color)),
+            Span::styled("·".repeat(trailing), fg(theme.faint)),
+            Span::styled("│", fg(theme.line)),
+        ];
+        if !task.meta.is_empty() && width > name_w + track_w + 10 {
+            spans.push(Span::styled(
+                format!(" {}", clipped(&safe(&task.meta), 16)),
+                fg(theme.muted),
+            ));
+        }
+        out.push(Line::from(spans));
+    }
+
+    out.push(Line::from(vec![
+        Span::styled("✓ ", fg(theme.accent)),
+        Span::styled(
+            format!("{}  ", label(locale, "done", "xong")),
+            fg(theme.muted),
+        ),
+        Span::styled("▶ ", fg(theme.warm)),
+        Span::styled(
+            format!("{}  ", label(locale, "active", "đang chạy")),
+            fg(theme.muted),
+        ),
+        Span::styled("! ", fg(theme.danger)),
+        Span::styled(
+            format!("{}  ", label(locale, "crit", "quan trọng")),
+            fg(theme.muted),
+        ),
+        Span::styled("◆ ", fg(theme.keyword)),
+        Span::styled(label(locale, "milestone", "cột mốc"), fg(theme.muted)),
+    ]));
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Mermaid mindmap
+// ---------------------------------------------------------------------------
+
+struct MindNode {
+    depth: usize,
+    label: String,
+}
+
+struct MindMap {
+    nodes: Vec<MindNode>,
+}
+
+fn clean_mindmap_label(raw: &str) -> String {
+    let s = raw.trim();
+    let s = s.strip_prefix("root").map(str::trim).unwrap_or(s);
+    for (open, close) in [
+        ("((", "))"),
+        ("{{", "}}"),
+        ("([", "])"),
+        ("(", ")"),
+        ("[", "]"),
+        ("{", "}"),
+    ] {
+        if let Some(inner) = s.strip_prefix(open).and_then(|t| t.strip_suffix(close)) {
+            return inner.trim().trim_matches('"').to_string();
+        }
+    }
+    s.trim_matches('"').to_string()
+}
+
+fn parse_mermaid_mindmap(raw: &str) -> Option<MindMap> {
+    let mut raw_entries: Vec<(usize, String)> = Vec::new();
+    for line in raw.lines().skip(1) {
+        let trimmed = line.trim();
+        if trimmed.is_empty()
+            || trimmed.starts_with("%%")
+            || trimmed.starts_with("::icon(")
+            || trimmed.starts_with(":::")
+        {
+            continue;
+        }
+        let indent = line
+            .chars()
+            .take_while(|c| *c == ' ' || *c == '\t')
+            .map(|c| if c == '\t' { 4 } else { 1 })
+            .sum::<usize>();
+        let label = clean_mindmap_label(trimmed);
+        if !label.is_empty() && raw_entries.len() < MAX_NODES {
+            raw_entries.push((indent, label));
+        }
+    }
+    if raw_entries.is_empty() {
+        return None;
+    }
+    // Convert arbitrary indentation levels into clean tree depths using a stack.
+    let mut stack: Vec<usize> = Vec::new();
+    let mut nodes = Vec::with_capacity(raw_entries.len());
+    for (indent, label) in raw_entries {
+        while let Some(&top) = stack.last() {
+            if indent <= top {
+                stack.pop();
+            } else {
+                break;
+            }
+        }
+        let depth = stack.len();
+        stack.push(indent);
+        nodes.push(MindNode { depth, label });
+    }
+    Some(MindMap { nodes })
+}
+
+fn render_mindmap(map: &MindMap, width: usize, theme: Theme) -> Vec<Line<'static>> {
+    let n = map.nodes.len();
+    let mut is_last = vec![true; n];
+    for i in 0..n {
+        let d = map.nodes[i].depth;
+        for node in map.nodes.iter().skip(i + 1) {
+            if node.depth < d {
+                break;
+            }
+            if node.depth == d {
+                is_last[i] = false;
+                break;
+            }
+        }
+    }
+
+    let mut out = Vec::new();
+    let mut active_guides: Vec<bool> = Vec::new();
+    for (i, node) in map.nodes.iter().enumerate() {
+        if out.len() >= MAX_LINES {
+            break;
+        }
+        let depth = node.depth;
+        active_guides.truncate(depth);
+        if depth == 0 {
+            out.push(Line::from(vec![
+                Span::styled("◈ ", bold(theme.accent)),
+                Span::styled(
+                    clipped(&safe(&node.label), width.saturating_sub(2)),
+                    bold(theme.accent),
+                ),
+            ]));
+            continue;
+        }
+        let mut prefix = String::new();
+        for &has_more in active_guides.iter().take(depth.saturating_sub(1)) {
+            prefix.push_str(if has_more { "│  " } else { "   " });
+        }
+        let branch = if is_last[i] { "└─ " } else { "├─ " };
+        while active_guides.len() < depth {
+            active_guides.push(false);
+        }
+        if let Some(slot) = active_guides.get_mut(depth - 1) {
+            *slot = !is_last[i];
+        }
+        let color = match depth {
+            1 => theme.secondary,
+            2 => theme.warm,
+            _ => theme.text,
+        };
+        let style = if depth == 1 { bold(color) } else { fg(color) };
+        out.push(Line::from(vec![
+            Span::styled(prefix, fg(theme.line)),
+            Span::styled(branch, fg(theme.line)),
+            Span::styled(safe(&node.label), style),
+        ]));
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Mermaid timeline
+// ---------------------------------------------------------------------------
+
+struct TimelineEntry {
+    section: String,
+    period: String,
+    events: Vec<String>,
+}
+
+struct TimelineChart {
+    title: String,
+    entries: Vec<TimelineEntry>,
+}
+
+fn parse_mermaid_timeline(raw: &str) -> Option<TimelineChart> {
+    let mut title = String::new();
+    let mut section = String::new();
+    let mut entries: Vec<TimelineEntry> = Vec::new();
+
+    for raw_line in raw.lines().skip(1) {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with("%%") {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("title ") {
+            title = rest.trim().to_string();
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("section ") {
+            section = rest.trim().to_string();
+            continue;
+        }
+        if let Some(cont) = line.strip_prefix(':') {
+            if let Some(last) = entries.last_mut() {
+                for ev in cont.split(':').map(str::trim).filter(|s| !s.is_empty()) {
+                    last.events.push(ev.to_string());
+                }
+            }
+            continue;
+        }
+        if entries.len() >= MAX_NODES {
+            continue;
+        }
+        let mut parts = line.split(':').map(str::trim).filter(|s| !s.is_empty());
+        if let Some(period) = parts.next() {
+            let events: Vec<String> = parts.map(String::from).collect();
+            entries.push(TimelineEntry {
+                section: section.clone(),
+                period: period.to_string(),
+                events,
+            });
+        }
+    }
+    if entries.is_empty() {
+        return None;
+    }
+    Some(TimelineChart { title, entries })
+}
+
+fn render_timeline(tl: &TimelineChart, width: usize, theme: Theme) -> Vec<Line<'static>> {
+    let mut out = Vec::new();
+    let period_w = tl
+        .entries
+        .iter()
+        .map(|e| Line::from(safe(&e.period).as_str()).width())
+        .max()
+        .unwrap_or(6)
+        .clamp(4, (width / 3).clamp(4, 20));
+
+    let mut current_section = String::new();
+    for (idx, entry) in tl.entries.iter().enumerate() {
+        if out.len() >= MAX_LINES {
+            break;
+        }
+        if !entry.section.is_empty() && entry.section != current_section {
+            current_section = entry.section.clone();
+            out.push(Line::styled(
+                clipped(&format!("▸ {}", safe(&current_section)), width),
+                bold(theme.warm),
+            ));
+        }
+        let has_next = idx + 1 < tl.entries.len();
+        let period = clipped(&safe(&entry.period), period_w);
+        let pad = period_w.saturating_sub(Line::from(period.as_str()).width());
+        let first_event = entry.events.first().map(String::as_str).unwrap_or("");
+        let mut spans = vec![
+            Span::styled("● ", bold(theme.accent)),
+            Span::styled(
+                format!("{period}{}", " ".repeat(pad)),
+                bold(theme.secondary),
+            ),
+        ];
+        if !first_event.is_empty() {
+            spans.push(Span::styled(" ──► ", fg(theme.line)));
+            spans.push(Span::styled(safe(first_event), fg(theme.text)));
+        }
+        out.push(Line::from(spans));
+
+        let stem = if has_next { "│" } else { " " };
+        let blank_period = " ".repeat(period_w + 1);
+        for (ei, ev) in entry.events.iter().enumerate().skip(1) {
+            if out.len() >= MAX_LINES {
+                break;
+            }
+            let branch = if ei + 1 == entry.events.len() {
+                "└─ "
+            } else {
+                "├─ "
+            };
+            out.push(Line::from(vec![
+                Span::styled(stem, fg(theme.line)),
+                Span::raw(blank_period.clone()),
+                Span::styled(format!("  {branch}"), fg(theme.line)),
+                Span::styled(safe(ev), fg(theme.text)),
+            ]));
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Lightweight Markdown ```chart / ```bar / ```sparkline code fences
+// ---------------------------------------------------------------------------
+
+struct SimpleChart {
+    title: String,
+    items: Vec<(String, f64)>,
+}
+
+fn parse_simple_chart(raw: &str) -> Option<SimpleChart> {
+    let mut title = String::new();
+    let mut items = Vec::new();
+    for raw_line in raw.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
+            continue;
+        }
+        let sep = line.find(':').or_else(|| line.find('='));
+        if let Some(pos) = sep {
+            let lhs = line[..pos].trim().trim_matches('"');
+            let rhs = line[pos + 1..].trim().trim_matches('"');
+            if lhs.eq_ignore_ascii_case("title") {
+                title = rhs.to_string();
+                continue;
+            }
+            let num_token = rhs
+                .trim_end_matches('%')
+                .split_whitespace()
+                .next()
+                .unwrap_or(rhs);
+            if let Ok(v) = num_token.parse::<f64>()
+                && v.is_finite()
+                && !lhs.is_empty()
+                && items.len() < MAX_NODES
+            {
+                items.push((lhs.to_string(), v));
+            }
+        }
+    }
+    if items.is_empty() {
+        return None;
+    }
+    Some(SimpleChart { title, items })
+}
+
+fn render_simple_chart(
+    chart: &SimpleChart,
+    width: usize,
+    theme: Theme,
+    locale: Locale,
+) -> Vec<Line<'static>> {
+    let palette = [
+        theme.accent,
+        theme.warm,
+        theme.secondary,
+        theme.keyword,
+        theme.danger,
+    ];
+    let max_abs = chart
+        .items
+        .iter()
+        .map(|(_, v)| v.abs())
+        .fold(0.0f64, f64::max)
+        .max(1e-9);
+    let all_non_neg = chart.items.iter().all(|(_, v)| *v >= 0.0);
+    let total: f64 = chart.items.iter().map(|(_, v)| *v).sum();
+    let label_w = chart
+        .items
+        .iter()
+        .map(|(k, _)| Line::from(safe(k).as_str()).width())
+        .max()
+        .unwrap_or(6)
+        .clamp(4, (width / 3).clamp(4, 22));
+    let bar_max = width.saturating_sub(label_w + 18).clamp(6, 36);
+
+    let mut out = Vec::new();
+    for (idx, (name, val)) in chart.items.iter().enumerate() {
+        let ratio = (val.abs() / max_abs).clamp(0.0, 1.0);
+        let filled = (ratio * bar_max as f64).round() as usize;
+        let filled = filled.min(bar_max);
+        let empty = bar_max - filled;
+        let color = if *val < 0.0 {
+            theme.danger
+        } else {
+            palette[idx % palette.len()]
+        };
+        let short = clipped(&safe(name), label_w);
+        let pad = label_w.saturating_sub(Line::from(short.as_str()).width());
+        let pct_str = if all_non_neg && total > 0.0 {
+            format!(" ({:>4.1}%)", val / total * 100.0)
+        } else {
+            String::new()
+        };
+        out.push(Line::from(vec![
+            Span::styled(format!("{short}{} ", " ".repeat(pad)), fg(theme.text)),
+            Span::styled("█".repeat(filled), fg(color)),
+            Span::styled("░".repeat(empty), fg(theme.faint)),
+            Span::styled(format!(" {}", format_metric(*val)), bold(theme.text)),
+            Span::styled(pct_str, fg(theme.muted)),
+        ]));
+    }
+    if chart.items.len() > 1 {
+        let min_v = chart
+            .items
+            .iter()
+            .map(|(_, v)| *v)
+            .fold(f64::INFINITY, f64::min);
+        let max_v = chart
+            .items
+            .iter()
+            .map(|(_, v)| *v)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let avg_v = total / chart.items.len() as f64;
+        out.push(Line::styled(
+            clipped(
+                &format!(
+                    "{}: {} · Min {} · Max {} · Avg {}",
+                    label(locale, "Total", "Tổng"),
+                    format_metric(total),
+                    format_metric(min_v),
+                    format_metric(max_v),
+                    format_metric(avg_v)
+                ),
+                width,
+            ),
+            fg(theme.muted),
+        ));
+    }
+    out
+}
+
+struct SparklineChart {
+    title: String,
+    values: Vec<f64>,
+}
+
+fn parse_sparkline(raw: &str) -> Option<SparklineChart> {
+    let mut title = String::new();
+    let mut values = Vec::new();
+    for raw_line in raw.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("title:") {
+            title = rest.trim().to_string();
+            continue;
+        }
+        for tok in line.split(|c: char| c.is_whitespace() || c == ',' || c == ';') {
+            if let Ok(v) = tok.trim().parse::<f64>()
+                && v.is_finite()
+                && values.len() < MAX_NODES
+            {
+                values.push(v);
+            }
+        }
+    }
+    if values.is_empty() {
+        return None;
+    }
+    Some(SparklineChart { title, values })
+}
+
+fn render_sparkline(
+    spark: &SparklineChart,
+    width: usize,
+    theme: Theme,
+    locale: Locale,
+) -> Vec<Line<'static>> {
+    let ticks = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+    let min_v = spark.values.iter().copied().fold(f64::INFINITY, f64::min);
+    let max_v = spark
+        .values
+        .iter()
+        .copied()
+        .fold(f64::NEG_INFINITY, f64::max);
+    let span = max_v - min_v;
+    let avg_v = spark.values.iter().sum::<f64>() / spark.values.len() as f64;
+
+    let mut glyphs = String::new();
+    for &v in spark.values.iter().take(width.max(1)) {
+        let idx = if span <= 1e-12 {
+            3
+        } else {
+            (((v - min_v) / span) * 7.0).round() as usize
+        };
+        glyphs.push(ticks[idx.min(7)]);
+    }
+    vec![
+        Line::styled(glyphs, bold(theme.accent)),
+        Line::styled(
+            clipped(
+                &format!(
+                    "Min {} · Avg {} · Max {} · {} {}",
+                    format_metric(min_v),
+                    format_metric(avg_v),
+                    format_metric(max_v),
+                    spark.values.len(),
+                    label(locale, "pts", "điểm")
+                ),
+                width,
+            ),
+            fg(theme.muted),
+        ),
+    ]
 }
 
 // ---------------------------------------------------------------------------
@@ -1481,10 +2710,80 @@ mod tests {
             .unwrap();
         assert_eq!(pie.slices, vec![("D".to_string(), 3.0)]);
         assert!(parse_mermaid_pie("pie\n  \"A\": infinity\n").is_none());
-        let text: String = render_pie(&pie, 60, Theme::new(false))
+        let text: String = render_pie(&pie, 60, Theme::new(false), Locale::En)
             .iter()
             .flat_map(|l| l.spans.iter().map(|s| s.content.to_string()))
             .collect();
         assert!(text.contains("100.0%") && !text.contains("NaN"));
+    }
+
+    #[test]
+    fn xychart_gantt_mindmap_timeline_and_generic_charts_render_within_width() {
+        let cases: &[(&str, &str, &[&str])] = &[
+            (
+                "mermaid",
+                "xychart-beta\n  title \"Monthly Revenue\"\n  x-axis [Jan, Feb, Mar, Apr]\n  y-axis \"USD\" 0 --> 120\n  bar [45, 72, 68, 110]\n  line [40, 65, 70, 105]\n",
+                &["Monthly Revenue", "Jan", "Bar", "Line"],
+            ),
+            (
+                "mermaid",
+                "gantt\n  title Release Roadmap\n  section Core\n  Parser :done, p1, 2026-01-01, 4d\n  Viewer :active, p2, after p1, 3d\n  section QA\n  Gate :crit, 2026-01-08, 2d\n  Ship :milestone, 2026-01-10, 0d\n",
+                &["Gantt", "Core", "Parser", "Viewer", "done"],
+            ),
+            (
+                "mermaid",
+                "mindmap\n  root((GuineaNote))\n    Editor\n      Rope\n      Undo\n    Review\n      Markdown\n      YAML\n",
+                &["Mindmap", "GuineaNote", "Editor", "Review"],
+            ),
+            (
+                "mermaid",
+                "timeline\n  title History\n  section 2026\n  Q1 : Core : TUI\n  Q2 : Review\n     : Charts\n",
+                &["Timeline", "History", "Q1", "Charts"],
+            ),
+            (
+                "chart",
+                "title: Latency\nFast: 12\nMid: 24\nSlow: 48\n",
+                &["Latency", "Fast", "Total"],
+            ),
+            (
+                "sparkline",
+                "title: Trend\n10 20 15 35 50 42\n",
+                &["Trend", "Min 10", "Max 50"],
+            ),
+        ];
+
+        for &(alias, raw, expected) in cases {
+            assert!(
+                is_diagram_fence(alias, raw),
+                "fence {alias} must be detected"
+            );
+            for width in [20, 48, 96] {
+                for locale in [Locale::En, Locale::Vi] {
+                    let rendered = render_diagram(alias, raw, width, Theme::new(false), locale);
+                    assert!(
+                        !rendered.rows.is_empty(),
+                        "{alias} at width {width} produced no rows"
+                    );
+                    assert!(
+                        rendered.rows.iter().all(|row| row.width() <= width),
+                        "{alias} overflowed width {width}"
+                    );
+                    if width == 96 && locale == Locale::En {
+                        let full = format!(
+                            "{}\n{}",
+                            rendered.title,
+                            rendered
+                                .rows
+                                .iter()
+                                .flat_map(|l| l.spans.iter().map(|s| s.content.as_ref()))
+                                .collect::<String>()
+                        );
+                        for token in expected {
+                            assert!(full.contains(token), "{alias} missing {token} in:\n{full}");
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -214,11 +214,15 @@ impl App {
             }
             "source" => {
                 self.source_tab();
-                self.tabs[self.active].review.mode = ViewMode::Source;
+                let review = &mut self.tabs[self.active].review;
+                review.mode = ViewMode::Source;
+                review.reset_sync();
             }
             "split" => {
                 self.source_tab();
-                self.tabs[self.active].review.mode = ViewMode::Split;
+                let review = &mut self.tabs[self.active].review;
+                review.mode = ViewMode::Split;
+                review.reset_sync();
             }
             "new" => self.new_blank(),
             "open" => {

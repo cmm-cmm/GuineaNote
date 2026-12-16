@@ -464,6 +464,10 @@ impl App {
                     self.modal = None;
                     self.command("review-tab");
                 }
+                "review-close" => {
+                    self.modal = None;
+                    self.command("source");
+                }
                 _ => {}
             }
         }

@@ -11,8 +11,9 @@ use ratatui::{
     text::{Line, Span},
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, hash_map::DefaultHasher},
     fs,
+    hash::{Hash, Hasher},
     io::Cursor,
     path::{Path, PathBuf},
 };
@@ -35,6 +36,7 @@ pub(super) struct ImageBudget {
     files: usize,
     bytes: u64,
     cache: HashMap<PathBuf, RenderedImage>,
+    inline_cache: HashMap<(u64, usize), RenderedImage>,
 }
 
 #[derive(Clone)]
@@ -54,15 +56,11 @@ fn is_remote_url(url: &str) -> bool {
         return true;
     }
     let lower = trimmed.to_ascii_lowercase();
-    if lower.starts_with("http://")
+    lower.starts_with("http://")
         || lower.starts_with("https://")
         || lower.starts_with("ftp://")
         || lower.starts_with("data:")
         || lower.starts_with("mailto:")
-    {
-        return true;
-    }
-    false
 }
 
 fn strip_query_fragment(url: &str) -> &str {
@@ -181,11 +179,27 @@ pub(super) fn render_image(
     locale: Locale,
     budget: &mut ImageBudget,
 ) -> RenderedImage {
-    if is_remote_url(dest_url) {
+    let trimmed = dest_url.trim();
+    if trimmed
+        .get(..11)
+        .is_some_and(|p| p.eq_ignore_ascii_case("data:image/"))
+    {
+        let mut hasher = DefaultHasher::new();
+        trimmed.hash(&mut hasher);
+        let key = (hasher.finish(), trimmed.len());
+        if let Some(cached) = budget.inline_cache.get(&key) {
+            return cached.clone();
+        }
+        let rendered = render_data_image(trimmed, max_width, theme, locale, budget);
+        budget.inline_cache.insert(key, rendered.clone());
+        return rendered;
+    }
+
+    if is_remote_url(trimmed) {
         return remote_image(locale);
     }
 
-    let resolved = match resolve_local_path(dest_url, doc_path) {
+    let resolved = match resolve_local_path(trimmed, doc_path) {
         Ok(path) => path,
         Err(Unresolved::Network) => return remote_image(locale),
         Err(Unresolved::Unsaved) => {
@@ -209,6 +223,228 @@ pub(super) fn render_image(
     }
     let rendered = render_local(&resolved, max_width, theme, locale, budget);
     budget.cache.insert(resolved, rendered.clone());
+    rendered
+}
+
+fn decode_base64(input: &str, max_bytes: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity((input.len() / 4).saturating_mul(3).min(max_bytes));
+    let mut buf = [0u8; 4];
+    let mut count = 0usize;
+    let mut pad = 0usize;
+
+    for b in input.bytes() {
+        if b.is_ascii_whitespace() {
+            continue;
+        }
+        if b == b'=' {
+            pad += 1;
+            buf[count] = 0;
+            count += 1;
+        } else {
+            if pad > 0 {
+                return None;
+            }
+            let val = match b {
+                b'A'..=b'Z' => b - b'A',
+                b'a'..=b'z' => b - b'a' + 26,
+                b'0'..=b'9' => b - b'0' + 52,
+                b'+' | b'-' => 62,
+                b'/' | b'_' => 63,
+                _ => return None,
+            };
+            buf[count] = val;
+            count += 1;
+        }
+        if count == 4 {
+            let n = ((buf[0] as u32) << 18)
+                | ((buf[1] as u32) << 12)
+                | ((buf[2] as u32) << 6)
+                | (buf[3] as u32);
+            let emit = match pad {
+                0 => 3,
+                1 => 2,
+                2 => 1,
+                _ => return None,
+            };
+            if out.len() + emit > max_bytes {
+                return None;
+            }
+            out.push(((n >> 16) & 0xff) as u8);
+            if emit >= 2 {
+                out.push(((n >> 8) & 0xff) as u8);
+            }
+            if emit == 3 {
+                out.push((n & 0xff) as u8);
+            }
+            count = 0;
+            pad = 0;
+        }
+    }
+    if count != 0 {
+        // Tolerate unpadded trailing 2 or 3 base64 chars.
+        if count == 1 || pad > 0 {
+            return None;
+        }
+        let n = ((buf[0] as u32) << 18)
+            | ((buf[1] as u32) << 12)
+            | ((buf[2] as u32) << 6)
+            | (buf[3] as u32);
+        let emit = if count == 2 { 1 } else { 2 };
+        if out.len() + emit > max_bytes {
+            return None;
+        }
+        out.push(((n >> 16) & 0xff) as u8);
+        if emit == 2 {
+            out.push(((n >> 8) & 0xff) as u8);
+        }
+    }
+    Some(out)
+}
+
+fn render_data_image(
+    url: &str,
+    max_width: usize,
+    theme: Theme,
+    locale: Locale,
+    budget: &mut ImageBudget,
+) -> RenderedImage {
+    let Some((header, payload)) = url.split_once(',') else {
+        return RenderedImage {
+            badge: label(locale, "IMAGE · INVALID DATA URI", "ẢNH · DATA URI LỖI").into(),
+            rows: vec![],
+            note: Some(
+                label(
+                    locale,
+                    "Embedded data URI is missing a comma separator.",
+                    "Chuỗi ảnh nhúng thiếu dấu phẩy phân tách dữ liệu.",
+                )
+                .into(),
+            ),
+        };
+    };
+    let meta_str = header.get(5..).unwrap_or("").to_ascii_lowercase();
+    let mut parts = meta_str.split(';');
+    let mime = parts.next().unwrap_or("");
+    let is_base64 = parts.any(|p| p.trim() == "base64");
+    let is_svg = mime == "image/svg+xml";
+    let supported_raster = matches!(
+        mime,
+        "image/png" | "image/jpeg" | "image/jpg" | "image/gif" | "image/webp" | "image/bmp"
+    );
+    if !is_svg && !supported_raster {
+        return RenderedImage {
+            badge: label(locale, "IMAGE · UNSUPPORTED", "ẢNH · CHƯA HỖ TRỢ").into(),
+            rows: vec![],
+            note: Some(
+                label(
+                    locale,
+                    "Unsupported inline image MIME type (supports PNG, JPEG, GIF, WebP, BMP, SVG).",
+                    "Loại ảnh nhúng chưa được hỗ trợ (hỗ trợ PNG, JPEG, GIF, WebP, BMP, SVG).",
+                )
+                .into(),
+            ),
+        };
+    }
+
+    let limit = if is_svg {
+        MAX_SVG_BYTES
+    } else {
+        MAX_IMAGE_BYTES
+    };
+    let est_bytes = if is_base64 {
+        (payload.len() as u64 / 4).saturating_mul(3)
+    } else {
+        payload.len() as u64
+    };
+    if est_bytes > limit {
+        return RenderedImage {
+            badge: label(locale, "IMAGE · TOO LARGE", "ẢNH · QUÁ LỚN").into(),
+            rows: vec![],
+            note: Some(
+                label(
+                    locale,
+                    "Embedded image exceeds the offline preview size limit.",
+                    "Ảnh nhúng vượt quá giới hạn dung lượng xem trước.",
+                )
+                .into(),
+            ),
+        };
+    }
+    if budget.files >= MAX_IMAGES_PER_DOCUMENT
+        || budget.bytes.saturating_add(est_bytes) > MAX_IMAGE_BYTES_PER_DOCUMENT
+    {
+        return RenderedImage {
+            badge: label(locale, "IMAGE · LIMIT", "ẢNH · GIỚI HẠN").into(),
+            rows: vec![],
+            note: Some(
+                label(
+                    locale,
+                    "This document already previews 64 images or 64 MiB; later images are not read.",
+                    "Tài liệu đã xem trước 64 ảnh hoặc 64 MiB; các ảnh sau không được đọc.",
+                )
+                .into(),
+            ),
+        };
+    }
+
+    let bytes = if is_base64 {
+        match decode_base64(payload, limit as usize) {
+            Some(b) => b,
+            None => {
+                return RenderedImage {
+                    badge: label(locale, "IMAGE · BAD BASE64", "ẢNH · BASE64 LỖI").into(),
+                    rows: vec![],
+                    note: Some(
+                        label(
+                            locale,
+                            "Embedded base64 image payload could not be decoded.",
+                            "Không thể giải mã dữ liệu ảnh base64 nhúng.",
+                        )
+                        .into(),
+                    ),
+                };
+            }
+        }
+    } else if is_svg {
+        percent_decode(payload).into_bytes()
+    } else {
+        return RenderedImage {
+            badge: label(locale, "IMAGE · UNSUPPORTED", "ẢNH · CHƯA HỖ TRỢ").into(),
+            rows: vec![],
+            note: Some(
+                label(
+                    locale,
+                    "Inline raster images must be base64-encoded.",
+                    "Ảnh raster nhúng cần được mã hóa dạng base64.",
+                )
+                .into(),
+            ),
+        };
+    };
+
+    budget.files += 1;
+    budget.bytes = budget.bytes.saturating_add(bytes.len() as u64);
+
+    let mut rendered = if is_svg {
+        match String::from_utf8(bytes) {
+            Ok(svg) => render_svg_text(&svg, max_width, theme, locale),
+            Err(_) => RenderedImage {
+                badge: "SVG · ERROR".into(),
+                rows: vec![],
+                note: Some(
+                    label(
+                        locale,
+                        "Inline SVG is not valid UTF-8.",
+                        "SVG nhúng không phải UTF-8 hợp lệ.",
+                    )
+                    .into(),
+                ),
+            },
+        }
+    } else {
+        render_raster_bytes(&bytes, max_width, theme, locale)
+    };
+    rendered.badge = format!("{} · {}", rendered.badge, label(locale, "INLINE", "NHÚNG"));
     rendered
 }
 
@@ -501,8 +737,8 @@ fn rgba_to_lines(rgba: &RgbaImage, theme: Theme) -> Vec<Line<'static>> {
 }
 
 /// Basic offline SVG inspection and primitive rasterizer (`<rect>`, `<circle>`,
-/// `<ellipse>`, `<line>`, `<polygon>`). Complex path-only SVGs still display
-/// dimensions and element metadata safely.
+/// `<ellipse>`, `<line>`, `<polygon>`, `<polyline>`). Complex path-only SVGs
+/// still display dimensions and element metadata safely.
 fn render_svg(path: &Path, max_width: usize, theme: Theme, locale: Locale) -> RenderedImage {
     let text = match fs::read_to_string(path) {
         Ok(t) => t,
@@ -521,20 +757,42 @@ fn render_svg(path: &Path, max_width: usize, theme: Theme, locale: Locale) -> Re
             };
         }
     };
+    render_svg_text(&text, max_width, theme, locale)
+}
 
+fn parse_svg_points(raw: &str) -> Vec<(f64, f64)> {
+    let nums: Vec<f64> = raw
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|s| !s.is_empty())
+        .filter_map(|s| s.parse::<f64>().ok())
+        .filter(|v| v.is_finite())
+        .take(512)
+        .collect();
+    nums.as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&[x, y]| (x, y))
+        .collect()
+}
+
+fn render_svg_text(text: &str, max_width: usize, theme: Theme, locale: Locale) -> RenderedImage {
     use quick_xml::events::Event as Xml;
-    let mut reader = quick_xml::Reader::from_str(&text);
+    let mut reader = quick_xml::Reader::from_str(text);
     let mut vb: Option<(f64, f64, f64, f64)> = None;
     let mut svg_w: Option<f64> = None;
     let mut svg_h: Option<f64> = None;
     let mut shapes = Vec::new();
     let mut path_count = 0usize;
     let mut total_elements = 0usize;
+    let mut in_title = false;
+    let mut svg_title = String::new();
 
     loop {
-        match reader.read_event() {
+        let event = reader.read_event();
+        match event {
             Ok(Xml::Eof) => break,
             Ok(Xml::Start(ref e)) | Ok(Xml::Empty(ref e)) => {
+                let is_empty_tag = matches!(event, Ok(Xml::Empty(_)));
                 total_elements += 1;
                 if total_elements > 4096 {
                     break;
@@ -549,6 +807,7 @@ fn render_svg(path: &Path, max_width: usize, theme: Theme, locale: Locale) -> Re
                     }
                 }
                 match local {
+                    "title" if !is_empty_tag => in_title = true,
                     "svg" => {
                         if let Some(v) = attrs.get("viewBox") {
                             let nums: Vec<f64> = v
@@ -616,9 +875,40 @@ fn render_svg(path: &Path, max_width: usize, theme: Theme, locale: Locale) -> Re
                             shapes.push(SvgShape::Line(x1, y1, x2, y2, color));
                         }
                     }
+                    "polygon" => {
+                        if let Some(pts_raw) = attrs.get("points") {
+                            let pts = parse_svg_points(pts_raw);
+                            if pts.len() >= 3 {
+                                let color = svg_color(&attrs, theme);
+                                shapes.push(SvgShape::Polygon(pts, color));
+                            }
+                        }
+                    }
+                    "polyline" => {
+                        if let Some(pts_raw) = attrs.get("points") {
+                            let pts = parse_svg_points(pts_raw);
+                            if pts.len() >= 2 {
+                                let color = svg_stroke_or_fill(&attrs, theme);
+                                for seg in pts.windows(2) {
+                                    shapes.push(SvgShape::Line(
+                                        seg[0].0, seg[0].1, seg[1].0, seg[1].1, color,
+                                    ));
+                                }
+                            }
+                        }
+                    }
                     "path" => path_count += 1,
                     _ => {}
                 }
+            }
+            Ok(Xml::Text(ref e)) if in_title && svg_title.is_empty() => {
+                let t = e.as_ref().trim();
+                if !t.is_empty() {
+                    svg_title = clipped(&safe(t), 80);
+                }
+            }
+            Ok(Xml::End(_)) => {
+                in_title = false;
             }
             Err(_) => {
                 return RenderedImage {
@@ -647,11 +937,14 @@ fn render_svg(path: &Path, max_width: usize, theme: Theme, locale: Locale) -> Re
     );
 
     if shapes.is_empty() || max_width < 6 || vw <= 0.0 || vh <= 0.0 {
-        let note = if locale == Locale::Vi {
+        let mut note = if locale == Locale::Vi {
             format!("Vector SVG ({total_elements} phần tử, {path_count} path).")
         } else {
             format!("Vector SVG ({total_elements} elements, {path_count} paths).")
         };
+        if !svg_title.is_empty() {
+            note = format!("{svg_title} · {note}");
+        }
         return RenderedImage {
             badge,
             rows: vec![],
@@ -715,17 +1008,50 @@ fn render_svg(path: &Path, max_width: usize, theme: Theme, locale: Locale) -> Re
                     }
                 }
             }
+            SvgShape::Polygon(pts, color) => {
+                // Even-odd scanline rasterization over the bounded canvas.
+                let n = pts.len();
+                for py in 0..th {
+                    let wy = vy + (py as f64 + 0.5) / sy;
+                    let mut xs = Vec::new();
+                    for i in 0..n {
+                        let (x1, y1) = pts[i];
+                        let (x2, y2) = pts[(i + 1) % n];
+                        if (y1 <= wy && y2 > wy) || (y2 <= wy && y1 > wy) {
+                            let x = x1 + (wy - y1) * (x2 - x1) / (y2 - y1);
+                            xs.push(x);
+                        }
+                    }
+                    xs.sort_by(|a, b| a.total_cmp(b));
+                    for &[x_lo, x_hi] in xs.as_chunks::<2>().0 {
+                        let x0 = ((x_lo - vx) * sx).floor().clamp(0.0, tw as f64) as u32;
+                        let x1 = ((x_hi - vx) * sx).ceil().clamp(0.0, tw as f64) as u32;
+                        for px in x0..x1 {
+                            canvas.put_pixel(px, py, image::Rgba(color));
+                        }
+                    }
+                }
+            }
         }
     }
 
-    let note = if path_count > 0 {
-        Some(if locale == Locale::Vi {
+    let note = match (svg_title.is_empty(), path_count > 0) {
+        (false, true) => Some(if locale == Locale::Vi {
+            format!(
+                "{svg_title} · Xem trước hình cơ bản ({path_count} path phức tạp giữ trong nguồn)."
+            )
+        } else {
+            format!(
+                "{svg_title} · Basic shape preview ({path_count} complex paths remain in source)."
+            )
+        }),
+        (false, false) => Some(svg_title),
+        (true, true) => Some(if locale == Locale::Vi {
             format!("Xem trước hình cơ bản ({path_count} path phức tạp giữ trong nguồn).")
         } else {
             format!("Basic shape preview ({path_count} complex paths remain in source).")
-        })
-    } else {
-        None
+        }),
+        (true, false) => None,
     };
 
     RenderedImage {
@@ -739,6 +1065,7 @@ enum SvgShape {
     Rect(f64, f64, f64, f64, [u8; 4]),
     Ellipse(f64, f64, f64, f64, [u8; 4]),
     Line(f64, f64, f64, f64, [u8; 4]),
+    Polygon(Vec<(f64, f64)>, [u8; 4]),
 }
 
 fn parse_svg_num(s: &str) -> Option<f64> {
@@ -796,15 +1123,37 @@ fn parse_color(raw: &str) -> Option<[u8; 4]> {
             return Some([r, g, b, 255]);
         }
     }
+    if let Some(inner) = s
+        .strip_prefix("rgb(")
+        .or_else(|| s.strip_prefix("RGB("))
+        .and_then(|t| t.strip_suffix(')'))
+    {
+        let parts: Vec<u8> = inner
+            .split(',')
+            .filter_map(|p| p.trim().parse::<u8>().ok())
+            .collect();
+        if parts.len() == 3 {
+            return Some([parts[0], parts[1], parts[2], 255]);
+        }
+    }
     match s.to_ascii_lowercase().as_str() {
         "white" => Some([255, 255, 255, 255]),
         "black" => Some([0, 0, 0, 255]),
-        "red" => Some([220, 60, 60, 255]),
+        "red" | "crimson" => Some([220, 60, 60, 255]),
         "green" => Some([60, 190, 90, 255]),
+        "lightgreen" | "lime" => Some([120, 225, 130, 255]),
         "blue" => Some([70, 140, 230, 255]),
-        "yellow" => Some([235, 210, 70, 255]),
-        "orange" => Some([235, 145, 55, 255]),
+        "skyblue" | "cyan" => Some([90, 200, 235, 255]),
+        "teal" => Some([55, 165, 165, 255]),
+        "navy" | "indigo" => Some([60, 85, 175, 255]),
+        "yellow" | "gold" => Some([235, 210, 70, 255]),
+        "orange" | "coral" => Some([235, 145, 55, 255]),
+        "purple" | "magenta" => Some([175, 95, 220, 255]),
+        "pink" => Some([235, 135, 185, 255]),
+        "brown" => Some([155, 100, 65, 255]),
         "gray" | "grey" => Some([140, 145, 155, 255]),
+        "darkgray" | "darkgrey" => Some([90, 95, 105, 255]),
+        "lightgray" | "lightgrey" | "silver" => Some([195, 200, 210, 255]),
         _ => None,
     }
 }
@@ -906,5 +1255,97 @@ mod tests {
         );
         assert_eq!(over.badge, "IMAGE · LIMIT");
         assert_eq!(budget.files, MAX_IMAGES_PER_DOCUMENT);
+    }
+
+    fn test_base64_encode(bytes: &[u8]) -> String {
+        const TABLE: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        for chunk in bytes.chunks(3) {
+            let b0 = chunk[0] as u32;
+            let b1 = *chunk.get(1).unwrap_or(&0) as u32;
+            let b2 = *chunk.get(2).unwrap_or(&0) as u32;
+            let n = (b0 << 16) | (b1 << 8) | b2;
+            out.push(TABLE[((n >> 18) & 63) as usize] as char);
+            out.push(TABLE[((n >> 12) & 63) as usize] as char);
+            out.push(if chunk.len() > 1 {
+                TABLE[((n >> 6) & 63) as usize] as char
+            } else {
+                '='
+            });
+            out.push(if chunk.len() > 2 {
+                TABLE[(n & 63) as usize] as char
+            } else {
+                '='
+            });
+        }
+        out
+    }
+
+    #[test]
+    fn inline_data_image_png_and_svg_render_offline_and_respect_budget() {
+        let mut img = RgbaImage::new(8, 4);
+        for (x, y, px) in img.enumerate_pixels_mut() {
+            *px = image::Rgba([(x * 30) as u8, (y * 60) as u8, 200, 255]);
+        }
+        let mut png_bytes = Vec::new();
+        img.write_to(&mut Cursor::new(&mut png_bytes), ImageFormat::Png)
+            .unwrap();
+        let data_png = format!("data:image/png;base64,{}", test_base64_encode(&png_bytes));
+
+        let mut budget = ImageBudget::default();
+        let theme = Theme::new(false);
+        let first = render_image(&data_png, None, 40, theme, Locale::En, &mut budget);
+        assert!(
+            first.badge.contains("8×4 · PNG · INLINE"),
+            "{}",
+            first.badge
+        );
+        assert!(!first.rows.is_empty());
+        assert_eq!(budget.files, 1);
+
+        // Repeat uses cache and does not increment budget.
+        let second = render_image(&data_png, None, 40, theme, Locale::En, &mut budget);
+        assert_eq!(second.badge, first.badge);
+        assert_eq!(budget.files, 1);
+
+        // Inline SVG with <title>, <polygon>, <polyline>, and rgb(...)
+        let svg = r#"<svg viewBox="0 0 20 10"><title>Badge</title><polygon points="2,8 10,1 18,8" fill="rgb(40,180,90)"/><polyline points="1,9 10,5 19,9" stroke="gold"/></svg>"#;
+        let data_svg = format!(
+            "data:image/svg+xml;base64,{}",
+            test_base64_encode(svg.as_bytes())
+        );
+        let rendered_svg = render_image(&data_svg, None, 40, theme, Locale::En, &mut budget);
+        assert!(
+            rendered_svg.badge.contains("20×10 · SVG · INLINE"),
+            "{}",
+            rendered_svg.badge
+        );
+        assert_eq!(rendered_svg.note.as_deref(), Some("Badge"));
+        assert!(!rendered_svg.rows.is_empty());
+        assert_eq!(budget.files, 2);
+
+        // Non-image data URI stays blocked as remote.
+        let non_image = render_image(
+            "data:text/plain;base64,SGVsbG8=",
+            None,
+            40,
+            theme,
+            Locale::En,
+            &mut budget,
+        );
+        assert_eq!(non_image.badge, "IMAGE · REMOTE");
+        assert_eq!(budget.files, 2);
+
+        // Corrupted base64 fails safely.
+        let bad = render_image(
+            "data:image/png;base64,%%%not-base64%%%",
+            None,
+            40,
+            theme,
+            Locale::En,
+            &mut budget,
+        );
+        assert_eq!(bad.badge, "IMAGE · BAD BASE64");
     }
 }

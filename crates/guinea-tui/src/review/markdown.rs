@@ -69,14 +69,14 @@ impl Metadata {
     }
 }
 fn collect<'a>(
-    events: &mut impl Iterator<Item = Event<'a>>,
+    events: &mut impl Iterator<Item = (Event<'a>, std::ops::Range<usize>)>,
     end: TagEnd,
     meta: &mut Metadata,
 ) -> Vec<Event<'a>> {
     let mut collected = Vec::new();
     let mut bytes = 0;
     let mut depth = 0;
-    for event in events.by_ref() {
+    for (event, _) in events.by_ref() {
         meta.observe(&event);
         if matches!(&event, Event::Start(tag) if tag.to_end()==end) {
             depth += 1;
@@ -226,10 +226,24 @@ fn image_card(
         writer.locale,
         &mut writer.images,
     );
+    let display_url = if dest_url
+        .trim()
+        .get(..5)
+        .is_some_and(|p| p.eq_ignore_ascii_case("data:"))
+    {
+        let header = dest_url.trim().split_once(',').map_or("data:", |(h, _)| h);
+        format!(
+            "{header},… ({} {})",
+            crate::file_info::bytes(dest_url.len()),
+            label(writer.locale, "inline", "nhúng")
+        )
+    } else {
+        clipped(dest_url, 512)
+    };
     if writer.width < 10 {
         writer.push(&rendered.badge, bold(theme.secondary));
         writer.newline();
-        writer.push(&clipped(dest_url, 512), fg(theme.muted));
+        writer.push(&display_url, fg(theme.muted));
         writer.newline();
         writer.blank();
         return;
@@ -252,7 +266,7 @@ fn image_card(
         }
     }
     for line in wrapped(
-        Line::styled(clipped(dest_url, 512), fg(theme.muted)),
+        Line::styled(display_url, fg(theme.muted)),
         inner,
         writer.locale,
     ) {
@@ -545,16 +559,42 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_FOOTNOTES
         | Options::ENABLE_GFM;
-    let mut events = Parser::new_ext(text, options).peekable();
+    let mut line_starts = vec![0usize];
+    for (idx, &b) in text.as_bytes().iter().enumerate() {
+        if b == b'\n' {
+            line_starts.push(idx + 1);
+        }
+    }
+    let line_of = |byte: usize| -> usize {
+        line_starts
+            .partition_point(|&start| start <= byte)
+            .saturating_sub(1)
+    };
+    let mut events = Parser::new_ext(text, options).into_offset_iter().peekable();
     let mut meta = Metadata::default();
     meta.stats.words = guinea_core::coordinates::word_count(text);
     let mut style = fg(theme.text);
     let mut stack = Vec::new();
     let mut lists: Vec<Option<u64>> = Vec::new();
     let mut link_ids = Vec::new();
-    while let Some(event) = events.next() {
+    while let Some((event, range)) = events.next() {
         if writer.full() {
             break;
+        }
+        if matches!(
+            &event,
+            Event::Start(
+                Tag::Heading { .. }
+                    | Tag::Paragraph
+                    | Tag::CodeBlock(_)
+                    | Tag::Table(_)
+                    | Tag::BlockQuote(_)
+                    | Tag::List(_)
+                    | Tag::Item
+                    | Tag::Image { .. }
+            ) | Event::Rule
+        ) {
+            writer.mark_source(line_of(range.start));
         }
         meta.observe(&event);
         match event {

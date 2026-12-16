@@ -112,22 +112,30 @@ impl App {
                     });
                 }
             }
-            Modal::ReviewOptions { mut selected } => match key.code {
-                KeyCode::Esc | KeyCode::F(8) => self.message = "Cancelled".into(),
-                KeyCode::Up
-                | KeyCode::Down
-                | KeyCode::Left
-                | KeyCode::Right
-                | KeyCode::Tab
-                | KeyCode::BackTab => {
-                    selected = 1 - selected;
-                    self.modal = Some(Modal::ReviewOptions { selected });
+            Modal::ReviewOptions { mut selected } => {
+                let can_close = self.tabs[self.active].review.mode != ViewMode::Source;
+                let count = if can_close { 3 } else { 2 };
+                match key.code {
+                    KeyCode::Esc | KeyCode::F(8) => self.message = "Cancelled".into(),
+                    KeyCode::Down | KeyCode::Right | KeyCode::Tab => {
+                        selected = (selected + 1) % count;
+                        self.modal = Some(Modal::ReviewOptions { selected });
+                    }
+                    KeyCode::Up | KeyCode::Left | KeyCode::BackTab => {
+                        selected = (selected + count - 1) % count;
+                        self.modal = Some(Modal::ReviewOptions { selected });
+                    }
+                    KeyCode::Char('1') => self.command("split"),
+                    KeyCode::Char('2') => self.command("review-tab"),
+                    KeyCode::Char('3' | '0') if can_close => self.command("source"),
+                    KeyCode::Enter => self.command(match selected {
+                        0 => "split",
+                        1 => "review-tab",
+                        _ => "source",
+                    }),
+                    _ => self.modal = Some(Modal::ReviewOptions { selected }),
                 }
-                KeyCode::Char('1') => self.command("split"),
-                KeyCode::Char('2') => self.command("review-tab"),
-                KeyCode::Enter => self.command(if selected == 0 { "split" } else { "review-tab" }),
-                _ => self.modal = Some(Modal::ReviewOptions { selected }),
-            },
+            }
             Modal::FilePicker(mut picker) => {
                 let action = picker.key(key);
                 self.picker_action(action, picker);

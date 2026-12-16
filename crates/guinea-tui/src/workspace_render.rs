@@ -64,22 +64,23 @@ pub(crate) fn input_tail(text: &str, width: usize) -> String {
     format!("…{}", &safe[start..])
 }
 
-/// Keyboard hints as keycaps: the key bold in `key`, its label in `label`,
-/// with the exact text of `commands::hints` (tests and probes read it).
-fn hint_line(
-    items: &[(&str, &str)],
-    locale: Locale,
-    key: ratatui::style::Color,
-    label: ratatui::style::Color,
-) -> Line<'static> {
+/// Keyboard hints as keycaps (inspired by kapybara-git): each key sits in a
+/// raised accent badge followed by its muted label.
+fn hint_line(items: &[(&str, &str)], locale: Locale, theme: Theme) -> Line<'static> {
     let mut spans = Vec::new();
     for (index, (k, l)) in crate::commands::hint_parts(items, locale)
         .into_iter()
         .enumerate()
     {
-        spans.push(Span::raw(if index == 0 { " " } else { "   " }));
-        spans.push(Span::styled(k, bold(key)));
-        spans.push(Span::styled(format!(" {l}"), text_style(label)));
+        spans.push(Span::raw(if index == 0 { " " } else { "  " }));
+        spans.push(Span::styled(
+            format!(" {k} "),
+            Style::default()
+                .bg(theme.raised)
+                .fg(theme.accent)
+                .add_modifier(Modifier::BOLD),
+        ));
+        spans.push(Span::styled(format!(" {l}"), text_style(theme.muted)));
     }
     Line::from(spans)
 }
@@ -101,150 +102,19 @@ pub(crate) fn panel(title: &str, theme: Theme, focused: bool) -> Block<'static> 
     ))
 }
 
-fn header(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
-    let locale = app.config.language;
-    let actions_y = area.y + u16::from(area.height > 1);
-    if area.height > 1 {
-        let brand = Line::from(vec![
-            Span::styled(" G/ ", bold(theme.accent)),
-            Span::styled("GUINEA ", bold(theme.text)),
-            Span::styled("NOTE", bold(theme.accent)),
-            Span::styled(
-                locale.tr("    A little more focused.").into_owned(),
-                text_style(theme.muted),
-            ),
-        ]);
-        frame.render_widget(
-            Paragraph::new(brand),
-            Rect::new(area.x, area.y, area.width, 1),
-        );
-        if area.width > 85 {
-            frame.render_widget(
-                Paragraph::new(format!(
-                    "{}  /  v{} ",
-                    locale.tr("WORKSPACE"),
-                    env!("CARGO_PKG_VERSION")
-                ))
-                .style(text_style(theme.faint))
-                .alignment(Alignment::Right),
-                Rect::new(area.x + area.width - 27, area.y, 27, 1),
-            );
-        }
+/// Renders the tab management cluster (`Tabs n/m` + action buttons) right-aligned
+/// inside `row` without exceeding `max_width` cells. Returns the width consumed.
+fn draw_tab_controls(
+    frame: &mut Frame<'_>,
+    app: &mut App,
+    row: Rect,
+    max_width: usize,
+    bg: ratatui::style::Color,
+    theme: Theme,
+) -> u16 {
+    if row.is_empty() || max_width == 0 {
+        return 0;
     }
-    // Labelled buttons whenever they fit next to the help hints; keys come
-    // from the keymap and are drawn as the accent part of each button.
-    // Variants from widest to narrowest; at 80 columns "Find" keeps the
-    // Settings and Info labels, which are bare keys only below that.
-    const ACTIONS: [(&str, [&str; 4]); 5] = [
-        ("open", ["Open file", "Open", "Open", "Open"]),
-        (
-            "find",
-            ["Find/Replace", "Find/Replace", "Find", "Find/Replace"],
-        ),
-        ("preview", ["Review", "View", "View", "View"]),
-        ("settings", ["Settings", "Settings", "Settings", ""]),
-        ("file-info", ["Info", "Info", "Info", ""]),
-    ];
-    let help = hint_line(
-        &[("help", "Help"), ("commands", "Commands")],
-        locale,
-        theme.secondary,
-        theme.muted,
-    );
-    // One cell of margin on the right, matching the left edge.
-    let help_width = help.width() as u16 + 2;
-    let button = |label: &str, command: &str| {
-        let key = crate::commands::short_key(command);
-        if label.is_empty() {
-            (String::new(), key)
-        } else {
-            (format!("{} ", locale.tr(label)), key)
-        }
-    };
-    let total = |variant: usize| {
-        ACTIONS
-            .iter()
-            .map(|action| {
-                let (text, key) = button(action.1[variant], action.0);
-                Line::from(format!(" {text}{key} ").as_str()).width() as u16 + 1
-            })
-            .sum::<u16>()
-            + 1
-    };
-    // `total` ends with the gap after the last button; the right-aligned
-    // hints start with a blank cell, so that gap may overlap it.
-    let variant = (0..4)
-        .find(|&v| total(v) + help_width <= area.width + 1)
-        .unwrap_or(3);
-    let mut x = area.x + 1;
-    for action in ACTIONS {
-        let command = action.0;
-        let (text, key) = button(action.1[variant], command);
-        let line = Line::from(vec![
-            Span::raw(" "),
-            Span::styled(text, text_style(theme.text)),
-            Span::styled(key, bold(theme.accent)),
-            Span::raw(" "),
-        ]);
-        let width = line.width() as u16;
-        if x + width > area.right() {
-            break;
-        }
-        let rect = Rect::new(x, actions_y, width, 1);
-        frame.render_widget(
-            Paragraph::new(line).style(Style::default().bg(theme.raised)),
-            rect,
-        );
-        app.hits.actions.push((rect, command));
-        x += width + 1;
-    }
-    if area.right().saturating_sub(x) + 1 >= help_width {
-        frame.render_widget(
-            Paragraph::new(help).alignment(Alignment::Right),
-            Rect::new(area.right() - help_width, actions_y, help_width - 1, 1),
-        );
-    }
-}
-
-fn tab_label(tab: &crate::app::Tab, welcome: bool, locale: Locale) -> String {
-    let name = if welcome {
-        locale.tr("Welcome").into_owned()
-    } else {
-        let title = tab.title(locale);
-        if tab.review_source.is_some() {
-            format!(
-                "Review · {}",
-                title.strip_suffix(" [Review]").unwrap_or(&title)
-            )
-        } else {
-            title
-        }
-    };
-    format!(
-        " {}{} {} ",
-        if tab.ai_action.is_some() {
-            "AI · "
-        } else {
-            ""
-        },
-        clipped(&name, 25),
-        if tab.document.is_dirty() { "●" } else { " " },
-    )
-}
-
-/// One tab bar row: the tabs on the left (each with its own close `x`), the
-/// position count and tab controls on the right. The control labels shrink
-/// before the tabs lose their minimum space; hidden tabs stay reachable with
-/// F12/Ctrl+P, F6/F7 and the mouse wheel over the tabs.
-fn tabs(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
-    if area.is_empty() {
-        return;
-    }
-    let row = Rect::new(area.x, area.y, area.width, 1);
-    frame.render_widget(
-        Block::default().style(Style::default().bg(theme.panel)),
-        row,
-    );
     let locale = app.config.language;
     let key = crate::commands::short_key;
     let count = format!("{}/{}", app.active + 1, app.tabs.len());
@@ -282,57 +152,37 @@ fn tabs(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
                 .map(|(label, _)| Line::from(label.as_str()).width() + 1)
                 .sum::<usize>()
     };
-    let welcome = app.welcome();
-    // " 3 main.rs ●" (" 3 AI · main.rs" while AI works), then the close button.
-    let label = |index: usize| {
-        let label = tab_label(&app.tabs[index], welcome, locale);
-        let label = label.trim_end();
-        let (ai, name) = label
-            .trim_start()
-            .strip_prefix("AI · ")
-            .map_or(("", label.trim_start()), |name| ("AI · ", name));
-        format!(" {} {ai}{name}", index + 1)
-    };
-    // Each tab is its label, a 3-cell close button and a 1-cell divider. One
-    // cell on each side is reserved for the ‹ / › markers that show tabs
-    // scrolled out of the strip.
-    let span = |index: usize| Line::from(label(index)).width() + 4;
-    // Like Notepad++, tabs come first: use the longest control labels that
-    // still show every tab; when none does, keep half the row (up to 56 cells).
-    let all_tabs = (0..app.tabs.len()).map(span).sum::<usize>() + 3;
-    let room = (area.width as usize).saturating_sub((area.width as usize / 2).min(56));
-    // The "Tabs n/m" label stays unless even the shortest buttons need its room.
     let variants = [
         (&labelled, wide),
         (&labelled, medium),
         (&labelled, narrow.clone()),
         (&bare, narrow),
     ];
-    let choice = variants[..3]
+    let choice = variants
         .iter()
-        .position(|(count, controls)| width_of(count, controls) + all_tabs <= area.width as usize)
-        .or_else(|| {
-            variants
-                .iter()
-                .position(|(count, controls)| width_of(count, controls) <= room)
-        })
+        .position(|(count, controls)| width_of(count, controls) <= max_width)
         .unwrap_or(3);
     let (count, controls) = variants.into_iter().nth(choice).expect("four variants");
-    let cluster = (width_of(count, &controls) as u16).min(area.width);
-    let mut x = area.right() - cluster;
+    let cluster = (width_of(count, &controls) as u16).min(row.width);
+    let mut x = row.right() - cluster;
     let count_width = Line::from(count.as_str()).width() as u16;
     frame.render_widget(
-        Paragraph::new(count.clone()).style(bold(theme.accent)),
-        Rect::new(x, area.y, count_width.min(area.right() - x), 1),
+        Paragraph::new(count.clone()).style(
+            Style::default()
+                .bg(bg)
+                .fg(theme.accent)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Rect::new(x, row.y, count_width.min(row.right() - x), 1),
     );
     x += count_width;
     for (label, action) in controls {
         let width = Line::from(label.as_str()).width() as u16;
-        if x + 1 + width > area.right() {
+        if x + 1 + width > row.right() {
             break;
         }
         x += 1;
-        let rect = Rect::new(x, area.y, width, 1);
+        let rect = Rect::new(x, row.y, width, 1);
         let locked = app.tabs[app.active].ai_action.is_some() && matches!(action, "save" | "close");
         let base =
             Style::default()
@@ -362,7 +212,249 @@ fn tabs(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         app.hits.actions.push((rect, action));
         x += width;
     }
-    let strip_width = area.width.saturating_sub(cluster + 1);
+    cluster
+}
+
+/// Two-row top header inspired by `kapybara-git`: Row 0 pairs brand + version
+/// on the left with the tab management controls on the right (freeing the
+/// entire tab strip below for open tabs); Row 1 holds the action menu.
+/// Collapses cleanly to Row 1 only on compact terminals (`area.height == 1`).
+fn header(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
+    let locale = app.config.language;
+    let actions_y = area.y + u16::from(area.height > 1);
+    if area.height > 1 {
+        let controls_row = Rect::new(area.x, area.y, area.width.saturating_sub(1), 1);
+        let brand_reserve = if area.width >= 76 { 18 } else { 6 };
+        let controls_max = (controls_row.width as usize).saturating_sub(brand_reserve);
+        let controls_w =
+            draw_tab_controls(frame, app, controls_row, controls_max, theme.canvas, theme);
+        let left_budget = area.width.saturating_sub(controls_w + 2) as usize;
+        let version = format!(" v{}", env!("CARGO_PKG_VERSION"));
+        let mut left_spans = vec![Span::styled(" G/ ", bold(theme.accent))];
+        if left_budget >= 16 {
+            left_spans.push(Span::styled("Guinea ", bold(theme.text)));
+            left_spans.push(Span::styled("Note", bold(theme.accent)));
+            if left_budget >= 16 + version.len() {
+                left_spans.push(Span::styled(version, text_style(theme.faint)));
+            }
+            let used: usize = left_spans
+                .iter()
+                .map(|s| Line::from(s.content.as_ref()).width())
+                .sum();
+            let rem = left_budget.saturating_sub(used);
+            if app.welcome() {
+                let tag = format!("  ·  {}", locale.tr("A little more focused."));
+                if rem >= Line::from(tag.as_str()).width() {
+                    left_spans.push(Span::styled(tag, text_style(theme.muted)));
+                }
+            } else if rem >= 12 {
+                let title = app.tabs[app.active].title(locale);
+                left_spans.push(Span::styled("  /  ", text_style(theme.line)));
+                left_spans.push(Span::styled(
+                    clipped(&title, rem.saturating_sub(5)),
+                    text_style(theme.muted),
+                ));
+            }
+        }
+        frame.render_widget(
+            Paragraph::new(Line::from(left_spans)),
+            Rect::new(area.x, area.y, left_budget as u16, 1),
+        );
+    }
+    header_actions(
+        frame,
+        app,
+        Rect::new(area.x, actions_y, area.width, 1),
+        theme,
+    );
+}
+
+fn header_actions(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
+    let locale = app.config.language;
+    let actions_y = area.y;
+    // Labelled buttons whenever they fit next to the help hints; keys come
+    // from the keymap and are drawn as the accent part of each button.
+    // All menu icons are 1-cell Consolas-safe symbols (EAW = Neutral).
+    // Variants from widest to narrowest; at 80 columns "Find" keeps the
+    // Settings and Info labels, which are bare keys only below that.
+    const ACTIONS: [(&str, &str, [&str; 4]); 5] = [
+        ("open", "⌂", ["Open file", "Open", "Open", "Open"]),
+        (
+            "find",
+            "◊",
+            ["Find/Replace", "Find/Replace", "Find", "Find/Replace"],
+        ),
+        ("preview", "►", ["Review", "View", "View", "View"]),
+        ("settings", "☼", ["Settings", "Settings", "Settings", ""]),
+        ("file-info", "♦", ["Info", "Info", "Info", ""]),
+    ];
+    let build_help = |with_icons: bool| {
+        let mut spans = Vec::new();
+        for (index, (k, l)) in
+            crate::commands::hint_parts(&[("help", "Help"), ("commands", "Commands")], locale)
+                .into_iter()
+                .enumerate()
+        {
+            let icon = if index == 0 { "?" } else { "»" };
+            spans.push(Span::raw(if index == 0 { " " } else { "   " }));
+            if with_icons {
+                spans.push(Span::styled(format!("{icon} "), text_style(theme.accent)));
+            }
+            spans.push(Span::styled(k, bold(theme.secondary)));
+            spans.push(Span::styled(format!(" {l}"), text_style(theme.muted)));
+        }
+        Line::from(spans)
+    };
+    let button = |icon: &str, label: &str, command: &str, with_icon: bool| {
+        let key = crate::commands::short_key(command);
+        let prefix = if with_icon {
+            format!("{icon} ")
+        } else {
+            String::new()
+        };
+        if label.is_empty() {
+            (prefix, String::new(), key)
+        } else {
+            (prefix, format!("{} ", locale.tr(label)), key)
+        }
+    };
+    let total = |variant: usize, btn_icons: bool| {
+        let sum: u16 = ACTIONS
+            .iter()
+            .map(|(cmd, icon, labels)| {
+                let (prefix, text, key) = button(icon, labels[variant], cmd, btn_icons);
+                Line::from(format!(" {prefix}{text}{key} ").as_str()).width() as u16 + 1
+            })
+            .sum();
+        // Drop the trailing gap after the last button (help starts with a space).
+        sum.saturating_sub(1) + 1
+    };
+    // Prefer full icons, then button-only icons (keeps "Find/Replace ^F" at 100 cols),
+    // then compact iconless cascade for 80-column terminals in both EN and VI.
+    const LAYOUTS: [(usize, bool, bool); 7] = [
+        (0, true, true),
+        (0, true, false),
+        (1, true, true),
+        (1, true, false),
+        (1, false, false),
+        (2, false, false),
+        (3, false, false),
+    ];
+    let (variant, btn_icons, help_icons) = LAYOUTS
+        .into_iter()
+        .find(|&(v, bi, hi)| {
+            let hw = build_help(hi).width() as u16 + 2;
+            total(v, bi) + hw <= area.width + 1
+        })
+        .unwrap_or((3, false, false));
+    let help = build_help(help_icons);
+    let help_width = help.width() as u16 + 1;
+    let mut x = area.x + 1;
+    for (command, icon, labels) in ACTIONS {
+        let (prefix, text, key) = button(icon, labels[variant], command, btn_icons);
+        let mut spans = vec![Span::raw(" ")];
+        if !prefix.is_empty() {
+            spans.push(Span::styled(prefix, text_style(theme.accent)));
+        }
+        spans.push(Span::styled(text, text_style(theme.text)));
+        spans.push(Span::styled(key, bold(theme.accent)));
+        spans.push(Span::raw(" "));
+        let line = Line::from(spans);
+        let width = line.width() as u16;
+        if x + width > area.right() {
+            break;
+        }
+        let rect = Rect::new(x, actions_y, width, 1);
+        frame.render_widget(
+            Paragraph::new(line).style(Style::default().bg(theme.raised)),
+            rect,
+        );
+        app.hits.actions.push((rect, command));
+        x += width + 1;
+    }
+    let used_end = x.saturating_sub(1);
+    if area.right().saturating_sub(used_end) >= help_width && help_width > 1 {
+        frame.render_widget(
+            Paragraph::new(help).alignment(Alignment::Right),
+            Rect::new(area.right() - help_width, actions_y, help_width - 1, 1),
+        );
+    }
+}
+
+fn tab_label(tab: &crate::app::Tab, welcome: bool, locale: Locale) -> String {
+    let name = if welcome {
+        locale.tr("Welcome").into_owned()
+    } else {
+        let title = tab.title(locale);
+        if tab.review_source.is_some() {
+            format!(
+                "Review · {}",
+                title.strip_suffix(" [Review]").unwrap_or(&title)
+            )
+        } else {
+            title
+        }
+    };
+    format!(
+        " {}{} {} ",
+        if tab.ai_action.is_some() {
+            "AI · "
+        } else {
+            ""
+        },
+        clipped(&name, 25),
+        if tab.document.is_dirty() { "●" } else { " " },
+    )
+}
+
+/// One dedicated tab strip row: uses the full row width for open tabs when the
+/// tab management controls live in the top header (`show_controls == false`),
+/// or shares the row with compact controls on short/compact viewports.
+fn tabs(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme, show_controls: bool) {
+    if area.is_empty() {
+        return;
+    }
+    let row = Rect::new(area.x, area.y, area.width, 1);
+    frame.render_widget(
+        Block::default().style(Style::default().bg(theme.panel)),
+        row,
+    );
+    let locale = app.config.language;
+    let welcome = app.welcome();
+    // " 3 main.rs ●" (" 3 AI · main.rs" while AI works), then the close button.
+    let label_for = |tab: &crate::app::Tab, index: usize| {
+        let label = tab_label(tab, welcome, locale);
+        let label = label.trim_end();
+        let (ai, name) = label
+            .trim_start()
+            .strip_prefix("AI · ")
+            .map_or(("", label.trim_start()), |name| ("AI · ", name));
+        format!(" {} {ai}{name}", index + 1)
+    };
+    let cluster = if show_controls {
+        let all_tabs = app
+            .tabs
+            .iter()
+            .enumerate()
+            .map(|(index, tab)| Line::from(label_for(tab, index)).width() + 4)
+            .sum::<usize>()
+            + 3;
+        let room = (area.width as usize).saturating_sub((area.width as usize / 2).min(56));
+        let max_w = (area.width as usize).saturating_sub(all_tabs).max(room);
+        draw_tab_controls(frame, app, row, max_w, theme.panel, theme)
+    } else {
+        0
+    };
+    // Each tab is its label, a 3-cell close button and a 1-cell divider. One
+    // cell on each side is reserved for the ‹ / › markers that show tabs
+    // scrolled out of the strip.
+    let label = |index: usize| label_for(&app.tabs[index], index);
+    let span = |index: usize| Line::from(label(index)).width() + 4;
+    let strip_width = if cluster > 0 {
+        area.width.saturating_sub(cluster + 1)
+    } else {
+        area.width
+    };
     app.hits.tab_strip = Rect::new(area.x, area.y, strip_width, 1);
     if strip_width < 8 {
         return;
@@ -732,10 +824,10 @@ fn welcome(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         .style(text_style(theme.muted)),
         Rect::new(x, top + logo_height + 1, width, 1),
     );
-    for (index, (label, action)) in [
-        ("Open a file", "open"),
-        ("Type a file path", "open-path"),
-        ("Start a new document", "new"),
+    for (index, (icon, label, action)) in [
+        ("⌂", "Open a file", "open"),
+        ("▸", "Type a file path", "open-path"),
+        ("+", "Start a new document", "new"),
     ]
     .into_iter()
     .enumerate()
@@ -753,10 +845,8 @@ fn welcome(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
             break;
         }
         let line = Line::from(vec![
-            Span::styled(
-                format!("  {:<25}", locale.tr(label)),
-                text_style(theme.text),
-            ),
+            Span::styled(format!("  {icon} "), text_style(theme.accent)),
+            Span::styled(format!("{:<23}", locale.tr(label)), text_style(theme.text)),
             Span::styled(format!("{shortcut:>9}  ›"), text_style(theme.accent)),
         ]);
         frame.render_widget(
@@ -778,9 +868,16 @@ fn welcome(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     }
 }
 
-fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
+fn editor(
+    frame: &mut Frame<'_>,
+    app: &mut App,
+    area: Rect,
+    theme: Theme,
+    tab_controls_in_header: bool,
+) {
+    app.visible_occurrences = 0;
     let locale = app.config.language;
-    // One tab bar row; path and file context live in the panel border.
+    // One clean tab bar row; path and file context live in the panel border.
     let regions = stack(area, [1, 0], 1);
     if app.focus_mode {
         let label = format!(
@@ -799,18 +896,19 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
             regions[0],
         );
     } else {
-        tabs(frame, app, regions[0], theme);
+        tabs(frame, app, regions[0], theme, !tab_controls_in_header);
     }
     let mut editor_area = regions[1];
     app.pane_width = editor_area.width;
     let mode = app.tabs[app.active].review.mode;
+    let mut split_review = None;
     if mode != ViewMode::Source && !app.welcome() {
         if mode == ViewMode::Split && editor_area.width >= crate::app::SPLIT_MIN_WIDTH {
-            let halves = halves(editor_area);
-            editor_area = halves[0];
-            review_panel(frame, app, halves[1], theme);
+            let panes = split_panes(editor_area);
+            editor_area = panes[0];
+            split_review = Some(panes[1]);
         } else {
-            review_panel(frame, app, editor_area, theme);
+            review_panel(frame, app, editor_area, theme, None);
             return;
         }
     }
@@ -917,9 +1015,9 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     }
     let highlight = app.config.syntax && language != Language::Plain;
     app.syntax_pending = highlight && !syntax.prepare(document, language, *top + height);
-    // Smart highlighting of the selected word and the caret's bracket pair,
+    // Smart highlighting of the selected text and the caret's bracket pair,
     // both limited to what is visible (no document-wide scan per frame).
-    let selected_word = document.selected_word();
+    let smart_target = document.smart_highlight_target();
     let bracket = document.matching_bracket();
     let caret_window = if caret_pending {
         document.caret_window(width, tab_width).ok()
@@ -1060,27 +1158,37 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
             None
         };
         let mut marks = Vec::new();
-        // Mark All matches inside the visible text of this line only.
+        // Mark All matches inside the visible text of this line only (O(N)).
         if let Some((needle, options)) = mark {
-            for range in guinea_core::search::find_matches(text, needle, *options) {
-                let from = start + text[..range.start].chars().count();
-                let to = from + text[range].chars().count();
-                marks.push((from..to, crate::render::Mark::Found));
-            }
+            push_line_marks(
+                &mut marks,
+                text,
+                start,
+                needle,
+                *options,
+                crate::render::Mark::Found,
+                None,
+            );
         }
-        if let Some(word) = &selected_word {
+        if let Some((needle, whole_word)) = &smart_target {
+            let before = marks.len();
             let options = guinea_core::SearchOptions {
                 ignore_case: false,
-                whole_word: true,
+                whole_word: *whole_word,
                 regex: false,
             };
-            for range in guinea_core::search::find_matches(text, word, options) {
-                let from = start + text[..range.start].chars().count();
-                let to = from + text[range].chars().count();
-                if document.selection().range().start != from {
-                    marks.push((from..to, crate::render::Mark::Occurrence));
-                }
-            }
+            push_line_marks(
+                &mut marks,
+                text,
+                start,
+                needle,
+                options,
+                crate::render::Mark::Occurrence,
+                Some(document.selection().range()),
+            );
+            app.visible_occurrences = app
+                .visible_occurrences
+                .saturating_add(marks.len().saturating_sub(before));
         }
         if let Some((a, b)) = bracket {
             for at in [a, b] {
@@ -1197,6 +1305,26 @@ fn editor(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         );
         app.hits.hscroll = track;
     }
+    if let Some(review_area) = split_review {
+        let tab = &mut app.tabs[app.active];
+        let doc_id = tab.document.id;
+        let (sync_top, sync_visible, sync_total) = if wrap && line_count == 1 {
+            let total_rows = tab
+                .wrap_cache
+                .rows(&tab.document, 0, width, tab_width)
+                .len();
+            (tab.top_row, height, total_rows)
+        } else {
+            (tab.top, visible, line_count)
+        };
+        review_panel(
+            frame,
+            app,
+            review_area,
+            theme,
+            Some((doc_id, sync_top, sync_visible, sync_total)),
+        );
+    }
 }
 
 /// Start and length of a scrollbar thumb on a `track`-cell track for a view
@@ -1212,6 +1340,40 @@ fn thumb(track: usize, position: usize, visible: usize, total: usize) -> (usize,
     (start.min(range), length)
 }
 
+/// Converts visible match byte ranges into absolute scalar ranges in one
+/// linear pass over `text` (O(N) instead of rescanning from byte 0 per match).
+fn push_line_marks(
+    marks: &mut Vec<(std::ops::Range<usize>, crate::render::Mark)>,
+    text: &str,
+    start_char: usize,
+    needle: &str,
+    options: guinea_core::SearchOptions,
+    kind: crate::render::Mark,
+    exclude: Option<std::ops::Range<usize>>,
+) {
+    let mut byte_cursor = 0;
+    let mut char_cursor = start_char;
+    for range in guinea_core::search::find_matches(text, needle, options) {
+        if range.start >= byte_cursor {
+            char_cursor += text[byte_cursor..range.start].chars().count();
+        } else {
+            char_cursor = start_char + text[..range.start].chars().count();
+        }
+        let from = char_cursor;
+        let len = text[range.clone()].chars().count();
+        let to = from + len;
+        byte_cursor = range.end;
+        char_cursor = to;
+        if exclude
+            .as_ref()
+            .is_some_and(|sel| from < sel.end && to > sel.start)
+        {
+            continue;
+        }
+        marks.push((from..to, kind));
+    }
+}
+
 /// Display width of `line` in cells for the horizontal scrollbar: exact for
 /// ordinary lines, the scalar count beyond 1,024 scalars (no long scans).
 fn line_cells(document: &guinea_core::Document, line: usize, tab: usize) -> usize {
@@ -1222,6 +1384,9 @@ fn line_cells(document: &guinea_core::Document, line: usize, tab: usize) -> usiz
         return range.len();
     }
     let text = document.buffer().slice(range).unwrap_or_default();
+    if text.is_ascii() && !text.as_bytes().contains(&b'\t') {
+        return text.len();
+    }
     let mut cell = 0;
     for g in text.graphemes(true) {
         cell += guinea_core::coordinates::grapheme_cells(g, cell, tab);
@@ -1229,7 +1394,13 @@ fn line_cells(document: &guinea_core::Document, line: usize, tab: usize) -> usiz
     cell
 }
 
-fn review_panel(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
+fn review_panel(
+    frame: &mut Frame<'_>,
+    app: &mut App,
+    area: Rect,
+    theme: Theme,
+    split_sync: Option<(u64, usize, usize, usize)>,
+) {
     let locale = app.config.language;
     let language = crate::app::document_language(app.document());
     let is_markdown = language == Language::Markdown;
@@ -1245,16 +1416,20 @@ fn review_panel(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) 
                 | Language::Yaml
                 | Language::Toml
         );
+    let reading = app.reading();
     let linked = app.tabs[app.active].review_source.is_some();
     let title = locale.tr("REVIEW · F8");
-    let block = panel(&title, theme, true);
+    // In Split view the editor owns focus (accent border) while the companion
+    // review pane uses a calmer border; in Full Review the review pane owns focus.
+    let review_focused = reading && !app.tabs[app.active].review.outline_focus;
+    let block = panel(&title, theme, review_focused);
     let body = block.inner(area);
     frame.render_widget(block, area);
-    // Full review has no editor panel: its border carries the file context.
-    if app.reading() {
+    if reading {
+        // Full review has no editor panel: its border carries the file context.
         border_info(frame, app, area, &title, theme);
     }
-    if body.width < 4 || body.height < 3 {
+    if body.width < 4 || body.height < 2 {
         return;
     }
     let review = &mut app.tabs[app.active].review;
@@ -1262,119 +1437,404 @@ fn review_panel(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) 
         && review.outline_visible
         && body.width >= 92;
     let outline_width = if show_outline { 25 } else { 0 };
+    // In Split view, content starts immediately on row 0 (`header_rows = 0`) so
+    // both Editor and Review panes stay vertically aligned; compact metadata
+    // and the clickable Close chip live cleanly on the top border (matching the
+    // Editor's top border symmetrically, with Tab controls now up in Row 0).
+    let header_rows = if !reading {
+        0
+    } else if is_markdown {
+        4
+    } else if is_structured {
+        3
+    } else {
+        2
+    };
     let content = Rect::new(
         body.x + 1,
-        body.y + if is_markdown { 4 } else { 2 },
+        body.y + header_rows,
         body.width.saturating_sub(2 + outline_width),
-        body.height.saturating_sub(if is_markdown { 4 } else { 2 }),
+        body.height.saturating_sub(header_rows),
     );
     app.hits.review = content;
-    app.page_height = content.height.max(1) as usize;
+    if reading {
+        app.page_height = content.height.max(1) as usize;
+    }
     let width = content.width.max(1) as usize;
     if review.width != width {
         review.width = width;
         app.redraw = true;
     }
-    let grid = review.grid().is_some();
-    let hint = if !review.ready() {
-        "Rendering review… source remains editable in split view"
-    } else if review.error() {
-        "Invalid data · fix the source to refresh review"
-    } else if review.busy() && !review.ordering() {
-        "Updating review…"
-    } else if grid && content.width < 70 {
-        "Arrows Cell · s Sort · / Filter · Enter Row · Esc Source"
-    } else if grid {
-        "Arrows Cell · s Sort · / Filter · Enter Row · c Copy · h Header · v View · Esc Source"
-    } else if is_structured {
-        "↑↓ Scroll · v Switch view · Alt+M Structure · F8 View · Esc Source"
-    } else {
-        "↑↓ Scroll · F8 View · Esc Source"
-    };
-    if is_markdown {
-        let reader_title = if locale == Locale::Vi {
-            "ĐỌC MARKDOWN"
-        } else {
-            "MARKDOWN READER"
-        };
-        let live = if linked {
-            "  LIVE · READ ONLY"
-        } else {
-            "  SPLIT"
-        };
-        frame.render_widget(
-            Paragraph::new(Line::from(vec![
-                Span::styled(reader_title, bold(theme.accent)),
-                Span::styled(live, text_style(theme.muted)),
-            ])),
-            Rect::new(body.x + 1, body.y, body.width.saturating_sub(2), 1),
+    if let Some((doc_id, ed_top, ed_visible, ed_total)) = split_sync {
+        review.sync_to_editor(
+            doc_id,
+            ed_top,
+            ed_visible,
+            ed_total,
+            content.height.max(1) as usize,
         );
-        if let Some(stats) = review.stats() {
-            let media_part = if stats.images > 0 || stats.diagrams > 0 {
-                if locale == Locale::Vi {
-                    format!(" · Ảnh {} · Sơ đồ {}", stats.images, stats.diagrams)
+    }
+    let grid = review.grid().is_some();
+    let vi = locale == Locale::Vi;
+    let structured_title = if as_table {
+        if vi {
+            "XEM BẢNG DỮ LIỆU"
+        } else {
+            "TABLE DATA VIEWER"
+        }
+    } else {
+        match language {
+            Language::Json => {
+                if vi {
+                    "XEM DỮ LIỆU JSON"
                 } else {
-                    format!(" · Images {} · Diagrams {}", stats.images, stats.diagrams)
+                    "JSON DATA VIEWER"
                 }
-            } else {
-                String::new()
-            };
-            let text = if locale == Locale::Vi {
-                format!(
-                    "{} từ · ~{} phút · {} mục · Code {} · Bảng {} · Việc {}/{}{}",
-                    stats.words,
-                    stats.words.div_ceil(200).max(1),
-                    stats.headings,
-                    stats.code_blocks,
-                    stats.tables,
-                    stats.completed_tasks,
-                    stats.tasks,
-                    media_part
-                )
-            } else {
-                format!(
-                    "{} words · ~{} min · {} sections · Code {} · Tables {} · Tasks {}/{}{}",
-                    stats.words,
-                    stats.words.div_ceil(200).max(1),
-                    stats.headings,
-                    stats.code_blocks,
-                    stats.tables,
-                    stats.completed_tasks,
-                    stats.tasks,
-                    media_part
-                )
-            };
+            }
+            Language::Yaml => {
+                if vi {
+                    "XEM DỮ LIỆU YAML"
+                } else {
+                    "YAML DATA VIEWER"
+                }
+            }
+            Language::Csv => {
+                if vi {
+                    "XEM BẢNG CSV"
+                } else {
+                    "CSV DATA VIEWER"
+                }
+            }
+            Language::Tsv => {
+                if vi {
+                    "XEM BẢNG TSV"
+                } else {
+                    "TSV DATA VIEWER"
+                }
+            }
+            Language::Xml => {
+                if vi {
+                    "XEM CẤU TRÚC XML"
+                } else {
+                    "XML DATA VIEWER"
+                }
+            }
+            Language::Toml => {
+                if vi {
+                    "XEM DỮ LIỆU TOML"
+                } else {
+                    "TOML DATA VIEWER"
+                }
+            }
+            _ => {
+                if vi {
+                    "XEM DỮ LIỆU"
+                } else {
+                    "DATA VIEWER"
+                }
+            }
+        }
+    };
+    if !reading {
+        // Draw Split review context and clickable Close chip symmetrically on
+        // the top border (`area.y`), keeping `body.y` aligned with Editor line 1.
+        let start = area.x + 2 + Line::from(format!(" {title} ").as_str()).width() as u16;
+        let end = area.right().saturating_sub(2);
+        let available = end.saturating_sub(start) as usize;
+        let close_key = crate::commands::short_key("source");
+        let close_full = if vi {
+            format!(" × Đóng {close_key} ")
+        } else {
+            format!(" × Close {close_key} ")
+        };
+        let close_short = if vi {
+            " × Đóng ".to_string()
+        } else {
+            " × Close ".to_string()
+        };
+        let close_chip = [close_full, close_short, " × ".to_string()]
+            .into_iter()
+            .find(|candidate| Line::from(candidate.as_str()).width() + 2 <= available);
+        let close_w = close_chip
+            .as_ref()
+            .map_or(0, |s| Line::from(s.as_str()).width());
+        if let Some(label) = close_chip {
+            let rect = Rect::new(end - close_w as u16, area.y, close_w as u16, 1);
             frame.render_widget(
-                Paragraph::new(clipped(&text, body.width.saturating_sub(2) as usize))
-                    .style(text_style(theme.secondary)),
-                Rect::new(body.x + 1, body.y + 1, body.width.saturating_sub(2), 1),
+                Paragraph::new(label).style(
+                    Style::default()
+                        .bg(theme.raised)
+                        .fg(theme.warm)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                rect,
+            );
+            app.hits.actions.push((rect, "source"));
+        }
+        let info_room = available.saturating_sub(close_w + usize::from(close_w > 0) + 1);
+        let (badge, badge_style) = if !review.ready() {
+            (
+                locale.tr("Rendering review…").into_owned(),
+                Style::default().bg(theme.panel).fg(theme.muted),
+            )
+        } else if review.error() {
+            (
+                locale.tr("Invalid data").into_owned(),
+                Style::default()
+                    .bg(theme.panel)
+                    .fg(theme.danger)
+                    .add_modifier(Modifier::BOLD),
+            )
+        } else if review.busy() && !review.ordering() {
+            (
+                locale.tr("Updating review…").into_owned(),
+                Style::default().bg(theme.panel).fg(theme.muted),
+            )
+        } else if is_markdown {
+            (
+                if vi {
+                    "ĐỌC MARKDOWN"
+                } else {
+                    "MARKDOWN READER"
+                }
+                .to_string(),
+                Style::default().bg(theme.panel).fg(theme.muted),
+            )
+        } else if is_structured {
+            (
+                structured_title.to_string(),
+                Style::default().bg(theme.panel).fg(theme.muted),
+            )
+        } else {
+            (
+                String::new(),
+                Style::default().bg(theme.panel).fg(theme.muted),
+            )
+        };
+        if !badge.is_empty() && info_room >= 5 {
+            let shown = format!(" {} ", clipped(&badge, info_room.saturating_sub(2)));
+            let w = Line::from(shown.as_str()).width() as u16;
+            frame.render_widget(
+                Paragraph::new(shown).style(badge_style),
+                Rect::new(start, area.y, w, 1),
             );
         }
-        let total = review.lines().len().max(1);
-        let percent = (review.top + content.height as usize).min(total) * 100 / total;
-        let navigation = if locale == Locale::Vi {
-            format!("{percent}% · Alt+M Mục lục · Tab Chuyển vùng · Esc Về nguồn")
+    } else {
+        let hint = if !review.ready() {
+            "Rendering review… source remains editable in split view"
+        } else if review.error() {
+            "Invalid data · fix the source to refresh review"
+        } else if review.busy() && !review.ordering() {
+            "Updating review…"
+        } else if grid && content.width < 70 {
+            "Arrows Cell · s Sort · / Filter · Enter Row · Esc Source"
+        } else if grid {
+            "Arrows Cell · s Sort · / Filter · Enter Row · c Copy · h Header · v View · Esc Source"
+        } else if is_structured {
+            "↑↓ Scroll · v Switch view · Alt+M Structure · F8 View · Esc Source"
         } else {
-            format!("{percent}% · Alt+M Contents · Tab Focus outline · Esc Source")
+            "↑↓ Scroll · F8 View · Esc Source"
         };
-        frame.render_widget(
-            Paragraph::new(if review.busy() || review.error() {
+        if is_markdown {
+            let reader_title = if vi {
+                "ĐỌC MARKDOWN"
+            } else {
+                "MARKDOWN READER"
+            };
+            let live = if linked {
+                "  LIVE · READ ONLY"
+            } else {
+                "  SPLIT"
+            };
+            frame.render_widget(
+                Paragraph::new(Line::from(vec![
+                    Span::styled(reader_title, bold(theme.accent)),
+                    Span::styled(live, text_style(theme.muted)),
+                ])),
+                Rect::new(body.x + 1, body.y, body.width.saturating_sub(2), 1),
+            );
+            if let Some(stats) = review.stats() {
+                let media_part = if stats.images > 0 || stats.diagrams > 0 {
+                    if vi {
+                        format!(" · Ảnh {} · Sơ đồ {}", stats.images, stats.diagrams)
+                    } else {
+                        format!(" · Images {} · Diagrams {}", stats.images, stats.diagrams)
+                    }
+                } else {
+                    String::new()
+                };
+                let text = if vi {
+                    format!(
+                        "{} từ · ~{} phút · {} mục · Code {} · Bảng {} · Việc {}/{}{}",
+                        stats.words,
+                        stats.words.div_ceil(200).max(1),
+                        stats.headings,
+                        stats.code_blocks,
+                        stats.tables,
+                        stats.completed_tasks,
+                        stats.tasks,
+                        media_part
+                    )
+                } else {
+                    format!(
+                        "{} words · ~{} min · {} sections · Code {} · Tables {} · Tasks {}/{}{}",
+                        stats.words,
+                        stats.words.div_ceil(200).max(1),
+                        stats.headings,
+                        stats.code_blocks,
+                        stats.tables,
+                        stats.completed_tasks,
+                        stats.tasks,
+                        media_part
+                    )
+                };
+                frame.render_widget(
+                    Paragraph::new(clipped(&text, body.width.saturating_sub(2) as usize))
+                        .style(text_style(theme.secondary)),
+                    Rect::new(body.x + 1, body.y + 1, body.width.saturating_sub(2), 1),
+                );
+            }
+            let total = review.lines().len().max(1);
+            let percent = (review.top + content.height as usize).min(total) * 100 / total;
+            let navigation = if vi {
+                format!("{percent}% · Alt+M Mục lục · Tab Chuyển vùng · Shift+F8 Đóng")
+            } else {
+                format!("{percent}% · Alt+M Contents · Tab Focus outline · Shift+F8 Close")
+            };
+            frame.render_widget(
+                Paragraph::new(if !review.ready() || review.busy() || review.error() {
+                    locale.tr(hint).into_owned()
+                } else {
+                    navigation
+                })
+                .style(text_style(theme.muted)),
+                Rect::new(body.x + 1, body.y + 2, body.width.saturating_sub(2), 1),
+            );
+        } else if is_structured {
+            let pill = |label: &str, active: bool| -> Span<'static> {
+                if active {
+                    Span::styled(
+                        format!(" {label} "),
+                        Style::default()
+                            .fg(theme.canvas)
+                            .bg(theme.accent)
+                            .add_modifier(Modifier::BOLD),
+                    )
+                } else {
+                    Span::styled(
+                        format!(" {label} "),
+                        Style::default().fg(theme.muted).bg(theme.raised),
+                    )
+                }
+            };
+            let mut header_spans = vec![
+                Span::styled("♦ ", bold(theme.accent)),
+                Span::styled(structured_title, bold(theme.accent)),
+                Span::raw("  "),
+            ];
+            if as_table || matches!(language, Language::Csv | Language::Tsv) {
+                header_spans.push(pill(
+                    if vi { "Bảng" } else { "Table" },
+                    review.data_view != crate::review::DataView::Tree,
+                ));
+                header_spans.push(Span::raw(" "));
+                header_spans.push(pill(
+                    if vi { "Thẻ" } else { "Cards" },
+                    review.data_view == crate::review::DataView::Tree,
+                ));
+            } else {
+                match language {
+                    Language::Json | Language::Yaml => {
+                        header_spans.push(pill(
+                            if vi { "Định dạng" } else { "Formatted" },
+                            review.data_view == crate::review::DataView::Primary,
+                        ));
+                        header_spans.push(Span::raw(" "));
+                        header_spans.push(pill(
+                            if vi { "Cây" } else { "Tree" },
+                            review.data_view == crate::review::DataView::Tree,
+                        ));
+                        header_spans.push(Span::raw(" "));
+                        header_spans.push(pill(
+                            if vi { "Bảng" } else { "Table" },
+                            review.data_view == crate::review::DataView::Table,
+                        ));
+                    }
+                    Language::Xml => {
+                        header_spans.push(pill(
+                            if vi { "Cấu trúc" } else { "Structure" },
+                            review.data_view == crate::review::DataView::Primary,
+                        ));
+                        header_spans.push(Span::raw(" "));
+                        header_spans.push(pill(
+                            if vi { "Cây" } else { "Tree" },
+                            review.data_view == crate::review::DataView::Tree,
+                        ));
+                        header_spans.push(Span::raw(" "));
+                        header_spans.push(pill(
+                            if vi { "Bảng" } else { "Table" },
+                            review.data_view == crate::review::DataView::Table,
+                        ));
+                    }
+                    Language::Toml => {
+                        header_spans.push(pill(
+                            if vi { "Định dạng" } else { "Formatted" },
+                            review.data_view != crate::review::DataView::Table,
+                        ));
+                        header_spans.push(Span::raw(" "));
+                        header_spans.push(pill(
+                            if vi { "Bảng" } else { "Table" },
+                            review.data_view == crate::review::DataView::Table,
+                        ));
+                    }
+                    _ => {}
+                }
+            }
+            let live = if linked {
+                "  LIVE · READ ONLY"
+            } else {
+                "  SPLIT"
+            };
+            header_spans.push(Span::styled(live, text_style(theme.muted)));
+            frame.render_widget(
+                Paragraph::new(Line::from(header_spans)),
+                Rect::new(body.x + 1, body.y, body.width.saturating_sub(2), 1),
+            );
+            let nav = if !review.ready() || review.busy() || review.error() || grid {
                 locale.tr(hint).into_owned()
             } else {
-                navigation
-            })
-            .style(text_style(theme.muted)),
-            Rect::new(body.x + 1, body.y + 2, body.width.saturating_sub(2), 1),
-        );
-    } else {
-        frame.render_widget(
-            Paragraph::new(locale.tr(hint).into_owned()).style(text_style(if review.error() {
-                theme.danger
-            } else {
-                theme.muted
-            })),
-            Rect::new(body.x + 1, body.y, body.width.saturating_sub(2), 1),
-        );
+                let total = review.lines().len().max(1);
+                let percent = (review.top + content.height as usize).min(total) * 100 / total;
+                if vi {
+                    format!(
+                        "{percent}% · v Đổi kiểu xem · Alt+M Cấu trúc · Tab Chuyển vùng · Shift+F8 Đóng"
+                    )
+                } else {
+                    format!(
+                        "{percent}% · v Switch view · Alt+M Structure · Tab Outline · Shift+F8 Close"
+                    )
+                }
+            };
+            frame.render_widget(
+                Paragraph::new(clipped(&nav, body.width.saturating_sub(2) as usize)).style(
+                    text_style(if review.error() {
+                        theme.danger
+                    } else {
+                        theme.muted
+                    }),
+                ),
+                Rect::new(body.x + 1, body.y + 1, body.width.saturating_sub(2), 1),
+            );
+        } else {
+            frame.render_widget(
+                Paragraph::new(locale.tr(hint).into_owned()).style(text_style(if review.error() {
+                    theme.danger
+                } else {
+                    theme.muted
+                })),
+                Rect::new(body.x + 1, body.y, body.width.saturating_sub(2), 1),
+            );
+        }
     }
     let height = content.height as usize;
     if grid {
@@ -1417,6 +1877,9 @@ fn review_panel(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) 
         let inner = block.inner(rect);
         frame.render_widget(block, rect);
         app.hits.outline = inner;
+        review.outline_selected = review
+            .outline_selected
+            .min(review.outline().len().saturating_sub(1));
         let top = review
             .outline_selected
             .saturating_sub(inner.height as usize / 2)
@@ -1519,6 +1982,7 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
             },
             text_style(theme.text),
         ),
+        Span::styled("│", text_style(theme.line)),
         Span::styled(
             locale
                 .tr(if document.is_dirty() {
@@ -1559,14 +2023,19 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
         let selected = document.selection().range().len();
         let progress = document.cursor().saturating_mul(100) / document.buffer().len_chars().max(1);
         let detail = if selected > 0 {
-            format!(
-                "{} {selected} · {progress}% │",
-                if locale == Locale::Vi {
-                    "CHỌN"
-                } else {
-                    "SEL"
-                }
-            )
+            let label = if locale == Locale::Vi {
+                "CHỌN"
+            } else {
+                "SEL"
+            };
+            if app.visible_occurrences > 0 {
+                format!(
+                    "{label} {selected} · {}× · {progress}% │",
+                    app.visible_occurrences + 1
+                )
+            } else {
+                format!("{label} {selected} · {progress}% │")
+            }
         } else {
             format!("{progress}% │")
         };
@@ -1597,8 +2066,7 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
             .style(Style::default().bg(theme.raised)),
         Rect::new(areas[1].right() - right_width, areas[1].y, right_width, 1),
     );
-    // Footer hints are generated from the keymap; see commands::hints.
-    let (key, label) = (theme.accent, theme.muted);
+    // Footer hints as keycaps (kapybara-git style); keys come from commands.rs.
     let hints = if app.focus_mode {
         hint_line(
             &[
@@ -1610,13 +2078,22 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
                 ("commands", "Commands"),
             ],
             locale,
-            key,
-            label,
+            theme,
         )
     } else if app.tabs[app.active].ai_action.is_some() {
         let mut line = Line::from(vec![
-            Span::styled(" ↑↓", bold(key)),
-            Span::styled(format!(" {} ", locale.tr("Navigate")), text_style(label)),
+            Span::raw(" "),
+            Span::styled(
+                " ↑↓ ",
+                Style::default()
+                    .bg(theme.raised)
+                    .fg(theme.accent)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                format!(" {} ", locale.tr("Navigate")),
+                text_style(theme.muted),
+            ),
         ]);
         line.spans.extend(
             hint_line(
@@ -1628,12 +2105,26 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
                     ("settings", "Settings"),
                 ],
                 locale,
-                key,
-                label,
+                theme,
             )
             .spans,
         );
         line
+    } else if app.tabs[app.active].review.mode == ViewMode::Split {
+        hint_line(
+            &[
+                ("save", "Save"),
+                ("find", "Find/Replace"),
+                ("source", "Close split"),
+                ("prev", "Prev"),
+                ("next", "Next"),
+                ("tabs", "Tabs"),
+                ("help", "Help"),
+                ("quit", "Quit"),
+            ],
+            locale,
+            theme,
+        )
     } else {
         hint_line(
             &[
@@ -1647,8 +2138,7 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
                 ("quit", "Quit"),
             ],
             locale,
-            key,
-            label,
+            theme,
         )
     };
     frame.render_widget(Paragraph::new(hints), areas[2]);
@@ -1683,12 +2173,32 @@ fn stack<const N: usize>(area: Rect, heights: [u16; N], grow: usize) -> [Rect; N
 
 /// Left and right halves of `area`, as `Layout::horizontal` gives for two
 /// `Percentage(50)` columns.
+#[cfg_attr(not(test), allow(dead_code))]
 fn halves(area: Rect) -> [Rect; 2] {
     let left = area.width.div_ceil(2);
     [
         Rect::new(area.x, area.y, left, area.height),
         Rect::new(area.x + left, area.y, area.width - left, area.height),
     ]
+}
+
+/// Side-by-side Split panes separated by a 1-cell canvas gap when wide enough
+/// (`kapybara-git` join_columns style), keeping both rounded frames distinct.
+fn split_panes(area: Rect) -> [Rect; 2] {
+    if area.width > crate::app::SPLIT_MIN_WIDTH {
+        let left = (area.width - 1).div_ceil(2);
+        [
+            Rect::new(area.x, area.y, left, area.height),
+            Rect::new(
+                area.x + left + 1,
+                area.y,
+                area.width - left - 1,
+                area.height,
+            ),
+        ]
+    } else {
+        halves(area)
+    }
 }
 
 pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
@@ -1712,7 +2222,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
     let compact = area.height < 14;
     let header_height = if app.focus_mode {
         0
-    } else if compact || !app.welcome() {
+    } else if compact || (area.height < 16 && !app.welcome()) {
         1
     } else {
         2
@@ -1735,7 +2245,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
         areas[2].width.saturating_sub(2),
         areas[2].height,
     );
-    editor(frame, app, workspace, theme);
+    editor(frame, app, workspace, theme, header_height > 1);
     status(frame, app, &areas[3..], theme);
     if let Some(caret) = app.hits.caret {
         completion_popup(frame, app.completion.as_ref(), locale, caret, area, theme);

@@ -154,9 +154,11 @@ merged into one Undo step by typing coalescing.
   painted) until `mark-clear`. `mark-bookmark` scans the whole document on a
   worker and adds a bookmark to every line holding part of a match (at most
   100,000 lines; the status says when the limit stopped it); text is unchanged.
-- **Smart highlighting:** selecting a single word (letters, digits, `_`, up to 64
-  scalars) underlines its other whole-word, case-sensitive occurrences in the
-  visible text. **Bracket matching:** the `()[]{}` at or before the caret and its
+- **Smart highlighting:** selecting non-blank text on one line (up to 128
+  scalars) highlights its other visible occurrences with a theme-adapted
+  background fill (whole-word for identifier selections, literal for phrases or
+  punctuation) and shows the visible match count (`SEL n · m×`) in the status
+  bar. **Bracket matching:** the `()[]{}` at or before the caret and its
   partner are highlighted, searching at most 64 Ki scalars and not skipping
   strings or comments.
 - **Large block edits:** line tools, case conversion and toggle comment whose

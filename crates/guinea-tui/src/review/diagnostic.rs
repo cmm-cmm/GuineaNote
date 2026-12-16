@@ -142,6 +142,7 @@ pub(super) fn error_content(
         outline: vec![],
         stats: None,
         grid: None,
+        source_map: vec![],
     }
 }
 

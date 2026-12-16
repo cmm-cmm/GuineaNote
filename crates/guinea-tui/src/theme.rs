@@ -75,6 +75,9 @@ pub struct Theme {
     /// Keys in data formats (TOML, YAML, JSON, INI, XML attributes): a cool
     /// blue that stays apart from green strings and amber numbers.
     pub key: Color,
+    /// Background fill for other visible occurrences of the selected text
+    /// (smart highlighting), distinct from selection (`line`) and surfaces.
+    pub occurrence: Color,
     pub danger: Color,
 }
 
@@ -105,6 +108,7 @@ impl Theme {
                 warm: Color::Indexed(179),
                 keyword: Color::Indexed(150),
                 key: Color::Indexed(117),
+                occurrence: Color::Indexed(23),
                 danger: Color::Indexed(216),
             },
             (ThemeName::Navy, false) => Self {
@@ -122,6 +126,7 @@ impl Theme {
                 warm: Color::Rgb(219, 173, 91),
                 keyword: Color::Rgb(186, 214, 138),
                 key: Color::Rgb(130, 196, 236),
+                occurrence: Color::Rgb(32, 68, 70),
                 danger: Color::Rgb(239, 170, 145),
             },
             (ThemeName::Graphite, false) => Self {
@@ -137,6 +142,7 @@ impl Theme {
                 warm: Color::Rgb(232, 184, 104),
                 keyword: Color::Rgb(200, 160, 240),
                 key: Color::Rgb(124, 186, 255),
+                occurrence: Color::Rgb(42, 68, 86),
                 danger: Color::Rgb(242, 139, 130),
             },
             (ThemeName::Light, false) => Self {
@@ -152,6 +158,7 @@ impl Theme {
                 warm: Color::Rgb(134, 78, 0),
                 keyword: Color::Rgb(116, 60, 150),
                 key: Color::Rgb(16, 92, 164),
+                occurrence: Color::Rgb(198, 228, 214),
                 danger: Color::Rgb(176, 48, 30),
             },
             (ThemeName::Contrast, false) => Self {
@@ -167,6 +174,7 @@ impl Theme {
                 warm: Color::Rgb(255, 214, 0),
                 keyword: Color::Rgb(255, 160, 255),
                 key: Color::Rgb(96, 220, 255),
+                occurrence: Color::Rgb(0, 82, 96),
                 danger: Color::Rgb(255, 112, 112),
             },
             (name, true) => Self::of(name, false).indexed(),
@@ -193,6 +201,7 @@ impl Theme {
             warm: map(self.warm),
             keyword: map(self.keyword),
             key: map(self.key),
+            occurrence: map(self.occurrence),
             danger: map(self.danger),
         }
     }
@@ -282,9 +291,29 @@ mod tests {
                     contrast(t.canvas, bg)
                 );
             }
+            // Smart-highlighting occurrence background keeps text crisp and stays
+            // distinct from the editor surfaces and selection fill.
+            assert!(
+                contrast(t.text, t.occurrence) >= 7.0,
+                "{name:?} text on occurrence: {:.2}",
+                contrast(t.text, t.occurrence)
+            );
+            for surface in [t.canvas, t.panel, t.raised, t.line] {
+                assert_ne!(
+                    t.occurrence, surface,
+                    "{name:?} occurrence collides with surface"
+                );
+            }
             // Roles the ANSI mapping tells apart stay distinct.
             let roles = [
-                t.canvas, t.raised, t.text, t.accent, t.warm, t.key, t.danger,
+                t.canvas,
+                t.raised,
+                t.text,
+                t.accent,
+                t.warm,
+                t.key,
+                t.occurrence,
+                t.danger,
             ];
             for (i, a) in roles.iter().enumerate() {
                 assert!(!roles[i + 1..].contains(a), "{name:?} repeats {a:?}");
@@ -297,7 +326,16 @@ mod tests {
         for name in ThemeName::ALL {
             let t = Theme::of(name, true);
             for color in [
-                t.canvas, t.panel, t.raised, t.text, t.muted, t.faint, t.accent, t.warm, t.key,
+                t.canvas,
+                t.panel,
+                t.raised,
+                t.text,
+                t.muted,
+                t.faint,
+                t.accent,
+                t.warm,
+                t.key,
+                t.occurrence,
                 t.danger,
             ] {
                 assert!(
