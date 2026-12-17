@@ -10,8 +10,8 @@ Key facts:
 - Install on Linux: `guinea-0.1.10-x86_64-unknown-linux-musl.tar.gz` from GitHub Releases, check with `sha256sum --ignore-missing -c SHA256SUMS`, copy `guinea` to `~/.local/bin`.
 - Developers: `cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.10 --locked guineanote` (Rust 1.98+). End users never need Rust.
 - Not modal: Ctrl+S save, Ctrl+F / Ctrl+H Find/Replace, Ctrl+Z undo, Ctrl+Q quit, F2 lists every action with its key, F1 keyboard guide.
-- Interface languages: English and Vietnamese (`guinea --language vi`, or F10 Settings).
-- View: Alt+Z or F10 Settings toggles word wrap. Ctrl+Up / Ctrl+Down and Alt+PageUp / Alt+PageDown scroll the view and leave the caret in place.
+- Interface languages: English and Vietnamese (`guinea --language vi`, or F9 Settings).
+- View: Alt+Z or F9 Settings toggles word wrap. Ctrl+Up / Ctrl+Down and Alt+PageUp / Alt+PageDown scroll the view and leave the caret in place.
 - Files: edits UTF-8 only; refuses other encodings, binary files and symlinks instead of damaging them; atomic saves with conflict detection; checksummed crash-recovery drafts.
 - Optional local AI agent access: `guinea --agent` with the `guineanote-agent` JSON CLI or the `guineanote-mcp` MCP server; off by default, edits only with `--agent-write`.
 

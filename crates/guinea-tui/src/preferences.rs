@@ -22,6 +22,7 @@ pub struct ViewPrefs {
     /// The palette chosen in Settings; an unknown name reads as unset.
     #[serde(default, deserialize_with = "crate::theme::ThemeName::lenient")]
     pub theme: Option<crate::theme::ThemeName>,
+    pub nerd_icons: Option<bool>,
 }
 
 pub fn path() -> Option<PathBuf> {
@@ -76,6 +77,9 @@ fn view_file(view: ViewPrefs) -> String {
         .map_or_else(String::new, |wrap| format!("wrap = {wrap}\n"));
     if let Some(theme) = view.theme {
         text.push_str(&format!("theme = \"{}\"\n", theme.key()));
+    }
+    if let Some(nerd_icons) = view.nerd_icons {
+        text.push_str(&format!("nerd_icons = {nerd_icons}\n"));
     }
     text
 }
@@ -214,10 +218,12 @@ mod tests {
         state.request_view(ViewPrefs {
             wrap: Some(false),
             theme: None,
+            nerd_icons: None,
         });
         state.request_view(ViewPrefs {
             wrap: Some(true),
             theme: Some(crate::theme::ThemeName::Light),
+            nerd_icons: Some(true),
         });
         drain(&mut state);
         // The language file keeps the format older releases accept.
@@ -232,22 +238,27 @@ mod tests {
             ViewPrefs {
                 wrap: Some(true),
                 theme: Some(crate::theme::ThemeName::Light),
+                nerd_icons: Some(true),
             }
         );
         assert_eq!(
-            toml::from_str::<ViewPrefs>("wrap = true\ntheme = \"light\"\npage_map = true").unwrap(),
+            toml::from_str::<ViewPrefs>(
+                "wrap = true\ntheme = \"light\"\nnerd_icons = true\npage_map = true"
+            )
+            .unwrap(),
             view
         );
         assert_eq!(
             std::fs::read_to_string(view_path(&path)).unwrap(),
-            "wrap = true\ntheme = \"light\"\n"
+            "wrap = true\ntheme = \"light\"\nnerd_icons = true\n"
         );
         // A theme from a newer release keeps the rest of the file.
         assert_eq!(
             toml::from_str::<ViewPrefs>("wrap = true\ntheme = \"aurora\"").unwrap(),
             ViewPrefs {
                 wrap: Some(true),
-                theme: None
+                theme: None,
+                nerd_icons: None,
             }
         );
         // A damaged view file is ignored rather than fatal.

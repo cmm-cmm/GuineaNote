@@ -239,16 +239,16 @@ pub const COMMANDS: &[Command] = &[
         [key(F(8), NONE, "F8"),]
     ),
     command!(
-        "file-info",
-        "File details",
-        "Thông tin file",
+        "settings",
+        "Interface language",
+        "Ngôn ngữ giao diện",
         Global,
         [key(F(9), NONE, "F9")]
     ),
     command!(
-        "settings",
-        "Interface language",
-        "Ngôn ngữ giao diện",
+        "file-info",
+        "File details",
+        "Thông tin file",
         Global,
         [key(F(10), NONE, "F10")]
     ),

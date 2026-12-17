@@ -6,6 +6,15 @@ released.
 
 ## Unreleased
 
+### Added
+- Native Nerd Fonts glyphs by default in menus, tab management and Review.
+  Redesigned F9 Settings gives live previews of the theme and icon set,
+  including a text-only option for terminals with a standard font.
+
+### Changed
+- The main menu appears above tab management. F9 opens Settings and F10
+  opens File Details.
+
 ## [0.1.10] — 2026-12-16
 
 ### Added

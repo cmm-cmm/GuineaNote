@@ -159,7 +159,7 @@ def main():
             for sequence in ["\x1b[23~", "\x1b[23;2~"]:  # F11 on, Shift+F11 off
                 ui.send(sequence)
                 ui.read(.02)
-            ui.send("\x1b[20~")
+            ui.send("\x1b[21~")
             ui.wait("FILE DETAILS")
             ui.send("\x1b[6~\x1b[F\x1b[H\r")
             ui.wait_until(lambda rows: "FILE DETAILS" not in "\n".join(rows))
@@ -188,7 +188,7 @@ def main():
             ui.wait("Tabs 2/2")
             completed.append("Dirty close focuses Save; tab shortcuts cannot move the focus; Tab+Enter (Don't save) explicitly discards")
 
-            ui.send("\x1b[21~")
+            ui.send("\x1b[20~")
             ui.wait("SETTINGS")
             # Left changes the focused option (the language); Enter applies.
             ui.send("\x1b[D\r")

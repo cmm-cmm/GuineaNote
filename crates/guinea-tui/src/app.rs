@@ -266,13 +266,14 @@ pub enum Modal {
         choices: Vec<Choice>,
     },
     Help,
-    /// F10: language, word wrap and theme; nothing is saved before Apply.
+    /// F9 view and language options, committed on Apply.
     /// The screen previews the chosen theme while the dialog is open.
     Settings {
         selected: Locale,
         wrap: bool,
         theme: crate::theme::ThemeName,
-        /// Focused option: 0 language, 1 word wrap, 2 theme.
+        nerd_icons: bool,
+        /// Focused option: language, word wrap, theme or icons.
         focus: u8,
     },
     ReviewOptions {
@@ -1968,16 +1969,23 @@ impl App {
             self.active = self.tabs.len() - 1;
         }
     }
-    fn apply_settings(&mut self, selected: Locale, wrap: bool, theme: crate::theme::ThemeName) {
+    fn apply_settings(
+        &mut self,
+        selected: Locale,
+        wrap: bool,
+        theme: crate::theme::ThemeName,
+        nerd_icons: bool,
+    ) {
         self.config.language = selected;
         self.preferences.request(selected);
-        let theme_changed = theme != self.config.theme;
+        let view_changed = theme != self.config.theme || nerd_icons != self.config.nerd_icons;
         self.config.theme = theme;
+        self.config.nerd_icons = nerd_icons;
         // Toggling wrap resets scroll state and remembers the choice (and
-        // the theme with it); a theme change alone is remembered here.
+        // the other view options with it).
         if wrap != self.config.wrap {
             self.toggle_wrap();
-        } else if theme_changed {
+        } else if view_changed {
             self.save_view();
         }
         self.message = if self.preferences.path.is_some() {
@@ -1995,6 +2003,13 @@ impl App {
             _ => self.config.theme,
         };
         crate::theme::Theme::of(name, self.config.basic_colors)
+    }
+
+    pub(crate) fn nerd_icons(&self) -> bool {
+        match &self.modal {
+            Some(Modal::Settings { nerd_icons, .. }) => *nerd_icons,
+            _ => self.config.nerd_icons,
+        }
     }
     fn picker_action(&mut self, action: PickerAction, mut picker: Box<FilePicker>) {
         for path in picker.removed.drain(..) {
@@ -2027,9 +2042,9 @@ mod tests {
         assert!(matches!(app.modal, Some(Modal::ReviewOptions { .. })));
         app.handle(key(KeyCode::F(8)));
         assert!(app.modal.is_none());
-        app.handle(key(KeyCode::F(10)));
+        app.handle(key(KeyCode::F(9)));
         assert!(matches!(app.modal, Some(Modal::Settings { .. })));
-        app.handle(key(KeyCode::F(10)));
+        app.handle(key(KeyCode::F(9)));
         assert!(app.modal.is_none());
         app.tabs[app.active].review.mode = ViewMode::Review;
         let before = app.tabs[app.active].review.outline_visible;
@@ -2331,13 +2346,13 @@ mod tests {
     fn f8_opens_settings_cancel_does_not_change_language_and_apply_is_explicit() {
         let mut a = app();
         let initial = a.config.language;
-        a.handle(key(KeyCode::F(10)));
+        a.handle(key(KeyCode::F(9)));
         assert!(matches!(a.modal, Some(Modal::Settings { .. })));
         a.handle(key(KeyCode::Right));
         assert_eq!(a.config.language, initial);
         a.handle(key(KeyCode::Esc));
         assert_eq!(a.config.language, initial);
-        a.handle(key(KeyCode::F(10)));
+        a.handle(key(KeyCode::F(9)));
         a.handle(key(KeyCode::Char('v')));
         a.handle(key(KeyCode::Enter));
         assert_eq!(a.config.language, Locale::Vi);

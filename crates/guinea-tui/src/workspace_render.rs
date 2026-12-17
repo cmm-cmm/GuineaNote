@@ -13,6 +13,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::{
     app::{App, HitRegions},
     i18n::Locale,
+    icons::NerdIcon,
     render::{LinePaint, paint_row, safe, styled_line},
     review::ViewMode,
     theme::Theme,
@@ -95,31 +96,42 @@ fn draw_tab_controls(
         return 0;
     }
     let locale = app.config.language;
+    let nerd_icons = app.nerd_icons();
     let key = crate::commands::short_key;
     let count = format!("{}/{}", app.active + 1, app.tabs.len());
+    let new = format!(
+        "{} {}",
+        NerdIcon::New.symbol(nerd_icons, "+"),
+        locale.tr("New")
+    );
+    let save = NerdIcon::Save.label(nerd_icons, &locale.tr("Save"));
+    let close = NerdIcon::Close.label(nerd_icons, &locale.tr("Close"));
+    let previous = NerdIcon::Previous.symbol(nerd_icons, "<");
+    let next = NerdIcon::Next.symbol(nerd_icons, ">");
+    let all = NerdIcon::Tabs.label(nerd_icons, &locale.tr("All"));
     let wide: Vec<(String, &str)> = vec![
-        (format!(" + {} {} ", locale.tr("New"), key("new")), "new"),
-        (format!(" {} {} ", locale.tr("Save"), key("save")), "save"),
-        (
-            format!(" {} {} ", locale.tr("Close"), key("close")),
-            "close",
-        ),
-        (format!(" < {} ", key("prev")), "prev"),
-        (format!(" {} > ", key("next")), "next"),
-        (format!(" {} {} ", locale.tr("All"), key("tabs")), "tabs"),
+        (format!(" {new} {} ", key("new")), "new"),
+        (format!(" {save} {} ", key("save")), "save"),
+        (format!(" {close} {} ", key("close")), "close"),
+        (format!(" {previous} {} ", key("prev")), "prev"),
+        (format!(" {} {next} ", key("next")), "next"),
+        (format!(" {all} {} ", key("tabs")), "tabs"),
     ];
     let medium: Vec<(String, &str)> = vec![
-        (format!(" + {} ", locale.tr("New")), "new"),
-        (format!(" {} ", locale.tr("Save")), "save"),
-        (format!(" {} ", locale.tr("Close")), "close"),
-        (" < ".into(), "prev"),
-        (" > ".into(), "next"),
-        (format!(" {} {} ", locale.tr("All"), key("tabs")), "tabs"),
+        (format!(" {new} "), "new"),
+        (format!(" {save} "), "save"),
+        (format!(" {close} "), "close"),
+        (format!(" {previous} "), "prev"),
+        (format!(" {next} "), "next"),
+        (format!(" {all} {} ", key("tabs")), "tabs"),
     ];
     let narrow: Vec<(String, &str)> = vec![
-        (" + ".into(), "new"),
-        (" < ".into(), "prev"),
-        (" > ".into(), "next"),
+        (
+            format!(" {} ", NerdIcon::New.symbol(nerd_icons, "+")),
+            "new",
+        ),
+        (format!(" {previous} "), "prev"),
+        (format!(" {next} "), "next"),
         (format!(" {} ", key("tabs")), "tabs"),
     ];
     let labelled = format!(" {} {count}", locale.tr("Tabs"));
@@ -194,169 +206,117 @@ fn draw_tab_controls(
     cluster
 }
 
-/// Two-row top header inspired by `kapybara-git`: Row 0 pairs brand + version
-/// on the left with the tab management controls on the right (freeing the
-/// entire tab strip below for open tabs); Row 1 holds the action menu.
-/// Collapses cleanly to Row 1 only on compact terminals (`area.height == 1`).
+/// The main menu and version share the top row, followed by tab management.
+/// Compact terminals show tab management beside the tabs.
 fn header(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
-    let locale = app.config.language;
-    let actions_y = area.y + u16::from(area.height > 1);
+    header_actions(frame, app, Rect::new(area.x, area.y, area.width, 1), theme);
     if area.height > 1 {
-        let controls_row = Rect::new(area.x, area.y, area.width.saturating_sub(1), 1);
-        let brand_reserve = if area.width >= 76 { 18 } else { 6 };
-        let controls_max = (controls_row.width as usize).saturating_sub(brand_reserve);
-        let controls_w =
-            draw_tab_controls(frame, app, controls_row, controls_max, theme.canvas, theme);
-        let left_budget = area.width.saturating_sub(controls_w + 2) as usize;
-        let version = format!(" v{}", env!("CARGO_PKG_VERSION"));
-        let mut left_spans = vec![Span::styled(" G/ ", bold(theme.accent))];
-        if left_budget >= 16 {
-            left_spans.push(Span::styled("Guinea ", bold(theme.text)));
-            left_spans.push(Span::styled("Note", bold(theme.accent)));
-            if left_budget >= 16 + version.len() {
-                left_spans.push(Span::styled(version, text_style(theme.faint)));
-            }
-            let used: usize = left_spans
-                .iter()
-                .map(|s| Line::from(s.content.as_ref()).width())
-                .sum();
-            let rem = left_budget.saturating_sub(used);
-            if app.welcome() {
-                let tag = format!("  ·  {}", locale.tr("A little more focused."));
-                if rem >= Line::from(tag.as_str()).width() {
-                    left_spans.push(Span::styled(tag, text_style(theme.muted)));
-                }
-            } else if rem >= 12 {
-                let title = app.tabs[app.active].title(locale);
-                left_spans.push(Span::styled("  /  ", text_style(theme.line)));
-                left_spans.push(Span::styled(
-                    clipped(&title, rem.saturating_sub(5)),
-                    text_style(theme.muted),
-                ));
-            }
-        }
-        frame.render_widget(
-            Paragraph::new(Line::from(left_spans)),
-            Rect::new(area.x, area.y, left_budget as u16, 1),
+        let controls_row = Rect::new(area.x, area.y + 1, area.width.saturating_sub(1), 1);
+        draw_tab_controls(
+            frame,
+            app,
+            controls_row,
+            controls_row.width as usize,
+            theme.canvas,
+            theme,
         );
     }
-    header_actions(
-        frame,
-        app,
-        Rect::new(area.x, actions_y, area.width, 1),
-        theme,
-    );
 }
 
 fn header_actions(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     let locale = app.config.language;
-    let actions_y = area.y;
-    // Labelled buttons whenever they fit next to the help hints; keys come
-    // from the keymap and are drawn as the accent part of each button.
-    // All menu icons are 1-cell Consolas-safe symbols (EAW = Neutral).
-    // Variants from widest to narrowest; at 80 columns "Find" keeps the
-    // Settings and Info labels, which are bare keys only below that.
-    const ACTIONS: [(&str, &str, [&str; 4]); 5] = [
-        ("open", "⌂", ["Open file", "Open", "Open", "Open"]),
+    let nerd_icons = app.nerd_icons();
+    const ACTIONS: [(&str, NerdIcon, [&str; 4]); 5] = [
+        (
+            "open",
+            NerdIcon::Folder,
+            ["Open file", "Open", "Open", "Open"],
+        ),
         (
             "find",
-            "◊",
+            NerdIcon::Search,
             ["Find/Replace", "Find/Replace", "Find", "Find/Replace"],
         ),
-        ("preview", "►", ["Review", "View", "View", "View"]),
-        ("settings", "☼", ["Settings", "Settings", "Settings", ""]),
-        ("file-info", "♦", ["Info", "Info", "Info", ""]),
+        (
+            "preview",
+            NerdIcon::Review,
+            ["Review", "View", "View", "View"],
+        ),
+        (
+            "settings",
+            NerdIcon::Settings,
+            ["Settings", "Settings", "Settings", ""],
+        ),
+        ("file-info", NerdIcon::Info, ["Info", "Info", "Info", ""]),
     ];
-    let build_help = |with_icons: bool| {
-        let mut spans = Vec::new();
-        for (index, (k, l)) in
-            crate::commands::hint_parts(&[("help", "Help"), ("commands", "Commands")], locale)
-                .into_iter()
-                .enumerate()
-        {
-            let icon = if index == 0 { "?" } else { "»" };
-            spans.push(Span::raw(if index == 0 { " " } else { "   " }));
-            if with_icons {
-                spans.push(Span::styled(format!("{icon} "), text_style(theme.accent)));
-            }
-            spans.push(Span::styled(k, bold(theme.secondary)));
-            spans.push(Span::styled(format!(" {l}"), text_style(theme.muted)));
-        }
-        Line::from(spans)
-    };
-    let button = |icon: &str, label: &str, command: &str, with_icon: bool| {
+    let button = |label: &str, command: &str, icon: NerdIcon, with_icon: bool| {
         let key = crate::commands::short_key(command);
-        let prefix = if with_icon {
-            format!("{icon} ")
-        } else {
+        let text = if label.is_empty() {
             String::new()
-        };
-        if label.is_empty() {
-            (prefix, String::new(), key)
         } else {
-            (prefix, format!("{} ", locale.tr(label)), key)
-        }
+            format!("{} ", icon.label(with_icon, &locale.tr(label)))
+        };
+        Line::from(vec![
+            Span::raw(" "),
+            Span::styled(text, text_style(theme.text)),
+            Span::styled(key, bold(theme.accent)),
+            Span::raw(" "),
+        ])
     };
-    let total = |variant: usize, btn_icons: bool| {
-        let sum: u16 = ACTIONS
-            .iter()
-            .map(|(cmd, icon, labels)| {
-                let (prefix, text, key) = button(icon, labels[variant], cmd, btn_icons);
-                Line::from(format!(" {prefix}{text}{key} ").as_str()).width() as u16 + 1
-            })
-            .sum();
-        // Drop the trailing gap after the last button (help starts with a space).
-        sum.saturating_sub(1) + 1
-    };
-    // Prefer full icons, then button-only icons (keeps "Find/Replace ^F" at 100 cols),
-    // then compact iconless cascade for 80-column terminals in both EN and VI.
-    const LAYOUTS: [(usize, bool, bool); 7] = [
-        (0, true, true),
-        (0, true, false),
-        (1, true, true),
-        (1, true, false),
-        (1, false, false),
-        (2, false, false),
-        (3, false, false),
-    ];
-    let (variant, btn_icons, help_icons) = LAYOUTS
-        .into_iter()
-        .find(|&(v, bi, hi)| {
-            let hw = build_help(hi).width() as u16 + 2;
-            total(v, bi) + hw <= area.width + 1
+    let title = Line::from(vec![
+        Span::styled("Guinea ", bold(theme.text)),
+        Span::styled("Note", bold(theme.accent)),
+        Span::styled(
+            concat!(" v", env!("CARGO_PKG_VERSION")),
+            text_style(theme.faint),
+        ),
+    ]);
+    let title_width = title.width() as u16;
+    let choose = |width, variants| {
+        (0..variants).find_map(|variant| {
+            [true, false]
+                .into_iter()
+                .filter(|&with_icons| !with_icons || nerd_icons)
+                .find_map(|with_icons| {
+                    let buttons: u16 = ACTIONS
+                        .iter()
+                        .map(|(command, icon, labels)| {
+                            button(labels[variant], command, *icon, with_icons).width() as u16 + 1
+                        })
+                        .sum();
+                    (buttons <= width).then_some((variant, with_icons))
+                })
         })
-        .unwrap_or((3, false, false));
-    let help = build_help(help_icons);
-    let help_width = help.width() as u16 + 1;
+    };
+    // Keep a label on each action when reserving room for the version.
+    let with_title = choose(area.width.saturating_sub(title_width + 2), 3);
+    let menu_right = if with_title.is_some() {
+        let title_x = area.right() - title_width - 1;
+        frame.render_widget(
+            Paragraph::new(title),
+            Rect::new(title_x, area.y, title_width, 1),
+        );
+        title_x
+    } else {
+        area.right()
+    };
+    let (variant, with_icons) = with_title
+        .or_else(|| choose(area.width, 4))
+        .unwrap_or((3, false));
     let mut x = area.x + 1;
     for (command, icon, labels) in ACTIONS {
-        let (prefix, text, key) = button(icon, labels[variant], command, btn_icons);
-        let mut spans = vec![Span::raw(" ")];
-        if !prefix.is_empty() {
-            spans.push(Span::styled(prefix, text_style(theme.accent)));
-        }
-        spans.push(Span::styled(text, text_style(theme.text)));
-        spans.push(Span::styled(key, bold(theme.accent)));
-        spans.push(Span::raw(" "));
-        let line = Line::from(spans);
+        let line = button(labels[variant], command, icon, with_icons);
         let width = line.width() as u16;
-        if x + width > area.right() {
+        if x + width > menu_right {
             break;
         }
-        let rect = Rect::new(x, actions_y, width, 1);
+        let rect = Rect::new(x, area.y, width, 1);
         frame.render_widget(
             Paragraph::new(line).style(Style::default().bg(theme.raised)),
             rect,
         );
         app.hits.actions.push((rect, command));
         x += width + 1;
-    }
-    let used_end = x.saturating_sub(1);
-    if area.right().saturating_sub(used_end) >= help_width && help_width > 1 {
-        frame.render_widget(
-            Paragraph::new(help).alignment(Alignment::Right),
-            Rect::new(area.right() - help_width, actions_y, help_width - 1, 1),
-        );
     }
 }
 
@@ -400,6 +360,7 @@ fn tabs(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme, show_con
     );
     let locale = app.config.language;
     let welcome = app.welcome();
+    let nerd_icons = app.nerd_icons();
     // " 3 main.rs ●" (" 3 AI · main.rs" while AI works), then the close button.
     let label_for = |tab: &crate::app::Tab, index: usize| {
         let label = tab_label(tab, welcome, locale);
@@ -449,7 +410,8 @@ fn tabs(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme, show_con
     let mut x = area.x + 1;
     if first > 0 {
         frame.render_widget(
-            Paragraph::new("‹").style(Style::default().bg(theme.panel).fg(theme.warm)),
+            Paragraph::new(NerdIcon::Previous.symbol(nerd_icons, "‹"))
+                .style(Style::default().bg(theme.panel).fg(theme.warm)),
             Rect::new(area.x, area.y, 1, 1),
         );
     }
@@ -496,14 +458,19 @@ fn tabs(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme, show_con
         app.hits.tabs.push((rect, index));
         let locked = app.tabs[index].ai_action.is_some();
         let close = Rect::new(rect.right() - 3, rect.y, 3, 1);
+        let mark = if locked {
+            NerdIcon::Lock.symbol(nerd_icons, "·")
+        } else {
+            NerdIcon::Close.symbol(nerd_icons, "x")
+        };
         frame.render_widget(
-            Paragraph::new(if locked { " · " } else { " x " }).style(
-                Style::default().bg(background).fg(if selected && !locked {
+            Paragraph::new(format!(" {mark} ")).style(Style::default().bg(background).fg(
+                if selected && !locked {
                     theme.warm
                 } else {
                     theme.faint
-                }),
-            ),
+                },
+            )),
             close,
         );
         if !locked {
@@ -520,7 +487,8 @@ fn tabs(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme, show_con
         }
         if !last && (x >= right || x + 6 > right || x + span(index + 1) as u16 > right) {
             frame.render_widget(
-                Paragraph::new("›").style(Style::default().bg(theme.panel).fg(theme.warm)),
+                Paragraph::new(NerdIcon::Next.symbol(nerd_icons, "›"))
+                    .style(Style::default().bg(theme.panel).fg(theme.warm)),
                 Rect::new(right, area.y, 1, 1),
             );
             break;
@@ -804,9 +772,9 @@ fn welcome(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         Rect::new(x, top + logo_height + 1, width, 1),
     );
     for (index, (icon, label, action)) in [
-        ("⌂", "Open a file", "open"),
-        ("▸", "Type a file path", "open-path"),
-        ("+", "Start a new document", "new"),
+        (NerdIcon::Folder, "Open a file", "open"),
+        (NerdIcon::Terminal, "Type a file path", "open-path"),
+        (NerdIcon::File, "Start a new document", "new"),
     ]
     .into_iter()
     .enumerate()
@@ -824,9 +792,11 @@ fn welcome(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
             break;
         }
         let line = Line::from(vec![
-            Span::styled(format!("  {icon} "), text_style(theme.accent)),
-            Span::styled(format!("{:<23}", locale.tr(label)), text_style(theme.text)),
-            Span::styled(format!("{shortcut:>9}  ›"), text_style(theme.accent)),
+            Span::styled(
+                format!("  {:<25}", icon.label(app.nerd_icons(), &locale.tr(label))),
+                text_style(theme.text),
+            ),
+            Span::styled(format!("{shortcut:>9}"), text_style(theme.accent)),
         ]);
         frame.render_widget(
             Paragraph::new(line).style(Style::default().bg(theme.raised)),
@@ -1411,6 +1381,7 @@ fn review_panel(
     if body.width < 4 || body.height < 2 {
         return;
     }
+    let nerd_icons = app.nerd_icons();
     let review = &mut app.tabs[app.active].review;
     let show_outline = (is_markdown || (is_structured && !review.outline().is_empty()))
         && review.outline_visible
@@ -1615,6 +1586,8 @@ fn review_panel(
             "↑↓ Scroll · F8 View · Esc Source"
         };
         if is_markdown {
+            let text_width = body.width.saturating_sub(2);
+            let stats = review.stats();
             let reader_title = if vi {
                 "ĐỌC MARKDOWN"
             } else {
@@ -1627,18 +1600,28 @@ fn review_panel(
             };
             frame.render_widget(
                 Paragraph::new(Line::from(vec![
-                    Span::styled(reader_title, bold(theme.accent)),
+                    Span::styled(
+                        NerdIcon::File.label(nerd_icons, reader_title),
+                        bold(theme.accent),
+                    ),
                     Span::styled(live, text_style(theme.muted)),
                 ])),
-                Rect::new(body.x + 1, body.y, body.width.saturating_sub(2), 1),
+                Rect::new(body.x + 1, body.y, text_width, 1),
             );
-            if let Some(stats) = review.stats() {
+            if let Some(stats) = stats {
                 let media_part = if stats.images > 0 || stats.diagrams > 0 {
-                    if vi {
-                        format!(" · Ảnh {} · Sơ đồ {}", stats.images, stats.diagrams)
+                    let (images, diagrams) = if vi {
+                        ("Ảnh", "Sơ đồ")
                     } else {
-                        format!(" · Images {} · Diagrams {}", stats.images, stats.diagrams)
-                    }
+                        ("Images", "Diagrams")
+                    };
+                    format!(
+                        " · {} {} · {} {}",
+                        NerdIcon::Picture.label(nerd_icons, images),
+                        stats.images,
+                        NerdIcon::Diagram.label(nerd_icons, diagrams),
+                        stats.diagrams
+                    )
                 } else {
                     String::new()
                 };
@@ -1668,9 +1651,9 @@ fn review_panel(
                     )
                 };
                 frame.render_widget(
-                    Paragraph::new(clipped(&text, body.width.saturating_sub(2) as usize))
+                    Paragraph::new(clipped(&text, text_width as usize))
                         .style(text_style(theme.secondary)),
-                    Rect::new(body.x + 1, body.y + 1, body.width.saturating_sub(2), 1),
+                    Rect::new(body.x + 1, body.y + 1, text_width, 1),
                 );
             }
             let total = review.lines().len().max(1);
@@ -1687,7 +1670,7 @@ fn review_panel(
                     navigation
                 })
                 .style(text_style(theme.muted)),
-                Rect::new(body.x + 1, body.y + 2, body.width.saturating_sub(2), 1),
+                Rect::new(body.x + 1, body.y + 2, text_width, 1),
             );
         } else if is_structured {
             let pill = |label: &str, active: bool| -> Span<'static> {
@@ -1707,8 +1690,10 @@ fn review_panel(
                 }
             };
             let mut header_spans = vec![
-                Span::styled("♦ ", bold(theme.accent)),
-                Span::styled(structured_title, bold(theme.accent)),
+                Span::styled(
+                    NerdIcon::Review.label(nerd_icons, structured_title),
+                    bold(theme.accent),
+                ),
                 Span::raw("  "),
             ];
             if as_table || matches!(language, Language::Csv | Language::Tsv) {
@@ -1889,6 +1874,44 @@ fn review_panel(
     }
 }
 
+fn footer_shortcuts(app: &App, available: usize, theme: Theme) -> Line<'static> {
+    let parts = crate::commands::hint_parts(
+        &[("help", "Help"), ("commands", "Commands")],
+        app.config.language,
+    );
+    let render = |icons: bool, labels: bool| {
+        let mut spans = Vec::new();
+        for (index, (key, label)) in parts.iter().enumerate() {
+            if index > 0 {
+                spans.push(Span::raw("  "));
+            }
+            if icons {
+                let icon = [NerdIcon::Help, NerdIcon::Terminal][index];
+                spans.push(Span::styled(
+                    format!("{} ", icon.glyph()),
+                    text_style(theme.secondary),
+                ));
+            }
+            spans.push(Span::styled(key.clone(), bold(theme.secondary)));
+            if labels {
+                spans.push(Span::styled(format!(" {label}"), text_style(theme.muted)));
+            }
+        }
+        Line::from(spans)
+    };
+    let full = render(app.nerd_icons(), true);
+    if full.width() <= available {
+        return full;
+    }
+    if app.nerd_icons() {
+        let labels = render(false, true);
+        if labels.width() <= available {
+            return labels;
+        }
+    }
+    render(false, false)
+}
+
 fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
     let locale = app.config.language;
     let message = if app.layout.busy() && app.caret_layout_pending() {
@@ -1901,24 +1924,35 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
         || message.contains("denied")
         || message.contains("outside")
         || message.contains("unsupported");
-    frame.render_widget(
-        Paragraph::new(Line::from(vec![
-            Span::styled(
-                if app.busy() { " ◌ " } else { " ● " },
-                text_style(if error { theme.danger } else { theme.accent }),
-            ),
-            Span::styled(
-                if app.recovery.failed {
-                    format!("{} · ", locale.tr("Recovery warning"))
-                } else {
-                    String::new()
-                },
-                text_style(theme.danger),
-            ),
-            Span::styled(safe(&locale.message(message)), text_style(theme.muted)),
-        ])),
-        areas[0],
-    );
+    let message = Line::from(vec![
+        Span::styled(
+            if app.busy() { " ◌ " } else { " ● " },
+            text_style(if error { theme.danger } else { theme.accent }),
+        ),
+        Span::styled(
+            if app.recovery.failed {
+                format!("{} · ", locale.tr("Recovery warning"))
+            } else {
+                String::new()
+            },
+            text_style(theme.danger),
+        ),
+        Span::styled(safe(&locale.message(message)), text_style(theme.muted)),
+    ]);
+    let mut message_area = areas[0];
+    if !app.focus_mode {
+        let available = (message_area.width as usize).saturating_sub(message.width() + 2);
+        let shortcuts = footer_shortcuts(app, available, theme);
+        let width = shortcuts.width() as u16;
+        if !error || width as usize <= available {
+            frame.render_widget(
+                Paragraph::new(shortcuts),
+                Rect::new(message_area.right() - width - 1, message_area.y, width, 1),
+            );
+            message_area.width -= width + 2;
+        }
+    }
+    frame.render_widget(Paragraph::new(message), message_area);
     let caret_pending = app.caret_layout_pending();
     let document = app.document();
     let (line, column) = if caret_pending {

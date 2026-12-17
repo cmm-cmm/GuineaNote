@@ -107,7 +107,9 @@ def main():
         invalid_xml.write_text("<![CDATA[outside]]><root/>", encoding="utf-8")
 
         # 1. Markdown images (local + inline data URI), charts & diagrams
-        s = Session([str(binary), "--language", "en", str(md_file)], colors=True, preferences_path=prefs)
+        icon_config = root / "icons.toml"
+        icon_config.write_text("nerd_icons = true\n", encoding="utf-8")
+        s = Session([str(binary), "--language", "en", "--config", str(icon_config), str(md_file)], colors=True, preferences_path=prefs)
         try:
             s.resize(44, 130)
             s.wait("Opened")
@@ -117,7 +119,7 @@ def main():
             s.wait("MARKDOWN READER")
             s.wait("PNG")
             s.wait("▀")
-            s.wait("Images 2 · Diagrams 5")
+            s.wait("\uf4e5 Images 2 · \uf437 Diagrams 5")
             s.send(" ")
             s.wait("INLINE")
             s.send(" ")

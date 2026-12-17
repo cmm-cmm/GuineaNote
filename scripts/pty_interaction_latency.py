@@ -71,8 +71,8 @@ def main():
                     action(ui,'caret:'+label,'\x1b[C','Ln 1, Col 2 ')
                     action(ui,'caret:'+label,'\x1b[D','Ln 1, Col 1 ')
                 for _ in range(30):
-                    action(ui,'dialogs:'+label,'\x1b[21~','SETTINGS · F10')
-                    action(ui,'dialog-close:'+label,'\x1b',lambda s:'SETTINGS · F10' not in s)
+                    action(ui,'dialogs:'+label,'\x1b[20~','SETTINGS · F9')
+                    action(ui,'dialog-close:'+label,'\x1b',lambda s:'SETTINGS · F9' not in s)
                 end=8+((size-7)//len(unit.encode()))*8
                 for _ in range(25):
                     action(ui,'long-end:'+label,'\x1b[F',f'Ln 1, Col {end} ')

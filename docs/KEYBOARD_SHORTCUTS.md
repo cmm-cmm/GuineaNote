@@ -158,7 +158,7 @@ trong thư mục mạng (UNC).
 | Tìm kết quả tiếp theo | F3 | |
 | Chọn bố cục xem trước | F8 | |
 | Đóng chế độ xem song song / xem trước (về nguồn) | **Shift+F8** | **Alt+F8** (hoặc nút `× Close`) |
-| Thông tin file / thiết lập (ngôn ngữ, xuống dòng, giao diện) | F9 / F10 | ↑↓ chọn mục, ← → / Space đổi, Enter áp dụng |
+| Thiết lập (ngôn ngữ, xuống dòng, giao diện) / Thông tin file | F9 / F10 | ↑↓ chọn mục, ← → / Space đổi, Enter áp dụng |
 | Chế độ tập trung | F11 | **Shift+F11** |
 | Mục lục Markdown | Alt+M | |
 | Bật/tắt tự xuống dòng (`word-wrap`) | Alt+Z | F2 |
@@ -216,7 +216,7 @@ trên từng terminal.
 | Phím | Bị giữ hoặc đổi nghĩa ở | Dùng thay |
 | --- | --- | --- |
 | F11 | Windows Terminal, GNOME Terminal: toàn màn hình; macOS: Show Desktop | **Shift+F11**, F2 `focus-mode` |
-| F10, F1 | GNOME Terminal: mở menu, Help | F2 `settings`, F2 `help` |
+| F10, F1 | GNOME Terminal: mở menu, Help | F2 `file-info`, F2 `help` |
 | Alt+F2 | GNOME/KDE: hộp Run của desktop | F2 `bookmark-next` |
 | Ctrl+Tab / Ctrl+Shift+Tab | Windows Terminal và terminal có thẻ: đổi thẻ terminal | F6 / F7, Alt+← / Alt+→ |
 | Ctrl+PageUp / Ctrl+PageDown | GNOME Terminal, Konsole: đổi thẻ terminal | F6 / F7 |

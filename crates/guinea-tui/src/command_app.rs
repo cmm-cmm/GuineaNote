@@ -169,6 +169,7 @@ impl App {
                     selected: self.config.language,
                     wrap: self.config.wrap,
                     theme: self.config.theme,
+                    nerd_icons: self.config.nerd_icons,
                     focus: 0,
                 })
             }

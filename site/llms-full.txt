@@ -100,7 +100,7 @@ Inside the editor F1 shows the keyboard guide, F2 lists every action with its ke
 | F6 / F7, Ctrl+PageUp / Ctrl+PageDown | Previous / next tab |
 | F12 or Ctrl+P | Tab manager |
 | F8 | Split preview or linked review tab |
-| F9 / F10 | File details / Settings (language, word wrap) |
+| F9 / F10 | Settings (language, word wrap) / File details |
 | Alt+Z | Word wrap on or off |
 | Ctrl+Up / Ctrl+Down, Alt+PageUp / Alt+PageDown | Scroll rows / scroll sideways; the caret stays |
 | F1 / F2 | Keyboard guide / action list |
@@ -116,8 +116,8 @@ The mouse is optional: click tabs, buttons and text, drag or Shift-click to sele
 - Previews (F8): Markdown with a contents sidebar, JSON / JSONL / JSON5, CSV / TSV, XML / SVG, TOML, YAML, INI / ENV / properties and Jupyter notebooks (shown, never run), as a split view or a linked read-only tab. Previews never write to the file.
 - Responsiveness: long lines are indexed and large tools run in the background; keys typed meanwhile are queued, never dropped; Esc cancels a large tool. Every measured interaction above 50 ms is investigated before a release (targets p50 ≤ 10 ms, p95 ≤ 20 ms, p99 ≤ 50 ms).
 - Keyboard first: every mouse action has a key, and the key labels on screen come from the keymap itself.
-- View: optional word wrap at word boundaries even for multi-MiB lines, and vertical and horizontal scrollbars that leave the caret in place. F10 Settings remembers word wrap. With wrap off, hold a text selection at either horizontal edge to scroll and extend it.
-- Languages: English and Vietnamese; F10 switches and remembers the language.
+- View: optional word wrap at word boundaries even for multi-MiB lines, and vertical and horizontal scrollbars that leave the caret in place. F9 Settings remembers word wrap. With wrap off, hold a text selection at either horizontal edge to scroll and extend it.
+- Languages: English and Vietnamese; F9 switches and remembers the language.
 - Syntax colors for common languages, smart highlighting of the selected word, bracket matching.
 
 ## Files and safety
@@ -155,6 +155,6 @@ Off unless the editor starts with `--agent`; `--agent-write` allows edits and sa
 
 **Does it run on macOS?** No; only Windows x64 and Linux x64 are released.
 
-**Can I use it in Vietnamese?** Yes: `guinea --language vi`, or F10 Settings.
+**Can I use it in Vietnamese?** Yes: `guinea --language vi`, or F9 Settings.
 
 **Can AI coding agents use it?** Optionally, through `--agent` with the `guineanote-agent` CLI or the `guineanote-mcp` MCP server; off by default.

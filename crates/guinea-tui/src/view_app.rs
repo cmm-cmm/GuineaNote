@@ -2,14 +2,14 @@
 use super::*;
 
 impl App {
-    /// Remember word wrap and a non-default theme for the next run
-    /// (`view.toml`).
+    /// Remember view options for the next run (`view.toml`).
     pub(super) fn save_view(&mut self) {
         self.preferences
             .request_view(crate::preferences::ViewPrefs {
                 wrap: Some(self.config.wrap),
                 theme: (self.config.theme != crate::theme::ThemeName::Navy)
                     .then_some(self.config.theme),
+                nerd_icons: (!self.config.nerd_icons).then_some(false),
             });
     }
 
@@ -619,7 +619,7 @@ mod tests {
     #[test]
     fn settings_dialog_sets_wrap_and_language_only_on_apply() {
         let mut app = app_with("text", Config::default());
-        app.handle(key(KeyCode::F(10), KeyModifiers::NONE));
+        app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
         // Down to word wrap, Space changes it; Esc keeps everything.
         app.handle(key(KeyCode::Down, KeyModifiers::NONE));
         app.handle(key(KeyCode::Char(' '), KeyModifiers::NONE));
@@ -635,7 +635,7 @@ mod tests {
         app.handle(key(KeyCode::Esc, KeyModifiers::NONE));
         assert!(!app.config.wrap && app.modal.is_none());
         // Change both options, then Enter.
-        app.handle(key(KeyCode::F(10), KeyModifiers::NONE));
+        app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
         app.handle(key(KeyCode::Tab, KeyModifiers::NONE));
         app.handle(key(KeyCode::Right, KeyModifiers::NONE));
         app.handle(key(KeyCode::Up, KeyModifiers::NONE));
@@ -645,7 +645,7 @@ mod tests {
         assert!(app.config.wrap);
         assert_eq!(app.config.language, Locale::Vi);
         // The dialog opens with the current values.
-        app.handle(key(KeyCode::F(10), KeyModifiers::NONE));
+        app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
         assert!(matches!(
             app.modal,
             Some(Modal::Settings {
@@ -653,6 +653,7 @@ mod tests {
                 wrap: true,
                 theme: crate::theme::ThemeName::Navy,
                 focus: 0,
+                ..
             })
         ));
     }
@@ -755,7 +756,7 @@ mod tests {
         let mut app = app_with("fn main() {}\n", Config::default());
         app.preferences.path = Some(path.clone());
         let mut terminal = Terminal::new(TestBackend::new(110, 32)).unwrap();
-        app.handle(key(KeyCode::F(10), KeyModifiers::NONE));
+        app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
         app.handle(key(KeyCode::Down, KeyModifiers::NONE));
         app.handle(key(KeyCode::Down, KeyModifiers::NONE));
         app.handle(key(KeyCode::Right, KeyModifiers::NONE));
@@ -782,7 +783,8 @@ mod tests {
             Theme::of(ThemeName::Navy, app.config.basic_colors)
         );
         // Left from Navy wraps round to High contrast; Enter applies it.
-        app.handle(key(KeyCode::F(10), KeyModifiers::NONE));
+        app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
+        app.handle(key(KeyCode::Up, KeyModifiers::NONE));
         app.handle(key(KeyCode::Up, KeyModifiers::NONE));
         app.handle(key(KeyCode::Left, KeyModifiers::NONE));
         app.handle(key(KeyCode::Enter, KeyModifiers::NONE));
@@ -796,7 +798,8 @@ mod tests {
         let view = std::fs::read_to_string(crate::preferences::view_path(&path)).unwrap();
         assert_eq!(view, "wrap = false\ntheme = \"contrast\"\n");
         // Back to the default palette: view.toml no longer names one.
-        app.handle(key(KeyCode::F(10), KeyModifiers::NONE));
+        app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
+        app.handle(key(KeyCode::Up, KeyModifiers::NONE));
         app.handle(key(KeyCode::Up, KeyModifiers::NONE));
         app.handle(key(KeyCode::Right, KeyModifiers::NONE));
         app.handle(key(KeyCode::Enter, KeyModifiers::NONE));
@@ -808,6 +811,28 @@ mod tests {
         }
         let view = std::fs::read_to_string(crate::preferences::view_path(&path)).unwrap();
         assert_eq!(view, "wrap = false\n");
+    }
+
+    #[test]
+    fn nerd_icons_option_is_reachable_on_small_screens_and_applies_on_enter() {
+        let mut app = app_with(
+            "text",
+            Config {
+                nerd_icons: false,
+                ..Config::default()
+            },
+        );
+        let mut terminal = Terminal::new(TestBackend::new(30, 9)).unwrap();
+        for finish in [KeyCode::Esc, KeyCode::Enter] {
+            app.command("settings");
+            app.handle(key(KeyCode::BackTab, KeyModifiers::SHIFT));
+            assert!(draw(&mut app, &mut terminal).contains("Icon"));
+            app.handle(key(KeyCode::Char(' '), KeyModifiers::NONE));
+            assert!(app.nerd_icons());
+            assert!(!app.config.nerd_icons);
+            app.handle(key(finish, KeyModifiers::NONE));
+            assert_eq!(app.config.nerd_icons, finish == KeyCode::Enter);
+        }
     }
 
     #[test]

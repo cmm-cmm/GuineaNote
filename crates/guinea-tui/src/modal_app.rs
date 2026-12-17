@@ -73,33 +73,36 @@ impl App {
                 mut selected,
                 mut wrap,
                 mut theme,
+                mut nerd_icons,
                 mut focus,
             } => {
                 let mut open = true;
                 match key.code {
-                    KeyCode::Esc | KeyCode::F(10) => {
+                    KeyCode::Esc | KeyCode::F(9) => {
                         open = false;
                         self.message = "Cancelled".into();
                     }
                     // Up/Down (or Tab) choose an option, Left/Right or Space
                     // change it; Enter applies them all at once.
-                    KeyCode::Down | KeyCode::Tab => focus = (focus + 1) % 3,
-                    KeyCode::Up | KeyCode::BackTab => focus = (focus + 2) % 3,
+                    KeyCode::Down | KeyCode::Tab => focus = (focus + 1) % 4,
+                    KeyCode::Up | KeyCode::BackTab => focus = (focus + 3) % 4,
                     KeyCode::Left => match focus {
                         0 => selected = selected.toggle(),
                         1 => wrap = !wrap,
-                        _ => theme = theme.previous(),
+                        2 => theme = theme.previous(),
+                        _ => nerd_icons = !nerd_icons,
                     },
                     KeyCode::Right | KeyCode::Char(' ') => match focus {
                         0 => selected = selected.toggle(),
                         1 => wrap = !wrap,
-                        _ => theme = theme.next(),
+                        2 => theme = theme.next(),
+                        _ => nerd_icons = !nerd_icons,
                     },
                     KeyCode::Char('v' | 'V') => (selected, focus) = (Locale::Vi, 0),
                     KeyCode::Char('e' | 'E') => (selected, focus) = (Locale::En, 0),
                     KeyCode::Enter => {
                         open = false;
-                        self.apply_settings(selected, wrap, theme);
+                        self.apply_settings(selected, wrap, theme, nerd_icons);
                     }
                     _ => {}
                 }
@@ -108,6 +111,7 @@ impl App {
                         selected,
                         wrap,
                         theme,
+                        nerd_icons,
                         focus,
                     });
                 }
@@ -142,7 +146,7 @@ impl App {
             }
             Modal::FileInfo(mut info) => {
                 match key.code {
-                    KeyCode::Esc | KeyCode::F(9) | KeyCode::Enter => return,
+                    KeyCode::Esc | KeyCode::F(10) | KeyCode::Enter => return,
                     KeyCode::Up => info.scroll(-1),
                     KeyCode::Down => info.scroll(1),
                     KeyCode::PageUp => info.scroll(-(info.height as isize)),

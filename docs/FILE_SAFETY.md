@@ -41,7 +41,7 @@ searched from their in-memory snapshot instead of the disk.
    Hard links require Save As rather than silently breaking other names.
 2. Pin a regular handle and verify identity, size, modification time and the
    streamed XXH3-128 content hash (SHA-256 before 0.1.6). A replacement object
-   with identical bytes/time is still a conflict. F9 file details read the file
+   with identical bytes/time is still a conflict. F10 file details read the file
    again on a worker and show its SHA-256 and whether it still matches the last
    open/save.
 3. Create a same-directory named temp with private initial permissions. Apply
@@ -132,7 +132,7 @@ Each record preserves strict UTF-8 content, BOM, selection, native source-path
 provenance and optional original fingerprint. Checksum/schema/size validation
 precedes recovery. Original files are never automatically overwritten or merged,
 even if externally changed: recovery opens an independent dirty tab with no save
-destination. Ctrl+S asks for a new path; deliberate Save As is required. F9 shows
+destination. Ctrl+S asks for a new path; deliberate Save As is required. F10 shows
 provenance. Agent policy applies to recovered secret/out-of-workspace provenance,
 including across repeated crashes and Save As metadata changes.
 

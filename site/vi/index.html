@@ -113,7 +113,7 @@
         { "@type": "Question", "name": "Guinea Note có chạy trên macOS không?",
           "acceptedAnswer": { "@type": "Answer", "text": "Không. Bản phát hành chỉ dành cho Windows x64 và Linux x64; macOS không được phát hành và không được kiểm thử." } },
         { "@type": "Question", "name": "Dùng Guinea Note bằng tiếng Việt được không?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Được. Giao diện có tiếng Việt và tiếng Anh. Mở bằng guinea --language vi, hoặc đổi ngôn ngữ trong Cài đặt (F10); lựa chọn được ghi nhớ." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "Được. Giao diện có tiếng Việt và tiếng Anh. Mở bằng guinea --language vi, hoặc đổi ngôn ngữ trong Cài đặt (F9); lựa chọn được ghi nhớ." } },
         { "@type": "Question", "name": "AI coding agent có dùng được Guinea Note không?",
           "acceptedAnswer": { "@type": "Answer", "text": "Có, nếu bạn cho phép. Mở trình soạn thảo với --agent để agent cục bộ đọc tài liệu đang mở qua JSON CLI guineanote-agent hoặc MCP server guineanote-mcp; thêm --agent-write để cho phép sửa và lưu. Mặc định tính năng này tắt, và các đường dẫn nhạy cảm như .env vẫn bị chặn trừ khi bạn cho phép." } }
       ]
@@ -393,13 +393,13 @@
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
         <h3>Nhanh với file lớn</h3><p>Dòng dài và công cụ nặng chạy nền; phím gõ trong lúc đó được xếp hàng, không bị mất. Mọi thao tác trên 50 ms đều được điều tra trước khi phát hành.</p></div>
       <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h15a3 3 0 0 1 0 6h-4M16 16l-2 2 2 2M3 18h6"/></svg></div>
-        <h3>Tự xuống dòng</h3><p>Dòng dài có thể xuống dòng theo ranh giới từ, kể cả dòng nhiều MiB. Bật hoặc tắt bằng Alt+Z hay trong Thiết lập F10.</p></div>
+        <h3>Tự xuống dòng</h3><p>Dòng dài có thể xuống dòng theo ranh giới từ, kể cả dòng nhiều MiB. Bật hoặc tắt bằng Alt+Z hay trong Thiết lập F9.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12v16H4zM7 8h6M7 11h4M7 14h6M19 4v16"/></svg></div>
         <h3>Cuộn cả hai chiều</h3><p>Ctrl+↑↓ cuộn theo hàng, Alt+PageUp / PageDown cuộn ngang, và có thể kéo cả hai thanh cuộn bằng chuột.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M7 14h10"/></svg></div>
         <h3>Bàn phím là chính</h3><p>Mọi thao tác chuột đều có phím tương ứng, và nhãn phím trên màn hình lấy từ chính bảng phím. Chuột là tùy chọn.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h9M8.5 3v2M6 5c0 4 3 7 6.5 8M11 5c0 4-3 7-7 9M13 21l4-9 4 9M14.5 18h5"/></svg></div>
-        <h3>Tiếng Việt và English</h3><p>Toàn bộ giao diện có hai ngôn ngữ: <code>--language vi</code>, hoặc Cài đặt F10 — lựa chọn được ghi nhớ.</p></div>
+        <h3>Tiếng Việt và English</h3><p>Toàn bộ giao diện có hai ngôn ngữ: <code>--language vi</code>, hoặc Cài đặt F9 — lựa chọn được ghi nhớ.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v4H9zM12 7v3M5 10h14v8H5zM9 14h.01M15 14h.01M3 13v3M21 13v3"/></svg></div>
         <h3>Agent khi bạn cho phép</h3><p>JSON CLI và MCP server cho coding agent cục bộ đọc và sửa tài liệu đang mở — chỉ khi bạn mở bằng <code>--agent</code>.</p></div>
     </div>
@@ -428,7 +428,7 @@
       <div class="key"><span>Xem trước</span><span class="k"><kbd>F8</kbd></span></div>
       <div class="key"><span>Hướng dẫn phím</span><span class="k"><kbd>F1</kbd></span></div>
       <div class="key"><span>Mọi thao tác</span><span class="k"><kbd>F2</kbd></span></div>
-      <div class="key"><span>Cài đặt (ngôn ngữ, hiển thị)</span><span class="k"><kbd>F10</kbd></span></div>
+      <div class="key"><span>Cài đặt (ngôn ngữ, hiển thị)</span><span class="k"><kbd>F9</kbd></span></div>
       <div class="key"><span>Tự xuống dòng</span><span class="k"><kbd>Alt</kbd><kbd>Z</kbd></span></div>
       <div class="key"><span>Cuộn, giữ con trỏ</span><span class="k"><kbd>Ctrl</kbd><kbd>↑↓</kbd></span></div>
       <div class="key"><span>Chép / dán</span><span class="k"><kbd>Ctrl</kbd><kbd>C</kbd><i>/</i><kbd>Ctrl</kbd><kbd>V</kbd></span></div>
@@ -483,7 +483,7 @@
       <details><summary>Guinea Note có chạy trên macOS không?</summary>
         <p>Không. Bản phát hành chỉ dành cho Windows x64 và Linux x64; macOS không được phát hành và không được kiểm thử.</p></details>
       <details><summary>Dùng Guinea Note bằng tiếng Việt được không?</summary>
-        <p>Được. Giao diện có tiếng Việt và tiếng Anh. Mở bằng <code>guinea --language vi</code>, hoặc đổi ngôn ngữ trong Cài đặt (F10); lựa chọn được ghi nhớ.</p></details>
+        <p>Được. Giao diện có tiếng Việt và tiếng Anh. Mở bằng <code>guinea --language vi</code>, hoặc đổi ngôn ngữ trong Cài đặt (F9); lựa chọn được ghi nhớ.</p></details>
       <details><summary>AI coding agent có dùng được Guinea Note không?</summary>
         <p>Có, nếu bạn cho phép. Mở trình soạn thảo với <code>--agent</code> để agent cục bộ đọc tài liệu đang mở qua JSON CLI <code>guineanote-agent</code> hoặc MCP server <code>guineanote-mcp</code>; thêm <code>--agent-write</code> để cho phép sửa và lưu. Mặc định tính năng này tắt, và các đường dẫn nhạy cảm như <code>.env</code> vẫn bị chặn trừ khi bạn cho phép.</p></details>
     </div>

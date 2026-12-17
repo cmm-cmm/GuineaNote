@@ -1,7 +1,7 @@
 use ratatui::style::{Color, Style};
 use serde::{Deserialize, Deserializer};
 
-/// The palettes Settings (F10) offers. `theme = "..."` in a config file or
+/// The palettes Settings (F9) offers. `theme = "..."` in a config file or
 /// `view.toml` picks one; `basic_colors` turns any of them into its nearest
 /// 256-color version, and the ANSI and no-color modes still override them.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]

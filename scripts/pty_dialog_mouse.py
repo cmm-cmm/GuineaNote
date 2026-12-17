@@ -40,13 +40,17 @@ def main():
         try:
             ui.resize(42,148)
             ui.wait("Tabs 2/2")
-            action(ui,"mouse:activate-alpha",click(ui,"alpha.txt"," x "),"Tabs 1/2")
+            nav=next(i for i,line in enumerate(ui.screen.display) if "Tabs 2/2" in line)
+            assert nav == 1 and "Open file" in ui.screen.display[0]
+            tab=nav+2
+            ui.wait_until(lambda rows: "alpha.txt \uf467" in rows[tab])
+            def click_tab(name, button=0):
+                return pointer(ui.screen.display[tab].index(name) + 1, tab, button)
+
+            action(ui,"mouse:activate-alpha",click_tab("alpha.txt"),"Tabs 1/2")
             ui.wait("alpha first line")
-            nav=next(i for i,line in enumerate(ui.screen.display) if "Tabs 1/2" in line)
-            tab=locate(ui,"alpha.txt"," x ")[1]
-            # Tab controls live in the top header above the menu divider, freeing the full tab strip row below it.
-            assert nav<tab,"Tab controls sit in the top header above the tab strip"
-            assert set(ui.screen.display[tab-1].strip())=={"─"},"Menu/tab-bar separator"
+            assert "alpha.txt \uf467" in ui.screen.display[tab], "Tab strip follows the toolbar and divider"
+            assert set(ui.screen.display[tab - 1].strip()) == {"─"}, "Menu/tab-bar separator"
             footer=next(line for line in ui.screen.display if "Ln 1, Col" in line)
             assert footer.index("UTF-8")>ui.screen.columns//2
             x,y=locate(ui,"alpha first line")
@@ -62,25 +66,24 @@ def main():
             ui.send("\x17")
             ui.wait("UNSAVED CHANGES")
             # Dialogs have no mouse-only close mark in the title bar; Esc closes them.
-            assert not any("UNSAVED CHANGES" in line and " x " in line for line in ui.screen.display)
+            assert not any("UNSAVED CHANGES" in line and " \uf467 " in line for line in ui.screen.display)
             action(ui,"dialog:esc-close","\x1b",lambda s:"UNSAVED CHANGES" not in s)
             ui.send("\x17")
             ui.wait("UNSAVED CHANGES")
             action(ui,"dialog:discard-close",click(ui,"Don't save"),"Tabs 2/2")
-            action(ui,"mouse:return-alpha",click(ui,"alpha.txt"," x "),"Tabs 1/2")
+            action(ui,"mouse:return-alpha",click_tab("alpha.txt"),"Tabs 1/2")
             x,y=locate(ui,"alpha first line")
             action(ui,"mouse:wheel-editor",pointer(x+5,y,65,False),lambda s:"line003" in s and "alpha first line" not in s)
             assert "Ln 1, Col 6 " in "\n".join(ui.screen.display),"Wheel moved caret"
             action(ui,"mouse:keyboard-resume","\x1b[H","alpha first line")
             ui.send("dirty ")
             ui.wait("MODIFIED")
-            ui.send(click(ui,"beta.json"," x "))
+            ui.send(click_tab("beta.json"))
             ui.wait("Tabs 2/2")
-            action(ui,"mouse:middle-close-inactive",click(ui,"alpha.txt"," x ",1),"UNSAVED CHANGES")
+            action(ui,"mouse:middle-close-inactive",click_tab("alpha.txt",1),"UNSAVED CHANGES")
             action(ui,"dialog:discard-inactive",click(ui,"Don't save"),"Tabs 1/1")
             assert alpha.read_bytes()==original.encode()
-            ui.send("\x0f")
-            ui.wait("OPEN FILE")
+            action(ui,"mouse:open-from-toolbar",click(ui,"Open file","^O"),"OPEN FILE")
             ui.send("alpha")
             ui.wait("1 entries")
             p=click(ui,"alpha.txt","Text")
@@ -102,7 +105,7 @@ def main():
             action(ui,"dialog:mouse-submit",click(ui,"Enter Submit"),lambda s:"Saving " in s or "● Saved" in s)
             ui.wait_file(saved,"draft")
             ui.wait("● Saved")
-            ui.send("\x1b[21~")
+            ui.send("\x1b[20~")
             ui.wait("SETTINGS")
             ui.send(click(ui,"Tiếng Việt"))
             ui.send(click(ui,"Apply","Cancel"))

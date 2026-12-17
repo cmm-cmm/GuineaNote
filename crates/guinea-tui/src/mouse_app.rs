@@ -416,6 +416,9 @@ impl App {
                 "settings-vi"
                 | "settings-en"
                 | "settings-wrap"
+                | "settings-nerd-icons"
+                | "settings-nerd-on"
+                | "settings-nerd-off"
                 | "settings-theme"
                 | "settings-theme-navy"
                 | "settings-theme-graphite"
@@ -425,6 +428,7 @@ impl App {
                         selected,
                         wrap,
                         theme,
+                        nerd_icons,
                         focus,
                     }) = &mut self.modal
                     {
@@ -432,6 +436,9 @@ impl App {
                             "settings-vi" => (*selected, *focus) = (Locale::Vi, 0),
                             "settings-en" => (*selected, *focus) = (Locale::En, 0),
                             "settings-wrap" => (*wrap, *focus) = (!*wrap, 1),
+                            "settings-nerd-icons" => (*nerd_icons, *focus) = (!*nerd_icons, 3),
+                            "settings-nerd-on" => (*nerd_icons, *focus) = (true, 3),
+                            "settings-nerd-off" => (*nerd_icons, *focus) = (false, 3),
                             // The compact dialog has one button that cycles.
                             "settings-theme" => (*theme, *focus) = (theme.next(), 2),
                             name => {
@@ -450,10 +457,11 @@ impl App {
                         selected,
                         wrap,
                         theme,
+                        nerd_icons,
                         ..
                     }) = self.modal.take()
                     {
-                        self.apply_settings(selected, wrap, theme);
+                        self.apply_settings(selected, wrap, theme, nerd_icons);
                     }
                 }
                 "review-split" => {

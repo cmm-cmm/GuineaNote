@@ -83,7 +83,7 @@ def main():
             # safe-save failure. Await application completion before byte checks.
             ui.send("\x13");ui.wait_until(lambda lines:"● Saved" in "\n".join(lines) and "● MODIFIED" not in "\n".join(lines))
             assert path.read_bytes()==b"\xef\xbb\xbf"+original.encode(), (path.read_bytes(),original.encode())
-            ui.send("\x1b[21~");ui.wait("SETTINGS");ui.send("v\r");ui.wait("SOẠN THẢO")
+            ui.send("\x1b[20~");ui.wait("SETTINGS");ui.send("v\r");ui.wait("SOẠN THẢO")
             ui.send(click(ui,"Tìm/Thay ^F"));ui.send("Việt");ui.wait("Kết quả 1 / 2");ui.read(.04)
             snapshot(ui,"find-replace-vi")
             ui.send("\x1b");ui.wait_until(lambda lines:"TÌM / THAY THẾ" not in "\n".join(lines))

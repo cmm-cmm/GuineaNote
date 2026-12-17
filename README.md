@@ -276,7 +276,7 @@ size is 100×28 or larger, and the layout still works down to small windows.
 | F6 / F7, Ctrl+PageUp / Ctrl+PageDown | Previous / next tab |
 | F12 or Ctrl+P | Tab manager |
 | F8 | Split preview or linked review tab |
-| F9 / F10 | File details / Settings (language, word wrap, theme) |
+| F9 / F10 | Settings (language, word wrap, theme, icons) / File details |
 | F11 or Shift+F11 | Focus mode |
 | Alt+Z | Word wrap on or off |
 | Ctrl+Up / Ctrl+Down, Alt+PageUp / Alt+PageDown | Scroll the view up/down a row, left/right half a screen (caret stays) |
@@ -320,7 +320,7 @@ The complete keymap, terminal conflicts and alternatives are in
 - **Large files.** Opening a file above 10 MiB asks first. Long lines, file
   I/O, full-document search and big line tools run on background workers.
 - **Undo history.** History keeps up to 2,048 steps and 64 MiB of edit data.
-  Old steps are trimmed with a notice, and F9 shows the counts.
+  Old steps are trimmed with a notice, and F10 shows the counts.
 
 Details: [file safety](docs/FILE_SAFETY.md) and
 [editor behavior](docs/EDITOR_BEHAVIOR.md).
@@ -387,14 +387,15 @@ clipboard = "auto"               # "auto", "system", "osc52" or "internal"
 recovery = true
 session = true
 wrap = false                     # word wrap (Alt+Z)
+nerd_icons = true                # F9 can switch to text labels
 ```
 
 - **Word wrap.** Alt+Z toggles it and remembers the choice in `view.toml`
   next to `preferences.toml`. An explicit `wrap` in a `--config` file
   takes precedence.
 
-- **Language and view.** In F10 Settings, use ↑↓ to choose language, word
-  wrap or theme, ← → or Space to change it, and Enter to apply and remember
+- **Language and view.** In F9 Settings, use ↑↓ to choose language, word
+  wrap, theme or icons, ← → or Space to change it, and Enter to apply and remember
   them. Themes are Navy (default), Graphite, Light and High contrast; the
   screen previews a theme while it is selected and Esc restores the old one.
   The theme is saved in `view.toml`; `theme = "..."` in a `--config` file
@@ -402,6 +403,13 @@ wrap = false                     # word wrap (Alt+Z)
   Preferences are saved to `%APPDATA%\GuineaNote\preferences.toml` on Windows,
   or `$XDG_CONFIG_HOME/guineanote/preferences.toml` (default
   `~/.config/guineanote/`) on Linux.
+- **Font and icons.** Guinea Note uses Nerd Font glyphs by default. In F9
+  Settings, **Icon set** switches the interface between **Nerd Font** and
+  **Text only**. The terminal profile supplies the font for the entire editor,
+  including menu labels, editor text and Review. In Windows Terminal, choose
+  a font such as **Cascadia Mono NF** under **Settings → Profiles → Appearance
+  → Font face**. A `nerd_icons` key in `--config` overrides the icon choice
+  saved in `view.toml`.
 - **Clipboard.**
   - Locally, the system clipboard is used: the Windows API, or `wl-clipboard`,
     `xclip` or `xsel` on Linux.
@@ -409,7 +417,7 @@ wrap = false                     # word wrap (Alt+Z)
     opt-in (`clipboard = "osc52"`).
   - `GUINEANOTE_CLIPBOARD` overrides the mode for one run.
 - **Colors.** The theme uses true color where the terminal supports it.
-  `NO_COLOR` is honored, and no Nerd Font is needed.
+  `NO_COLOR` is honored.
 
 ## Agent access (CLI and MCP)
 

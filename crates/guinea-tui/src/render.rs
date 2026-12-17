@@ -730,9 +730,10 @@ mod tests {
                 );
                 if size.0 >= 80 {
                     assert!(text.contains("Việt kept.md"), "{size:?}:\n{text}");
-                    assert!(text.contains("× "), "missing entry marked:\n{text}");
+                    let missing = if vi { "Không còn" } else { "Missing" };
                     assert!(
-                        text.contains(if vi { "Không còn" } else { "Missing" }),
+                        text.lines()
+                            .any(|row| row.contains("gone.txt") && row.contains(missing)),
                         "{size:?}:\n{text}"
                     );
                 }
@@ -825,29 +826,29 @@ mod tests {
     }
 
     #[test]
-    fn header_keeps_every_action_label_at_80_columns() {
-        for (locale, expected) in [
+    fn header_fits_the_version_beside_main_actions() {
+        for (locale, full, compact) in [
             (
                 crate::i18n::Locale::En,
                 [
-                    "Open ^O",
-                    "Find ^F",
-                    "View F8",
-                    "Settings F10",
-                    "Info F9",
-                    "F2 Commands",
+                    "Open file ^O",
+                    "Find/Replace ^F",
+                    "Review F8",
+                    "Settings F9",
+                    "Info F10",
                 ],
+                ["Open ^O", "Find ^F", "View F8", "Settings F9", "Info F10"],
             ),
             (
                 crate::i18n::Locale::Vi,
                 [
-                    "Mở ^O",
-                    "Tìm ^F",
-                    "Xem F8",
-                    "Thiết lập F10",
-                    "Chi tiết F9",
-                    "F2 Lệnh",
+                    "Mở file ^O",
+                    "Tìm/Thay ^F",
+                    "Xem trước F8",
+                    "Thiết lập F9",
+                    "Chi tiết F10",
                 ],
+                ["Mở ^O", "Tìm ^F", "Xem F8", "Thiết lập F9", "Chi tiết F10"],
             ),
         ] {
             let mut app = App::new(
@@ -858,13 +859,25 @@ mod tests {
                     ..Config::default()
                 },
             );
-            let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+            let title = concat!("Guinea Note v", env!("CARGO_PKG_VERSION"));
+            for (width, labels) in [(120, full), (80, compact)] {
+                let mut terminal = Terminal::new(TestBackend::new(width, 24)).unwrap();
+                terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+                let rows = screen(&terminal);
+                let header = &rows[0];
+                assert!(
+                    header.ends_with(&format!("{title} ")),
+                    "{locale:?}: {header}"
+                );
+                assert!(!rows[1].contains("Guinea Note"));
+                for label in labels {
+                    assert!(header.contains(label), "{locale:?}: {header}");
+                }
+            }
+            let mut terminal = Terminal::new(TestBackend::new(30, 9)).unwrap();
             terminal.draw(|frame| draw(frame, &mut app)).unwrap();
             let rows = screen(&terminal);
-            let header = rows.iter().find(|row| row.contains("^O")).unwrap();
-            for label in expected {
-                assert!(header.contains(label), "{locale:?}: {header}");
-            }
+            assert!(!rows[0].contains("Guinea Note") && rows[0].contains("^O"));
         }
     }
 
@@ -1632,7 +1645,7 @@ mod tests {
         use crate::i18n::Locale;
         for locale in [Locale::En, Locale::Vi] {
             for welcome in [true, false] {
-                for (width, height) in [(30, 9), (40, 12), (80, 24), (100, 28), (148, 42)] {
+                for (width, height) in [(30, 9), (40, 12), (60, 14), (80, 24), (148, 42)] {
                     let mut app = App::new(vec![], false, Config::default());
                     app.config.language = locale;
                     if !welcome {
@@ -1655,22 +1668,21 @@ mod tests {
                         .unwrap()
                         .0;
                     assert!(!menu.intersects(controls));
+                    assert_eq!(menu.y, 0);
+                    assert_eq!(menu.height, 1);
+                    let separate_controls = height >= 16 || (welcome && height >= 14);
+                    let divider_y = menu.bottom() + u16::from(separate_controls);
                     for x in 0..width {
-                        assert_eq!(
-                            terminal.backend().buffer()[(x, menu.bottom())].symbol(),
-                            "─"
-                        );
+                        assert_eq!(terminal.backend().buffer()[(x, divider_y)].symbol(), "─");
                     }
-                    // On normal viewports tab controls move up into Row 0 above the
-                    // action menu, freeing the entire tab strip row for open tabs;
-                    // compact viewports keep controls on the tab row beside the tabs.
-                    if height >= 16 || (welcome && height >= 14) {
-                        assert!(controls.y < menu.y, "{width}x{height}");
+                    // A separate controls row leaves the entire strip for open tabs.
+                    if separate_controls {
+                        assert_eq!(controls.y, menu.bottom(), "{width}x{height}");
                         for (r, _) in &app.hits.tabs {
-                            assert_eq!(r.y, menu.bottom() + 1, "{width}x{height}");
+                            assert_eq!(r.y, divider_y + 1, "{width}x{height}");
                         }
                     } else {
-                        assert!(controls.y > menu.bottom(), "{width}x{height}");
+                        assert_eq!(controls.y, divider_y + 1, "{width}x{height}");
                         for (r, _) in &app.hits.tabs {
                             assert_eq!(r.y, controls.y);
                             assert!(r.right() <= controls.x, "{width}x{height}");
@@ -2331,7 +2343,7 @@ mod tests {
     }
 
     #[test]
-    fn wide_header_shows_single_cell_menu_icons_in_both_locales() {
+    fn menu_uses_single_cell_nerd_glyphs_only_when_enabled() {
         for locale in [crate::i18n::Locale::En, crate::i18n::Locale::Vi] {
             let mut app = App::new(
                 vec![],
@@ -2341,20 +2353,45 @@ mod tests {
                     ..Config::default()
                 },
             );
-            let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
-            terminal.draw(|frame| draw(frame, &mut app)).unwrap();
-            let rows = screen(&terminal);
-            let header = rows.iter().find(|row| row.contains("^O")).unwrap();
-            for icon in ["⌂", "◊", "►", "☼", "♦", "?", "»"] {
-                assert!(
-                    header.contains(icon),
-                    "{locale:?}: missing {icon} in {header}"
-                );
-                assert_eq!(
-                    Line::from(icon).width(),
-                    1,
-                    "menu icon {icon} must be exactly 1 cell wide"
-                );
+            for (width, icons) in [(80, false), (132, false), (132, true)] {
+                app.config.nerd_icons = icons;
+                let mut terminal = Terminal::new(TestBackend::new(width, 24)).unwrap();
+                terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+                let rows = screen(&terminal);
+                let header = rows.iter().find(|row| row.contains("^O")).unwrap();
+                for code in ['\u{f4d4}', '\u{f422}', '\u{f441}', '\u{f423}', '\u{f449}'] {
+                    assert_eq!(header.contains(code), icons, "{locale:?}: {header}");
+                    assert_eq!(Line::from(code.to_string()).width(), 1);
+                }
+                assert!(!header.contains(['▀', '▄', '█']));
+                assert!(!header.contains(['⌂', '◊', '►', '☼', '♦', '?', '»']));
+                for key in ["^F", "F8", "F9", "F10"] {
+                    assert!(
+                        header.contains(key),
+                        "{locale:?}: missing {key} in {header}"
+                    );
+                }
+                assert!(!header.contains("F1 ") && !header.contains("F2 "));
+                let shortcuts = &rows[rows.len() - 2];
+                let help = format!("F1 {}", locale.tr("Help"));
+                let commands = format!("F2 {}", locale.tr("Commands"));
+                assert!(shortcuts.contains(&help) && shortcuts.trim_end().ends_with(&commands));
+                assert!(shortcuts.find(&help).unwrap() > width as usize / 2);
+                assert_eq!(shortcuts.contains('\u{f420}'), icons);
+                assert_eq!(shortcuts.contains('\u{f489}'), icons);
+                assert!(rows.last().unwrap().contains("UTF-8"));
+                if width >= 120 {
+                    for icon in [
+                        '\u{f44d}', '\u{f0c7}', '\u{f467}', '\u{f47d}', '\u{f460}', '\u{f451}',
+                    ] {
+                        assert_eq!(rows[1].contains(icon), icons, "{locale:?}: {}", rows[1]);
+                    }
+                    app.command("tabs");
+                    terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+                    let dialog = screen(&terminal).join("\n");
+                    assert_eq!(dialog.contains('\u{f443}'), icons, "{locale:?}: {dialog}");
+                    app.modal = None;
+                }
             }
         }
     }
@@ -2665,11 +2702,17 @@ mod tests {
                 let mut terminal = Terminal::new(TestBackend::new(120, 28)).unwrap();
                 terminal.draw(|frame| draw(frame, &mut app)).unwrap();
                 let rows = screen(&terminal);
-                // Row 0 pairs brand with the tab management menu (`+ New`, `All F12`).
+                let title = concat!("Guinea Note v", env!("CARGO_PKG_VERSION"));
+                assert!(rows[0].ends_with(&format!("{title} ")));
                 assert!(
-                    rows[0].contains("Guinea Note") && rows[0].contains("1/1"),
-                    "{theme_name:?} {locale:?}: top header must hold brand + tab controls:\n{}",
-                    rows[0]
+                    !rows[..2]
+                        .iter()
+                        .any(|row| row.contains("G/") || row.contains("notes.md"))
+                );
+                assert!(
+                    rows[1].contains("1/1") && !rows[1].contains("Guinea Note"),
+                    "{theme_name:?} {locale:?}: second row must hold tab controls:\n{}",
+                    rows[1]
                 );
                 let new_btn = app
                     .hits
@@ -2678,7 +2721,7 @@ mod tests {
                     .find(|(_, cmd)| *cmd == "new")
                     .map(|(rect, _)| *rect)
                     .expect("new tab button registered");
-                assert_eq!(new_btn.y, 0, "tab controls must live on Row 0");
+                assert_eq!(new_btn.y, 1, "tab controls must live on the second row");
                 let tab_y = app.hits.tab_strip.y as usize;
                 // Tab strip spans the full workspace width (no controls stealing half the row).
                 assert_eq!(app.hits.tab_strip.width, 118);

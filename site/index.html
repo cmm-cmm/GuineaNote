@@ -142,7 +142,7 @@
         { "@type": "Question", "name": "Does Guinea Note run on macOS?",
           "acceptedAnswer": { "@type": "Answer", "text": "No. Releases target Windows x64 and Linux x64 only; macOS is not released and not tested." } },
         { "@type": "Question", "name": "Can I use Guinea Note in Vietnamese?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Yes. The interface is available in English and Vietnamese. Start it with guinea --language vi, or switch the language in Settings (F10); the choice is remembered." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. The interface is available in English and Vietnamese. Start it with guinea --language vi, or switch the language in Settings (F9); the choice is remembered." } },
         { "@type": "Question", "name": "Can AI coding agents use Guinea Note?",
           "acceptedAnswer": { "@type": "Answer", "text": "Optionally. Start the editor with --agent to let a local agent read open documents through the guineanote-agent JSON CLI or the guineanote-mcp MCP server; add --agent-write to allow edits and saves. Agent access is off by default, and sensitive paths such as .env stay blocked unless you allow them." } }
       ]
@@ -394,7 +394,7 @@
       <figure><div class="term"><img src="/images/actions.webp" width="1380" height="816" loading="lazy" alt="The F2 action list filtered to line tools, each with its key."></div>
         <figcaption><strong>F2 action list</strong>Every action, its key, or why it is unavailable right now.</figcaption></figure>
       <figure><div class="term"><img src="/images/tabs-vietnamese.webp" width="1380" height="816" loading="lazy" alt="Vietnamese interface with the tab manager open."></div>
-        <figcaption><strong>Vietnamese interface</strong>The tab manager (F12) in Vietnamese; switch with F10.</figcaption></figure>
+        <figcaption><strong>Vietnamese interface</strong>The tab manager (F12) in Vietnamese; switch with F9.</figcaption></figure>
     </div>
   </div>
 </section>
@@ -422,13 +422,13 @@
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
         <h3>Fast on big files</h3><p>Long lines and big tools run in the background; keys typed meanwhile are queued, never dropped. Every interaction over 50 ms is investigated before a release.</p></div>
       <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h15a3 3 0 0 1 0 6h-4M16 16l-2 2 2 2M3 18h6"/></svg></div>
-        <h3>Word wrap</h3><p>Long lines can wrap at word boundaries, even multi-MiB ones. Toggle with Alt+Z or in F10 Settings.</p></div>
+        <h3>Word wrap</h3><p>Long lines can wrap at word boundaries, even multi-MiB ones. Toggle with Alt+Z or in F9 Settings.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12v16H4zM7 8h6M7 11h4M7 14h6M19 4v16"/></svg></div>
         <h3>Scroll both ways</h3><p>Ctrl+↑↓ scroll rows, Alt+PageUp / PageDown scroll sideways, and the mouse can drag both scrollbars.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M7 14h10"/></svg></div>
         <h3>Keyboard first</h3><p>Every mouse action has a key, and the labels on screen come from the keymap itself. The mouse is optional.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h9M8.5 3v2M6 5c0 4 3 7 6.5 8M11 5c0 4-3 7-7 9M13 21l4-9 4 9M14.5 18h5"/></svg></div>
-        <h3>English and Tiếng Việt</h3><p>The whole interface in both languages: <code>--language vi</code>, or F10 Settings, which remembers your choice.</p></div>
+        <h3>English and Tiếng Việt</h3><p>The whole interface in both languages: <code>--language vi</code>, or F9 Settings, which remembers your choice.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v4H9zM12 7v3M5 10h14v8H5zM9 14h.01M15 14h.01M3 13v3M21 13v3"/></svg></div>
         <h3>Opt-in Agent access</h3><p>A JSON CLI and an MCP server let a local coding agent read and edit open documents — only when you start with <code>--agent</code>.</p></div>
     </div>
@@ -457,7 +457,7 @@
       <div class="key"><span>Preview</span><span class="k"><kbd>F8</kbd></span></div>
       <div class="key"><span>Keyboard guide</span><span class="k"><kbd>F1</kbd></span></div>
       <div class="key"><span>Every action</span><span class="k"><kbd>F2</kbd></span></div>
-      <div class="key"><span>Settings (language, view)</span><span class="k"><kbd>F10</kbd></span></div>
+      <div class="key"><span>Settings (language, view)</span><span class="k"><kbd>F9</kbd></span></div>
       <div class="key"><span>Word wrap</span><span class="k"><kbd>Alt</kbd><kbd>Z</kbd></span></div>
       <div class="key"><span>Scroll, caret stays</span><span class="k"><kbd>Ctrl</kbd><kbd>↑↓</kbd></span></div>
       <div class="key"><span>Copy / paste</span><span class="k"><kbd>Ctrl</kbd><kbd>C</kbd><i>/</i><kbd>Ctrl</kbd><kbd>V</kbd></span></div>
@@ -512,7 +512,7 @@
       <details><summary>Does Guinea Note run on macOS?</summary>
         <p>No. Releases target Windows x64 and Linux x64 only; macOS is not released and not tested.</p></details>
       <details><summary>Can I use Guinea Note in Vietnamese?</summary>
-        <p>Yes. The interface is available in English and Vietnamese. Start it with <code>guinea --language vi</code>, or switch the language in Settings (F10); the choice is remembered.</p></details>
+        <p>Yes. The interface is available in English and Vietnamese. Start it with <code>guinea --language vi</code>, or switch the language in Settings (F9); the choice is remembered.</p></details>
       <details><summary>Can AI coding agents use Guinea Note?</summary>
         <p>Optionally. Start the editor with <code>--agent</code> to let a local agent read open documents through the <code>guineanote-agent</code> JSON CLI or the <code>guineanote-mcp</code> MCP server; add <code>--agent-write</code> to allow edits and saves. Agent access is off by default, and sensitive paths such as <code>.env</code> stay blocked unless you allow them.</p></details>
     </div>

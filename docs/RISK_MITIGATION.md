@@ -25,10 +25,10 @@ không phải bảo đảm thời gian thực cứng của terminal/OS.
 ## Những thay đổi có thể quan sát
 
 - Recovery bật mặc định, không tự lưu vào source. Bản nháp được khôi phục mở thành
-  tab chưa lưu; Ctrl+S yêu cầu đường dẫn mới. F9 giữ thông tin nguồn khôi phục.
+  tab chưa lưu; Ctrl+S yêu cầu đường dẫn mới. F10 giữ thông tin nguồn khôi phục.
 - Recovery lỗi có cảnh báo trên thanh trạng thái; lưu thủ công vẫn hoạt động.
 - Undo/Redo giữ tối đa 2048 transaction và 64 MiB charge mặc định; luôn giữ bước
-  gần nhất kể cả vượt quota. Khi cắt lịch sử cũ có thông báo; F9 cho biết số bước.
+  gần nhất kể cả vượt quota. Khi cắt lịch sử cũ có thông báo; F10 cho biết số bước.
 - Source rất dài không bị tô màu từ context sai: dùng prefix tối đa 16384 scalar,
   vượt ngưỡng hiển thị plain. Nội dung vẫn đầy đủ. NO_COLOR đã được kiểm thử.
 - Nền navy, màu xanh lá/hổ phách/trắng và thao tác VI/EN được giữ lại.

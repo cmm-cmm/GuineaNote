@@ -3,7 +3,7 @@
 Mở bằng Ctrl+F hoặc Ctrl+H: **cùng một bảng, luôn có cả hai ô tìm và thay thế**.
 Thanh công cụ và danh sách F2 chỉ có một mục Find/Replace. F3 tiếp tục tìm từ
 khóa gần nhất. Khi bảng đang mở, Ctrl+F tới ô tìm, Ctrl+H tới ô thay thế.
-Giao diện hỗ trợ tiếng Việt và tiếng Anh, theo F10 Settings.
+Giao diện hỗ trợ tiếng Việt và tiếng Anh, theo F9 Settings.
 
 1. Nhập từ khóa. Chương trình tìm tự động, hiển thị tổng số kết quả, số dòng
    và ngữ cảnh. Đây là tìm chuỗi nguyên văn, có phân biệt hoa/thường.

@@ -282,7 +282,7 @@ def main():
             process = launch(root, session_id, {"op": "save_document", "document": large_doc["document"],
                                                 "expected_revision": revision}, "save-client-kill")
             ui.wait("AI · READ ONLY")
-            ui.send("\x1b[21~")
+            ui.send("\x1b[20~")
             ui.wait("SETTINGS")
             if process.poll() is None:
                 process.kill()

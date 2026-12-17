@@ -50,8 +50,8 @@ def main():
             action(ui, "history:next-key", "y", "Ln 1, Col 2402 ")
             action(ui, "history:undo", "\x1a", "Ln 1, Col 2401 ")
             action(ui, "history:redo", "\x19", "Ln 1, Col 2402 ")
-            action(ui, "history:details-open", "\x1b[20~", "FILE DETAILS · F9")
-            action(ui, "history:details-close", "\x1b", lambda s: "FILE DETAILS · F9" not in s)
+            action(ui, "history:details-open", "\x1b[21~", "FILE DETAILS · F10")
+            action(ui, "history:details-close", "\x1b", lambda s: "FILE DETAILS · F10" not in s)
             after = editor.memory_info().rss
             ui.send("\x11")
             ui.wait("Save changes before quitting")

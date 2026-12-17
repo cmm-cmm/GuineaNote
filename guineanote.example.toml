@@ -1,5 +1,5 @@
 # Pass explicitly with --config guineanote.example.toml.
-# Interface: "vi" or "en". --language overrides this; F10 opens language Settings.
+# Interface: "vi" or "en". --language overrides this; F9 opens language Settings.
 language = "vi"
 tab_width = 4
 large_file_warning_bytes = 10485760
@@ -10,8 +10,10 @@ basic_colors = false
 # ANSI 16-color palette (auto-selected for TERM=linux/vt100/vt102/ansi).
 ansi_colors = false
 # Color theme: "navy", "graphite", "light" or "contrast" (high contrast).
-# F10 Settings changes it and remembers it in view.toml; this key wins.
+# F9 Settings changes it and remembers it in view.toml; this key wins.
 theme = "navy"
+# Choose Text only in F9 for profiles with a standard terminal font.
+# nerd_icons = true
 
 # Clipboard: "auto" (system locally, internal over SSH), "system",
 # "osc52" (copy through the terminal, e.g. over SSH) or "internal".

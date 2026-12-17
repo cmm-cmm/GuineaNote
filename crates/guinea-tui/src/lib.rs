@@ -11,6 +11,7 @@ mod find_files;
 #[cfg(test)]
 mod frame_profile;
 mod i18n;
+mod icons;
 mod input;
 mod keyboard;
 mod layout_worker;

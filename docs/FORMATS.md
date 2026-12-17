@@ -4,7 +4,7 @@ F8 offers Split or a linked, read-only Review tab. Split uses two panes from
 76 available columns; narrower areas show review full-width and read-only (the
 source is not on screen, so it is not edited) until the layout is wide again.
 F6/F7 switch tabs; Esc returns from review to its source. F2 accepts `source`, `split`,
-`review` / `review-tab`, `preview` (chooser) and `review-table` (any text as a table). F10 opens language Settings
+`review` / `review-tab`, `preview` (chooser) and `review-table` (any text as a table). F9 opens language Settings
 with Apply/Cancel and persisted preferences; an explicit config language takes
 precedence, and `--language vi` / `--language en` overrides both.
 
@@ -25,6 +25,12 @@ precedence, and `--language vi` / `--language en` overrides both.
 | Config | config, cfg, conf, rc, .editorconfig, .gitconfig, .npmrc, .yarnrc, .eslintrc, .babelrc, .prettierrc, .gitmodules, .flake8, .pylintrc, .coveragerc, .pypirc, config/settings names | Infer XML, JSON5/JSONC, JSON arrays, YAML or INI; unfamiliar dialects retain a highlighted source review |
 | Notebook | ipynb | nbformat 4: Markdown/code/raw cells, saved text outputs and errors; image/HTML payloads stay in source |
 | All other UTF-8 source/text | Any extension or no extension | Editable text and read-only source review; generic lexical colors for unknown code extensions, shebang detection for extensionless scripts |
+
+The interface and Review use [Nerd Fonts](https://www.nerdfonts.com/) glyphs
+by default. Choose **Text only** from **F9 → Icon set** for profiles with a
+standard font. The terminal profile provides the typeface for every screen,
+including the text in the editor and Review. Interface glyphs stay outside
+the document.
 
 ## Key/value colors
 
