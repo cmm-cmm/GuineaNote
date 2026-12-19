@@ -819,6 +819,26 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                         "Thay đổi chưa lưu và lịch sử hoàn tác của thẻ này sẽ bị bỏ.",
                     ),
                 ),
+                Action::ReopenWith(_) => (
+                    tr(locale, "ENCODING", "MÃ HÓA"),
+                    message.clone(),
+                    name.to_string(),
+                    tr(
+                        locale,
+                        "The file is read again from disk with the chosen encoding.",
+                        "File được đọc lại từ đĩa bằng mã hóa đã chọn.",
+                    ),
+                ),
+                Action::SaveUtf8 => (
+                    tr(locale, "ENCODING", "MÃ HÓA"),
+                    message.clone(),
+                    name.to_string(),
+                    tr(
+                        locale,
+                        "The file on disk is unchanged. UTF-8 holds every character; Esc keeps editing.",
+                        "File trên đĩa chưa đổi. UTF-8 chứa được mọi ký tự; Esc để sửa tiếp.",
+                    ),
+                ),
                 Action::OpenLarge { path, .. } => (
                     tr(locale, "LARGE FILE", "FILE LỚN"),
                     tr(
@@ -934,6 +954,14 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                         Action::OpenLarge { .. } => {
                             ("Y", tr(locale, "Open anyway", "Vẫn mở"), "confirm-accept")
                         }
+                        Action::ReopenWith(_) => {
+                            ("Y", tr(locale, "Reopen", "Mở lại"), "confirm-accept")
+                        }
+                        Action::SaveUtf8 => (
+                            "Y",
+                            tr(locale, "Save as UTF-8", "Lưu bằng UTF-8"),
+                            "confirm-accept",
+                        ),
                     },
                     Choice::Cancel => ("Esc", tr(locale, "Cancel", "Hủy"), "cancel"),
                 };
@@ -946,7 +974,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 };
                 let tone = match choice {
                     Choice::Save => Tone::Primary,
-                    Choice::Accept if matches!(action, Action::OpenLarge { .. }) => Tone::Primary,
+                    Choice::Accept
+                        if matches!(action, Action::OpenLarge { .. } | Action::SaveUtf8) =>
+                    {
+                        Tone::Primary
+                    }
                     Choice::Accept => Tone::Danger,
                     Choice::Cancel => Tone::Neutral,
                 };
@@ -960,9 +992,10 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                         tr(locale, "D don't save", "D không lưu")
                     }
                     Action::Quit => tr(locale, "D discard", "D bỏ"),
-                    Action::Reload | Action::OpenLarge { .. } => {
-                        tr(locale, "Y confirm", "Y xác nhận")
-                    }
+                    Action::Reload
+                    | Action::OpenLarge { .. }
+                    | Action::ReopenWith(_)
+                    | Action::SaveUtf8 => tr(locale, "Y confirm", "Y xác nhận"),
                 };
                 let hint = format!(
                     "{}{} · {}",
@@ -1404,6 +1437,13 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
         }
         Some(Modal::Settings(form)) => {
             settings_dialog(frame, *form, area, locale, theme, hits);
+        }
+        Some(Modal::Encoding(form)) => {
+            let current = (
+                app.tabs[active].document.encoding,
+                app.tabs[active].document.bom,
+            );
+            encoding_dialog(frame, *form, current, area, locale, theme, hits);
         }
         Some(Modal::ReviewOptions { selected }) => {
             let can_close = app.tabs[active].review.mode != crate::review::ViewMode::Source;
@@ -1942,6 +1982,163 @@ fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 
             ],
         },
     ]
+}
+
+/// What each encoding is used for, in the interface language.
+fn encoding_note(encoding: guinea_core::TextEncoding, bom: bool, locale: Locale) -> &'static str {
+    use guinea_core::TextEncoding as E;
+    match encoding {
+        E::Utf8 if bom => tr(
+            locale,
+            "UTF-8 with a BOM (Windows tools)",
+            "UTF-8 có BOM (công cụ Windows)",
+        ),
+        E::Utf8 => tr(locale, "Unicode, the default", "Unicode, mặc định"),
+        E::Utf16Le => tr(
+            locale,
+            "Unicode, Windows exports",
+            "Unicode, file xuất từ Windows",
+        ),
+        E::Utf16Be => tr(locale, "Unicode, big-endian", "Unicode, big-endian"),
+        E::Windows1252 => tr(locale, "Western European (ANSI)", "Tây Âu (ANSI)"),
+        E::Windows1258 => tr(locale, "Vietnamese", "Tiếng Việt"),
+        E::Windows1250 => tr(locale, "Central European", "Trung Âu"),
+        E::Windows1251 => tr(locale, "Cyrillic", "Kirin"),
+        E::ShiftJis => tr(locale, "Japanese", "Tiếng Nhật"),
+        E::Gb18030 => tr(locale, "Chinese (Simplified)", "Tiếng Trung giản thể"),
+        E::Big5 => tr(locale, "Chinese (Traditional)", "Tiếng Trung phồn thể"),
+        E::EucKr => tr(locale, "Korean", "Tiếng Hàn"),
+    }
+}
+
+/// F2 Encoding: the encodings in a list, the current one marked, and two
+/// actions: reopen the file with the chosen encoding, or save with it.
+fn encoding_dialog(
+    frame: &mut Frame<'_>,
+    form: crate::app::EncodingForm,
+    current: (guinea_core::TextEncoding, bool),
+    area: Rect,
+    locale: Locale,
+    theme: Theme,
+    hits: &mut HitRegions,
+) {
+    use crate::app::ENCODING_CHOICES;
+    const ROWS: [&str; 12] = [
+        "encoding-row-0",
+        "encoding-row-1",
+        "encoding-row-2",
+        "encoding-row-3",
+        "encoding-row-4",
+        "encoding-row-5",
+        "encoding-row-6",
+        "encoding-row-7",
+        "encoding-row-8",
+        "encoding-row-9",
+        "encoding-row-10",
+        "encoding-row-11",
+    ];
+    let body = surface(
+        frame,
+        area,
+        70,
+        ENCODING_CHOICES.len() as u16 + 8,
+        tr(locale, "ENCODING · F2", "MÃ HÓA · F2"),
+        theme,
+        hits,
+    );
+    let width = body.width.saturating_sub(4);
+    // Rows above the list: the question; below: actions and keys.
+    let reserve_top = u16::from(body.height >= 10) * 2;
+    let reserve_bottom = if body.height >= 6 { 3 } else { 1 };
+    let room = body.height.saturating_sub(reserve_top + reserve_bottom) as usize;
+    if reserve_top > 0 {
+        text(
+            frame,
+            row(body, 0, 1),
+            Line::from(clipped(
+                tr(
+                    locale,
+                    "Read the file with another encoding, or save it in one.",
+                    "Đọc file bằng mã hóa khác, hoặc lưu file bằng mã hóa đã chọn.",
+                ),
+                width as usize,
+            )),
+            bold(theme.text),
+        );
+    }
+    // Keep the selected row in view on short screens.
+    let first = form.selected.saturating_sub(room.saturating_sub(1));
+    let current_index = ENCODING_CHOICES.iter().position(|choice| {
+        *choice
+            == (
+                current.0,
+                current.1 && current.0 == guinea_core::TextEncoding::Utf8,
+            )
+    });
+    for (offset, index) in (first..ENCODING_CHOICES.len()).take(room).enumerate() {
+        let (encoding, bom) = ENCODING_CHOICES[index];
+        let rect = row(body, reserve_top + offset as u16, 1);
+        let focused = index == form.selected;
+        let name = if bom { "UTF-8 BOM" } else { encoding.label() };
+        let mark = if Some(index) == current_index {
+            "●"
+        } else {
+            " "
+        };
+        let label = format!("{mark} {name:<13} {}", encoding_note(encoding, bom, locale));
+        let style = if focused {
+            bold(theme.canvas).bg(theme.accent)
+        } else {
+            fg(theme.text).bg(theme.panel)
+        };
+        frame.render_widget(Block::default().style(style), rect);
+        text(
+            frame,
+            rect,
+            Line::from(clipped(&format!(" {label}"), rect.width as usize)),
+            style,
+        );
+        hits.modal_actions.push((rect, ROWS[index]));
+    }
+    if body.height < 6 {
+        return;
+    }
+    let y = body.bottom().saturating_sub(2);
+    let mut x = body.x + 2;
+    for (label, action, chosen) in [
+        (
+            tr(locale, "R Reopen with", "R Mở lại bằng"),
+            "encoding-reopen",
+            form.reopen,
+        ),
+        (
+            tr(locale, "S Save with", "S Lưu bằng"),
+            "encoding-save",
+            !form.reopen,
+        ),
+    ] {
+        let w = (Line::from(label).width() as u16 + 4).min(body.right().saturating_sub(x + 1));
+        if w < 4 {
+            break;
+        }
+        let rect = Rect::new(x, y, w, 1);
+        button(frame, rect, label, theme, chosen);
+        hits.modal_actions.push((rect, action));
+        x += w + 2;
+    }
+    text(
+        frame,
+        Rect::new(body.x + 2, body.bottom().saturating_sub(1), width, 1),
+        Line::from(clipped(
+            tr(
+                locale,
+                "↑↓ Encoding · Tab Reopen / Save · Enter Apply · Esc Cancel",
+                "↑↓ Mã hóa · Tab Mở lại / Lưu · Enter Áp dụng · Esc Hủy",
+            ),
+            width as usize,
+        )),
+        fg(theme.faint),
+    );
 }
 
 /// F9 Settings: grouped rows with segmented choices, a live theme

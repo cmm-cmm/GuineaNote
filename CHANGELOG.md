@@ -15,6 +15,14 @@ released.
   named on the command line. F9 Settings › Keep unsaved tabs (on by default,
   `hot_exit` in config) turns it off; when a draft cannot be written the
   usual question appears instead.
+- Files that are not UTF-8 open and edit: UTF-16 LE/BE with a BOM (as Excel
+  and Windows tools export) and, for anything that is not valid UTF-8,
+  Windows-1252. Ctrl+S writes them back in the same encoding, byte for byte
+  when unchanged. F2 Encoding (or a click on the encoding in the status bar)
+  reopens a file as Windows-1258 (Vietnamese), 1250, 1251, Shift_JIS,
+  GB18030, Big5 or EUC-KR, or saves it as UTF-8, UTF-8 BOM, UTF-16 or one of
+  them. Decoding and encoding are strict: bad bytes refuse the file, and a
+  character the encoding cannot hold asks to save as UTF-8 instead.
 
 ## [0.1.11] — 2026-12-19
 

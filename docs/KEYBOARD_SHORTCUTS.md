@@ -100,7 +100,9 @@ danh sách thao tác nên bookmark sau là Alt+F2. Thao tác dòng áp dụng ch
 không chọn nhiều dòng; đổi hoa thường áp dụng cho vùng chọn hoặc dòng hiện tại.
 `join-lines` nối các dòng đã chọn, hoặc dòng hiện tại với dòng sau (Ctrl+J không
 gán được vì terminal gửi nó như LF). `eol-lf` / `eol-crlf` đổi mọi xuống dòng
-của cả file trong một bước hoàn tác.
+của cả file trong một bước hoàn tác. `encoding` (hoặc bấm vào tên mã hóa ở thanh
+trạng thái) mở hộp thoại Mã hóa: ↑↓ chọn mã hóa, Tab/R/S chọn Mở lại bằng hoặc
+Lưu bằng, Enter áp dụng.
 
 Mark kiểu Notepad++ (Search › Mark All) cũng chạy từ **F2** (Ctrl+M trùng Enter
 trong terminal): `mark-all` tô mọi chỗ trùng với vùng chọn (một dòng), từ tại con

@@ -513,6 +513,34 @@ impl App {
                         self.apply_settings(form);
                     }
                 }
+                "encoding-reopen" | "encoding-save" => {
+                    if let Some(Modal::Encoding(form)) = &mut self.modal {
+                        let reopen = action == "encoding-reopen";
+                        if form.reopen == reopen {
+                            // A second click on the chosen action applies it.
+                            let form = *form;
+                            self.modal = None;
+                            self.apply_encoding(form);
+                        } else {
+                            form.reopen = reopen;
+                        }
+                    }
+                }
+                row if row.starts_with("encoding-row-") => {
+                    if let Some(Modal::Encoding(form)) = &mut self.modal
+                        && let Some(index) = row
+                            .strip_prefix("encoding-row-")
+                            .and_then(|n| n.parse::<usize>().ok())
+                    {
+                        if form.selected == index {
+                            let form = *form;
+                            self.modal = None;
+                            self.apply_encoding(form);
+                        } else {
+                            form.selected = index;
+                        }
+                    }
+                }
                 "review-split" => {
                     self.modal = None;
                     self.command("split");

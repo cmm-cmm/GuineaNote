@@ -15,6 +15,6 @@ pub use view_state::ViewState;
 pub use buffer::{ContentSnapshot, EditError, RopeyBuffer, TextBuffer, TextChunk};
 pub use document::{
     Document, Fingerprint, HistoryLimits, HistoryStatus, LineEnding, MAX_REPLACED_BYTES, Movement,
-    Selection, TextEdit,
+    Selection, TextEdit, TextEncoding,
 };
 pub use view::{CaretWindow, LayoutJob, LayoutReady, LineWindow};

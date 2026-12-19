@@ -288,7 +288,7 @@ impl Service {
                 }
                 text = snapshot.buffer().slice(start..end)?;
                 Ok(
-                    json!({"source":if document.is_some(){"live"}else{"disk"},"document":document,"revision":snapshot.revision(),"hash":hash,"start":start,"end":end,"text":text,"encoding":"UTF-8","bom":snapshot.bom,"line_endings":snapshot.line_ending().label(),"truncated":end<snapshot.buffer().len_chars(),"next_start":(end<snapshot.buffer().len_chars()).then_some(end)}),
+                    json!({"source":if document.is_some(){"live"}else{"disk"},"document":document,"revision":snapshot.revision(),"hash":hash,"start":start,"end":end,"text":text,"encoding":snapshot.encoding.label(),"bom":snapshot.bom,"line_endings":snapshot.line_ending().label(),"truncated":end<snapshot.buffer().len_chars(),"next_start":(end<snapshot.buffer().len_chars()).then_some(end)}),
                 )
             }
             SearchDocument {

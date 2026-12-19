@@ -181,6 +181,7 @@ impl App {
                 )))
             }
             "preview" => self.modal = Some(Modal::ReviewOptions { selected: 0 }),
+            "encoding" => self.open_encoding_dialog(),
             "review" | "review-tab" => self.open_review_tab(),
             "review-table" => {
                 let enable = if self.tabs[self.active].review.mode == ViewMode::Source {

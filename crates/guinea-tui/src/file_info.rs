@@ -91,7 +91,10 @@ fn inspect(document: &Document, locale: Locale, history: guinea_core::HistorySta
     add(
         "Encoding",
         "Mã hóa",
-        if document.bom { "UTF-8 + BOM" } else { "UTF-8" }.into(),
+        match document.encoding {
+            guinea_core::TextEncoding::Utf8 if document.bom => "UTF-8 + BOM".into(),
+            encoding => encoding.label().into(),
+        },
     );
     add(
         "Line endings",

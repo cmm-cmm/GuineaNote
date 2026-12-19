@@ -155,6 +155,88 @@ pub struct HistoryStatus {
     pub trimmed: u64,
 }
 
+/// How a document's text is stored on disk. Editing always happens in
+/// UTF-8; opening decodes and saving encodes back to this encoding.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum TextEncoding {
+    #[default]
+    Utf8,
+    Utf16Le,
+    Utf16Be,
+    /// Western European (also what "Latin-1"/"ANSI" files usually are).
+    Windows1252,
+    /// Vietnamese (Windows code page 1258).
+    Windows1258,
+    /// Central European.
+    Windows1250,
+    /// Cyrillic.
+    Windows1251,
+    ShiftJis,
+    Gb18030,
+    Big5,
+    EucKr,
+}
+
+impl TextEncoding {
+    pub const ALL: [Self; 11] = [
+        Self::Utf8,
+        Self::Utf16Le,
+        Self::Utf16Be,
+        Self::Windows1252,
+        Self::Windows1258,
+        Self::Windows1250,
+        Self::Windows1251,
+        Self::ShiftJis,
+        Self::Gb18030,
+        Self::Big5,
+        Self::EucKr,
+    ];
+
+    /// The name shown in the status bar and dialogs.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Utf8 => "UTF-8",
+            Self::Utf16Le => "UTF-16 LE",
+            Self::Utf16Be => "UTF-16 BE",
+            Self::Windows1252 => "Windows-1252",
+            Self::Windows1258 => "Windows-1258",
+            Self::Windows1250 => "Windows-1250",
+            Self::Windows1251 => "Windows-1251",
+            Self::ShiftJis => "Shift_JIS",
+            Self::Gb18030 => "GB18030",
+            Self::Big5 => "Big5",
+            Self::EucKr => "EUC-KR",
+        }
+    }
+
+    /// The WHATWG encoding label (also used in recovery drafts).
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Utf8 => "utf-8",
+            Self::Utf16Le => "utf-16le",
+            Self::Utf16Be => "utf-16be",
+            Self::Windows1252 => "windows-1252",
+            Self::Windows1258 => "windows-1258",
+            Self::Windows1250 => "windows-1250",
+            Self::Windows1251 => "windows-1251",
+            Self::ShiftJis => "shift_jis",
+            Self::Gb18030 => "gb18030",
+            Self::Big5 => "big5",
+            Self::EucKr => "euc-kr",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|e| e.key().eq_ignore_ascii_case(key))
+    }
+
+    pub fn is_utf16(self) -> bool {
+        matches!(self, Self::Utf16Le | Self::Utf16Be)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Document {
     pub id: u64,
@@ -163,12 +245,15 @@ pub struct Document {
     pub recovery_source: Option<PathBuf>,
     pub readonly: bool,
     pub bom: bool,
+    /// On-disk encoding (UTF-16 always carries its BOM; `bom` is for UTF-8).
+    pub encoding: TextEncoding,
     pub fingerprint: Option<Fingerprint>,
     buffer: RopeyBuffer,
     content_state: u64,
     saved_state: u64,
     next_content_state: u64,
     saved_bom: bool,
+    saved_encoding: TextEncoding,
     pub(crate) view: ViewState,
     undo: VecDeque<Transaction>,
     history_bytes: usize,
@@ -235,11 +320,13 @@ impl Document {
             recovery_source: None,
             readonly: false,
             bom: false,
+            encoding: TextEncoding::Utf8,
             fingerprint: None,
             content_state: 0,
             saved_state: 0,
             next_content_state: 1,
             saved_bom: false,
+            saved_encoding: TextEncoding::Utf8,
             view: ViewState::default(),
             undo: VecDeque::new(),
             history_bytes: 0,
@@ -280,12 +367,14 @@ impl Document {
             recovery_source: self.recovery_source.clone(),
             readonly: self.readonly,
             bom: self.bom,
+            encoding: self.encoding,
             fingerprint: self.fingerprint.clone(),
             buffer: self.buffer.clone(),
             content_state: self.content_state,
             saved_state: self.saved_state,
             next_content_state: self.next_content_state,
             saved_bom: self.saved_bom,
+            saved_encoding: self.saved_encoding,
             view: ViewState {
                 selection: self.view.selection,
                 ..ViewState::default()
@@ -393,7 +482,9 @@ impl Document {
         self.revision
     }
     pub fn is_dirty(&self) -> bool {
-        self.bom != self.saved_bom || self.content_state != self.saved_state
+        self.bom != self.saved_bom
+            || self.encoding != self.saved_encoding
+            || self.content_state != self.saved_state
     }
     pub fn line_ending(&self) -> LineEnding {
         self.newline_policy
@@ -415,6 +506,7 @@ impl Document {
         self.typing_group = None;
         self.saved_state = self.content_state;
         self.saved_bom = self.bom;
+        self.saved_encoding = self.encoding;
         self.since_save = crate::changes::Tracker::new(&self.buffer);
     }
 
@@ -575,6 +667,7 @@ impl Document {
         self.fingerprint = saved.fingerprint.clone();
         self.saved_state = saved.saved_state;
         self.saved_bom = saved.saved_bom;
+        self.saved_encoding = saved.saved_encoding;
         // Edits made while the save ran differ from what reached the disk.
         let mut since_save = crate::changes::Tracker::new(&saved.buffer);
         if self.content_state != saved.saved_state {

@@ -1,6 +1,6 @@
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
-use guinea_core::{Document, Movement, TextBuffer};
+use guinea_core::{Document, Movement, TextBuffer, TextEncoding};
 use guinea_io::FileError;
 use ratatui::layout::Rect;
 use std::{
@@ -243,7 +243,15 @@ pub enum Action {
     CloseTab(usize),
     Quit,
     Reload,
-    OpenLarge { path: PathBuf, replace: Option<u64> },
+    OpenLarge {
+        path: PathBuf,
+        replace: Option<u64>,
+        encoding: Option<TextEncoding>,
+    },
+    /// Reopen the active tab's file decoding it with this encoding.
+    ReopenWith(TextEncoding),
+    /// The file's encoding cannot hold a character: save it as UTF-8.
+    SaveUtf8,
 }
 
 #[derive(PartialEq, Eq)]
@@ -343,6 +351,33 @@ pub enum Modal {
     Tabs(TabManager),
     Search(crate::search::Search),
     FindFiles(Box<crate::find_files::Form>),
+    /// Reopen with / save with an encoding (F2 `encoding`, or a click on
+    /// the encoding in the status bar).
+    Encoding(EncodingForm),
+}
+
+/// The encodings the Encoding dialog lists, with UTF-8 BOM as its own row.
+pub const ENCODING_CHOICES: [(TextEncoding, bool); 12] = [
+    (TextEncoding::Utf8, false),
+    (TextEncoding::Utf8, true),
+    (TextEncoding::Utf16Le, false),
+    (TextEncoding::Utf16Be, false),
+    (TextEncoding::Windows1252, false),
+    (TextEncoding::Windows1258, false),
+    (TextEncoding::Windows1250, false),
+    (TextEncoding::Windows1251, false),
+    (TextEncoding::ShiftJis, false),
+    (TextEncoding::Gb18030, false),
+    (TextEncoding::Big5, false),
+    (TextEncoding::EucKr, false),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EncodingForm {
+    /// Index into [`ENCODING_CHOICES`].
+    pub selected: usize,
+    /// Reopen the file with the encoding (true) or save with it (false).
+    pub reopen: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -350,6 +385,8 @@ enum Job {
     Open {
         path: PathBuf,
         replace: Option<u64>,
+        /// Decode with this encoding instead of detecting it.
+        encoding: Option<TextEncoding>,
     },
     Save {
         id: u64,
@@ -692,6 +729,18 @@ impl App {
     }
 
     fn start_open(&mut self, path: PathBuf, replace: Option<u64>, limit: u64) {
+        self.start_open_with(path, replace, limit, None);
+    }
+
+    /// Opens (or, with `replace`, reloads) `path`, decoding it with
+    /// `encoding` when one was chosen.
+    fn start_open_with(
+        &mut self,
+        path: PathBuf,
+        replace: Option<u64>,
+        limit: u64,
+        encoding: Option<TextEncoding>,
+    ) {
         if self.pending.is_some() {
             // One file job at a time; this open follows the running one.
             self.queued.push_back(path);
@@ -711,13 +760,14 @@ impl App {
         let job = Job::Open {
             path: path.clone(),
             replace,
+            encoding,
         };
         let (sender, receiver) = mpsc::channel();
         self.pending = Some(receiver);
         self.message = self.config.language.render(Msg::Opening(&path));
         let tab_width = self.config.tab_width;
         self.spawn_after_frame(Box::new(move || {
-            let result = guinea_io::open(&path, readonly, limit)
+            let result = guinea_io::open_with(&path, readonly, limit, encoding)
                 .inspect(|document| {
                     document.prepare_view(tab_width);
                 })
@@ -1060,7 +1110,12 @@ impl App {
     fn finish_job(&mut self, completed: Completed) {
         match completed.result {
             Err(WorkerError::File(FileError::LargeFile { size, limit })) => {
-                if let Job::Open { path, replace, .. } = completed.job {
+                if let Job::Open {
+                    path,
+                    replace,
+                    encoding,
+                } = completed.job
+                {
                     // Confirming still opens the file, just at its start.
                     if let Some(session) = self.session.as_mut() {
                         session.deferred(&path);
@@ -1070,9 +1125,33 @@ impl App {
                     // say the open is still running while it waits on the user.
                     self.message.clear();
                     let message = self.config.language.render(Msg::LargeFile { size, limit });
-                    self.modal =
-                        Some(self.confirm_modal(Action::OpenLarge { path, replace }, message));
+                    self.modal = Some(self.confirm_modal(
+                        Action::OpenLarge {
+                            path,
+                            replace,
+                            encoding,
+                        },
+                        message,
+                    ));
                 }
+            }
+            Err(WorkerError::File(FileError::Malformed(name))) => {
+                self.message = self.config.language.render(Msg::Malformed(name));
+                if let Job::Open { path, .. } = &completed.job {
+                    self.session_file_done(path, None);
+                }
+            }
+            // The file's encoding cannot hold a typed character: offer UTF-8.
+            Err(WorkerError::File(FileError::Unmappable {
+                character,
+                encoding,
+            })) if matches!(completed.job, Job::Save { .. }) => {
+                let message = self.config.language.render(Msg::Unmappable {
+                    character,
+                    encoding,
+                });
+                self.message = message.clone();
+                self.modal = Some(self.confirm_modal(Action::SaveUtf8, message));
             }
             Err(error) => {
                 self.message = error.to_string();
@@ -1127,6 +1206,7 @@ impl App {
                             *tab = Tab::new(document);
                         }
                         self.message = "Reloaded".into();
+                        self.note_encoding();
                     }
                     Job::Open { .. } => {
                         if let Some(idx) = self.tabs.iter().position(|t| {
@@ -1151,6 +1231,7 @@ impl App {
                             let index = self.active;
                             self.session_file_done(&path, Some(index));
                         }
+                        self.note_encoding();
                         self.finish_find_jump();
                     }
                 }
@@ -1885,14 +1966,39 @@ impl App {
             Action::CloseTab(index) => self.close_at(index),
             Action::Reload => {
                 if let Some(path) = self.document().path.clone() {
-                    self.start_open(
+                    // A file reopened with a chosen encoding reloads with it.
+                    let encoding =
+                        Some(self.document().encoding).filter(|e| *e != TextEncoding::Utf8);
+                    self.start_open_with(
                         path,
                         Some(self.document().id),
                         self.config.large_file_warning_bytes,
+                        encoding,
                     );
                 }
             }
-            Action::OpenLarge { path, replace } => self.start_open(path, replace, u64::MAX),
+            Action::OpenLarge {
+                path,
+                replace,
+                encoding,
+            } => self.start_open_with(path, replace, u64::MAX, encoding),
+            Action::ReopenWith(encoding) => {
+                if let Some(path) = self.document().path.clone() {
+                    let id = self.document().id;
+                    self.start_open_with(
+                        path,
+                        Some(id),
+                        self.config.large_file_warning_bytes,
+                        Some(encoding),
+                    );
+                }
+            }
+            Action::SaveUtf8 => {
+                let document = self.document_mut();
+                document.encoding = TextEncoding::Utf8;
+                document.bom = false;
+                self.command("save");
+            }
         }
     }
 
@@ -1914,14 +2020,22 @@ impl App {
             Action::Quit => self.tabs.iter().filter(|t| unsaved(t)).all(|tab| {
                 tab.document.path.is_some() && !tab.document.readonly && tab.ai_action.is_none()
             }),
-            Action::Reload | Action::OpenLarge { .. } => false,
+            Action::Reload
+            | Action::OpenLarge { .. }
+            | Action::ReopenWith(_)
+            | Action::SaveUtf8 => false,
         };
         let choices = if can_save {
             vec![Choice::Save, Choice::Accept, Choice::Cancel]
         } else {
             vec![Choice::Accept, Choice::Cancel]
         };
-        let selected = if can_save { 0 } else { choices.len() - 1 };
+        // Saving as UTF-8 is the safe answer, so Enter takes it.
+        let selected = if can_save || matches!(action, Action::SaveUtf8) {
+            0
+        } else {
+            choices.len() - 1
+        };
         Modal::Confirm {
             action,
             message,
@@ -1954,7 +2068,10 @@ impl App {
                     }
                 }
                 Action::Quit => self.save_all_then_quit(),
-                Action::Reload | Action::OpenLarge { .. } => self.confirm(action),
+                Action::Reload
+                | Action::OpenLarge { .. }
+                | Action::ReopenWith(_)
+                | Action::SaveUtf8 => self.confirm(action),
             },
         }
     }
@@ -1983,6 +2100,72 @@ impl App {
             self.message = "Saving settings… Esc cancels exit".into();
         } else {
             self.exit = true;
+        }
+    }
+
+    /// After opening a file that is not UTF-8: say which encoding it was read
+    /// with and how to change it.
+    fn note_encoding(&mut self) {
+        let encoding = self.document().encoding;
+        if encoding != TextEncoding::Utf8 {
+            self.message = self
+                .config
+                .language
+                .render(Msg::OpenedEncoding(encoding.label()));
+        }
+    }
+
+    /// Opens the Encoding dialog on the active tab's encoding. Reopening is
+    /// preselected for a saved file, saving with an encoding otherwise.
+    pub(crate) fn open_encoding_dialog(&mut self) {
+        let document = self.document();
+        let current = (
+            document.encoding,
+            document.bom && document.encoding == TextEncoding::Utf8,
+        );
+        let selected = ENCODING_CHOICES
+            .iter()
+            .position(|choice| *choice == current)
+            .unwrap_or(0);
+        let reopen = document.path.is_some() && !document.is_dirty();
+        self.modal = Some(Modal::Encoding(EncodingForm { selected, reopen }));
+    }
+
+    /// The Encoding dialog's choice: reopen the file decoding it with the
+    /// encoding (asking first when that drops unsaved edits), or save it
+    /// encoded with it.
+    pub(crate) fn apply_encoding(&mut self, form: EncodingForm) {
+        let (encoding, bom) = ENCODING_CHOICES[form.selected.min(ENCODING_CHOICES.len() - 1)];
+        if form.reopen {
+            if self.document().path.is_none() {
+                self.message = "Untitled buffer has no file to reload".into();
+            } else if self.document().is_dirty() {
+                let message = self
+                    .config
+                    .language
+                    .render(Msg::ReopenEncoding(encoding.label()));
+                self.modal = Some(self.confirm_modal(Action::ReopenWith(encoding), message));
+            } else {
+                self.confirm(Action::ReopenWith(encoding));
+            }
+            return;
+        }
+        if self.document().readonly {
+            self.message = "Document is read-only".into();
+            return;
+        }
+        let document = self.document_mut();
+        document.encoding = encoding;
+        document.bom = bom;
+        self.message = self.config.language.render(Msg::SaveEncoding(if bom {
+            "UTF-8 BOM"
+        } else {
+            encoding.label()
+        }));
+        if self.document().path.is_some() {
+            self.command("save");
+        } else {
+            self.prompt(InputKind::SaveAs);
         }
     }
 
@@ -3847,6 +4030,78 @@ mod tests {
         a.command("quit");
         assert!(a.exit && a.modal.is_none() && a.kept.len() == 1);
         a.recovery.finish().unwrap();
+    }
+
+    #[test]
+    fn other_encodings_open_reopen_and_save_through_the_encoding_dialog() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ansi.csv");
+        // "Vi" + 0xD2 (Windows-1258: combining hook above) + "t;caf" + 0xE9.
+        std::fs::write(&path, b"Vi\xd2t;caf\xe9\r\n").unwrap();
+        let mut a = App::new(vec![path.clone()], false, Config::default());
+        drain_jobs(&mut a);
+        assert_eq!(a.document().encoding, TextEncoding::Windows1252);
+        assert_eq!(a.document().text(), "ViÒt;café\r\n");
+        assert!(a.message.contains("Windows-1252"), "{}", a.message);
+        // Reopen with Windows-1258: the dialog opens on the current one.
+        a.command("encoding");
+        let Some(Modal::Encoding(form)) = a.modal else {
+            panic!("encoding dialog");
+        };
+        assert!(form.reopen, "a saved file preselects Reopen");
+        assert_eq!(ENCODING_CHOICES[form.selected].0, TextEncoding::Windows1252);
+        a.handle(key(KeyCode::Down));
+        a.handle(key(KeyCode::Enter));
+        drain_jobs(&mut a);
+        assert_eq!(a.document().encoding, TextEncoding::Windows1258);
+        assert_eq!(a.document().text(), "Vi\u{309}t;café\r\n");
+        // Typing Vietnamese that 1258 holds saves back as 1258 bytes.
+        a.handle(keym(KeyCode::End, KeyModifiers::CONTROL));
+        a.handle(Event::Paste("Đ".into()));
+        a.command("save");
+        drain_jobs(&mut a);
+        assert!(!a.document().is_dirty(), "{}", a.message);
+        assert_eq!(std::fs::read(&path).unwrap(), b"Vi\xd2t;caf\xe9\r\n\xd0");
+        // A character 1258 cannot hold refuses the save and offers UTF-8.
+        a.handle(Event::Paste("👩‍💻".into()));
+        a.command("save");
+        drain_jobs(&mut a);
+        assert!(matches!(
+            a.modal,
+            Some(Modal::Confirm {
+                action: Action::SaveUtf8,
+                ..
+            })
+        ));
+        assert_eq!(std::fs::read(&path).unwrap(), b"Vi\xd2t;caf\xe9\r\n\xd0");
+        a.handle(key(KeyCode::Char('y')));
+        drain_jobs(&mut a);
+        assert_eq!(a.document().encoding, TextEncoding::Utf8);
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "Vi\u{309}t;café\r\nĐ👩‍💻"
+        );
+        // Save with UTF-16 LE from the dialog (Tab switches to Save).
+        a.command("encoding");
+        if let Some(Modal::Encoding(form)) = &mut a.modal {
+            form.selected = 2;
+        }
+        a.handle(key(KeyCode::Tab));
+        a.handle(key(KeyCode::Enter));
+        drain_jobs(&mut a);
+        let bytes = std::fs::read(&path).unwrap();
+        assert!(bytes.starts_with(b"\xff\xfeV\0i\0"), "{bytes:?}");
+        assert_eq!(a.document().encoding, TextEncoding::Utf16Le);
+        assert!(!a.document().is_dirty());
+        // Reloading keeps the encoding; the status bar names it.
+        a.command("reload");
+        drain_jobs(&mut a);
+        assert_eq!(a.document().encoding, TextEncoding::Utf16Le);
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 30)).unwrap();
+        terminal.draw(|f| crate::render::draw(f, &mut a)).unwrap();
+        let screen = format!("{:?}", terminal.backend().buffer());
+        assert!(screen.contains("UTF-16 LE"));
     }
 
     #[test]

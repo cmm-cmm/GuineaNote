@@ -114,6 +114,33 @@ impl App {
                     self.modal = Some(Modal::Settings(form));
                 }
             }
+            Modal::Encoding(mut form) => {
+                let count = crate::app::ENCODING_CHOICES.len();
+                let mut open = true;
+                match key.code {
+                    KeyCode::Esc => {
+                        open = false;
+                        self.message = "Cancelled".into();
+                    }
+                    KeyCode::Down => form.selected = (form.selected + 1) % count,
+                    KeyCode::Up => form.selected = (form.selected + count - 1) % count,
+                    KeyCode::Home => form.selected = 0,
+                    KeyCode::End => form.selected = count - 1,
+                    KeyCode::Tab | KeyCode::BackTab | KeyCode::Left | KeyCode::Right => {
+                        form.reopen = !form.reopen
+                    }
+                    KeyCode::Char('r' | 'R') => form.reopen = true,
+                    KeyCode::Char('s' | 'S') => form.reopen = false,
+                    KeyCode::Enter => {
+                        open = false;
+                        self.apply_encoding(form);
+                    }
+                    _ => {}
+                }
+                if open {
+                    self.modal = Some(Modal::Encoding(form));
+                }
+            }
             Modal::ReviewOptions { mut selected } => {
                 let can_close = self.tabs[self.active].review.mode != ViewMode::Source;
                 let count = if can_close { 3 } else { 2 };

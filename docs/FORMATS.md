@@ -137,8 +137,9 @@ extensions use generic strings/numbers/keywords/comments; plain text stays
 plain. Language support here means detection
 and lightweight coloring, not a full grammar, compiler, LSP or formatter.
 
-Only UTF-8 textual formats are editable. Binary XLSX, PDF, databases and legacy
-encodings do not become editable just because their extension is recognized.
+Textual formats are editable in UTF-8, UTF-16 and the legacy code pages of F2
+Encoding (see [FILE_SAFETY](FILE_SAFETY.md)). Binary XLSX, PDF and databases do
+not become editable just because their extension is recognized.
 Existing strict UTF-8/BOM, newline, conflict and save protections still apply.
 
 Parsing uses [pulldown-cmark](https://docs.rs/pulldown-cmark/0.13.6/pulldown_cmark/),

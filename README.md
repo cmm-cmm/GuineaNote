@@ -83,7 +83,9 @@ install guide and copy buttons.
   - line comments for each language.
 
   Indent, duplicate and move lines from the keyboard.
-- **Exact files.** Strict UTF-8 with BOM and newline style preserved, atomic
+- **Exact files.** UTF-8, UTF-16 and legacy code pages such as Windows-1252
+  and Windows-1258 open and save back in their own encoding, with the BOM and
+  newline style preserved; F2 Encoding reopens or saves with another. Atomic
   saves, conflict checks when another program changed the file, and
   checksummed crash-recovery drafts.
 - **Responsive on big files:**
@@ -303,11 +305,16 @@ The complete keymap, terminal conflicts and alternatives are in
 
 ## Working with files
 
-- **Encoding and newlines.** Only UTF-8 is edited. The BOM and the original
+- **Encoding and newlines.** UTF-8 (with or without BOM), UTF-16 with a BOM
+  and, for anything that is not valid UTF-8, Windows-1252 open for editing and
+  save back in the same encoding. The status bar names the encoding; click it
+  or use F2 Encoding to reopen the file as Windows-1258 (Vietnamese), Shift_JIS,
+  GB18030 and others, or to save it with another encoding. A character the
+  encoding cannot hold asks to save as UTF-8 instead. The original
   LF/CRLF/mixed newline bytes are preserved, and Enter uses CRLF only in files
   that use CRLF throughout.
-- **Refused files.** Invalid encodings, binary/NUL content and symlinked files
-  are refused rather than damaged.
+- **Refused files.** Bytes that are invalid in the chosen encoding,
+  binary/NUL content and symlinked files are refused rather than damaged.
 - **Safe saves.**
   - Saves are atomic.
   - If another program changed the file, saving stops with a conflict. You can

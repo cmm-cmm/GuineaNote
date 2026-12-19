@@ -1,6 +1,6 @@
 //! Private, versioned checkpoints. Recovery never writes a user's source file.
 use crate::platform;
-use guinea_core::{ContentSnapshot, Document, TextBuffer};
+use guinea_core::{ContentSnapshot, Document, TextBuffer, TextEncoding};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -63,6 +63,10 @@ struct Header {
     source_sha256: Option<[u8; 32]>,
     anchor: usize,
     head: usize,
+    /// On-disk encoding when not UTF-8 (WHATWG label). Absent for UTF-8 so
+    /// such drafts stay readable by older releases.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    encoding: Option<String>,
 }
 pub struct Checkpoint {
     pub id: u64,
@@ -93,6 +97,8 @@ impl Checkpoint {
                 source_sha256: None,
                 anchor: selection.anchor,
                 head: selection.head,
+                encoding: (document.encoding != TextEncoding::Utf8)
+                    .then(|| document.encoding.key().to_string()),
             },
         }
     }
@@ -112,6 +118,7 @@ struct Version {
     bom: bool,
     source: Option<StoredPath>,
     source_sha256: Option<[u8; 32]>,
+    encoding: Option<String>,
 }
 pub struct Store {
     root: PathBuf,
@@ -323,6 +330,7 @@ impl Store {
                     bom: snapshot.header.bom,
                     source: snapshot.header.source.clone(),
                     source_sha256: snapshot.header.source_sha256,
+                    encoding: snapshot.header.encoding.clone(),
                 };
                 if self.versions.get(&snapshot.id) == Some(&version) {
                     return Ok(());
@@ -552,6 +560,11 @@ pub fn read_checkpoint(path: &Path) -> io::Result<Recovered> {
         return Err(invalid("Recovery checksum mismatch"));
     }
     document.bom = header.bom;
+    document.encoding = header
+        .encoding
+        .as_deref()
+        .and_then(TextEncoding::from_key)
+        .unwrap_or_default();
     let _ = document.select(header.anchor, header.head);
     document.mark_recovered();
     let source = header.source.map(StoredPath::path).transpose()?;

@@ -53,6 +53,7 @@ step find-files "${P[@]}" scripts/pty_find_files.py
 step productivity "${P[@]}" scripts/pty_productivity.py
 step data-formats "${P[@]}" scripts/pty_data_formats.py
 step session "${P[@]}" scripts/pty_session.py
+step encodings "${P[@]}" scripts/pty_encodings.py
 step mark "${P[@]}" scripts/pty_mark.py
 step regex "${P[@]}" scripts/pty_regex.py
 step typeahead "${P[@]}" scripts/pty_typeahead.py

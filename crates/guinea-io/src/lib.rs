@@ -1,4 +1,7 @@
-//! Strict UTF-8, exact newline bytes, and conservative same-directory saves.
+//! Exact bytes, exact newline bytes, and conservative same-directory saves.
+//! Text is edited as UTF-8; files in UTF-16 (with a BOM) or a legacy code
+//! page are decoded strictly on open and encoded back to the same encoding
+//! on save (a character the encoding cannot hold refuses the save).
 #[cfg(windows)]
 use std::io::Seek;
 use std::{
@@ -8,7 +11,7 @@ use std::{
     thread,
 };
 
-use guinea_core::{ContentSnapshot, Document, Fingerprint};
+use guinea_core::{ContentSnapshot, Document, Fingerprint, TextEncoding};
 mod platform;
 pub mod recovery;
 use sha2::{Digest, Sha256};
@@ -24,6 +27,15 @@ pub enum FileError {
     Io(#[from] io::Error),
     #[error("unsupported encoding: only strict UTF-8 (optionally BOM) can be edited")]
     Encoding,
+    /// The bytes are not valid in the encoding the file was reopened with.
+    #[error("the file is not valid {0}; reopen it with another encoding")]
+    Malformed(&'static str),
+    /// Saving would lose a character the file's encoding cannot hold.
+    #[error("'{character}' cannot be stored in {encoding}; save with UTF-8 instead")]
+    Unmappable {
+        character: char,
+        encoding: &'static str,
+    },
     #[error("NUL/binary input is not supported; original file was not modified")]
     Binary,
     #[error("file changed outside GuineaNote; reload, save to a new path, or cancel")]
@@ -92,13 +104,15 @@ struct CheckedReader<R> {
     hasher: Xxh3,
     size: u64,
     nul: bool,
+    /// UTF-16 bytes contain NULs; the decoded text is checked instead.
+    allow_nul: bool,
 }
 impl<R: Read> Read for CheckedReader<R> {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
         let n = self.input.read(out)?;
         self.hasher.update(&out[..n]);
         self.size += n as u64;
-        self.nul |= out[..n].contains(&0);
+        self.nul |= !self.allow_nul && out[..n].contains(&0);
         if self.nul {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "NUL input"));
         }
@@ -109,13 +123,86 @@ fn same_metadata(a: &Metadata, b: &Metadata) -> bool {
     a.len() == b.len() && a.modified().ok() == b.modified().ok()
 }
 
+/// The WHATWG codec for an on-disk encoding.
+fn codec(encoding: TextEncoding) -> &'static encoding_rs::Encoding {
+    use encoding_rs as e;
+    match encoding {
+        TextEncoding::Utf8 => e::UTF_8,
+        TextEncoding::Utf16Le => e::UTF_16LE,
+        TextEncoding::Utf16Be => e::UTF_16BE,
+        TextEncoding::Windows1252 => e::WINDOWS_1252,
+        TextEncoding::Windows1258 => e::WINDOWS_1258,
+        TextEncoding::Windows1250 => e::WINDOWS_1250,
+        TextEncoding::Windows1251 => e::WINDOWS_1251,
+        TextEncoding::ShiftJis => e::SHIFT_JIS,
+        TextEncoding::Gb18030 => e::GB18030,
+        TextEncoding::Big5 => e::BIG5,
+        TextEncoding::EucKr => e::EUC_KR,
+    }
+}
+
+const UTF16_LE_BOM: &[u8] = b"\xff\xfe";
+const UTF16_BE_BOM: &[u8] = b"\xfe\xff";
+
+/// The encoding to decode with and how many leading BOM bytes to skip.
+/// Without a choice, a UTF-16 BOM selects UTF-16 and anything else is tried
+/// as UTF-8 first.
+fn detect(prefix: &[u8], forced: Option<TextEncoding>) -> (TextEncoding, usize) {
+    let encoding = forced.unwrap_or(if prefix.starts_with(UTF16_LE_BOM) {
+        TextEncoding::Utf16Le
+    } else if prefix.starts_with(UTF16_BE_BOM) {
+        TextEncoding::Utf16Be
+    } else {
+        TextEncoding::Utf8
+    });
+    let skip = match encoding {
+        TextEncoding::Utf16Le if prefix.starts_with(UTF16_LE_BOM) => 2,
+        TextEncoding::Utf16Be if prefix.starts_with(UTF16_BE_BOM) => 2,
+        _ => 0,
+    };
+    (encoding, skip)
+}
+
+/// Decodes `bytes` strictly: malformed input refuses the file and a decoded
+/// NUL counts as binary input.
+fn decode_all(bytes: &[u8], encoding: TextEncoding) -> Result<Document, FileError> {
+    if !encoding.is_utf16() && bytes.contains(&0) {
+        return Err(FileError::Binary);
+    }
+    let mut decoder = codec(encoding).new_decoder_without_bom_handling();
+    let capacity = decoder
+        .max_utf8_buffer_length_without_replacement(bytes.len())
+        .ok_or(FileError::Encoding)?;
+    let mut text = String::with_capacity(capacity);
+    let (result, _) = decoder.decode_to_string_without_replacement(bytes, &mut text, true);
+    if !matches!(result, encoding_rs::DecoderResult::InputEmpty) {
+        return Err(FileError::Malformed(encoding.label()));
+    }
+    if text.contains('\0') {
+        return Err(FileError::Binary);
+    }
+    Ok(Document::from_utf8_text(&text))
+}
+
+/// What reading a file produced.
+struct Loaded {
+    document: Document,
+    size: u64,
+    hash: [u8; 16],
+    bom: bool,
+    encoding: TextEncoding,
+}
+
 /// Reads the file whole, then checks and builds it: the hash and the NUL and
 /// UTF-8 checks run over one buffer and the rope is built on several threads.
+/// Invalid UTF-8 without a chosen encoding opens as Windows-1252 (every byte
+/// decodes, and saving writes the same bytes back).
 fn read_whole(
     file: &File,
     expected: u64,
     limit: u64,
-) -> Result<(Document, u64, [u8; 16], bool), FileError> {
+    forced: Option<TextEncoding>,
+) -> Result<Loaded, FileError> {
     let capacity = usize::try_from(expected.min(limit).saturating_add(1)).unwrap_or(0);
     let mut bytes = Vec::with_capacity(capacity);
     file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
@@ -123,26 +210,127 @@ fn read_whole(
     if size > limit {
         return Err(FileError::LargeFile { size, limit });
     }
-    if bytes.starts_with(b"\xff\xfe") || bytes.starts_with(b"\xfe\xff") {
-        return Err(FileError::Encoding);
+    let hash = content_hash(&bytes);
+    let (encoding, skip) = detect(&bytes, forced);
+    if encoding != TextEncoding::Utf8 {
+        let document = decode_all(&bytes[skip..], encoding)?;
+        return Ok(Loaded {
+            document,
+            size,
+            hash,
+            bom: false,
+            encoding,
+        });
     }
     if bytes.contains(&0) {
         return Err(FileError::Binary);
     }
     let bom = bytes.starts_with(BOM);
-    let text = std::str::from_utf8(&bytes[if bom { BOM.len() } else { 0 }..])
-        .map_err(|_| FileError::Encoding)?;
-    let document = Document::from_utf8_text(text);
-    Ok((document, size, content_hash(&bytes), bom))
+    match std::str::from_utf8(&bytes[if bom { BOM.len() } else { 0 }..]) {
+        Ok(text) => Ok(Loaded {
+            document: Document::from_utf8_text(text),
+            size,
+            hash,
+            bom,
+            encoding,
+        }),
+        Err(_) if forced.is_none() => Ok(Loaded {
+            document: decode_all(&bytes, TextEncoding::Windows1252)?,
+            size,
+            hash,
+            bom: false,
+            encoding: TextEncoding::Windows1252,
+        }),
+        Err(_) => Err(FileError::Malformed(TextEncoding::Utf8.label())),
+    }
+}
+
+/// Decodes a byte stream to UTF-8 for the streaming rope builder, strictly
+/// (malformed input and decoded NULs are `InvalidData`).
+struct DecodingReader<R> {
+    input: R,
+    decoder: encoding_rs::Decoder,
+    buffer: Box<[u8]>,
+    start: usize,
+    end: usize,
+    eof: bool,
+    done: bool,
+    out: Vec<u8>,
+    out_start: usize,
+    malformed: bool,
+    nul: bool,
+}
+impl<R: Read> DecodingReader<R> {
+    fn new(input: R, encoding: TextEncoding) -> Self {
+        Self {
+            input,
+            decoder: codec(encoding).new_decoder_without_bom_handling(),
+            buffer: vec![0; 64 * 1024].into_boxed_slice(),
+            start: 0,
+            end: 0,
+            eof: false,
+            done: false,
+            out: Vec::new(),
+            out_start: 0,
+            malformed: false,
+            nul: false,
+        }
+    }
+}
+impl<R: Read> Read for DecodingReader<R> {
+    fn read(&mut self, target: &mut [u8]) -> io::Result<usize> {
+        loop {
+            if self.out_start < self.out.len() {
+                let n = target.len().min(self.out.len() - self.out_start);
+                target[..n].copy_from_slice(&self.out[self.out_start..self.out_start + n]);
+                self.out_start += n;
+                return Ok(n);
+            }
+            if self.done {
+                return Ok(0);
+            }
+            if self.start == self.end && !self.eof {
+                self.end = self.input.read(&mut self.buffer)?;
+                self.start = 0;
+                self.eof = self.end == 0;
+            }
+            self.out.resize(256 * 1024, 0);
+            self.out_start = 0;
+            let (result, read, written) = self.decoder.decode_to_utf8_without_replacement(
+                &self.buffer[self.start..self.end],
+                &mut self.out,
+                self.eof,
+            );
+            self.start += read;
+            self.out.truncate(written);
+            match result {
+                encoding_rs::DecoderResult::Malformed(..) => {
+                    self.malformed = true;
+                    return Err(io::Error::new(io::ErrorKind::InvalidData, "malformed"));
+                }
+                encoding_rs::DecoderResult::InputEmpty if self.eof => self.done = true,
+                _ => {}
+            }
+            if self.out.contains(&0) {
+                self.nul = true;
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "NUL input"));
+            }
+        }
+    }
 }
 
 /// Streams a very large file through the rope builder (peak memory stays
 /// near the document's size), hashing as it reads.
-fn read_streaming(file: &File, limit: u64) -> Result<(Document, u64, [u8; 16], bool), FileError> {
+fn read_streaming(
+    file: &File,
+    limit: u64,
+    forced: Option<TextEncoding>,
+) -> Result<Loaded, FileError> {
     let mut input = BufReader::with_capacity(64 * 1024, file.take(limit.saturating_add(1)));
     let prefix = input.fill_buf()?;
-    if prefix.starts_with(b"\xff\xfe") || prefix.starts_with(b"\xfe\xff") {
-        return Err(FileError::Encoding);
+    let (encoding, skip) = detect(prefix, forced);
+    if encoding != TextEncoding::Utf8 {
+        return stream_decoded(input, limit, encoding, skip);
     }
     let bom = prefix.starts_with(BOM);
     let mut reader = CheckedReader {
@@ -150,6 +338,7 @@ fn read_streaming(file: &File, limit: u64) -> Result<(Document, u64, [u8; 16], b
         hasher: Xxh3::new(),
         size: 0,
         nul: false,
+        allow_nul: false,
     };
     let result = if bom {
         let mut prefix = [0; 3];
@@ -166,14 +355,70 @@ fn read_streaming(file: &File, limit: u64) -> Result<(Document, u64, [u8; 16], b
     if reader.nul {
         return Err(FileError::Binary);
     }
-    let document = result.map_err(|e| {
-        if e.kind() == io::ErrorKind::InvalidData {
-            FileError::Encoding
-        } else {
-            e.into()
+    let document = match result {
+        Ok(document) => document,
+        Err(e) if e.kind() == io::ErrorKind::InvalidData && forced.is_none() => {
+            // Not UTF-8: read again from the start as Windows-1252.
+            let mut file = file;
+            io::Seek::seek(&mut file, io::SeekFrom::Start(0))?;
+            let input = BufReader::with_capacity(64 * 1024, file.take(limit.saturating_add(1)));
+            return stream_decoded(input, limit, TextEncoding::Windows1252, 0);
         }
-    })?;
-    Ok((document, size, reader.hasher.digest128().to_be_bytes(), bom))
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+            return Err(FileError::Malformed(encoding.label()));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    Ok(Loaded {
+        document,
+        size,
+        hash: reader.hasher.digest128().to_be_bytes(),
+        bom,
+        encoding,
+    })
+}
+
+/// Streams a file in another encoding through a strict decoder; `skip`
+/// leading BOM bytes are hashed but not decoded.
+fn stream_decoded(
+    input: impl Read,
+    limit: u64,
+    encoding: TextEncoding,
+    skip: usize,
+) -> Result<Loaded, FileError> {
+    let mut checked = CheckedReader {
+        input,
+        hasher: Xxh3::new(),
+        size: 0,
+        nul: false,
+        allow_nul: encoding.is_utf16(),
+    };
+    let mut bom = [0; 2];
+    checked.read_exact(&mut bom[..skip])?;
+    let mut decoder = DecodingReader::new(checked, encoding);
+    let result = Document::from_utf8_reader(&mut decoder);
+    let (malformed, decoded_nul) = (decoder.malformed, decoder.nul);
+    let checked = decoder.input;
+    if checked.size > limit {
+        return Err(FileError::LargeFile {
+            size: checked.size,
+            limit,
+        });
+    }
+    if checked.nul || decoded_nul {
+        return Err(FileError::Binary);
+    }
+    if malformed {
+        return Err(FileError::Malformed(encoding.label()));
+    }
+    let document = result?;
+    Ok(Loaded {
+        document,
+        size: checked.size,
+        hash: checked.hasher.digest128().to_be_bytes(),
+        bom: false,
+        encoding,
+    })
 }
 
 /// Digests of a file as it is on disk now, for file details (F9).
@@ -217,6 +462,17 @@ pub fn disk_digests(
 }
 
 pub fn open(path: &Path, readonly: bool, limit: u64) -> Result<Document, FileError> {
+    open_with(path, readonly, limit, None)
+}
+
+/// Opens `path` decoding it with `encoding`, or detecting it when `None`
+/// (UTF-16 by its BOM, else UTF-8, else Windows-1252).
+pub fn open_with(
+    path: &Path,
+    readonly: bool,
+    limit: u64,
+    encoding: Option<TextEncoding>,
+) -> Result<Document, FileError> {
     let path = absolute_path(path)?;
     let Some(before) = metadata(&path)? else {
         let mut document = Document::default();
@@ -236,10 +492,16 @@ pub fn open(path: &Path, readonly: bool, limit: u64) -> Result<Document, FileErr
     if !same_metadata(&before, &opened) {
         return Err(FileError::UnstableRead);
     }
-    let (mut document, size, hash, bom) = if opened.len() <= IN_MEMORY_OPEN_BYTES {
-        read_whole(&file, opened.len(), limit)?
+    let Loaded {
+        mut document,
+        size,
+        hash,
+        bom,
+        encoding,
+    } = if opened.len() <= IN_MEMORY_OPEN_BYTES {
+        read_whole(&file, opened.len(), limit, encoding)?
     } else {
-        read_streaming(&file, limit)?
+        read_streaming(&file, limit, encoding)?
     };
     let after = file.metadata()?;
     if !same_metadata(&opened, &after)
@@ -250,6 +512,7 @@ pub fn open(path: &Path, readonly: bool, limit: u64) -> Result<Document, FileErr
     }
     document.path = Some(path);
     document.bom = bom;
+    document.encoding = encoding;
     document.readonly = readonly || after.permissions().readonly();
     document.fingerprint = Some(Fingerprint {
         size,
@@ -348,34 +611,104 @@ fn verify_content(path: &Path, destination: &Destination) -> Result<(), FileErro
     Ok(())
 }
 
-/// Stream immutable UTF-8 bytes without a full String or output Vec, and
-/// return their size and content hash (computed in the same pass).
+/// Stream the text in `encoding` without a full String or output Vec, and
+/// return the written size and content hash (computed in the same pass).
+/// `bom` applies to UTF-8; UTF-16 always starts with its BOM.
 pub fn write_content(
     snapshot: &ContentSnapshot,
     bom: bool,
+    encoding: TextEncoding,
     out: &mut impl Write,
 ) -> Result<(u64, [u8; 16]), FileError> {
     let mut digest = Xxh3::new();
     let mut size = 0u64;
-    if bom {
-        out.write_all(BOM)?;
-        digest.update(BOM);
-        size += 3;
-    }
+    let mut emit = |bytes: &[u8], out: &mut dyn Write| -> io::Result<()> {
+        out.write_all(bytes)?;
+        digest.update(bytes);
+        size += bytes.len() as u64;
+        Ok(())
+    };
     let mut result: Result<(), FileError> = Ok(());
-    snapshot.visit_chunks(&mut |chunk| {
-        if chunk.contains('\0') {
-            result = Err(FileError::Binary);
-            return false;
+    match encoding {
+        TextEncoding::Utf8 => {
+            if bom {
+                emit(BOM, out)?;
+            }
+            snapshot.visit_chunks(&mut |chunk| {
+                if chunk.contains('\0') {
+                    result = Err(FileError::Binary);
+                    return false;
+                }
+                if let Err(error) = emit(chunk.as_bytes(), out) {
+                    result = Err(error.into());
+                    return false;
+                }
+                true
+            });
         }
-        if let Err(error) = out.write_all(chunk.as_bytes()) {
-            result = Err(error.into());
-            return false;
+        TextEncoding::Utf16Le | TextEncoding::Utf16Be => {
+            let little = encoding == TextEncoding::Utf16Le;
+            emit(if little { UTF16_LE_BOM } else { UTF16_BE_BOM }, out)?;
+            let mut bytes = Vec::with_capacity(16 * 1024);
+            snapshot.visit_chunks(&mut |chunk| {
+                if chunk.contains('\0') {
+                    result = Err(FileError::Binary);
+                    return false;
+                }
+                bytes.clear();
+                for unit in chunk.encode_utf16() {
+                    bytes.extend_from_slice(&if little {
+                        unit.to_le_bytes()
+                    } else {
+                        unit.to_be_bytes()
+                    });
+                }
+                if let Err(error) = emit(&bytes, out) {
+                    result = Err(error.into());
+                    return false;
+                }
+                true
+            });
         }
-        digest.update(chunk.as_bytes());
-        size += chunk.len() as u64;
-        true
-    });
+        legacy => {
+            let mut encoder = codec(legacy).new_encoder();
+            let mut buffer = vec![0u8; 64 * 1024];
+            let mut encode =
+                |text: &str, last: bool, out: &mut dyn Write| -> Result<(), FileError> {
+                    let mut rest = text;
+                    loop {
+                        let (outcome, read, written) =
+                            encoder.encode_from_utf8_without_replacement(rest, &mut buffer, last);
+                        emit(&buffer[..written], out)?;
+                        rest = &rest[read..];
+                        match outcome {
+                            encoding_rs::EncoderResult::InputEmpty => return Ok(()),
+                            encoding_rs::EncoderResult::OutputFull => {}
+                            encoding_rs::EncoderResult::Unmappable(character) => {
+                                return Err(FileError::Unmappable {
+                                    character,
+                                    encoding: legacy.label(),
+                                });
+                            }
+                        }
+                    }
+                };
+            snapshot.visit_chunks(&mut |chunk| {
+                if chunk.contains('\0') {
+                    result = Err(FileError::Binary);
+                    return false;
+                }
+                if let Err(error) = encode(chunk, false, out) {
+                    result = Err(error);
+                    return false;
+                }
+                true
+            });
+            if result.is_ok() {
+                result = encode("", true, out);
+            }
+        }
+    }
     result.map(|()| (size, digest.digest128().to_be_bytes()))
 }
 
@@ -451,6 +784,7 @@ fn write_temporary(
         let result = write_content(
             &snapshot,
             document.bom,
+            document.encoding,
             &mut Progress {
                 out: &mut out,
                 hook,
@@ -704,11 +1038,21 @@ mod tests {
     fn invalid_input_never_becomes_lossy_text() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("bad");
-        for bytes in [b"\xff\xf0".as_slice(), b"\xff\xfea\0", b"a\0b"] {
+        // Odd-length UTF-16, NUL bytes and a lone surrogate are refused.
+        for bytes in [b"\xff\xfea\0b".as_slice(), b"a\0b", b"\xfe\xff\xd8\x00"] {
             fs::write(&path, bytes).unwrap();
             assert!(open(&path, false, 100).is_err());
             assert_eq!(fs::read(&path).unwrap(), bytes);
         }
+        // Invalid UTF-8 opens as Windows-1252, which maps every byte, so
+        // saving it unchanged writes the same bytes.
+        fs::write(&path, b"\xff\xf0").unwrap();
+        let mut d = open(&path, false, 100).unwrap();
+        assert_eq!(d.encoding, TextEncoding::Windows1252);
+        assert_eq!(d.text(), "ÿð");
+        d.insert("").unwrap();
+        save(&mut d, &path).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"\xff\xf0");
     }
 
     #[test]
@@ -964,26 +1308,75 @@ mod tests {
                 .repeat(4000)
                 .as_bytes(),
         );
-        let cases: Vec<(&str, Vec<u8>)> = vec![
-            ("bom crlf unicode", bom_text),
-            ("plain", b"a\nb\n".to_vec()),
-            ("empty", Vec::new()),
-            ("nul", b"text\0more".to_vec()),
-            ("invalid utf-8", b"ok \xff\xfe bad".to_vec()),
-            ("utf-16", b"\xff\xfea\0b\0".to_vec()),
+        let utf16 = |text: &str, little: bool| {
+            let mut bytes = if little { UTF16_LE_BOM } else { UTF16_BE_BOM }.to_vec();
+            for unit in text.encode_utf16() {
+                bytes.extend_from_slice(&if little {
+                    unit.to_le_bytes()
+                } else {
+                    unit.to_be_bytes()
+                });
+            }
+            bytes
+        };
+        let long = "Việt e\u{301} 👩‍💻\r\nline\n".repeat(9000);
+        let cases: Vec<(&str, Vec<u8>, Option<TextEncoding>)> = vec![
+            ("bom crlf unicode", bom_text, None),
+            ("plain", b"a\nb\n".to_vec(), None),
+            ("empty", Vec::new(), None),
+            ("nul", b"text\0more".to_vec(), None),
+            (
+                "invalid utf-8 as 1252",
+                b"ok \xff\xfe bad \x80\x9d".to_vec(),
+                None,
+            ),
+            (
+                "invalid utf-8 forced",
+                b"ok \xff bad".to_vec(),
+                Some(TextEncoding::Utf8),
+            ),
+            ("1252 with nul", b"caf\xe9\0".to_vec(), None),
+            ("utf-16 le", utf16(&long, true), None),
+            ("utf-16 be", utf16(&long, false), None),
+            ("utf-16 nul", b"\xff\xfea\0\0\0".to_vec(), None),
+            (
+                "utf-16 lone surrogate",
+                b"\xff\xfea\0\x00\xd8b\0".to_vec(),
+                None,
+            ),
+            ("utf-16 odd length", b"\xff\xfea\0b".to_vec(), None),
+            (
+                "forced 1258",
+                "Vi\u{1ec7}t".as_bytes().to_vec(),
+                Some(TextEncoding::Windows1258),
+            ),
+            (
+                "forced shift_jis",
+                b"\x82\xa0\x82\xa2".to_vec(),
+                Some(TextEncoding::ShiftJis),
+            ),
+            (
+                "bad shift_jis",
+                b"\x82".to_vec(),
+                Some(TextEncoding::ShiftJis),
+            ),
         ];
-        for (name, bytes) in cases {
+        for (name, bytes, forced) in cases {
             fs::write(&path, &bytes).unwrap();
             let file = File::open(&path).unwrap();
-            let whole = read_whole(&file, bytes.len() as u64, u64::MAX);
+            let whole = read_whole(&file, bytes.len() as u64, u64::MAX, forced);
             let file = File::open(&path).unwrap();
-            let streamed = read_streaming(&file, u64::MAX);
+            let streamed = read_streaming(&file, u64::MAX, forced);
             match (whole, streamed) {
-                (Ok((a, size_a, hash_a, bom_a)), Ok((b, size_b, hash_b, bom_b))) => {
-                    assert_eq!(a.text(), b.text(), "{name}");
-                    assert_eq!((size_a, hash_a, bom_a), (size_b, hash_b, bom_b), "{name}");
-                    assert_eq!(size_a, bytes.len() as u64, "{name}");
-                    assert_eq!(hash_a, content_hash(&bytes), "{name}");
+                (Ok(a), Ok(b)) => {
+                    assert_eq!(a.document.text(), b.document.text(), "{name}");
+                    assert_eq!(
+                        (a.size, a.hash, a.bom, a.encoding),
+                        (b.size, b.hash, b.bom, b.encoding),
+                        "{name}"
+                    );
+                    assert_eq!(a.size, bytes.len() as u64, "{name}");
+                    assert_eq!(a.hash, content_hash(&bytes), "{name}");
                 }
                 (Err(a), Err(b)) => {
                     assert_eq!(
@@ -999,13 +1392,108 @@ mod tests {
         fs::write(&path, b"0123456789").unwrap();
         let file = File::open(&path).unwrap();
         assert!(matches!(
-            read_whole(&file, 10, 4),
+            read_whole(&file, 10, 4, None),
             Err(FileError::LargeFile { size: 5, limit: 4 })
         ));
         let file = File::open(&path).unwrap();
         assert!(matches!(
-            read_streaming(&file, 4),
+            read_streaming(&file, 4, None),
             Err(FileError::LargeFile { size: 5, limit: 4 })
+        ));
+    }
+
+    #[test]
+    fn other_encodings_open_edit_and_save_back_in_the_same_encoding() {
+        let dir = tempfile::tempdir().unwrap();
+        // Every Windows-1252 byte but NUL round-trips exactly (the five
+        // undefined ones decode to C1 controls and encode back).
+        let legacy = dir.path().join("ansi.txt");
+        let all: Vec<u8> = (1..=255u8).collect();
+        fs::write(&legacy, &all).unwrap();
+        let mut document = open(&legacy, false, u64::MAX).unwrap();
+        assert_eq!(document.encoding, TextEncoding::Windows1252);
+        assert!(!document.is_dirty());
+        assert!(document.text().contains('é') && document.text().contains('€'));
+        document.insert("").unwrap();
+        save(&mut document, &legacy).unwrap();
+        assert_eq!(fs::read(&legacy).unwrap(), all);
+        // A character Windows-1252 cannot hold refuses the save untouched.
+        document.select(0, 0).unwrap();
+        document.insert("ệ").unwrap();
+        assert!(matches!(
+            save(&mut document, &legacy),
+            Err(FileError::Unmappable {
+                character: 'ệ',
+                encoding: "Windows-1252"
+            })
+        ));
+        assert_eq!(fs::read(&legacy).unwrap(), all);
+        // Switching the document to UTF-8 saves it as UTF-8.
+        document.encoding = TextEncoding::Utf8;
+        save(&mut document, &legacy).unwrap();
+        assert!(fs::read_to_string(&legacy).unwrap().starts_with("ệ\u{1}"));
+        assert!(!document.is_dirty());
+
+        // UTF-16 LE and BE with CRLF, NFD and an emoji: edits save as UTF-16
+        // with the same BOM, and the fingerprint matches the new bytes.
+        for little in [true, false] {
+            let path = dir.path().join(format!("u16-{little}.txt"));
+            let encode = |text: &str| {
+                let mut bytes = if little { UTF16_LE_BOM } else { UTF16_BE_BOM }.to_vec();
+                for unit in text.encode_utf16() {
+                    bytes.extend_from_slice(&if little {
+                        unit.to_le_bytes()
+                    } else {
+                        unit.to_be_bytes()
+                    });
+                }
+                bytes
+            };
+            fs::write(&path, encode("Name,Giá\r\nE\u{301},👩‍💻\r\n")).unwrap();
+            let mut document = open(&path, false, u64::MAX).unwrap();
+            assert_eq!(
+                document.encoding,
+                if little {
+                    TextEncoding::Utf16Le
+                } else {
+                    TextEncoding::Utf16Be
+                }
+            );
+            assert_eq!(document.text(), "Name,Giá\r\nE\u{301},👩‍💻\r\n");
+            document.select(0, 0).unwrap();
+            document.insert("Việt ").unwrap();
+            save(&mut document, &path).unwrap();
+            let bytes = fs::read(&path).unwrap();
+            assert_eq!(bytes, encode("Việt Name,Giá\r\nE\u{301},👩‍💻\r\n"));
+            assert_eq!(
+                document.fingerprint.as_ref().unwrap().hash,
+                content_hash(&bytes)
+            );
+            let again = open(&path, false, u64::MAX).unwrap();
+            assert_eq!(again.text(), document.text());
+        }
+
+        // Reopening with a chosen encoding decodes differently; a wrong
+        // multibyte choice is refused rather than replaced.
+        let vietnamese = dir.path().join("1258.txt");
+        fs::write(&vietnamese, b"Vi\xd2t Nam").unwrap();
+        let guessed = open(&vietnamese, false, u64::MAX).unwrap();
+        assert_eq!(guessed.encoding, TextEncoding::Windows1252);
+        let chosen = open_with(
+            &vietnamese,
+            false,
+            u64::MAX,
+            Some(TextEncoding::Windows1258),
+        )
+        .unwrap();
+        assert_eq!(chosen.text(), "Vi\u{309}t Nam");
+        let mut chosen = chosen;
+        chosen.insert("").unwrap();
+        save(&mut chosen, &vietnamese).unwrap();
+        assert_eq!(fs::read(&vietnamese).unwrap(), b"Vi\xd2t Nam");
+        assert!(matches!(
+            open_with(&vietnamese, false, u64::MAX, Some(TextEncoding::Utf8)),
+            Err(FileError::Malformed("UTF-8"))
         ));
     }
 

@@ -5,9 +5,22 @@ behavior is cross-compiled, not runtime-certified on this host.
 
 ## Reads and exact bytes
 
-Only strict UTF-8 with optional initial UTF-8 BOM is editable. UTF-16 BOM,
-invalid UTF-8 and NUL input are refused without lossy conversion. Legacy/binary
-bytes that happen to be valid non-NUL UTF-8 cannot be identified reliably.
+Text is edited as UTF-8 and saved back in the file's own encoding. Detection:
+a UTF-16 LE/BE BOM opens as UTF-16; otherwise strict UTF-8 (optional BOM);
+otherwise, without NUL bytes, Windows-1252, which maps every byte (the five
+undefined ones to C1 controls), so an unchanged save writes the same bytes. F2
+Encoding reopens the file with another encoding (UTF-8, UTF-16 LE/BE,
+Windows-1252/1258/1250/1251, Shift_JIS, GB18030, Big5, EUC-KR) or saves it with
+one. Decoding is strict: malformed input (an unpaired UTF-16 surrogate, an odd
+UTF-16 length, an invalid multibyte sequence) and decoded NUL refuse the file;
+nothing is replaced with U+FFFD. Saving encodes strictly too: a character the
+encoding cannot hold refuses the save before anything is written, and the
+dialog offers to save as UTF-8. UTF-16 is always written with its BOM. The
+conflict fingerprint covers the encoded bytes on disk. Recovery drafts store
+UTF-8 text and record a non-UTF-8 encoding (`encoding` in the header, absent for
+UTF-8 so older releases still read UTF-8 drafts). Find in Files still reads
+UTF-8 only. Legacy bytes that happen to be valid non-NUL UTF-8 open as UTF-8;
+F2 Encoding is how to read them otherwise.
 Original LF, CRLF, bare CR and mixed ending bytes remain in the rope. Controls
 are rendered safely. No normalization is performed on save; line endings
 change only through the explicit, undoable F2 `eol-lf` / `eol-crlf` command.

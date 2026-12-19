@@ -54,6 +54,11 @@ saved between sessions; whether Find/Replace dialog actions are recordable
 
 ## N9 — Read-only open for other encodings
 
+**Built 19/12/2026, changed:** files open editable and save back in their own
+encoding (Notepad++ behaviour) instead of read-only with mandatory
+conversion; see `docs/FILE_SAFETY.md`. The notes below are the original
+proposal.
+
 **Goal.** Today non-UTF-8 files are refused. Let the user view UTF-16 (with
 a BOM) and Windows-1252 / Latin-1 files, and edit them only after an
 explicit conversion to UTF-8.

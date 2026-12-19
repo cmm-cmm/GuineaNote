@@ -50,6 +50,7 @@ run productivity scripts/pty_productivity.py
 run data-formats scripts/pty_data_formats.py
 run review-network scripts/pty_review_network.py
 run session scripts/pty_session.py
+run encodings scripts/pty_encodings.py
 run mark scripts/pty_mark.py
 run regex scripts/pty_regex.py
 run typeahead scripts/pty_typeahead.py

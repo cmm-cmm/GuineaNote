@@ -1976,9 +1976,14 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
         ),
     ]);
     let full_format = format!(
-        " {} · UTF-8{} · {}{} ",
+        " {} · {}{} · {}{} ",
         language.label(),
-        if document.bom { "+BOM" } else { "" },
+        document.encoding.label(),
+        if document.bom && document.encoding == guinea_core::TextEncoding::Utf8 {
+            "+BOM"
+        } else {
+            ""
+        },
         document.line_ending().label(),
         if app.config.wrap {
             format!(" · {}", locale.tr("Wrap"))
@@ -2035,12 +2040,15 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
         Paragraph::new(line).style(Style::default().bg(theme.raised)),
         Rect::new(areas[1].x, areas[1].y, areas[1].width - right_width, 1),
     );
+    let right_area = Rect::new(areas[1].right() - right_width, areas[1].y, right_width, 1);
     frame.render_widget(
         Paragraph::new(right)
             .alignment(Alignment::Right)
             .style(Style::default().bg(theme.raised)),
-        Rect::new(areas[1].right() - right_width, areas[1].y, right_width, 1),
+        right_area,
     );
+    // A click on the language · encoding · line endings opens Encoding.
+    app.hits.actions.push((right_area, "encoding"));
 }
 
 /// Rows of `area` from the top, each `heights[i]` tall, except the row at

@@ -587,6 +587,36 @@ impl Locale {
             Msg::HotExitFailed(error) => {
                 format!("Unsaved tabs could not be kept ({error}). Save before quitting?")
             }
+            Msg::OpenedEncoding(name) if vi => {
+                format!("Đã mở bằng {name} · lưu giữ nguyên mã hóa · F2 Mã hóa để đổi")
+            }
+            Msg::OpenedEncoding(name) => {
+                format!("Opened as {name} · saves keep it · F2 Encoding to change")
+            }
+            Msg::Malformed(name) if vi => {
+                format!("File không phải {name} hợp lệ; F2 Mã hóa để mở bằng mã hóa khác")
+            }
+            Msg::Malformed(name) => {
+                format!("The file is not valid {name}; F2 Encoding to reopen with another")
+            }
+            Msg::SaveEncoding(name) if vi => format!("Lưu bằng {name}"),
+            Msg::SaveEncoding(name) => format!("Saving as {name}"),
+            Msg::ReopenEncoding(name) if vi => {
+                format!("Mở lại bằng {name}: thay đổi chưa lưu của thẻ này sẽ bị bỏ.")
+            }
+            Msg::ReopenEncoding(name) => {
+                format!("Reopen as {name}: this tab's unsaved edits are discarded.")
+            }
+            Msg::Unmappable {
+                character,
+                encoding,
+            } if vi => {
+                format!("Không lưu được: “{character}” không có trong {encoding}. Lưu bằng UTF-8?")
+            }
+            Msg::Unmappable {
+                character,
+                encoding,
+            } => format!("Not saved: “{character}” is not in {encoding}. Save as UTF-8?"),
         }
     }
 }
@@ -641,6 +671,19 @@ pub enum Msg<'a> {
     },
     /// Hot exit could not write a draft; the quit question follows.
     HotExitFailed(&'a str),
+    /// The file's bytes are not valid in the chosen encoding.
+    Malformed(&'a str),
+    /// A file was opened (or reloaded) in an encoding other than UTF-8.
+    OpenedEncoding(&'a str),
+    /// The tab will be saved in this encoding.
+    SaveEncoding(&'a str),
+    /// Reopening with this encoding drops the tab's unsaved edits.
+    ReopenEncoding(&'a str),
+    /// Saving refused: the file's encoding cannot hold this character.
+    Unmappable {
+        character: char,
+        encoding: &'a str,
+    },
 }
 
 pub const HELP_VI: &str = crate::keyboard::GUIDE_VI;

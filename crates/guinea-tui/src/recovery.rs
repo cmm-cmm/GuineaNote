@@ -33,7 +33,14 @@ enum Reply {
     Stopped(Result<(), String>),
     Kept(Result<Vec<(u64, PathBuf)>, String>),
 }
-type Key = (u64, u64, bool, bool, Option<PathBuf>);
+type Key = (
+    u64,
+    u64,
+    bool,
+    guinea_core::TextEncoding,
+    bool,
+    Option<PathBuf>,
+);
 
 /// Drafts up to this size are checkpointed at most once a second.
 const SMALL_DRAFT: u64 = 1024 * 1024;
@@ -212,6 +219,7 @@ impl Recovery {
                     t.document.id,
                     t.document.revision(),
                     t.document.bom,
+                    t.document.encoding,
                     t.document.is_dirty(),
                     t.document.path.clone(),
                 )

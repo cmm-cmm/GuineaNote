@@ -115,7 +115,7 @@ Ctrl+Tab / Ctrl+PageUp switch terminal tabs: use F6 / F7
 GNU screen prefix Ctrl+A: F2 select-all
 Ctrl+Backspace sent as Ctrl+H on Unix: use Alt+Backspace
 
-UTF-8 only · resident memory · periodic draft recovery";
+UTF-8, UTF-16 and legacy code pages (F2 Encoding) · resident memory · periodic draft recovery";
 
 pub const GUIDE_VI: &str = "Guinea Note — hướng dẫn phím tắt
 
@@ -222,7 +222,7 @@ Ctrl+Tab / Ctrl+PageUp đổi thẻ terminal: dùng F6 / F7
 GNU screen dùng Ctrl+A: F2 select-all
 Unix gửi Ctrl+Backspace thành Ctrl+H: dùng Alt+Backspace
 
-Chỉ UTF-8 · dữ liệu trong RAM · khôi phục bản nháp";
+UTF-8, UTF-16 và bảng mã cũ (F2 Mã hóa) · dữ liệu trong RAM · khôi phục bản nháp";
 
 pub fn help_lines(text: &str, width: usize) -> Vec<String> {
     let width = width.max(1);

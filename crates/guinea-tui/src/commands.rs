@@ -223,6 +223,13 @@ pub const COMMANDS: &[Command] = &[
         Global,
         []
     ),
+    command!(
+        "encoding",
+        "Encoding: reopen with or save with (UTF-16, Windows-1252, 1258…)",
+        "Mã hóa: mở lại bằng hoặc lưu bằng (UTF-16, Windows-1252, 1258…)",
+        Global,
+        []
+    ),
     // Search and navigation.
     command!(
         "find",
