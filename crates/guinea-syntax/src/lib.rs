@@ -411,6 +411,27 @@ impl SyntaxProvider for BasicSyntax {
                     chars: 0..chars.len(),
                     kind: TokenKind::Heading,
                 });
+            } else {
+                // `{{variable}}` and `{{file:path}}` tags of AI prompts.
+                let mut i = 0;
+                while i + 3 < chars.len() {
+                    if chars[i] == '{'
+                        && chars[i + 1] == '{'
+                        && (i == 0 || chars[i - 1] != '\\')
+                        && let Some(close) = (i + 2..chars.len() - 1)
+                            .take(256)
+                            .find(|&j| chars[j] == '}' && chars[j + 1] == '}')
+                        && close > i + 2
+                    {
+                        result.spans.push(HighlightSpan {
+                            chars: i..close + 2,
+                            kind: TokenKind::Key,
+                        });
+                        i = close + 2;
+                        continue;
+                    }
+                    i += 1;
+                }
             }
             return result;
         }
@@ -1282,6 +1303,13 @@ mod tests {
                 .kind,
             TokenKind::Heading
         );
+        let tags = BasicSyntax.highlight_line(
+            Language::Markdown,
+            "Cho {{nguoi_doc}}: {{file:a.csv}} \\{{x}} {{}}",
+            0,
+        );
+        let ranges: Vec<_> = tags.spans.iter().map(|s| s.chars.clone()).collect();
+        assert_eq!(ranges, vec![4..17, 19..33]);
         assert_eq!(
             BasicSyntax
                 .highlight_line(Language::Json, "true 42", 0)

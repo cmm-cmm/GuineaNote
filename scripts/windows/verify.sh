@@ -55,6 +55,7 @@ run multi-caret scripts/pty_multi_caret.py
 run auto-pair scripts/pty_auto_pair.py
 run format scripts/pty_format.py
 run symbols scripts/pty_symbols.py
+run prompt scripts/pty_prompt.py
 run split scripts/pty_split.py
 run keymap scripts/pty_keymap.py
 run mark scripts/pty_mark.py

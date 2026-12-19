@@ -28,6 +28,9 @@ mod find_files_ui;
 mod modal_ui;
 #[path = "mouse_app.rs"]
 mod mouse_ui;
+#[path = "prompt_app.rs"]
+mod prompt_ui;
+pub use prompt_ui::{PromptInsert, PromptStats, PromptVars, group as group_digits};
 #[path = "search_app.rs"]
 mod search_ui;
 #[path = "view_app.rs"]
@@ -386,8 +389,12 @@ pub enum Modal {
     /// Reopen with / save with an encoding (F2 `encoding`, or a click on
     /// the encoding in the status bar).
     Encoding(EncodingForm),
-    /// Go to symbol (Ctrl+R).
+    /// Go to section (Ctrl+R).
     Symbols(Box<crate::symbols::Picker>),
+    /// The variables of an AI prompt tab (Alt+Shift+V).
+    PromptVars(Box<PromptVars>),
+    /// Insert another tab's text into a prompt (Alt+Shift+I).
+    PromptInsert(Box<PromptInsert>),
 }
 
 /// The encodings the Encoding dialog lists, with UTF-8 BOM as its own row.
@@ -459,6 +466,10 @@ pub(crate) struct EditorClick {
 pub struct App {
     /// Two tabs side by side, when split.
     pub split: Option<SplitPanes>,
+    /// Variable values of AI prompt tabs, by tab id (kept for the session).
+    pub prompt_values: std::collections::HashMap<u64, std::collections::BTreeMap<String, String>>,
+    pub prompt_values_revision: u64,
+    pub prompt_stats_cache: Option<((u64, u64, u64), PromptStats)>,
     pub agent: Option<guinea_service::ipc::Bridge>,
     agent_leases: std::collections::HashMap<u64, agent::LeaseState>,
     pub tabs: Vec<Tab>,
@@ -603,6 +614,9 @@ impl App {
         let clipboard = crate::clipboard::Clipboard::new(config.clipboard);
         Self {
             split: None,
+            prompt_values: std::collections::HashMap::new(),
+            prompt_values_revision: 0,
+            prompt_stats_cache: None,
             agent: None,
             agent_leases: std::collections::HashMap::new(),
             tabs: vec![Tab::new(document)],
@@ -1621,6 +1635,8 @@ impl App {
                     manager.paste(&text);
                 } else if let Some(Modal::Symbols(picker)) = self.modal.as_mut() {
                     picker.paste(&text);
+                } else if let Some(Modal::PromptVars(vars)) = self.modal.as_mut() {
+                    Self::prompt_vars_paste(vars, &text);
                 } else if let Some(Modal::FindFiles(form)) = self.modal.as_mut() {
                     form.paste(&text);
                 } else if let Some(Modal::Search(search)) = self.modal.as_mut() {

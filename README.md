@@ -54,6 +54,15 @@ install guide and copy buttons.
 
 ## Features
 
+- **AI prompt tabs.** Any `*.prompt.md` file is a prompt tab: a bar shows
+  its `{{variables}}`, a token estimate and a **Copy prompt** button.
+  Alt+Shift+C copies the finished prompt (it asks for empty variables
+  first, and `{{file:data.csv}}` pulls in a file) for pasting into any AI
+  chat, also over SSH through OSC 52; Alt+Shift+I inserts another tab's text;
+  F2 `new-prompt` starts one from a template in the prompt library.
+  `guinea --mcp` serves the prompts to AI apps over MCP: Claude Code, Claude
+  Desktop, Codex, opencode, Antigravity, Gemini CLI, Cursor and others
+  ([setup](docs/PROMPTS.md)).
 - **Tabs like Notepad++.** A one-row tab bar, a tab manager (F12 / Ctrl+P) to
   filter, switch, save, close and compare tabs (it opens on the tab you used
   before, so Ctrl+P, Enter goes back), Alt+1 … Alt+9 to jump to a tab, and
@@ -466,6 +475,23 @@ hot_exit = true                  # keep unsaved tabs on quit (F9 too)
   - `GUINEANOTE_CLIPBOARD` overrides the mode for one run.
 - **Colors.** The theme uses true color where the terminal supports it.
   `NO_COLOR` is honored.
+
+## AI prompts over MCP
+
+`guinea --mcp` is a read-only MCP stdio server with the `*.prompt.md` files
+of the prompt library and of the current folder (or `--root DIR`), as MCP
+prompts (variables become arguments), as `guinea-prompt://NAME` resources and
+as the tools `list_prompts` and `get_prompt` for clients that only call
+tools. For example:
+
+```sh
+claude mcp add --scope user guinea-note -- guinea --mcp     # Claude Code
+codex mcp add guinea-note -- guinea --mcp                   # Codex
+gemini mcp add --scope user guinea-note guinea --mcp        # Gemini CLI
+```
+
+Settings for Claude Desktop, opencode, Antigravity, Cursor and VS Code are in
+[docs/PROMPTS.md](docs/PROMPTS.md).
 
 ## Agent access (CLI and MCP)
 

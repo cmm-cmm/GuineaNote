@@ -7,6 +7,8 @@ impl App {
         match modal {
             Modal::Search(search) => self.search_key(search, key),
             Modal::FindFiles(form) => self.find_files_key(form, key),
+            Modal::PromptVars(vars) => self.prompt_vars_key(vars, key),
+            Modal::PromptInsert(insert) => self.prompt_insert_key(insert, key),
             Modal::Symbols(mut picker) => {
                 let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
                 match key.code {

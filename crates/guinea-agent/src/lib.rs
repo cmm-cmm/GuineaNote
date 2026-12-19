@@ -1,3 +1,4 @@
+pub mod prompts;
 use clap::{Args, ValueEnum};
 use guinea_service::{
     Error, Operation, Request, Response, Result, Service, ipc::Client, policy::Policy,

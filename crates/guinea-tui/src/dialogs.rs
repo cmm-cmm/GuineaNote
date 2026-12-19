@@ -1224,11 +1224,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 area,
                 90,
                 8 + rows,
-                tr(
-                    locale,
-                    "GO TO SYMBOL · Ctrl+R",
-                    "ĐI TỚI HÀM / LỚP / MỤC · Ctrl+R",
-                ),
+                tr(locale, "GO TO SECTION · Ctrl+R", "ĐI TỚI MỤC · Ctrl+R"),
                 theme,
                 hits,
             );
@@ -1339,6 +1335,12 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 )),
                 fg(theme.muted),
             );
+        }
+        Some(Modal::PromptVars(vars)) => {
+            prompt_vars_dialog(frame, vars, area, theme, locale, hits);
+        }
+        Some(Modal::PromptInsert(insert)) => {
+            prompt_insert_dialog(frame, insert, area, theme, locale, hits);
         }
         Some(Modal::Tabs(manager)) => {
             // Tall enough for every open tab (13 rows at most), not a fixed
@@ -2692,6 +2694,215 @@ fn no_matches(locale: Locale, query: &str, options: guinea_core::search::SearchO
     } else {
         tr(locale, "No matches", "Không có kết quả").into()
     }
+}
+
+fn prompt_vars_dialog(
+    frame: &mut Frame<'_>,
+    vars: &crate::app::PromptVars,
+    area: Rect,
+    theme: Theme,
+    locale: Locale,
+    hits: &mut HitRegions,
+) {
+    // Two rows per variable: its name (and hint), then its value.
+    let visible = vars.rows.len().clamp(1, 7);
+    let body = surface(
+        frame,
+        area,
+        84,
+        6 + 2 * visible as u16,
+        tr(
+            locale,
+            "PROMPT VARIABLES · Alt+Shift+V",
+            "BIẾN CỦA PROMPT · Alt+Shift+V",
+        ),
+        theme,
+        hits,
+    );
+    let missing = vars
+        .rows
+        .iter()
+        .filter(|r| r.required && r.value.is_empty())
+        .count();
+    let summary = match (locale, missing) {
+        (Locale::Vi, 0) => format!("{} biến · đã điền đủ", vars.rows.len()),
+        (Locale::Vi, n) => format!("{} biến · còn {n} biến cần điền", vars.rows.len()),
+        (_, 0) => format!("{} variable(s) · all filled in", vars.rows.len()),
+        (_, n) => format!("{} variable(s) · {n} still empty", vars.rows.len()),
+    };
+    text(
+        frame,
+        row(body, 0, 1),
+        Line::from(summary),
+        bold(theme.accent),
+    );
+    let list = row(body, 2, body.height.saturating_sub(4));
+    let per_page = (list.height / 2).max(1) as usize;
+    let top = vars.selected.saturating_sub(per_page - 1);
+    for (offset, (index, item)) in vars
+        .rows
+        .iter()
+        .enumerate()
+        .skip(top)
+        .take(per_page)
+        .enumerate()
+    {
+        let y = list.y + 2 * offset as u16;
+        let chosen = index == vars.selected;
+        let mark = if item.required && item.value.is_empty() {
+            "*"
+        } else {
+            " "
+        };
+        let mut label = vec![Span::styled(
+            format!("{mark}{}", item.name),
+            if chosen {
+                bold(theme.accent)
+            } else {
+                fg(theme.text)
+            },
+        )];
+        if let Some(hint) = &item.hint {
+            label.push(Span::styled(format!("  {hint}"), fg(theme.muted)));
+        }
+        text(
+            frame,
+            Rect::new(list.x, y, list.width, 1),
+            Line::from(label),
+            Style::default(),
+        );
+        if y + 1 < list.bottom() {
+            let first = item.value.lines().next().unwrap_or("");
+            let more = item.value.contains('\n');
+            let shown = format!(
+                "{first}{}",
+                if more {
+                    tr(locale, " … (several lines)", " … (nhiều dòng)")
+                } else {
+                    ""
+                }
+            );
+            let value = format!(
+                " › {}{}",
+                input_tail(&shown, list.width.saturating_sub(6) as usize),
+                if chosen { "│" } else { "" }
+            );
+            text(
+                frame,
+                Rect::new(list.x, y + 1, list.width, 1),
+                Line::from(value),
+                Style::default()
+                    .bg(if chosen { theme.raised } else { theme.panel })
+                    .fg(theme.text),
+            );
+        }
+    }
+    let footer = if vars.copy {
+        tr(
+            locale,
+            "Tab/↑↓ next · Enter copy prompt · Esc close",
+            "Tab/↑↓ chuyển · Enter chép prompt · Esc đóng",
+        )
+    } else {
+        tr(
+            locale,
+            "Tab/↑↓ next · Enter save · Alt+Shift+C save and copy · Esc close",
+            "Tab/↑↓ chuyển · Enter lưu · Alt+Shift+C lưu và chép · Esc đóng",
+        )
+    };
+    text(
+        frame,
+        row(body, body.height.saturating_sub(1), 1),
+        Line::from(footer),
+        fg(theme.muted),
+    );
+}
+
+fn prompt_insert_dialog(
+    frame: &mut Frame<'_>,
+    insert: &crate::app::PromptInsert,
+    area: Rect,
+    theme: Theme,
+    locale: Locale,
+    hits: &mut HitRegions,
+) {
+    let rows = insert.rows.len().clamp(3, 12) as u16;
+    let body = surface(
+        frame,
+        area,
+        76,
+        5 + rows,
+        tr(
+            locale,
+            "INSERT INTO PROMPT · Alt+Shift+I",
+            "CHÈN VÀO PROMPT · Alt+Shift+I",
+        ),
+        theme,
+        hits,
+    );
+    text(
+        frame,
+        row(body, 0, 1),
+        Line::from(tr(
+            locale,
+            "The tab's selection, or its whole text, goes in at the caret",
+            "Vùng chọn của tab, hoặc toàn bộ nội dung, được chèn tại con trỏ",
+        )),
+        fg(theme.muted),
+    );
+    let list = row(body, 2, body.height.saturating_sub(4));
+    let top = insert
+        .selected
+        .saturating_sub(list.height.max(1) as usize - 1);
+    let vi = locale == Locale::Vi;
+    for (offset, (index, (_, title, chars, selection))) in insert
+        .rows
+        .iter()
+        .enumerate()
+        .skip(top)
+        .take(list.height as usize)
+        .enumerate()
+    {
+        let chosen = index == insert.selected;
+        let detail = format!(
+            "{} {}{}",
+            crate::app::group_digits(*chars, vi),
+            if vi { "ký tự" } else { "characters" },
+            if *selection {
+                if vi {
+                    " · vùng chọn"
+                } else {
+                    " · selection"
+                }
+            } else {
+                ""
+            }
+        );
+        let width = list.width as usize;
+        let name_width = width.saturating_sub(detail.chars().count() + 2);
+        let line = format!(
+            " {:<name_width$} {detail}",
+            clipped(title, name_width.saturating_sub(1)),
+        );
+        text(
+            frame,
+            Rect::new(list.x, list.y + offset as u16, list.width, 1),
+            Line::from(clipped(&line, width)),
+            Style::default()
+                .bg(if chosen { theme.raised } else { theme.panel })
+                .fg(if chosen { theme.text } else { theme.muted }),
+        );
+    }
+    text(
+        frame,
+        row(body, body.height.saturating_sub(1), 1),
+        Line::from(tr(
+            locale,
+            "↑↓ choose · Enter insert · Esc close",
+            "↑↓ chọn · Enter chèn · Esc đóng",
+        )),
+        fg(theme.muted),
+    );
 }
 
 #[cfg(test)]

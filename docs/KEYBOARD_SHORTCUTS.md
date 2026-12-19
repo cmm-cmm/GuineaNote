@@ -69,6 +69,9 @@ thẻ đã chọn với thẻ đang mở, Ctrl+N tạo; Esc/Ctrl+P/F12 đóng da
 | Sang nửa màn hình bên kia | **Alt+W** | Nhấp vào bên kia; F2 `focus-other-pane` |
 | Đi tới tiêu đề hoặc mục trong file Markdown, TOML, INI, YAML, SQL (gõ để lọc, Enter đi tới) | **Ctrl+R** | F2 `go-to-section`; F2 `next-section` / `prev-section` |
 | Định dạng JSON hoặc SQL (vùng chọn hoặc cả file) | **Alt+Shift+F** | F2 `format-document`; F2 `minify-json` gộp JSON thành một dòng |
+| Chép prompt AI hoàn chỉnh (hỏi biến còn trống trước) | **Alt+Shift+C** | F2 `copy-prompt`; prompt mới: F2 `new-prompt` ([PROMPTS.md](PROMPTS.md)) |
+| Điền các `{{biến}}` của prompt | **Alt+Shift+V** | F2 `prompt-variables` |
+| Chèn nội dung (hoặc vùng chọn) của tab khác vào prompt | **Alt+Shift+I** | F2 `prompt-insert` |
 | Tự đóng ngoặc: `(` `[` `{` (và dấu nháy trong code) thêm dấu đóng; gõ dấu đóng để đi qua; Backspace xóa cặp rỗng; gõ khi có vùng chọn thì bọc vùng chọn | Tự động | Tắt ở F9 › Tự đóng ngoặc |
 | Chọn một từ / cả dòng (kèm xuống dòng) | Nhấp đúp / nhấp ba lần | Shift+nhấp mở rộng vùng chọn |
 | Đầu / cuối tài liệu | Ctrl+Home / Ctrl+End | |

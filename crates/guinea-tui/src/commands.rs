@@ -506,6 +506,34 @@ pub const COMMANDS: &[Command] = &[
         [key(Char('w'), ALT, "Alt+W")]
     ),
     command!(
+        "new-prompt",
+        "New AI prompt (from a template, in the prompt library)",
+        "Prompt AI mới (từ mẫu, trong thư viện prompt)",
+        Editor,
+        []
+    ),
+    command!(
+        "copy-prompt",
+        "Copy the finished AI prompt (variables filled in)",
+        "Chép prompt AI hoàn chỉnh (đã điền biến)",
+        Editor,
+        [key(Char('c'), ALT.union(SHIFT), "Alt+Shift+C")]
+    ),
+    command!(
+        "prompt-variables",
+        "Fill in the {{variables}} of this prompt",
+        "Điền các {{biến}} của prompt này",
+        Editor,
+        [key(Char('v'), ALT.union(SHIFT), "Alt+Shift+V")]
+    ),
+    command!(
+        "prompt-insert",
+        "Insert another tab's text (or selection) into this prompt",
+        "Chèn nội dung (hoặc vùng chọn) của tab khác vào prompt",
+        Editor,
+        [key(Char('i'), ALT.union(SHIFT), "Alt+Shift+I")]
+    ),
+    command!(
         "go-to-section",
         "Go to a heading or section of this file",
         "Đi tới tiêu đề hoặc mục trong file",

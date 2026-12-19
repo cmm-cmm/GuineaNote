@@ -6,7 +6,31 @@ released.
 
 ## [Unreleased]
 
+Guinea Note is for reading content and raw data and for writing AI prompts,
+not for programming: language servers are gone again and Ctrl+R lists
+headings and sections only.
+
 ### Added
+- AI prompt tabs: any `*.prompt.md` file (Markdown with an optional front
+  matter) opens as a prompt tab with a bar showing its `{{variables}}` (and
+  how many are empty), a token estimate, included files and its length, plus
+  Copy prompt and Variables buttons. Alt+Shift+C (F2 `copy-prompt`) copies
+  the finished prompt: empty variables are asked for first, defaults fill
+  the rest, and `{{file:path}}` includes a text file from the prompt's
+  folder (secrets such as `.env` are never included). The copy goes to the
+  system clipboard, or through the terminal (OSC 52) over SSH or when the
+  system clipboard fails. Alt+Shift+V fills in the variables (kept for the
+  tab), Alt+Shift+I inserts another tab's selection or text in a labelled
+  fence, and F2 `new-prompt` creates a prompt from a template in the prompt
+  library (`prompts/` beside the preferences). `{{…}}` tags are highlighted
+  in Markdown.
+- `guinea --mcp`: a read-only MCP server on stdio that gives AI apps the
+  prompts of the prompt library and the current folder (or `--root DIR`) as
+  MCP prompts with their variables as arguments, as `guinea-prompt://NAME`
+  resources, and as the `list_prompts` / `get_prompt` tools for clients
+  that only call tools. Checked with the MCP Inspector, opencode and Gemini
+  CLI; setup for Claude Code, Claude Desktop, Codex, opencode, Antigravity,
+  Gemini CLI, Cursor and VS Code is in `docs/PROMPTS.md`.
 - Hot exit (like Notepad++ and VS Code): quitting with unsaved tabs no longer
   asks to save. Each unsaved tab is kept as a private draft and the next
   launch reopens every tab in its place with its text, still on its file;

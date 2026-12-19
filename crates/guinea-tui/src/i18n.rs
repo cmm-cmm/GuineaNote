@@ -76,6 +76,7 @@ impl Locale {
             }
             "Wrap" => "Xuống dòng",
             "EDITOR" => "SOẠN THẢO",
+            "AI PROMPT" => "PROMPT AI",
             "START HERE" => "BẮT ĐẦU",
             "SOURCE" => "NGUỒN",
             "SPLIT" => "SONG SONG",
@@ -539,6 +540,16 @@ impl Locale {
             Msg::CopyFailed(error) => {
                 format!("System clipboard unavailable; copied internally: {error}")
             }
+            Msg::CopyFellBack(error) if vi => {
+                format!(
+                    "Không dùng được bộ nhớ tạm hệ thống ({error}); đã chép qua terminal (OSC 52)"
+                )
+            }
+            Msg::CopyFellBack(error) => {
+                format!(
+                    "System clipboard unavailable ({error}); copied through the terminal (OSC 52)"
+                )
+            }
             Msg::PasteFallback(error) if vi => {
                 format!("Không dùng được bộ nhớ tạm hệ thống; đã dán bộ nhớ nội bộ: {error}")
             }
@@ -754,6 +765,7 @@ pub enum Msg<'a> {
         limit: u64,
     },
     CopyFailed(&'a str),
+    CopyFellBack(&'a str),
     PasteFallback(&'a str),
     AgentSession {
         session: &'a str,

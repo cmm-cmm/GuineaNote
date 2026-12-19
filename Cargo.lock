@@ -807,6 +807,7 @@ name = "guinea-agent"
 version = "0.1.11"
 dependencies = [
  "clap",
+ "guinea-prompt",
  "guinea-service",
  "rmcp",
  "serde_json",
@@ -845,6 +846,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "guinea-prompt"
+version = "0.1.11"
+
+[[package]]
 name = "guinea-service"
 version = "0.1.11"
 dependencies = [
@@ -881,6 +886,7 @@ dependencies = [
  "foldhash",
  "guinea-core",
  "guinea-io",
+ "guinea-prompt",
  "guinea-service",
  "guinea-syntax",
  "image",
@@ -903,6 +909,7 @@ name = "guineanote"
 version = "0.1.11"
 dependencies = [
  "clap",
+ "guinea-agent",
  "guinea-core",
  "guinea-io",
  "guinea-tui",

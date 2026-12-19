@@ -873,15 +873,22 @@ fn editor_pane(
             return;
         }
     }
+    let prompt_tab = !app.welcome() && app.is_prompt_tab(app.active);
     let title = locale.tr(if app.welcome() {
         "START HERE"
+    } else if prompt_tab {
+        "AI PROMPT"
     } else {
         "EDITOR"
     });
     let block = panel(&title, theme, focused);
-    let body = block.inner(editor_area);
+    let mut body = block.inner(editor_area);
     frame.render_widget(block, editor_area);
     border_info(frame, app, editor_area, &title, theme);
+    if prompt_tab && body.height > 3 {
+        prompt_bar(frame, app, Rect::new(body.x, body.y, body.width, 1), theme);
+        body = Rect::new(body.x, body.y + 1, body.width, body.height - 1);
+    }
     app.hits.editor = body;
     app.page_height = body.height.max(1) as usize;
     if body.width < 2 || body.height == 0 {
@@ -2228,6 +2235,124 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
         completion_popup(frame, app.completion.as_ref(), locale, caret, area, theme);
     }
     crate::dialogs::draw(frame, app, area, theme);
+}
+
+/// The row above an AI prompt tab: what the prompt holds and the buttons
+/// that copy it and fill in its variables.
+fn prompt_bar(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
+    let Some(stats) = app.prompt_stats() else {
+        return;
+    };
+    let vi = app.config.language == Locale::Vi;
+    let buttons: [(&str, &str, &'static str); 2] = [
+        (
+            if vi { "Chép prompt" } else { "Copy prompt" },
+            "Alt+Shift+C",
+            "copy-prompt",
+        ),
+        (
+            if vi { "Biến" } else { "Variables" },
+            "Alt+Shift+V",
+            "prompt-variables",
+        ),
+    ];
+    // Buttons from the right edge; the shortcut is dropped when narrow.
+    let mut right = area.right();
+    let mut drawn = Vec::new();
+    for (index, (label, key, action)) in buttons.iter().enumerate() {
+        let text = if area.width >= 90 {
+            format!(" {label} {key} ")
+        } else {
+            format!(" {label} ")
+        };
+        let width = Line::from(text.as_str()).width() as u16;
+        if right < area.x + width + 12 {
+            break;
+        }
+        right -= width;
+        let rect = Rect::new(right, area.y, width, 1);
+        let style = if index == 0 {
+            bold(theme.canvas).bg(theme.accent)
+        } else {
+            bold(theme.text).bg(theme.raised)
+        };
+        drawn.push((rect, text, style, *action));
+        right = right.saturating_sub(1);
+    }
+    let info_area = Rect::new(area.x, area.y, right.saturating_sub(area.x), 1);
+    // The details, least useful dropped first when the row is narrow.
+    let group = |n| crate::app::group_digits(n, vi);
+    let mut parts: Vec<Vec<Span<'static>>> = Vec::new();
+    if stats.variables > 0 {
+        let mut spans = vec![Span::styled(
+            if vi {
+                format!("{} biến", stats.variables)
+            } else {
+                format!("{} variable(s)", stats.variables)
+            },
+            text_style(theme.text),
+        )];
+        if stats.missing > 0 {
+            spans.push(Span::styled(
+                if vi {
+                    format!(" ({} chưa điền)", stats.missing)
+                } else {
+                    format!(" ({} empty)", stats.missing)
+                },
+                text_style(theme.warm),
+            ));
+        }
+        parts.push(spans);
+    }
+    parts.push(vec![Span::styled(
+        if vi {
+            format!("≈{} token", group(stats.tokens))
+        } else {
+            format!("≈{} tokens", group(stats.tokens))
+        },
+        bold(theme.text),
+    )]);
+    let includes = (stats.includes > 0).then(|| {
+        vec![Span::styled(
+            if vi {
+                format!("{} file chèn", stats.includes)
+            } else {
+                format!("{} file(s) included", stats.includes)
+            },
+            text_style(theme.text),
+        )]
+    });
+    let chars = vec![Span::styled(
+        if vi {
+            format!("{} ký tự", group(stats.chars))
+        } else {
+            format!("{} chars", group(stats.chars))
+        },
+        text_style(theme.muted),
+    )];
+    let line = |extra: &[Vec<Span<'static>>]| {
+        let mut spans = vec![Span::styled(" AI ", bold(theme.canvas).bg(theme.accent))];
+        for part in parts.iter().chain(extra) {
+            spans.push(Span::styled(" · ", text_style(theme.muted)));
+            spans.extend(part.iter().cloned());
+        }
+        Line::from(spans)
+    };
+    let mut extra: Vec<Vec<Span<'static>>> = includes.into_iter().collect();
+    extra.push(chars);
+    let mut info = line(&extra);
+    while info.width() > info_area.width as usize && !extra.is_empty() {
+        extra.pop();
+        info = line(&extra);
+    }
+    frame.render_widget(
+        Paragraph::new(info).style(Style::default().bg(theme.panel)),
+        info_area,
+    );
+    for (rect, text, style, action) in drawn {
+        frame.render_widget(Paragraph::new(text).style(style), rect);
+        app.hits.actions.push((rect, action));
+    }
 }
 
 #[cfg(test)]

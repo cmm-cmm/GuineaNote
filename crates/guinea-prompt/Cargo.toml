@@ -1,0 +1,10 @@
+[package]
+name = "guinea-prompt"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "AI prompt files for Guinea Note: front matter, {{variables}}, file includes and a token estimate"
+
+[lints]
+workspace = true

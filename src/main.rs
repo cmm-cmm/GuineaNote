@@ -29,10 +29,28 @@ struct Args {
     /// Explicitly allow Agent reads of sensitive paths such as .env.
     #[arg(long, requires = "agent")]
     agent_secrets: bool,
+    /// Run as an MCP server on stdin/stdout that gives AI clients the prompts
+    /// of the prompt library and of the workspace (read-only).
+    #[arg(long, conflicts_with_all = ["files", "agent", "readonly"])]
+    mcp: bool,
+    /// With --mcp: the workspace folder searched for *.prompt.md files
+    /// (default: the current folder).
+    #[arg(long, value_name = "DIR", requires = "mcp")]
+    root: Option<PathBuf>,
 }
 
 fn main() -> std::process::ExitCode {
     let args = Args::parse();
+    if args.mcp {
+        let workspace = args.root.or_else(|| std::env::current_dir().ok());
+        return match guinea_agent::prompts::serve_stdio(workspace) {
+            Ok(()) => std::process::ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("Guinea Note MCP: {error}");
+                std::process::ExitCode::FAILURE
+            }
+        };
+    }
     match guinea_tui::run_with_agent(
         args.files,
         args.readonly,

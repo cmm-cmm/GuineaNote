@@ -1,0 +1,586 @@
+//! AI prompt tabs: any `*.prompt.md` file. The tab shows a prompt bar
+//! (variables, a token estimate and a Copy prompt button); F2 `new-prompt`
+//! starts one from a template in the prompt library, Alt+Shift+V fills its
+//! `{{variables}}`, Alt+Shift+I inserts another tab's text, and
+//! Alt+Shift+C copies the finished prompt for pasting into any AI chat.
+//! `guinea --mcp` serves the same files to AI clients.
+use super::*;
+use std::collections::BTreeMap;
+use std::path::Path;
+
+/// The variables dialog (Alt+Shift+V, or Copy prompt with values missing).
+#[derive(Debug, Clone)]
+pub struct PromptVars {
+    pub tab: u64,
+    pub rows: Vec<VarRow>,
+    pub selected: usize,
+    /// Copy the prompt when the dialog is confirmed.
+    pub copy: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct VarRow {
+    pub name: String,
+    pub hint: Option<String>,
+    pub required: bool,
+    pub value: String,
+}
+
+/// Insert another tab's text into the prompt (Alt+Shift+I).
+#[derive(Debug, Clone)]
+pub struct PromptInsert {
+    pub target: u64,
+    /// (tab id, title, characters to insert, selection only)
+    pub rows: Vec<(u64, String, usize, bool)>,
+    pub selected: usize,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PromptStats {
+    pub variables: usize,
+    pub missing: usize,
+    pub includes: usize,
+    pub tokens: usize,
+    pub chars: usize,
+}
+
+/// Prompts larger than this get no live token count (it is still shown
+/// when copying).
+const STATS_LIMIT: usize = 4 * 1024 * 1024;
+
+pub fn group(n: usize, vi: bool) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(if vi { '.' } else { ',' });
+        }
+        out.push(c);
+    }
+    out
+}
+
+impl App {
+    pub(crate) fn is_prompt_tab(&self, index: usize) -> bool {
+        self.tabs.get(index).is_some_and(|tab| {
+            tab.review_source.is_none()
+                && tab
+                    .document
+                    .path
+                    .as_deref()
+                    .is_some_and(guinea_prompt::is_prompt_path)
+        })
+    }
+
+    fn prompt_of(&self, index: usize) -> guinea_prompt::Prompt {
+        let document = &self.tabs[index].document;
+        let name = document
+            .path
+            .as_deref()
+            .map(guinea_prompt::name_from_path)
+            .unwrap_or_else(|| "prompt".into());
+        guinea_prompt::parse(&document.text(), &name)
+    }
+
+    fn missing_values(&self, index: usize, prompt: &guinea_prompt::Prompt) -> usize {
+        let values = self.prompt_values.get(&self.tabs[index].id);
+        prompt
+            .arguments
+            .iter()
+            .filter(|a| a.required && a.default.is_none())
+            .filter(|a| {
+                values
+                    .and_then(|v| v.get(&a.name))
+                    .is_none_or(|v| v.is_empty())
+            })
+            .count()
+    }
+
+    /// Variables, missing values and a token estimate of the active prompt
+    /// tab, cached by revision.
+    pub(crate) fn prompt_stats(&mut self) -> Option<PromptStats> {
+        let index = self.active;
+        if !self.is_prompt_tab(index) {
+            return None;
+        }
+        let tab = &self.tabs[index];
+        let key = (tab.id, tab.document.revision(), self.prompt_values_revision);
+        if let Some((cached, stats)) = self.prompt_stats_cache
+            && cached == key
+        {
+            return Some(stats);
+        }
+        let prompt = self.prompt_of(index);
+        let chars = prompt.body.chars().count();
+        let stats = PromptStats {
+            variables: prompt.arguments.len(),
+            missing: self.missing_values(index, &prompt),
+            includes: guinea_prompt::includes(&prompt.body).len(),
+            tokens: if prompt.body.len() <= STATS_LIMIT {
+                guinea_prompt::estimate_tokens(&prompt.body)
+            } else {
+                0
+            },
+            chars,
+        };
+        self.prompt_stats_cache = Some((key, stats));
+        Some(stats)
+    }
+
+    /// F2 `new-prompt`: a new prompt file in the prompt library, from the
+    /// template, ready to edit.
+    pub(super) fn new_prompt(&mut self) {
+        let vi = self.config.language == Locale::Vi;
+        let Some(folder) = self
+            .preferences
+            .path
+            .as_deref()
+            .and_then(Path::parent)
+            .map(|p| p.join("prompts"))
+        else {
+            self.message = self
+                .config
+                .language
+                .tr("No settings folder; set APPDATA, XDG_CONFIG_HOME or HOME")
+                .into_owned();
+            return;
+        };
+        if let Err(error) = std::fs::create_dir_all(&folder) {
+            self.message = format!("{}: {error}", folder.display());
+            return;
+        }
+        let open: Vec<PathBuf> = self
+            .tabs
+            .iter()
+            .filter_map(|t| t.document.path.clone())
+            .collect();
+        let path = (1..10_000)
+            .map(|n| folder.join(format!("prompt-{n}{}", guinea_prompt::SUFFIX)))
+            .find(|p| !p.exists() && !open.contains(p))
+            .unwrap_or_else(|| folder.join(format!("prompt{}", guinea_prompt::SUFFIX)));
+        let mut document = Document::default();
+        document.path = Some(path);
+        let template = guinea_prompt::template(vi);
+        if document.insert(template).is_err() {
+            return;
+        }
+        // The caret starts on the first section's text.
+        let start = template
+            .find("\n# ")
+            .and_then(|heading| {
+                template[heading + 1..]
+                    .find('\n')
+                    .map(|end| heading + 1 + end + 1)
+            })
+            .map_or(0, |byte| template[..byte].chars().count());
+        let _ = document.select(start, start);
+        let mut tab = Tab::new(document);
+        tab.follow_cursor = true;
+        self.tabs.push(tab);
+        self.active = self.tabs.len() - 1;
+        self.message = if vi {
+            "Prompt mới trong thư viện prompt. Ctrl+S lưu · Alt+Shift+C chép prompt".into()
+        } else {
+            "New prompt in the prompt library. Ctrl+S saves · Alt+Shift+C copies the prompt".into()
+        };
+        self.redraw = true;
+    }
+
+    /// Alt+Shift+C: copy the finished prompt (variables filled in, included
+    /// files read) for pasting into an AI chat. Missing values open the
+    /// variables dialog first.
+    pub(super) fn copy_prompt(&mut self) {
+        let index = self.active;
+        let vi = self.config.language == Locale::Vi;
+        if self.tabs[index].review_source.is_some() {
+            self.message = self
+                .config
+                .language
+                .tr("Review is read-only; F8 or Esc returns to source")
+                .into_owned();
+            return;
+        }
+        let prompt = self.prompt_of(index);
+        if self.missing_values(index, &prompt) > 0 {
+            self.open_prompt_vars(true);
+            return;
+        }
+        let tab = &self.tabs[index];
+        let values = self.prompt_values.get(&tab.id).cloned().unwrap_or_default();
+        let path = tab.document.path.clone();
+        let mut roots: Vec<PathBuf> = Vec::new();
+        if let Some(folder) = path.as_deref().and_then(Path::parent) {
+            roots.push(folder.to_path_buf());
+        }
+        if let Some(folder) = self.preferences.path.as_deref().and_then(Path::parent) {
+            roots.push(folder.join("prompts"));
+        }
+        if let Ok(cwd) = std::env::current_dir() {
+            roots.push(cwd);
+        }
+        let rendered = guinea_prompt::render(&prompt, &values, |include| {
+            guinea_prompt::read_include(path.as_deref(), include, &roots)
+        });
+        let tokens = guinea_prompt::estimate_tokens(&rendered.text);
+        let chars = rendered.text.chars().count();
+        let how = match self.clipboard.copy_out(rendered.text) {
+            crate::clipboard::Copied::System => {
+                if vi {
+                    "bộ nhớ tạm"
+                } else {
+                    "clipboard"
+                }
+            }
+            crate::clipboard::Copied::Osc52 => "terminal (OSC 52)",
+            crate::clipboard::Copied::Internal => {
+                if vi {
+                    "bộ nhớ nội bộ"
+                } else {
+                    "internal clipboard"
+                }
+            }
+            crate::clipboard::Copied::TooLargeForOsc52 => {
+                if vi {
+                    "bộ nhớ nội bộ (quá lớn cho OSC 52)"
+                } else {
+                    "internal clipboard (too large for OSC 52)"
+                }
+            }
+        };
+        let failed = rendered.failed_includes.len();
+        self.message = if vi {
+            format!(
+                "Đã chép prompt vào {how}: ≈{} token, {} ký tự{}",
+                group(tokens, true),
+                group(chars, true),
+                if failed > 0 {
+                    format!(" · {failed} file không chèn được")
+                } else {
+                    String::new()
+                }
+            )
+        } else {
+            format!(
+                "Prompt copied to {how}: ≈{} tokens, {} characters{}",
+                group(tokens, false),
+                group(chars, false),
+                if failed > 0 {
+                    format!(" · {failed} file(s) not included")
+                } else {
+                    String::new()
+                }
+            )
+        };
+        self.redraw = true;
+    }
+
+    /// Alt+Shift+V: fill in the prompt's variables.
+    pub(super) fn open_prompt_vars(&mut self, copy: bool) {
+        let index = self.active;
+        let vi = self.config.language == Locale::Vi;
+        let prompt = self.prompt_of(index);
+        if prompt.arguments.is_empty() {
+            self.message = if vi {
+                "Prompt chưa có biến. Viết {{ten_bien}} trong prompt để thêm".into()
+            } else {
+                "This prompt has no variables. Write {{name}} in it to add one".into()
+            };
+            if copy {
+                // Nothing to fill: copy straight away.
+                self.copy_prompt();
+            }
+            return;
+        }
+        let id = self.tabs[index].id;
+        let values = self.prompt_values.get(&id).cloned().unwrap_or_default();
+        let rows: Vec<VarRow> = prompt
+            .arguments
+            .iter()
+            .map(|a| VarRow {
+                name: a.name.clone(),
+                hint: match (&a.description, &a.default) {
+                    (Some(d), Some(def)) => Some(format!("{d} · {def}")),
+                    (Some(d), None) => Some(d.clone()),
+                    (None, Some(def)) => Some(def.clone()),
+                    (None, None) => None,
+                },
+                required: a.required && a.default.is_none(),
+                value: values.get(&a.name).cloned().unwrap_or_default(),
+            })
+            .collect();
+        let selected = rows
+            .iter()
+            .position(|r| r.required && r.value.is_empty())
+            .unwrap_or(0);
+        self.modal = Some(Modal::PromptVars(Box::new(PromptVars {
+            tab: id,
+            rows,
+            selected,
+            copy,
+        })));
+        self.redraw = true;
+    }
+
+    fn store_vars(&mut self, vars: &PromptVars) {
+        let mut values = BTreeMap::new();
+        for row in &vars.rows {
+            if !row.value.is_empty() {
+                values.insert(row.name.clone(), row.value.clone());
+            }
+        }
+        self.prompt_values.insert(vars.tab, values);
+        self.prompt_values_revision += 1;
+    }
+
+    pub(super) fn prompt_vars_key(&mut self, mut vars: Box<PromptVars>, key: KeyEvent) {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
+        let count = vars.rows.len();
+        match key.code {
+            KeyCode::Esc => return,
+            KeyCode::Enter => {
+                self.store_vars(&vars);
+                let copy = vars.copy || key.modifiers.contains(KeyModifiers::ALT);
+                if copy && self.tabs.get(self.active).is_some_and(|t| t.id == vars.tab) {
+                    self.copy_prompt();
+                } else {
+                    self.message = if self.config.language == Locale::Vi {
+                        "Đã lưu giá trị biến. Alt+Shift+C chép prompt".into()
+                    } else {
+                        "Values saved. Alt+Shift+C copies the prompt".into()
+                    };
+                }
+                self.redraw = true;
+                return;
+            }
+            KeyCode::Char('c' | 'C') if alt && key.modifiers.contains(KeyModifiers::SHIFT) => {
+                self.store_vars(&vars);
+                self.copy_prompt();
+                return;
+            }
+            KeyCode::Up | KeyCode::BackTab => {
+                vars.selected = (vars.selected + count - 1) % count.max(1);
+            }
+            KeyCode::Down | KeyCode::Tab => vars.selected = (vars.selected + 1) % count.max(1),
+            KeyCode::Backspace => {
+                if let Some(row) = vars.rows.get_mut(vars.selected) {
+                    row.value.pop();
+                }
+            }
+            KeyCode::Char('u') if ctrl => {
+                if let Some(row) = vars.rows.get_mut(vars.selected) {
+                    row.value.clear();
+                }
+            }
+            KeyCode::Char(ch) if !ctrl && !alt => {
+                if let Some(row) = vars.rows.get_mut(vars.selected)
+                    && row.value.len() < 64 * 1024
+                {
+                    row.value.push(ch);
+                }
+            }
+            _ => {}
+        }
+        self.modal = Some(Modal::PromptVars(vars));
+        self.redraw = true;
+    }
+
+    /// Pasted text goes into the focused value; line breaks are kept.
+    pub(super) fn prompt_vars_paste(vars: &mut PromptVars, text: &str) {
+        if let Some(row) = vars.rows.get_mut(vars.selected)
+            && row.value.len() + text.len() <= 1024 * 1024
+        {
+            row.value.push_str(&text.replace("\r\n", "\n"));
+        }
+    }
+
+    /// Alt+Shift+I: pick another open tab; its selection (or its whole text)
+    /// goes into the prompt at the caret, fenced and labelled with its name.
+    pub(super) fn open_prompt_insert(&mut self) {
+        let vi = self.config.language == Locale::Vi;
+        let target = self.tabs[self.active].id;
+        let locale = self.config.language;
+        let rows: Vec<(u64, String, usize, bool)> = self
+            .tabs
+            .iter()
+            .enumerate()
+            .filter(|(i, t)| {
+                *i != self.active
+                    && t.review_source.is_none()
+                    && t.find.is_none()
+                    && t.compare.is_none()
+            })
+            .map(|(_, t)| {
+                let selection = !t.document.selection().is_empty();
+                let chars = if selection {
+                    t.document.selected_text().chars().count()
+                } else {
+                    t.document.buffer().len_chars()
+                };
+                (t.id, t.title(locale), chars, selection)
+            })
+            .collect();
+        if rows.is_empty() {
+            self.message = if vi {
+                "Mở thêm một tab (Ctrl+O) để chèn nội dung của nó vào prompt".into()
+            } else {
+                "Open another tab (Ctrl+O) to insert its text into the prompt".into()
+            };
+            return;
+        }
+        self.modal = Some(Modal::PromptInsert(Box::new(PromptInsert {
+            target,
+            rows,
+            selected: 0,
+        })));
+        self.redraw = true;
+    }
+
+    pub(super) fn prompt_insert_key(&mut self, mut insert: Box<PromptInsert>, key: KeyEvent) {
+        let count = insert.rows.len().max(1);
+        match key.code {
+            KeyCode::Esc => return,
+            KeyCode::Up | KeyCode::BackTab => {
+                insert.selected = (insert.selected + count - 1) % count
+            }
+            KeyCode::Down | KeyCode::Tab => insert.selected = (insert.selected + 1) % count,
+            KeyCode::Home => insert.selected = 0,
+            KeyCode::End => insert.selected = count - 1,
+            KeyCode::Enter => {
+                self.insert_tab_into_prompt(&insert);
+                return;
+            }
+            _ => {}
+        }
+        self.modal = Some(Modal::PromptInsert(insert));
+        self.redraw = true;
+    }
+
+    fn insert_tab_into_prompt(&mut self, insert: &PromptInsert) {
+        let Some(&(source, ref title, _, selection)) = insert.rows.get(insert.selected) else {
+            return;
+        };
+        let Some(source) = self.tabs.iter().find(|t| t.id == source) else {
+            return;
+        };
+        let mut text = if selection {
+            source.document.selected_text()
+        } else {
+            source.document.text()
+        };
+        // The file extension names the fence's language (csv, json, md …).
+        let fence_lang: String = source
+            .document
+            .path
+            .as_deref()
+            .and_then(Path::extension)
+            .and_then(|e| e.to_str())
+            .filter(|e| e.len() <= 12 && e.chars().all(|c| c.is_ascii_alphanumeric()))
+            .map(str::to_ascii_lowercase)
+            .unwrap_or_default();
+        if !text.ends_with('\n') {
+            text.push('\n');
+        }
+        // A fence longer than any backtick run inside the text.
+        let mut longest = 0;
+        let mut run = 0;
+        for c in text.chars() {
+            run = if c == '`' { run + 1 } else { 0 };
+            longest = longest.max(run);
+        }
+        let fence = "`".repeat(longest.max(2) + 1);
+        let block = format!("\n{title}:\n{fence}{fence_lang}\n{text}{fence}\n");
+        if let Some(index) = self.tabs.iter().position(|t| t.id == insert.target) {
+            self.active = index;
+        }
+        self.insert_text(&block);
+        self.tabs[self.active].follow_cursor = true;
+        self.redraw = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(code: KeyCode) -> Event {
+        Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
+    }
+
+    fn app_with_prompt(text: &str) -> (App, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut a = App::new(Vec::new(), false, Config::default());
+        a.preferences.path = Some(dir.path().join("preferences.toml"));
+        a.document_mut().path = Some(dir.path().join("ask.prompt.md"));
+        a.handle(Event::Paste(text.into()));
+        (a, dir)
+    }
+
+    #[test]
+    fn copy_prompt_asks_for_missing_values_then_copies_the_finished_text() {
+        let (mut a, _dir) = app_with_prompt(
+            "---\narguments:\n  - name: tone\n    default: short\n---\nSummarize {{topic}} in a {{tone}} way.",
+        );
+        let stats = a.prompt_stats().unwrap();
+        assert_eq!((stats.variables, stats.missing), (2, 1));
+        a.command("copy-prompt");
+        let Some(Modal::PromptVars(vars)) = &a.modal else {
+            panic!("variables dialog");
+        };
+        assert!(vars.copy);
+        assert_eq!(vars.rows[vars.selected].name, "topic");
+        a.handle(Event::Paste("doanh thu quý 4".into()));
+        a.handle(key(KeyCode::Enter));
+        assert!(a.modal.is_none());
+        assert!(a.message.contains("Prompt copied"), "{}", a.message);
+        assert_eq!(
+            a.clipboard.internal_text(),
+            "Summarize doanh thu quý 4 in a short way."
+        );
+        assert_eq!(a.prompt_stats().unwrap().missing, 0);
+        // The values stay for the next copy, with no dialog.
+        a.command("copy-prompt");
+        assert!(a.modal.is_none());
+    }
+
+    #[test]
+    fn new_prompt_opens_the_template_in_the_library() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut a = App::new(Vec::new(), false, Config::default());
+        a.preferences.path = Some(dir.path().join("preferences.toml"));
+        a.command("new-prompt");
+        let path = a.document().path.clone().unwrap();
+        assert_eq!(path, dir.path().join("prompts").join("prompt-1.prompt.md"));
+        assert!(a.is_prompt_tab(a.active));
+        assert!(a.document().text().contains("{{task}}"));
+        a.command("new-prompt");
+        assert!(
+            a.document()
+                .path
+                .as_ref()
+                .unwrap()
+                .ends_with("prompt-2.prompt.md")
+        );
+    }
+
+    #[test]
+    fn insert_puts_another_tab_in_a_labelled_fence() {
+        let (mut a, _dir) = app_with_prompt("Review this:\n");
+        a.command("new");
+        a.handle(Event::Paste("a,b\n1,```2\n".into()));
+        a.active = 0;
+        a.command("prompt-insert");
+        assert!(matches!(a.modal, Some(Modal::PromptInsert(_))));
+        a.handle(key(KeyCode::Enter));
+        let text = a.document().text();
+        assert!(text.contains("````\na,b\n1,```2\n````\n"), "{text}");
+        assert!(a.message.is_empty() || !a.message.contains("Unknown"));
+    }
+
+    #[test]
+    fn grouping_digits_follows_the_language() {
+        assert_eq!(group(1234567, true), "1.234.567");
+        assert_eq!(group(1234, false), "1,234");
+        assert_eq!(group(12, false), "12");
+    }
+}

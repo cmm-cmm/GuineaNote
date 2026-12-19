@@ -1,0 +1,753 @@
+//! AI prompt files (`*.prompt.md`): plain Markdown with an optional front
+//! matter, `{{variables}}` and `{{file:path}}` includes.
+//!
+//! ```text
+//! ---
+//! name: summarize-table
+//! description: Summarize a CSV export for a manager
+//! arguments:
+//!   - name: audience
+//!     description: Who reads the summary
+//!     default: my manager
+//! ---
+//! # Task
+//! Summarize the data below for {{audience}}.
+//!
+//! {{file:sales.csv}}
+//! ```
+//!
+//! Every `{{name}}` in the body is a variable, so a prompt needs no front
+//! matter at all; the front matter only adds a name, a description and, per
+//! variable, a description, `required` and a `default`. `\{{` writes a
+//! literal `{{`. The same rules serve the editor's prompt tab, its Copy
+//! prompt action and the MCP server, so a prompt renders the same
+//! everywhere.
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// The file suffix that makes a Markdown file a prompt.
+pub const SUFFIX: &str = ".prompt.md";
+/// Total bytes that `{{file:…}}` includes may add to one rendered prompt.
+pub const INCLUDE_LIMIT: usize = 4 * 1024 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Argument {
+    pub name: String,
+    pub description: Option<String>,
+    /// True unless the front matter says `required: false`; a variable
+    /// with a default never needs a value.
+    pub required: bool,
+    pub default: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Prompt {
+    /// From the front matter, else the file name without `.prompt.md`.
+    pub name: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    /// Declared arguments first (in their order), then any other variable
+    /// of the body in the order it first appears.
+    pub arguments: Vec<Argument>,
+    /// The text after the front matter.
+    pub body: String,
+}
+
+/// Whether `path` names a prompt file (`*.prompt.md`, any case).
+pub fn is_prompt_path(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.len() > SUFFIX.len() && n.to_ascii_lowercase().ends_with(SUFFIX))
+}
+
+/// The prompt name a file gets when its front matter names none.
+pub fn name_from_path(path: &Path) -> String {
+    let file = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("prompt");
+    let stem = if file.to_ascii_lowercase().ends_with(SUFFIX) {
+        &file[..file.len() - SUFFIX.len()]
+    } else {
+        file.strip_suffix(".md").unwrap_or(file)
+    };
+    if stem.is_empty() {
+        "prompt".into()
+    } else {
+        stem.into()
+    }
+}
+
+fn unquote(value: &str) -> String {
+    let value = value.trim();
+    let bytes = value.as_bytes();
+    if bytes.len() >= 2
+        && (bytes[0] == b'"' && bytes[bytes.len() - 1] == b'"'
+            || bytes[0] == b'\'' && bytes[bytes.len() - 1] == b'\'')
+    {
+        value[1..value.len() - 1].to_string()
+    } else {
+        value.to_string()
+    }
+}
+
+fn key_value(line: &str) -> Option<(&str, &str)> {
+    let colon = line.find(':')?;
+    let key = line[..colon].trim();
+    if key.is_empty() || key.contains(' ') {
+        return None;
+    }
+    Some((key, line[colon + 1..].trim()))
+}
+
+/// Split `text` into (front matter lines, body). The front matter starts on
+/// the first line with `---` and ends at the next `---` (or `...`) line.
+fn split_front_matter(text: &str) -> (Vec<&str>, &str) {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut lines = text.split_inclusive('\n');
+    let Some(first) = lines.next() else {
+        return (Vec::new(), text);
+    };
+    if first.trim_end() != "---" {
+        return (Vec::new(), text);
+    }
+    let mut offset = first.len();
+    let mut front = Vec::new();
+    for line in lines {
+        offset += line.len();
+        let trimmed = line.trim_end();
+        if trimmed == "---" || trimmed == "..." {
+            return (front, &text[offset..]);
+        }
+        front.push(trimmed);
+    }
+    // No closing line: not a front matter.
+    (Vec::new(), text)
+}
+
+/// Read a prompt. The front matter is a small YAML subset: top-level
+/// `name`, `title`, `description` and an `arguments` list whose items have
+/// `name`, `description`, `required` and `default`.
+pub fn parse(text: &str, fallback_name: &str) -> Prompt {
+    let (front, body) = split_front_matter(text);
+    let mut prompt = Prompt {
+        name: fallback_name.to_string(),
+        body: body.to_string(),
+        ..Prompt::default()
+    };
+    let mut declared: Vec<Argument> = Vec::new();
+    let mut in_arguments = false;
+    for line in front {
+        if line.trim().is_empty() || line.trim_start().starts_with('#') {
+            continue;
+        }
+        let indented = line.starts_with([' ', '\t']);
+        if !indented {
+            in_arguments = false;
+            let Some((key, value)) = key_value(line) else {
+                continue;
+            };
+            match key {
+                "name" if !value.is_empty() => prompt.name = unquote(value),
+                "title" if !value.is_empty() => prompt.title = Some(unquote(value)),
+                "description" if !value.is_empty() => prompt.description = Some(unquote(value)),
+                "arguments" | "variables" => {
+                    in_arguments = true;
+                    // `arguments: [a, b]` on one line.
+                    if let Some(list) = value.strip_prefix('[').and_then(|v| v.strip_suffix(']')) {
+                        for name in list.split(',').map(unquote).filter(|n| !n.is_empty()) {
+                            declared.push(Argument {
+                                name,
+                                ..Argument::default()
+                            });
+                        }
+                        in_arguments = false;
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        if !in_arguments {
+            continue;
+        }
+        let item = line.trim_start();
+        let (new_item, rest) = match item.strip_prefix("- ") {
+            Some(rest) => (true, rest.trim_start()),
+            None if item == "-" => (true, ""),
+            None => (false, item),
+        };
+        if new_item {
+            declared.push(Argument {
+                required: true,
+                ..Argument::default()
+            });
+            // `- topic` alone names the argument.
+            if !rest.is_empty() && key_value(rest).is_none() {
+                if let Some(last) = declared.last_mut() {
+                    last.name = unquote(rest);
+                }
+                continue;
+            }
+        }
+        let (Some(last), Some((key, value))) = (declared.last_mut(), key_value(rest)) else {
+            continue;
+        };
+        let value = unquote(value);
+        match key {
+            "name" => last.name = value,
+            "description" => last.description = Some(value).filter(|v| !v.is_empty()),
+            "required" => last.required = !matches!(value.as_str(), "false" | "no" | "False"),
+            "default" => last.default = Some(value),
+            _ => {}
+        }
+    }
+    declared.retain(|a| valid_name(&a.name));
+    let mut seen: Vec<String> = Vec::new();
+    for argument in declared {
+        if !seen.contains(&argument.name) {
+            seen.push(argument.name.clone());
+            prompt.arguments.push(argument);
+        }
+    }
+    for name in variables(&prompt.body) {
+        if !seen.contains(&name) {
+            seen.push(name.clone());
+            prompt.arguments.push(Argument {
+                name,
+                required: true,
+                ..Argument::default()
+            });
+        }
+    }
+    prompt
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.chars().count() <= 64
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.'))
+}
+
+/// One piece of a prompt body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Piece<'a> {
+    Text(&'a str),
+    /// `\{{`: a literal `{{`.
+    Braces,
+    Variable(&'a str),
+    Include(&'a str),
+}
+
+/// The pieces of `body`, with the byte range of each in `body`.
+pub fn pieces(body: &str) -> Vec<(std::ops::Range<usize>, Piece<'_>)> {
+    let mut out = Vec::new();
+    let mut text_start = 0;
+    let mut i = 0;
+    let bytes = body.as_bytes();
+    while i + 1 < bytes.len() {
+        if bytes[i] == b'\\' && bytes[i + 1] == b'{' && bytes.get(i + 2) == Some(&b'{') {
+            if text_start < i {
+                out.push((text_start..i, Piece::Text(&body[text_start..i])));
+            }
+            out.push((i..i + 3, Piece::Braces));
+            i += 3;
+            text_start = i;
+            continue;
+        }
+        if bytes[i] == b'{' && bytes[i + 1] == b'{' {
+            let inner_start = i + 2;
+            // A tag stays on one line and closes within 1 KiB.
+            let mut end = body.len().min(inner_start + 1024);
+            while !body.is_char_boundary(end) {
+                end -= 1;
+            }
+            let window = &body[inner_start..end];
+            let close = window.find("}}").filter(|&c| !window[..c].contains('\n'));
+            if let Some(close) = close {
+                let inner = window[..close].trim();
+                let end = inner_start + close + 2;
+                let piece = if let Some(path) = inner.strip_prefix("file:") {
+                    let path = path.trim();
+                    (!path.is_empty()).then_some(Piece::Include(path))
+                } else {
+                    valid_name(inner).then_some(Piece::Variable(inner))
+                };
+                if let Some(piece) = piece {
+                    if text_start < i {
+                        out.push((text_start..i, Piece::Text(&body[text_start..i])));
+                    }
+                    out.push((i..end, piece));
+                    i = end;
+                    text_start = i;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+    if text_start < body.len() {
+        out.push((text_start..body.len(), Piece::Text(&body[text_start..])));
+    }
+    out
+}
+
+/// The variables of `body` in the order they first appear.
+pub fn variables(body: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (_, piece) in pieces(body) {
+        if let Piece::Variable(name) = piece
+            && !out.iter().any(|n| n == name)
+        {
+            out.push(name.to_string());
+        }
+    }
+    out
+}
+
+/// The included paths of `body`, in order, without duplicates.
+pub fn includes(body: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (_, piece) in pieces(body) {
+        if let Piece::Include(path) = piece
+            && !out.iter().any(|p| p == path)
+        {
+            out.push(path.to_string());
+        }
+    }
+    out
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Rendered {
+    pub text: String,
+    /// Variables with no value and no default, left as `{{name}}`.
+    pub missing: Vec<String>,
+    /// Includes that could not be read, with the reason; each leaves a
+    /// visible note in the text.
+    pub failed_includes: Vec<(String, String)>,
+}
+
+/// Render `prompt`: each variable gets its value from `values`, else its
+/// default; `include` reads a `{{file:…}}` path (relative paths are the
+/// caller's business) and its result is inserted as is.
+pub fn render(
+    prompt: &Prompt,
+    values: &BTreeMap<String, String>,
+    mut include: impl FnMut(&str) -> Result<String, String>,
+) -> Rendered {
+    let mut out = Rendered::default();
+    let mut included = 0usize;
+    for (_, piece) in pieces(&prompt.body) {
+        match piece {
+            Piece::Text(text) => out.text.push_str(text),
+            Piece::Braces => out.text.push_str("{{"),
+            Piece::Variable(name) => {
+                let default = prompt
+                    .arguments
+                    .iter()
+                    .find(|a| a.name == name)
+                    .and_then(|a| a.default.as_deref());
+                match values
+                    .get(name)
+                    .map(String::as_str)
+                    .filter(|v| !v.is_empty())
+                    .or(default)
+                {
+                    Some(value) => out.text.push_str(value),
+                    None => {
+                        out.text.push_str("{{");
+                        out.text.push_str(name);
+                        out.text.push_str("}}");
+                        if !out.missing.iter().any(|m| m == name) {
+                            out.missing.push(name.to_string());
+                        }
+                    }
+                }
+            }
+            Piece::Include(path) => {
+                let result = if included >= INCLUDE_LIMIT {
+                    Err("include limit reached".to_string())
+                } else {
+                    include(path).and_then(|text| {
+                        if included + text.len() > INCLUDE_LIMIT {
+                            Err(format!("larger than {} MiB in total", INCLUDE_LIMIT >> 20))
+                        } else {
+                            Ok(text)
+                        }
+                    })
+                };
+                match result {
+                    Ok(text) => {
+                        included += text.len();
+                        out.text.push_str(&text);
+                    }
+                    Err(reason) => {
+                        out.text.push_str(&format!("[{path}: {reason}]"));
+                        out.failed_includes.push((path.to_string(), reason));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Read an included file for a prompt stored at `prompt_path`: relative
+/// paths start at the prompt's folder, and the file must stay inside one of
+/// `roots` (so a prompt cannot pull in arbitrary files). Text only, up to
+/// [`INCLUDE_LIMIT`]; a UTF-8 BOM is dropped.
+pub fn read_include(
+    prompt_path: Option<&Path>,
+    path: &str,
+    roots: &[PathBuf],
+) -> Result<String, String> {
+    let raw = Path::new(path);
+    let joined = if raw.is_absolute() {
+        raw.to_path_buf()
+    } else {
+        let base = prompt_path
+            .and_then(Path::parent)
+            .map(Path::to_path_buf)
+            .or_else(|| std::env::current_dir().ok())
+            .ok_or("no folder to resolve the path")?;
+        base.join(raw)
+    };
+    let real = joined
+        .canonicalize()
+        .map_err(|_| "file not found".to_string())?;
+    let inside = roots
+        .iter()
+        .filter_map(|root| root.canonicalize().ok())
+        .any(|root| real.starts_with(&root));
+    if !inside {
+        return Err("outside the allowed folders".into());
+    }
+    if is_secret(&real) {
+        return Err("sensitive file, not included".into());
+    }
+    let meta = std::fs::metadata(&real).map_err(|e| e.to_string())?;
+    if !meta.is_file() {
+        return Err("not a file".into());
+    }
+    if meta.len() > INCLUDE_LIMIT as u64 {
+        return Err(format!("larger than {} MiB", INCLUDE_LIMIT >> 20));
+    }
+    let bytes = std::fs::read(&real).map_err(|e| e.to_string())?;
+    if bytes.contains(&0) {
+        return Err("binary file".into());
+    }
+    let text = String::from_utf8(bytes).map_err(|_| "not UTF-8 text".to_string())?;
+    Ok(text.strip_prefix('\u{feff}').unwrap_or(&text).to_string())
+}
+
+/// Files that commonly hold secrets; never included.
+fn is_secret(path: &Path) -> bool {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    name == ".env"
+        || name.starts_with(".env.")
+        || name.ends_with(".pem")
+        || name.ends_with(".key")
+        || name.starts_with("id_rsa")
+        || name.starts_with("id_ed25519")
+        || name == ".npmrc"
+        || name == ".pypirc"
+        || name == "credentials"
+        || name == ".netrc"
+}
+
+/// A rough token count for planning prompt length. Real tokenizers differ
+/// by model; this errs a little high for Vietnamese and other accented
+/// text: plain ASCII words count about four characters per token, words
+/// with other letters about two, CJK characters one each, and punctuation
+/// one per mark.
+pub fn estimate_tokens(text: &str) -> usize {
+    let mut tokens = 0usize;
+    let mut ascii_run = 0usize;
+    let mut other_run = 0usize;
+    let flush = |ascii: &mut usize, other: &mut usize, tokens: &mut usize| {
+        if *other > 0 {
+            *tokens += (*ascii + *other).div_ceil(2);
+        } else if *ascii > 0 {
+            *tokens += (*ascii).div_ceil(4);
+        }
+        *ascii = 0;
+        *other = 0;
+    };
+    for c in text.chars() {
+        if c.is_ascii_alphanumeric() {
+            ascii_run += 1;
+        } else if is_cjk(c) {
+            flush(&mut ascii_run, &mut other_run, &mut tokens);
+            tokens += 1;
+        } else if c.is_alphanumeric() || is_mark(c) {
+            other_run += 1;
+        } else {
+            flush(&mut ascii_run, &mut other_run, &mut tokens);
+            if !c.is_whitespace() {
+                tokens += 1;
+            }
+        }
+    }
+    flush(&mut ascii_run, &mut other_run, &mut tokens);
+    tokens
+}
+
+fn is_mark(c: char) -> bool {
+    matches!(c, '\u{0300}'..='\u{036f}')
+}
+
+fn is_cjk(c: char) -> bool {
+    matches!(c,
+        '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}'
+        | '\u{ac00}'..='\u{d7af}' | '\u{f900}'..='\u{faff}')
+}
+
+/// The prompt library: `prompts/` beside Guinea Note's preferences
+/// (`GUINEANOTE_PROMPTS` overrides it).
+pub fn library_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("GUINEANOTE_PROMPTS") {
+        return Some(dir.into());
+    }
+    let preferences = if let Some(path) = std::env::var_os("GUINEANOTE_PREFERENCES") {
+        PathBuf::from(path)
+    } else if cfg!(windows) {
+        PathBuf::from(std::env::var_os("APPDATA")?).join("GuineaNote/preferences.toml")
+    } else if let Some(path) = std::env::var_os("XDG_CONFIG_HOME") {
+        PathBuf::from(path).join("guineanote/preferences.toml")
+    } else {
+        PathBuf::from(std::env::var_os("HOME")?).join(".config/guineanote/preferences.toml")
+    };
+    Some(preferences.with_file_name("prompts"))
+}
+
+/// A prompt file found on disk.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub path: PathBuf,
+    pub prompt: Prompt,
+}
+
+/// Folders a prompt search skips.
+fn skipped(name: &str) -> bool {
+    name.starts_with('.') && name != ".prompts"
+        || matches!(
+            name,
+            "node_modules" | "target" | "dist" | "build" | "vendor" | "__pycache__"
+        )
+}
+
+/// Prompt files under `roots` (four levels deep at most, 1,000 files at
+/// most, hidden and build folders skipped), sorted by name. Names are made
+/// unique by adding `-2`, `-3` … in path order.
+pub fn discover(roots: &[PathBuf]) -> Vec<Found> {
+    const DEPTH: usize = 4;
+    const LIMIT: usize = 1000;
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for root in roots {
+        let mut stack = vec![(root.clone(), 0usize)];
+        while let Some((dir, depth)) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            let mut entries: Vec<_> = entries.flatten().collect();
+            entries.sort_by_key(|e| e.file_name());
+            for entry in entries {
+                let path = entry.path();
+                let Ok(kind) = entry.file_type() else {
+                    continue;
+                };
+                if kind.is_dir() {
+                    let name = entry.file_name();
+                    if depth + 1 < DEPTH && !skipped(&name.to_string_lossy()) {
+                        stack.push((path, depth + 1));
+                    }
+                } else if kind.is_file() && is_prompt_path(&path) && !paths.contains(&path) {
+                    paths.push(path);
+                }
+                if paths.len() >= LIMIT {
+                    break;
+                }
+            }
+        }
+    }
+    paths.sort();
+    let mut out: Vec<Found> = Vec::new();
+    for path in paths {
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let mut prompt = parse(&text, &name_from_path(&path));
+        let base = prompt.name.clone();
+        let mut n = 2;
+        while out.iter().any(|f| f.prompt.name == prompt.name) {
+            prompt.name = format!("{base}-{n}");
+            n += 1;
+        }
+        out.push(Found { path, prompt });
+    }
+    out.sort_by(|a, b| a.prompt.name.cmp(&b.prompt.name));
+    out
+}
+
+/// A new prompt for the editor's New prompt command.
+pub fn template(vietnamese: bool) -> &'static str {
+    if vietnamese {
+        "---\nname: prompt-moi\ndescription: Mô tả ngắn prompt này dùng để làm gì\n---\n\
+# Vai trò\nBạn là {{vai_tro}}.\n\n\
+# Bối cảnh\n\n\n\
+# Nhiệm vụ\n{{nhiem_vu}}\n\n\
+# Định dạng kết quả\n- \n\n\
+# Ví dụ\n\n"
+    } else {
+        "---\nname: new-prompt\ndescription: What this prompt is for, in one line\n---\n\
+# Role\nYou are {{role}}.\n\n\
+# Context\n\n\n\
+# Task\n{{task}}\n\n\
+# Output format\n- \n\n\
+# Examples\n\n"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn front_matter_and_variables() {
+        let text = "---\nname: \"sum\"\ndescription: Tóm tắt dữ liệu\narguments:\n  - name: audience\n    description: Who reads it\n    default: my manager\n  - name: tone\n    required: true\n---\nWrite for {{audience}} in a {{ tone }} tone about {{topic}}. {{audience}} again.\n";
+        let p = parse(text, "fallback");
+        assert_eq!(p.name, "sum");
+        assert_eq!(p.description.as_deref(), Some("Tóm tắt dữ liệu"));
+        let names: Vec<_> = p.arguments.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["audience", "tone", "topic"]);
+        assert_eq!(p.arguments[0].default.as_deref(), Some("my manager"));
+        // Every variable is required unless it has a default or says
+        // `required: false`.
+        assert!(p.arguments.iter().all(|a| a.required));
+        assert!(p.body.starts_with("Write for"));
+    }
+
+    #[test]
+    fn no_front_matter_and_short_lists() {
+        let p = parse("Hi {{tên_khách}}\n---\nnot front matter\n", "greet");
+        assert_eq!(p.name, "greet");
+        assert_eq!(p.arguments[0].name, "tên_khách");
+        let p = parse("---\narguments: [a, \"b\"]\n---\n{{c}}", "x");
+        let names: Vec<_> = p.arguments.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["a", "b", "c"]);
+        let p = parse("---\narguments:\n  - topic\n---\n", "x");
+        assert_eq!(p.arguments[0].name, "topic");
+        // An unclosed front matter is body text.
+        let p = parse("---\nname: x\n", "y");
+        assert_eq!(p.name, "y");
+        assert_eq!(p.body, "---\nname: x\n");
+    }
+
+    #[test]
+    fn render_fills_values_defaults_escapes_and_includes() {
+        let p = parse(
+            "---\narguments:\n  - name: who\n    default: team\n---\nHi {{who}}, {{what}}. \\{{literal}} {{ not a var }} {{file:a.txt}}{{file:missing}}",
+            "x",
+        );
+        let mut values = BTreeMap::new();
+        let r = render(&p, &values, |path| {
+            if path == "a.txt" {
+                Ok("DATA".into())
+            } else {
+                Err("file not found".into())
+            }
+        });
+        assert_eq!(
+            r.text,
+            "Hi team, {{what}}. {{literal}} {{ not a var }} DATA[missing: file not found]"
+        );
+        assert_eq!(r.missing, ["what"]);
+        assert_eq!(r.failed_includes.len(), 1);
+        values.insert("what".into(), "xin chào".into());
+        values.insert("who".into(), "Min".into());
+        let r = render(&p, &values, |_| Ok(String::new()));
+        assert!(r.text.starts_with("Hi Min, xin chào."), "{}", r.text);
+        assert!(r.missing.is_empty());
+    }
+
+    #[test]
+    fn long_accented_text_after_braces_is_safe() {
+        let body = format!("{{{{{}", "dữ liệu ".repeat(400));
+        assert!(variables(&body).is_empty());
+        let body = format!("{{{{x}}}} {}", "ữ".repeat(2000));
+        assert_eq!(variables(&body), ["x"]);
+    }
+
+    #[test]
+    fn tags_do_not_span_lines() {
+        assert!(variables("{{a\n}}").is_empty());
+        assert_eq!(includes("{{file: data/x.csv }}"), ["data/x.csv"]);
+    }
+
+    #[test]
+    fn token_estimate_is_plausible() {
+        assert_eq!(estimate_tokens(""), 0);
+        assert_eq!(estimate_tokens("hello world"), 4);
+        // Accented words count more per character than ASCII ones.
+        assert!(
+            estimate_tokens("Tóm tắt dữ liệu bán hàng")
+                > estimate_tokens("Tom tat du lieu ban hang")
+        );
+        assert_eq!(estimate_tokens("日本語"), 3);
+        let long = "word ".repeat(1000);
+        assert_eq!(estimate_tokens(&long), 1000);
+    }
+
+    #[test]
+    fn prompt_paths_and_names() {
+        assert!(is_prompt_path(Path::new("a/Report.PROMPT.md")));
+        assert!(!is_prompt_path(Path::new(".prompt.md")));
+        assert!(!is_prompt_path(Path::new("notes.md")));
+        assert_eq!(
+            name_from_path(Path::new("x/review-data.prompt.md")),
+            "review-data"
+        );
+    }
+
+    #[test]
+    fn includes_stay_inside_roots_and_skip_secrets() {
+        let dir = std::env::temp_dir().join(format!("guinea-prompt-{}", std::process::id()));
+        let inner = dir.join("inner");
+        std::fs::create_dir_all(&inner).unwrap();
+        std::fs::write(inner.join("data.csv"), "\u{feff}a,b\n1,2\n").unwrap();
+        std::fs::write(inner.join(".env"), "KEY=1").unwrap();
+        std::fs::write(dir.join("outside.txt"), "no").unwrap();
+        let prompt = inner.join("p.prompt.md");
+        let roots = vec![inner.clone()];
+        assert_eq!(
+            read_include(Some(&prompt), "data.csv", &roots).unwrap(),
+            "a,b\n1,2\n"
+        );
+        assert!(
+            read_include(Some(&prompt), "../outside.txt", &roots)
+                .unwrap_err()
+                .contains("outside")
+        );
+        assert!(
+            read_include(Some(&prompt), ".env", &roots)
+                .unwrap_err()
+                .contains("sensitive")
+        );
+        assert!(read_include(Some(&prompt), "nope.txt", &roots).is_err());
+        std::fs::write(&prompt, "---\nname: dup\n---\n{{x}}").unwrap();
+        std::fs::create_dir_all(inner.join("node_modules")).unwrap();
+        std::fs::write(inner.join("node_modules/skip.prompt.md"), "x").unwrap();
+        std::fs::write(inner.join("b.prompt.md"), "---\nname: dup\n---\n").unwrap();
+        let found = discover(&roots);
+        let names: Vec<_> = found.iter().map(|f| f.prompt.name.as_str()).collect();
+        assert_eq!(names, ["dup", "dup-2"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

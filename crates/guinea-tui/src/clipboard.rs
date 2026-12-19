@@ -70,10 +70,18 @@ pub enum Event {
     /// System read failed; the internal clipboard text is supplied instead.
     PasteFallback(String, String),
     CopyFailed(String),
+    /// A system copy of text meant to leave the terminal (Copy prompt)
+    /// failed, so it went out through OSC 52 instead.
+    CopyFellBack(String),
 }
 
 pub struct Clipboard {
     mode: Mode,
+    /// `auto` resolved to internal because of SSH: exports use OSC 52.
+    remote: bool,
+    /// Text of a system copy started by [`Clipboard::copy_out`], kept until
+    /// the worker answers so a failure can fall back to OSC 52.
+    exporting: Option<String>,
     internal: String,
     pasting: Option<Receiver<Result<String, String>>>,
     copying: Option<Receiver<Result<(), String>>>,
@@ -89,13 +97,20 @@ impl Default for Clipboard {
 
 impl Clipboard {
     pub fn new(mode: Mode) -> Self {
+        let resolved = mode.resolve();
         Self {
-            mode: mode.resolve(),
+            mode: resolved,
+            remote: mode == Mode::Auto && resolved == Mode::Internal && !cfg!(test),
+            exporting: None,
             internal: String::new(),
             pasting: None,
             copying: None,
             osc52: None,
         }
+    }
+    #[cfg(test)]
+    pub fn internal_text(&self) -> &str {
+        &self.internal
     }
     #[cfg(test)]
     pub fn mode(&self) -> Mode {
@@ -133,6 +148,28 @@ impl Clipboard {
         }
     }
 
+    /// Copy text that is meant for another program (a finished prompt):
+    /// like [`Clipboard::copy`], but over SSH (`auto`) it goes through OSC 52
+    /// so it reaches the local clipboard, and a failed system copy falls back
+    /// to OSC 52.
+    pub fn copy_out(&mut self, text: String) -> Copied {
+        if self.remote {
+            if text.len() > OSC52_LIMIT {
+                self.internal = text;
+                return Copied::TooLargeForOsc52;
+            }
+            self.osc52 = Some(osc52(&text));
+            self.internal = text;
+            return Copied::Osc52;
+        }
+        let system = self.mode == Mode::System;
+        let copied = self.copy(text);
+        if system {
+            self.exporting = Some(self.internal.clone());
+        }
+        copied
+    }
+
     pub fn paste(&mut self) -> Paste {
         if self.mode != Mode::System {
             return Paste::Ready(self.internal.clone());
@@ -151,14 +188,17 @@ impl Clipboard {
         let mut events = Vec::new();
         if let Some(receiver) = &self.copying {
             match receiver.try_recv() {
-                Ok(Ok(())) => self.copying = None,
+                Ok(Ok(())) => {
+                    self.copying = None;
+                    self.exporting = None;
+                }
                 Ok(Err(error)) => {
                     self.copying = None;
-                    events.push(Event::CopyFailed(error));
+                    events.push(self.failed(error));
                 }
                 Err(TryRecvError::Disconnected) => {
                     self.copying = None;
-                    events.push(Event::CopyFailed("clipboard worker stopped".into()));
+                    events.push(self.failed("clipboard worker stopped".into()));
                 }
                 Err(TryRecvError::Empty) => {}
             }
@@ -178,6 +218,18 @@ impl Clipboard {
             }
         }
         events
+    }
+}
+
+impl Clipboard {
+    fn failed(&mut self, error: String) -> Event {
+        match self.exporting.take() {
+            Some(text) if text.len() <= OSC52_LIMIT => {
+                self.osc52 = Some(osc52(&text));
+                Event::CopyFellBack(error)
+            }
+            _ => Event::CopyFailed(error),
+        }
     }
 }
 

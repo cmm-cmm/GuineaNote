@@ -466,6 +466,10 @@ impl App {
                 self.edit_scoped("Changing case", scope, move |d| d.convert_case(conversion));
             }
             "go-to-section" => self.open_symbols(),
+            "new-prompt" => self.new_prompt(),
+            "copy-prompt" => self.copy_prompt(),
+            "prompt-variables" => self.open_prompt_vars(false),
+            "prompt-insert" => self.open_prompt_insert(),
             "split-editor" => self.toggle_split(),
             "edit-keybindings" | "edit-theme" => self.edit_settings_file(command == "edit-theme"),
             "focus-other-pane" => self.focus_other_pane(),
@@ -1150,6 +1154,10 @@ impl App {
             let (text, fallback) = match event {
                 crate::clipboard::Event::CopyFailed(error) => {
                     self.message = self.config.language.render(Msg::CopyFailed(&error));
+                    continue;
+                }
+                crate::clipboard::Event::CopyFellBack(error) => {
+                    self.message = self.config.language.render(Msg::CopyFellBack(&error));
                     continue;
                 }
                 crate::clipboard::Event::Pasted(text) => (text, None),

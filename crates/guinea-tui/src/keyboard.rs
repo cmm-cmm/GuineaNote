@@ -87,6 +87,12 @@ F2 line tools: sort-lines, remove-duplicate-lines, remove-empty-lines,
   leading-spaces-to-tabs, upper-case, lower-case, title-case, toggle-comment
 F2 eol-lf / eol-crlf convert every line ending (one Undo step)
 
+AI PROMPTS (*.prompt.md)
+F2 new-prompt a prompt from a template, saved in the prompt library
+Alt+Shift+C copy the finished prompt (asks for empty {{variables}} first)
+Alt+Shift+V fill in the {{variables}} · Alt+Shift+I insert another tab's text
+{{file:data.csv}} includes a file when copying · guinea --mcp serves prompts to AI apps
+
 VIEW
 Alt+Z word wrap on/off (remembered)
 Ctrl+Up / Ctrl+Down scroll one row · caret stays
@@ -199,6 +205,12 @@ Công cụ dòng trong F2: sort-lines, remove-duplicate-lines, remove-empty-line
   trim-trailing, reverse-lines, join-lines, tabs-to-spaces,
   leading-spaces-to-tabs, upper-case, lower-case, title-case, toggle-comment
 F2 eol-lf / eol-crlf đổi mọi kiểu xuống dòng (một bước hoàn tác)
+
+PROMPT AI (*.prompt.md)
+F2 new-prompt tạo prompt từ mẫu, lưu trong thư viện prompt
+Alt+Shift+C chép prompt hoàn chỉnh (hỏi các {{biến}} còn trống trước)
+Alt+Shift+V điền {{biến}} · Alt+Shift+I chèn nội dung của tab khác
+{{file:du_lieu.csv}} chèn file khi chép · guinea --mcp đưa prompt cho các ứng dụng AI
 
 HIỂN THỊ
 Alt+Z bật/tắt tự xuống dòng (được ghi nhớ)
