@@ -114,6 +114,8 @@ pub struct LargeView {
     /// Shift+arrows: the other end of a line range, for copying.
     pub anchor: Option<u64>,
     search: Option<Search>,
+    /// Whether the end of indexing was already reported (one redraw).
+    reported_done: bool,
     /// Lines read for the last screen: (first line, lines, whether cut).
     cache: Option<(u64, Vec<(String, bool)>)>,
 }
@@ -145,6 +147,7 @@ impl LargeView {
             hit: None,
             anchor: None,
             search: None,
+            reported_done: false,
             cache: None,
         })
     }
@@ -166,9 +169,20 @@ impl LargeView {
         self.index.error.lock().expect("index").clone()
     }
 
-    /// Whether a worker is still running (indexing or searching).
+    /// Whether a worker is still running (indexing or searching), or the
+    /// end of indexing has not been shown yet.
     pub fn busy(&self) -> bool {
-        !self.index.done.load(Ordering::Acquire) || self.search.is_some()
+        !self.reported_done || self.search.is_some()
+    }
+
+    /// True once, when indexing has finished: the screen shows the final
+    /// line count after that.
+    pub fn take_indexed(&mut self) -> bool {
+        if !self.reported_done && self.index.done.load(Ordering::Acquire) {
+            self.reported_done = true;
+            return true;
+        }
+        false
     }
 
     /// Lines that can be shown now.

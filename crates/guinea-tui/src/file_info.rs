@@ -40,7 +40,9 @@ fn timestamp(value: std::io::Result<SystemTime>) -> String {
 const MAX_DIGEST_BYTES: u64 = 1024 * 1024 * 1024;
 
 pub fn bytes(size: usize) -> String {
-    if size >= 1024 * 1024 {
+    if size >= 1024 * 1024 * 1024 {
+        format!("{:.2} GiB", size as f64 / (1024. * 1024. * 1024.))
+    } else if size >= 1024 * 1024 {
         format!("{:.2} MiB", size as f64 / (1024. * 1024.))
     } else if size >= 1024 {
         format!("{:.2} KiB", size as f64 / 1024.)

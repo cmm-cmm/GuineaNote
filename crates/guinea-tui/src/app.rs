@@ -5320,11 +5320,13 @@ mod tests {
         assert_eq!(a.tabs.len(), 1, "the welcome tab is replaced");
         assert_eq!(a.document().text(), "", "nothing is loaded");
         for _ in 0..500 {
+            a.poll_jobs();
             if !a.large_busy() {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
+        assert!(!a.large_busy(), "indexing ends and is shown once");
         a.page_height = 10;
         a.handle(Event::Key(KeyEvent::new(
             KeyCode::End,

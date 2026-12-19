@@ -628,7 +628,11 @@ fn border_info(frame: &mut Frame<'_>, app: &App, area: Rect, title: &str, theme:
     let context = if let Some(action) = &tab.ai_action {
         format!(" AI · {} ", locale.ai_action(action))
     } else if let Some(view) = tab.large.as_deref() {
-        format!(" {} · {} ", locale.tr("READ ONLY"), human_size(view.size))
+        format!(
+            " {} · {} ",
+            locale.tr("READ ONLY"),
+            crate::file_info::bytes(view.size as usize)
+        )
     } else {
         let mode = match tab.review.mode {
             ViewMode::Source => "SOURCE",
@@ -1328,22 +1332,6 @@ fn editor_pane(
             theme,
             Some((doc_id, sync_top, sync_visible, sync_total)),
         );
-    }
-}
-
-/// Sizes as people read them: 1.4 GB, 812 MB, 96 KB.
-pub(crate) fn human_size(bytes: u64) -> String {
-    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
-    let mut value = bytes as f64;
-    let mut unit = 0;
-    while value >= 1000.0 && unit + 1 < UNITS.len() {
-        value /= 1000.0;
-        unit += 1;
-    }
-    if unit == 0 {
-        format!("{bytes} B")
-    } else {
-        format!("{value:.1} {}", UNITS[unit])
     }
 }
 
@@ -2332,7 +2320,7 @@ fn large_status(frame: &mut Frame<'_>, app: &App, area: Rect, theme: Theme) {
     }
     let size = format!(
         " {} · {} ",
-        human_size(progress.size),
+        crate::file_info::bytes(progress.size as usize),
         if vi {
             "chỉ đọc phần đang xem"
         } else {

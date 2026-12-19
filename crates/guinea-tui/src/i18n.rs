@@ -531,10 +531,14 @@ impl Locale {
                 format!("Unknown command: {command}. F1 lists commands.")
             }
             Msg::LargeFile { size, limit } if vi => format!(
-                "{size} byte vượt ngưỡng cảnh báo {limit}. Mở thì nạp cả file vào RAM; Xem chỉ đọc chỉ đọc các dòng trên màn hình. V xem / Y mở / N hủy"
+                "{} vượt ngưỡng cảnh báo {}. Mở thì nạp cả file vào RAM; Xem chỉ đọc chỉ đọc các dòng trên màn hình. V xem / Y mở / N hủy",
+                crate::file_info::bytes(size as usize),
+                crate::file_info::bytes(limit as usize)
             ),
             Msg::LargeFile { size, limit } => format!(
-                "{size} bytes exceeds warning {limit}. Opening loads all of it into memory; View reads only the lines on screen. V view / Y open / N cancel"
+                "{} exceeds the {} warning. Opening loads all of it into memory; View reads only the lines on screen. V view / Y open / N cancel",
+                crate::file_info::bytes(size as usize),
+                crate::file_info::bytes(limit as usize)
             ),
             Msg::CopyFailed(error) if vi => {
                 format!("Không dùng được bộ nhớ tạm hệ thống; đã sao chép nội bộ: {error}")

@@ -71,8 +71,9 @@ impl App {
             let Some(view) = self.tabs[index].large.as_deref_mut() else {
                 continue;
             };
-            if view.busy() && active {
-                // Line count and percentages move while the workers run.
+            if view.take_indexed() || (view.busy() && active) {
+                // Line count and percentages move while the workers run,
+                // and the final count shows once indexing ends.
                 self.redraw = true;
             }
             let Some(found) = view.poll_search(height) else {

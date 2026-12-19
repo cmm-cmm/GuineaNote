@@ -74,7 +74,7 @@ def main():
                 ui = Session([str(BINARY), str(path)], env=env or None)
                 try:
                     if label == "unprepared-12mib":
-                        ui.wait("exceeds warning")
+                        ui.wait("warning")
                         ui.send("y")
                     ui.wait("Opened")
                     completions.append({"fixture":label,"process_start_to_opened_ms":round((time.perf_counter()-opened)*1000,3)})

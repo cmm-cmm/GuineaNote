@@ -698,7 +698,7 @@ impl App {
                 format!(" (first {} rows only)", group(SEND_ROWS, false))
             });
         }
-        let block = match send.format.fence() {
+        let mut block = match send.format.fence() {
             Some(fence) => format!("\n{label}:\n```{fence}\n{data}```\n"),
             None => format!("\n{label}:\n\n{data}"),
         };
@@ -708,7 +708,17 @@ impl App {
                     self.active = index;
                 }
             }
-            _ => self.new_prompt(),
+            _ => {
+                self.new_prompt();
+                if !self.is_prompt_tab(self.active) {
+                    return;
+                }
+                // A new prompt gets the data at its end, under its own
+                // heading, after the template's sections.
+                let end = self.document().buffer().len_chars();
+                let _ = self.document_mut().select(end, end);
+                block = format!("{}{block}", if vi { "# Dữ liệu\n" } else { "# Data\n" });
+            }
         }
         if !self.is_prompt_tab(self.active) {
             return;
