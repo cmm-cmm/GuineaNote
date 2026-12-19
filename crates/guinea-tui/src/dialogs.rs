@@ -1342,6 +1342,9 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
         Some(Modal::PromptInsert(insert)) => {
             prompt_insert_dialog(frame, insert, area, theme, locale, hits);
         }
+        Some(Modal::SendRows(send)) => {
+            send_rows_dialog(frame, send, area, theme, locale, hits);
+        }
         Some(Modal::Tabs(manager)) => {
             // Tall enough for every open tab (13 rows at most), not a fixed
             // full-screen box: with a few tabs the list no longer sits above
@@ -2900,6 +2903,126 @@ fn prompt_insert_dialog(
             locale,
             "↑↓ choose · Enter insert · Esc close",
             "↑↓ chọn · Enter chèn · Esc đóng",
+        )),
+        fg(theme.muted),
+    );
+}
+
+fn send_rows_dialog(
+    frame: &mut Frame<'_>,
+    send: &crate::app::SendRows,
+    area: Rect,
+    theme: Theme,
+    locale: Locale,
+    hits: &mut HitRegions,
+) {
+    use crate::review::grid::Export;
+    let vi = locale == Locale::Vi;
+    let list_rows = send.targets.len().clamp(2, 10) as u16;
+    let body = surface(
+        frame,
+        area,
+        74,
+        9 + list_rows,
+        tr(
+            locale,
+            "SEND ROWS TO A PROMPT · p",
+            "GỬI DÒNG VÀO PROMPT · p",
+        ),
+        theme,
+        hits,
+    );
+    let summary = if vi {
+        format!(
+            "{} dòng đang hiện (đã lọc và sắp xếp) · {} cột{}",
+            crate::app::group_digits(send.rows, true),
+            send.cols,
+            if send.capped {
+                " · tối đa 5.000 dòng"
+            } else {
+                ""
+            }
+        )
+    } else {
+        format!(
+            "{} row(s) as shown (filtered and sorted) · {} column(s){}",
+            crate::app::group_digits(send.rows, false),
+            send.cols,
+            if send.capped {
+                " · 5,000 rows at most"
+            } else {
+                ""
+            }
+        )
+    };
+    text(
+        frame,
+        row(body, 0, 1),
+        Line::from(summary),
+        bold(theme.accent),
+    );
+    let mut formats = vec![Span::styled(
+        tr(locale, "Format  ", "Định dạng  "),
+        fg(theme.muted),
+    )];
+    for format in Export::ALL {
+        let chosen = format == send.format;
+        formats.push(Span::styled(
+            format!(" {} ", format.label()),
+            if chosen {
+                bold(theme.canvas).bg(theme.accent)
+            } else {
+                fg(theme.text).bg(theme.raised)
+            },
+        ));
+        formats.push(Span::raw(" "));
+    }
+    text(
+        frame,
+        row(body, 2, 1),
+        Line::from(formats),
+        Style::default(),
+    );
+    text(
+        frame,
+        row(body, 4, 1),
+        Line::from(tr(locale, "Into", "Gửi vào")),
+        fg(theme.muted),
+    );
+    let list = row(body, 5, body.height.saturating_sub(7));
+    let top = send
+        .selected
+        .saturating_sub(list.height.max(1) as usize - 1);
+    for (offset, (index, (_, label))) in send
+        .targets
+        .iter()
+        .enumerate()
+        .skip(top)
+        .take(list.height as usize)
+        .enumerate()
+    {
+        let chosen = index == send.selected;
+        text(
+            frame,
+            Rect::new(list.x, list.y + offset as u16, list.width, 1),
+            Line::from(clipped(&format!(" {label}"), list.width as usize)),
+            Style::default()
+                .bg(if chosen { theme.raised } else { theme.panel })
+                .fg(if chosen { theme.text } else { theme.muted })
+                .add_modifier(if chosen {
+                    Modifier::BOLD
+                } else {
+                    Modifier::empty()
+                }),
+        );
+    }
+    text(
+        frame,
+        row(body, body.height.saturating_sub(1), 1),
+        Line::from(tr(
+            locale,
+            "←→ format (M/C/J) · ↑↓ prompt · Enter send · Esc close",
+            "←→ định dạng (M/C/J) · ↑↓ prompt · Enter gửi · Esc đóng",
         )),
         fg(theme.muted),
     );

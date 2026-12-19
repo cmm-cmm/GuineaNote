@@ -110,6 +110,7 @@ v switches view: grid / cards / tree / formatted
 Data grid: arrows move the cell · Ctrl+Left/Right first/last column
 Data grid: s sort · / filter (text, col:text, col>10) · Esc clears
 Data grid: Enter record + column stats · c copy cell · C copy row
+Data grid: p send the rows shown (filtered, sorted) to a prompt as Markdown, CSV or JSON
 Data grid: h header row on/off · F2 review-table any text as a table
 
 DIALOGS
@@ -229,6 +230,7 @@ v đổi kiểu xem: bảng / thẻ / cây / định dạng
 Bảng dữ liệu: mũi tên di chuyển ô · Ctrl+Left/Right cột đầu/cuối
 Bảng dữ liệu: s sắp xếp · / lọc (chữ, cột:chữ, cột>10) · Esc xóa lọc
 Bảng dữ liệu: Enter bản ghi + thống kê cột · c chép ô · C chép dòng
+Bảng dữ liệu: p gửi các dòng đang hiện (đã lọc, sắp xếp) vào prompt dạng Markdown, CSV hoặc JSON
 Bảng dữ liệu: h bật/tắt dòng tiêu đề · F2 review-table xem văn bản dạng bảng
 
 HỘP THOẠI

@@ -421,6 +421,13 @@ impl Review {
         }
     }
 
+    /// The grid rows in view order (filtered and sorted), at most `limit`.
+    pub fn view_row_list(&self, limit: usize) -> Vec<usize> {
+        (0..self.view_rows().min(limit))
+            .map(|i| self.view_row(i))
+            .collect()
+    }
+
     /// Grid row shown at view position `index`.
     pub fn view_row(&self, index: usize) -> usize {
         self.current_order()

@@ -440,6 +440,143 @@ impl Grid {
             .collect::<Vec<_>>()
             .join("\t")
     }
+
+    /// `rows` (grid rows, in view order) as text for an AI prompt or another
+    /// program: a Markdown table, CSV (RFC 4180 quoting) or a JSON array of
+    /// objects keyed by the headers, numbers and booleans typed.
+    pub fn export(&self, rows: &[usize], format: Export) -> String {
+        let cols = self.cols();
+        let mut out = String::new();
+        match format {
+            Export::Markdown => {
+                let cell = |text: &str| {
+                    text.replace('\\', "\\\\")
+                        .replace('|', "\\|")
+                        .replace("\r\n", "<br>")
+                        .replace(['\r', '\n'], "<br>")
+                };
+                out.push('|');
+                for header in &self.headers {
+                    out.push(' ');
+                    out.push_str(&cell(header));
+                    out.push_str(" |");
+                }
+                out.push_str("\n|");
+                for c in 0..cols {
+                    out.push_str(if self.columns.get(c).is_some_and(|k| k.kind.numeric()) {
+                        " ---: |"
+                    } else {
+                        " --- |"
+                    });
+                }
+                out.push('\n');
+                for &row in rows {
+                    out.push('|');
+                    for c in 0..cols {
+                        out.push(' ');
+                        out.push_str(&cell(self.cell(row, c)));
+                        out.push_str(" |");
+                    }
+                    out.push('\n');
+                }
+            }
+            Export::Csv => {
+                let field = |text: &str, out: &mut String| {
+                    if text.contains([',', '"', '\n', '\r'])
+                        || text.starts_with(' ')
+                        || text.ends_with(' ')
+                    {
+                        out.push('"');
+                        out.push_str(&text.replace('"', "\"\""));
+                        out.push('"');
+                    } else {
+                        out.push_str(text);
+                    }
+                };
+                for (c, header) in self.headers.iter().enumerate() {
+                    if c > 0 {
+                        out.push(',');
+                    }
+                    field(header, &mut out);
+                }
+                out.push('\n');
+                for &row in rows {
+                    for c in 0..cols {
+                        if c > 0 {
+                            out.push(',');
+                        }
+                        field(self.cell(row, c), &mut out);
+                    }
+                    out.push('\n');
+                }
+            }
+            Export::Json => {
+                let records: Vec<Value> = rows
+                    .iter()
+                    .map(|&row| {
+                        let mut object = serde_json::Map::new();
+                        for (c, header) in self.headers.iter().enumerate() {
+                            let raw = self.cell(row, c);
+                            let value = match self.kind_of(raw) {
+                                Kind::Empty => Value::Null,
+                                Kind::Integer if raw.trim().parse::<i64>().is_ok() => {
+                                    Value::Number(raw.trim().parse::<i64>().unwrap_or(0).into())
+                                }
+                                Kind::Integer | Kind::Number => self
+                                    .number(row, c)
+                                    .and_then(serde_json::Number::from_f64)
+                                    .map_or_else(|| Value::String(raw.to_string()), Value::Number),
+                                Kind::Boolean => match raw.to_ascii_lowercase().as_str() {
+                                    "true" | "yes" => Value::Bool(true),
+                                    "false" | "no" => Value::Bool(false),
+                                    _ => Value::String(raw.to_string()),
+                                },
+                                _ => Value::String(raw.to_string()),
+                            };
+                            let mut key = header.clone();
+                            let mut n = 2;
+                            while object.contains_key(&key) {
+                                key = format!("{header}_{n}");
+                                n += 1;
+                            }
+                            object.insert(key, value);
+                        }
+                        Value::Object(object)
+                    })
+                    .collect();
+                out = serde_json::to_string_pretty(&Value::Array(records)).unwrap_or_default();
+                out.push('\n');
+            }
+        }
+        out
+    }
+}
+
+/// Formats for [`Grid::export`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Export {
+    Markdown,
+    Csv,
+    Json,
+}
+
+impl Export {
+    pub const ALL: [Self; 3] = [Self::Markdown, Self::Csv, Self::Json];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Markdown => "Markdown",
+            Self::Csv => "CSV",
+            Self::Json => "JSON",
+        }
+    }
+    /// The Markdown fence language for the exported text (none for a table).
+    pub fn fence(self) -> Option<&'static str> {
+        match self {
+            Self::Markdown => None,
+            Self::Csv => Some("csv"),
+            Self::Json => Some("json"),
+        }
+    }
 }
 
 pub(super) enum Headers {
@@ -1113,6 +1250,27 @@ mod tests {
     fn csv(text: &str) -> Grid {
         let delim = sniff(text, CSV_DELIMS);
         delimited(text, "CSV", delim, None).unwrap()
+    }
+
+    #[test]
+    fn export_markdown_csv_and_json_escape_cells() {
+        let grid =
+            csv("name,score,note\n\"Việt, An\",10,\"a|b\"\nBình,9.5,\nChi,x,\"say \"\"hi\"\"\"\n");
+        let rows = [1, 0];
+        assert_eq!(
+            grid.export(&rows, Export::Markdown),
+            "| name | score | note |\n| --- | --- | --- |\n| Bình | 9.5 |  |\n| Việt, An | 10 | a\\|b |\n"
+        );
+        assert_eq!(
+            grid.export(&[0, 2], Export::Csv),
+            "name,score,note\n\"Việt, An\",10,a|b\nChi,x,\"say \"\"hi\"\"\"\n"
+        );
+        let json: serde_json::Value =
+            serde_json::from_str(&grid.export(&[1], Export::Json)).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!([{"name": "Bình", "score": 9.5, "note": null}])
+        );
     }
 
     #[test]

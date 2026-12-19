@@ -30,7 +30,7 @@ mod modal_ui;
 mod mouse_ui;
 #[path = "prompt_app.rs"]
 mod prompt_ui;
-pub use prompt_ui::{PromptInsert, PromptStats, PromptVars, group as group_digits};
+pub use prompt_ui::{PromptInsert, PromptStats, PromptVars, SendRows, group as group_digits};
 #[path = "search_app.rs"]
 mod search_ui;
 #[path = "view_app.rs"]
@@ -395,6 +395,8 @@ pub enum Modal {
     PromptVars(Box<PromptVars>),
     /// Insert another tab's text into a prompt (Alt+Shift+I).
     PromptInsert(Box<PromptInsert>),
+    /// Send the data grid's rows to a prompt (`p` in the grid).
+    SendRows(Box<SendRows>),
 }
 
 /// The encodings the Encoding dialog lists, with UTF-8 BOM as its own row.
@@ -1729,7 +1731,11 @@ impl App {
             return review.table.as_table
                 || crate::review::structured(document_language(self.document()));
         }
-        review.grid().is_some() && matches!(c, 's' | 'S' | '/' | 'f' | 'F' | 'c' | 'C' | 'h' | 'H')
+        review.grid().is_some()
+            && matches!(
+                c,
+                's' | 'S' | '/' | 'f' | 'F' | 'c' | 'C' | 'h' | 'H' | 'p' | 'P'
+            )
     }
 
     /// Keys of the interactive data grid; false lets the review handle it.
@@ -1780,6 +1786,7 @@ impl App {
                     self.copy_text(text);
                 }
             }
+            KeyCode::Char('p' | 'P') if plain => self.open_send_rows(),
             KeyCode::Char('h' | 'H') if plain => {
                 let Some(current) = review.grid().and_then(|g| g.header_row) else {
                     self.message = "Header row applies to delimited text only".into();
@@ -5160,6 +5167,63 @@ mod tests {
         }));
         let cursor = a.tabs[a.active].review.cursor;
         assert_eq!((cursor.row, cursor.col), (2, col));
+    }
+
+    #[test]
+    fn data_grid_rows_go_to_a_prompt_as_shown() {
+        use ratatui::{Terminal, backend::TestBackend};
+        let dir = tempfile::tempdir().unwrap();
+        let mut a = app();
+        a.preferences.path = Some(dir.path().join("preferences.toml"));
+        a.tabs[0].document.path = Some(dir.path().join("ask.prompt.md"));
+        a.tabs[0].document.insert("Phân tích:\n").unwrap();
+        a.command("new");
+        let csv = a.active;
+        a.tabs[csv].document.path = Some("diem.csv".into());
+        a.tabs[csv]
+            .document
+            .insert("ten,diem\nAn,8\nBình,9\nChi,7\n")
+            .unwrap();
+        a.command("review-tab");
+        let mut terminal = Terminal::new(TestBackend::new(110, 28)).unwrap();
+        settle_grid(&mut a, &mut terminal);
+        a.handle(key(KeyCode::Char('/')));
+        a.handle(Event::Paste("diem>7".into()));
+        a.handle(key(KeyCode::Enter));
+        settle_grid(&mut a, &mut terminal);
+        assert_eq!(a.tabs[a.active].review.view_rows(), 2);
+        a.handle(key(KeyCode::Char('p')));
+        let Some(Modal::SendRows(send)) = &a.modal else {
+            panic!("send rows dialog");
+        };
+        assert_eq!((send.rows, send.cols), (2, 2));
+        assert!(matches!(
+            send.targets[0].0,
+            crate::app::prompt_ui::SendTarget::Tab(_)
+        ));
+        a.handle(key(KeyCode::Char('j')));
+        a.handle(key(KeyCode::Enter));
+        assert!(a.modal.is_none());
+        assert_eq!(a.active, 0, "the prompt tab is shown");
+        let text = a.document().text();
+        assert!(
+            text.contains("2 row(s), 2 column(s), filter “diem>7”"),
+            "{text}"
+        );
+        assert!(
+            text.contains("```json\n[\n  {\n    \"ten\": \"An\",\n    \"diem\": 8\n  },"),
+            "{text}"
+        );
+        assert!(!text.contains("Chi"), "{text}");
+        // Copy only, as CSV.
+        a.active = a.tabs.len() - 1;
+        settle_grid(&mut a, &mut terminal);
+        a.handle(key(KeyCode::Char('p')));
+        a.handle(key(KeyCode::Char('c')));
+        a.handle(key(KeyCode::Up));
+        a.handle(key(KeyCode::Enter));
+        assert_eq!(a.clipboard.internal_text(), "ten,diem\nAn,8\nBình,9\n");
+        assert!(a.message.contains("Copied 2 row(s) (CSV)"), "{}", a.message);
     }
 
     #[test]

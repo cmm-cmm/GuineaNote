@@ -9,6 +9,7 @@ impl App {
             Modal::FindFiles(form) => self.find_files_key(form, key),
             Modal::PromptVars(vars) => self.prompt_vars_key(vars, key),
             Modal::PromptInsert(insert) => self.prompt_insert_key(insert, key),
+            Modal::SendRows(send) => self.send_rows_key(send, key),
             Modal::Symbols(mut picker) => {
                 let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
                 match key.code {

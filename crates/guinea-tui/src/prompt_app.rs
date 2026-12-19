@@ -35,6 +35,31 @@ pub struct PromptInsert {
     pub selected: usize,
 }
 
+/// Send the rows the data grid shows (filtered and sorted) to a prompt
+/// (`p` in the grid).
+#[derive(Debug, Clone)]
+pub struct SendRows {
+    pub source: u64,
+    pub format: crate::review::grid::Export,
+    /// (prompt tab id, or None for a new prompt / copy only, label)
+    pub targets: Vec<(SendTarget, String)>,
+    pub selected: usize,
+    pub rows: usize,
+    pub cols: usize,
+    /// The rows go in capped at [`SEND_ROWS`].
+    pub capped: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SendTarget {
+    Tab(u64),
+    NewPrompt,
+    Clipboard,
+}
+
+/// Rows sent to a prompt at most; a prompt of more rows rarely helps an AI.
+pub const SEND_ROWS: usize = 5_000;
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PromptStats {
     pub variables: usize,
@@ -495,6 +520,206 @@ impl App {
         }
         self.insert_text(&block);
         self.tabs[self.active].follow_cursor = true;
+        self.redraw = true;
+    }
+}
+
+impl App {
+    /// `p` in the data grid: choose a format and a prompt for its rows.
+    pub(crate) fn open_send_rows(&mut self) {
+        let vi = self.config.language == Locale::Vi;
+        let index = self.active;
+        let review = &self.tabs[index].review;
+        let Some(grid) = review.grid() else {
+            return;
+        };
+        let rows = review.view_rows();
+        if rows == 0 {
+            self.message = if vi {
+                "Không có dòng nào để gửi".into()
+            } else {
+                "No rows to send".into()
+            };
+            return;
+        }
+        let cols = grid.cols();
+        let locale = self.config.language;
+        let mut targets: Vec<(SendTarget, String)> = self
+            .tabs
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != index && self.is_prompt_tab(*i))
+            .map(|(_, t)| (SendTarget::Tab(t.id), t.title(locale)))
+            .collect();
+        targets.push((
+            SendTarget::NewPrompt,
+            if vi { "Prompt mới" } else { "New prompt" }.into(),
+        ));
+        targets.push((
+            SendTarget::Clipboard,
+            if vi {
+                "Chỉ chép vào bộ nhớ tạm"
+            } else {
+                "Copy to the clipboard only"
+            }
+            .into(),
+        ));
+        self.modal = Some(Modal::SendRows(Box::new(SendRows {
+            source: self.tabs[index].id,
+            format: crate::review::grid::Export::Markdown,
+            targets,
+            selected: 0,
+            rows: rows.min(SEND_ROWS),
+            cols,
+            capped: rows > SEND_ROWS,
+        })));
+        self.redraw = true;
+    }
+
+    pub(super) fn send_rows_key(&mut self, mut send: Box<SendRows>, key: KeyEvent) {
+        use crate::review::grid::Export;
+        let count = send.targets.len().max(1);
+        let step = |format: Export, by: isize| {
+            let at = Export::ALL.iter().position(|&f| f == format).unwrap_or(0) as isize;
+            Export::ALL[(at + by).rem_euclid(Export::ALL.len() as isize) as usize]
+        };
+        match key.code {
+            KeyCode::Esc => return,
+            KeyCode::Left => send.format = step(send.format, -1),
+            KeyCode::Right | KeyCode::Tab => send.format = step(send.format, 1),
+            KeyCode::BackTab => send.format = step(send.format, -1),
+            KeyCode::Char('m' | 'M') => send.format = Export::Markdown,
+            KeyCode::Char('c' | 'C') => send.format = Export::Csv,
+            KeyCode::Char('j' | 'J') => send.format = Export::Json,
+            KeyCode::Up => send.selected = (send.selected + count - 1) % count,
+            KeyCode::Down => send.selected = (send.selected + 1) % count,
+            KeyCode::Enter => {
+                self.send_rows(&send);
+                return;
+            }
+            _ => {}
+        }
+        self.modal = Some(Modal::SendRows(send));
+        self.redraw = true;
+    }
+
+    fn send_rows(&mut self, send: &SendRows) {
+        let vi = self.config.language == Locale::Vi;
+        let Some(source) = self.tabs.iter().position(|t| t.id == send.source) else {
+            return;
+        };
+        let review = &self.tabs[source].review;
+        let Some(grid) = review.grid() else {
+            return;
+        };
+        let rows = review.view_row_list(SEND_ROWS);
+        let data = grid.export(&rows, send.format);
+        let filter = review.query.filter.clone();
+        let name = self.tabs[source]
+            .document
+            .path
+            .as_deref()
+            .and_then(Path::file_name)
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| self.tabs[source].title(self.config.language));
+        let tokens = guinea_prompt::estimate_tokens(&data);
+        let target = send.targets.get(send.selected).map(|t| t.0);
+        if target == Some(SendTarget::Clipboard) {
+            let how = match self.clipboard.copy_out(data) {
+                crate::clipboard::Copied::System => {
+                    if vi {
+                        "bộ nhớ tạm"
+                    } else {
+                        "clipboard"
+                    }
+                }
+                crate::clipboard::Copied::Osc52 => "terminal (OSC 52)",
+                crate::clipboard::Copied::Internal | crate::clipboard::Copied::TooLargeForOsc52 => {
+                    if vi {
+                        "bộ nhớ nội bộ"
+                    } else {
+                        "internal clipboard"
+                    }
+                }
+            };
+            self.message = if vi {
+                format!(
+                    "Đã chép {} dòng ({}) vào {how}: ≈{} token",
+                    group(rows.len(), true),
+                    send.format.label(),
+                    group(tokens, true)
+                )
+            } else {
+                format!(
+                    "Copied {} row(s) ({}) to {how}: ≈{} tokens",
+                    group(rows.len(), false),
+                    send.format.label(),
+                    group(tokens, false)
+                )
+            };
+            self.redraw = true;
+            return;
+        }
+        // A labelled block: where the rows come from, then the data.
+        let mut label = if vi {
+            format!(
+                "Dữ liệu từ {name}: {} dòng, {} cột",
+                group(rows.len(), true),
+                send.cols
+            )
+        } else {
+            format!(
+                "Data from {name}: {} row(s), {} column(s)",
+                group(rows.len(), false),
+                send.cols
+            )
+        };
+        if !filter.is_empty() {
+            label.push_str(&if vi {
+                format!(", lọc “{filter}”")
+            } else {
+                format!(", filter “{filter}”")
+            });
+        }
+        if send.capped {
+            label.push_str(&if vi {
+                format!(" (chỉ {} dòng đầu)", group(SEND_ROWS, true))
+            } else {
+                format!(" (first {} rows only)", group(SEND_ROWS, false))
+            });
+        }
+        let block = match send.format.fence() {
+            Some(fence) => format!("\n{label}:\n```{fence}\n{data}```\n"),
+            None => format!("\n{label}:\n\n{data}"),
+        };
+        match target {
+            Some(SendTarget::Tab(id)) => {
+                if let Some(index) = self.tabs.iter().position(|t| t.id == id) {
+                    self.active = index;
+                }
+            }
+            _ => self.new_prompt(),
+        }
+        if !self.is_prompt_tab(self.active) {
+            return;
+        }
+        self.insert_text(&block);
+        self.tabs[self.active].follow_cursor = true;
+        self.message = if vi {
+            format!(
+                "Đã gửi {} dòng ({}) vào prompt: ≈{} token",
+                group(rows.len(), true),
+                send.format.label(),
+                group(tokens, true)
+            )
+        } else {
+            format!(
+                "Sent {} row(s) ({}) to the prompt: ≈{} tokens",
+                group(rows.len(), false),
+                send.format.label(),
+                group(tokens, false)
+            )
+        };
         self.redraw = true;
     }
 }
