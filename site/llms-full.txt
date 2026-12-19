@@ -5,7 +5,7 @@ Guinea Note is a free, open-source text editor for the terminal, written in Rust
 - Website: https://guineanote.konexforge.com/ (Vietnamese: https://guineanote.konexforge.com/vi/)
 - Source: https://github.com/cmm-cmm/GuineaNote
 - Command: `guinea`
-- Current version: 0.1.10 (2026-12-16), Windows x64 and Linux x64.
+- Current version: 0.1.11 (2026-12-19), Windows x64 and Linux x64.
 - Made by Konex Forge (https://konexforge.com/).
 - Built with Ratatui, Crossterm and Ropey.
 
@@ -13,8 +13,8 @@ Guinea Note is a free, open-source text editor for the terminal, written in Rust
 
 | Platform | Status |
 | --- | --- |
-| Windows x64 (Windows Terminal, conhost) | Released (0.1.10). Verified on Windows 11 with ConPTY, and by CI on an elevated runner. |
-| Linux x64 (static musl) | Released (0.1.10). Verified in a Debian 12 container; runs on Debian 11/12, Ubuntu 22.04, Alpine 3.20. |
+| Windows x64 (Windows Terminal, conhost) | Released (0.1.11). Verified on Windows 11 with ConPTY, and by CI on an elevated runner. |
+| Linux x64 (static musl) | Released (0.1.11). Verified in a Debian 12 container; runs on Debian 11/12, Ubuntu 22.04, Alpine 3.20. |
 | macOS | Not released and not tested. |
 | ARM64, real Linux terminal emulators, Wayland clipboard, SSH/tmux | Not verified yet. |
 
@@ -30,7 +30,7 @@ npm install -g guinea-note        # install the guinea command
 guinea notes.md
 ```
 
-The registry serves 0.1.10 for Windows x64 and Linux x64 via `guinea-note`
+The registry serves 0.1.11 for Windows x64 and Linux x64 via `guinea-note`
 with `@cmm_cmm/guinea-note-win32-x64` or `@cmm_cmm/guinea-note-linux-x64`.
 Update with `npm install -g guinea-note@latest`. Remove with
 `npm uninstall -g guinea-note`.
@@ -38,11 +38,11 @@ Update with `npm install -g guinea-note@latest`. Remove with
 ### Windows: portable zip (no Node.js, no administrator rights)
 
 ```
-Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.10/guinea-0.1.10-x86_64-pc-windows-msvc.zip -OutFile guinea.zip
-Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.10/SHA256SUMS -OutFile SHA256SUMS
+Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.11/guinea-0.1.11-x86_64-pc-windows-msvc.zip -OutFile guinea.zip
+Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.11/SHA256SUMS -OutFile SHA256SUMS
 (Get-FileHash guinea.zip -Algorithm SHA256).Hash -eq ((Select-String windows-msvc.zip SHA256SUMS).Line -split ' ')[0]   # must print True
 Expand-Archive guinea.zip -DestinationPath "$env:LOCALAPPDATA\GuineaNote"
-[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$env:LOCALAPPDATA\GuineaNote\guinea-0.1.10-x86_64-pc-windows-msvc", "User")
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$env:LOCALAPPDATA\GuineaNote\guinea-0.1.11-x86_64-pc-windows-msvc", "User")
 # open a new terminal, then:
 guinea notes.md
 ```
@@ -52,11 +52,11 @@ The zip contains `guinea.exe`, `guineanote-agent.exe`, `guineanote-mcp.exe`, `LI
 ### Linux x64: static binary
 
 ```
-curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.10/guinea-0.1.10-x86_64-unknown-linux-musl.tar.gz
-curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.10/SHA256SUMS
+curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.11/guinea-0.1.11-x86_64-unknown-linux-musl.tar.gz
+curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.1.11/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
-tar -xzf guinea-0.1.10-x86_64-unknown-linux-musl.tar.gz
-install -m 755 guinea-0.1.10-x86_64-unknown-linux-musl/guinea ~/.local/bin/
+tar -xzf guinea-0.1.11-x86_64-unknown-linux-musl.tar.gz
+install -m 755 guinea-0.1.11-x86_64-unknown-linux-musl/guinea ~/.local/bin/
 guinea notes.md
 ```
 
@@ -65,11 +65,11 @@ The archive is 7.3 MB. The system clipboard works through wl-clipboard, xclip or
 ### Cargo (developers, Rust 1.98+)
 
 ```
-cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.10 --locked guineanote
-cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.10 --locked guinea-agent   # optional Agent tools
+cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.11 --locked guineanote
+cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.11 --locked guinea-agent   # optional Agent tools
 ```
 
-Check any installation with `guinea --version` (prints `guinea 0.1.10`).
+Check any installation with `guinea --version` (prints `guinea 0.1.11`).
 
 ## Quick start
 
@@ -113,7 +113,7 @@ The mouse is optional: click tabs, buttons and text, drag or Shift-click to sele
 - Tabs: a one-row tab bar, a tab manager (F12 / Ctrl+P) to filter, switch, save and close tabs, and session restore of open files, carets and the active tab.
 - Find/Replace (Ctrl+F / Ctrl+H): match case (Alt+C), whole word (Alt+W), linear-time regular expressions (Alt+R) with `$1` and `${name}` replacements, Mark All, bookmarks for marked lines; Replace all is a single Undo step. Search runs on cancellable background workers.
 - Line and text tools (F2): sort ascending or descending, remove duplicate or empty lines, trim trailing whitespace, UPPER / lower / Title case, line comments for each language; indent, duplicate and move lines.
-- Previews (F8): Markdown with a contents sidebar, JSON / JSONL / JSON5, CSV / TSV, XML / SVG, TOML, YAML, INI / ENV / properties and Jupyter notebooks (shown, never run), as a split view or a linked read-only tab. Previews never write to the file.
+- Previews (F8): Markdown with a contents sidebar, JSON / JSONL / JSON5, CSV / TSV, XML / SVG, TOML, YAML, INI / ENV / properties, SQL (statements, tables, checks, schema; never run), logs by level and Jupyter notebooks (shown, never run), as a split view or a linked read-only tab. Previews never write to the file.
 - Responsiveness: long lines are indexed and large tools run in the background; keys typed meanwhile are queued, never dropped; Esc cancels a large tool. Every measured interaction above 50 ms is investigated before a release (targets p50 ≤ 10 ms, p95 ≤ 20 ms, p99 ≤ 50 ms).
 - Keyboard first: every mouse action has a key, and the key labels on screen come from the keymap itself.
 - View: optional word wrap at word boundaries even for multi-MiB lines, and vertical and horizontal scrollbars that leave the caret in place. F9 Settings remembers word wrap. With wrap off, hold a text selection at either horizontal edge to scroll and extend it.
@@ -141,9 +141,9 @@ Off unless the editor starts with `--agent`; `--agent-write` allows edits and sa
 
 **What is Guinea Note?** A free, open-source text editor for the terminal, written in Rust. It works like Notepad++: tabs, one Find/Replace panel with regular expressions, line tools, bookmarks and session restore, with no modes to learn. The command is `guinea`.
 
-**How do I install Guinea Note on Windows?** With Node.js 18 or newer, run `npx guinea-note notes.md`, or `npm install -g guinea-note`. Without Node.js, download `guinea-0.1.10-x86_64-pc-windows-msvc.zip` from GitHub Releases, check its SHA-256, unpack it and add the folder to PATH.
+**How do I install Guinea Note on Windows?** With Node.js 18 or newer, run `npx guinea-note notes.md`, or `npm install -g guinea-note`. Without Node.js, download `guinea-0.1.11-x86_64-pc-windows-msvc.zip` from GitHub Releases, check its SHA-256, unpack it and add the folder to PATH.
 
-**How do I install Guinea Note on Linux?** With Node.js 18 or newer, run `npx guinea-note notes.md`, or `npm install -g guinea-note`. Without Node.js, download the 0.1.10 static musl archive and SHA256SUMS from GitHub Releases, check them with `sha256sum --ignore-missing -c SHA256SUMS`, unpack and copy `guinea` into `~/.local/bin`.
+**How do I install Guinea Note on Linux?** With Node.js 18 or newer, run `npx guinea-note notes.md`, or `npm install -g guinea-note`. Without Node.js, download the 0.1.11 static musl archive and SHA256SUMS from GitHub Releases, check them with `sha256sum --ignore-missing -c SHA256SUMS`, unpack and copy `guinea` into `~/.local/bin`.
 
 **Do I need Rust or Node.js?** No. Node.js 18+ is needed only for the npm install, and Rust 1.98+ only to build from source.
 
