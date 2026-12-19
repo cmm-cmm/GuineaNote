@@ -171,6 +171,10 @@ pub(crate) enum Mark {
     Selected,
     /// Another caret (several carets): the cell it sits on.
     Caret,
+    /// A problem a language server reported, by severity.
+    Error,
+    Warning,
+    Note,
 }
 
 /// The colour and weight of one syntax token.
@@ -287,6 +291,21 @@ pub(crate) fn styled_line(
                 // Reverse video, like the terminal's own block cursor.
                 Some(Mark::Caret) => {
                     style = style.fg(paint.theme.text).add_modifier(Modifier::REVERSED);
+                }
+                // Underlined in the severity's colour (the colour shows
+                // even where underlines do not).
+                Some(Mark::Error) => {
+                    style = style
+                        .fg(paint.theme.danger)
+                        .add_modifier(Modifier::UNDERLINED);
+                }
+                Some(Mark::Warning) => {
+                    style = style
+                        .fg(paint.theme.warm)
+                        .add_modifier(Modifier::UNDERLINED);
+                }
+                Some(Mark::Note) => {
+                    style = style.add_modifier(Modifier::UNDERLINED);
                 }
                 None => {}
             }

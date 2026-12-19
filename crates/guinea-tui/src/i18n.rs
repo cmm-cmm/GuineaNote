@@ -42,6 +42,17 @@ impl Locale {
             }
             "Recovered" => "Khôi phục",
             "No symbol below" => "Không còn ký hiệu phía dưới",
+            "Asking the language server…" => "Đang hỏi máy chủ ngôn ngữ…",
+            "Any key closes the language server's note" => {
+                "Bấm phím bất kỳ để đóng ghi chú của máy chủ ngôn ngữ"
+            }
+            "Nothing to show here" => "Không có thông tin ở đây",
+            "No definition found" => "Không tìm thấy định nghĩa",
+            "No problems reported in this file" => "File này không có lỗi nào được báo",
+            "Language servers restarted with lsp.toml" => {
+                "Đã khởi động lại máy chủ ngôn ngữ theo lsp.toml"
+            }
+            "Language servers restarted" => "Đã khởi động lại máy chủ ngôn ngữ",
             "Split closed" => "Đã đóng chia đôi màn hình",
             "No settings folder; set APPDATA, XDG_CONFIG_HOME or HOME" => {
                 "Không có thư mục thiết lập; hãy đặt APPDATA, XDG_CONFIG_HOME hoặc HOME"
@@ -695,6 +706,14 @@ impl Locale {
                 format!("File chưa đúng TOML nên chưa áp dụng: {error}")
             }
             Msg::SettingsFileInvalid(error) => format!("Not valid TOML, so not applied: {error}"),
+            Msg::NoLanguageServer(language) if vi => format!(
+                "Chưa có máy chủ ngôn ngữ cho {language} (cài chương trình hoặc F2 edit-language-servers)"
+            ),
+            Msg::NoLanguageServer(language) => format!(
+                "No language server for {language} (install one or F2 edit-language-servers)"
+            ),
+            Msg::MovedToDefinition(line) if vi => format!("Định nghĩa ở dòng {line}"),
+            Msg::MovedToDefinition(line) => format!("Definition at line {line}"),
             Msg::NoSymbols(language) if vi => {
                 format!("Không tìm thấy hàm, lớp hay mục nào trong file {language} này")
             }
@@ -801,6 +820,10 @@ pub enum Msg<'a> {
     FormatUnsafe,
     /// Go to symbol found nothing in a document of this language.
     NoSymbols(&'a str),
+    /// No language server serves this document.
+    NoLanguageServer(&'a str),
+    /// Go to definition moved to this 1-based line.
+    MovedToDefinition(usize),
     /// A saved keybindings (or theme) file was applied.
     SettingsFileApplied {
         theme: bool,

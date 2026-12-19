@@ -256,11 +256,37 @@ pub struct Popup {
     pub sources: Vec<(Arc<Index>, u32)>,
     /// Indexes still being built; the popup shows a waiting row meanwhile.
     pub job: Option<Job>,
+    /// Completions from the language server (listed first), and whether
+    /// they are still awaited.
+    pub server: Vec<String>,
+    pub waiting_server: bool,
 }
 
 impl Popup {
     pub fn refilter(&mut self) {
-        self.items = candidates(&self.sources, &self.prefix);
+        let words = candidates(&self.sources, &self.prefix);
+        if self.server.is_empty() {
+            self.items = words;
+        } else {
+            // The server's items that start with the typed text (any case),
+            // in its order, then the words it did not offer.
+            let prefix = self.prefix.to_lowercase();
+            let mut items: Vec<String> = self
+                .server
+                .iter()
+                .filter(|item| *item != &self.prefix && item.to_lowercase().starts_with(&prefix))
+                .take(MAX_CANDIDATES)
+                .cloned()
+                .collect();
+            let known: std::collections::HashSet<&str> = items.iter().map(String::as_str).collect();
+            let rest: Vec<String> = words
+                .into_iter()
+                .filter(|w| !known.contains(w.as_str()))
+                .collect();
+            items.extend(rest);
+            items.truncate(MAX_CANDIDATES);
+            self.items = items;
+        }
         self.selected = 0;
         self.top = 0;
     }
@@ -357,6 +383,8 @@ mod tests {
     #[test]
     fn popup_steps_wrap_and_keep_the_selection_visible() {
         let mut popup = Popup {
+            server: Vec::new(),
+            waiting_server: false,
             doc: 1,
             start: 0,
             prefix: "w".into(),

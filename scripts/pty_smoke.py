@@ -56,7 +56,7 @@ def probe_child(arguments):
 
 
 class Session:
-    def __init__(self, arguments, colors=False, preferences_path=None, env=None, hot_exit=False):
+    def __init__(self, arguments, colors=False, preferences_path=None, env=None, hot_exit=False, lsp=False):
         command = [sys.executable, str(Path(__file__).resolve()), "--probe-child", *arguments]
         self.preference_directory = tempfile.TemporaryDirectory(prefix="guineanote-preferences-")
         environment = dict(os.environ)
@@ -66,6 +66,9 @@ class Session:
         # Probes check the quit question unless they test hot exit itself.
         if not hot_exit:
             environment.setdefault("GUINEANOTE_HOT_EXIT", "0")
+        # Probes start no language server unless they test them.
+        if not lsp:
+            environment.setdefault("GUINEANOTE_LSP", "0")
         if env:
             environment.update(env)
         if colors:

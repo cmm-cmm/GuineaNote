@@ -63,6 +63,10 @@ thẻ đã chọn với thẻ đang mở, Ctrl+N tạo; Esc/Ctrl+P/F12 đóng da
 | Đưa dòng lên / xuống | Alt+↑ / Alt+↓ | |
 | Đầu mã của dòng (sau thụt lề), bấm lần nữa về đầu dòng | Home | Shift+Home chọn tới đó |
 | Bỏ vùng chọn, giữ con trỏ | Esc | |
+| Xem máy chủ ngôn ngữ nói gì về ký hiệu tại con trỏ | **Ctrl+K** | F2 `hover`; phím bất kỳ để đóng |
+| Đi tới định nghĩa (mở file nếu cần) | **Ctrl+B** | F2 `go-to-definition` |
+| Lỗi tiếp theo / trước đó (máy chủ ngôn ngữ) | **Alt+E** / **Alt+Shift+E** | F2 `next-problem` / `prev-problem` |
+| Chọn hoặc tắt máy chủ ngôn ngữ (lsp.toml) | F2 `edit-language-servers` | F2 `restart-language-servers`; F9 › Máy chủ ngôn ngữ |
 | Đổi phím tắt (keybindings.toml, lưu là áp dụng) | F2 `edit-keybindings` | `"lệnh" = "Alt+O"`; phím bạn đặt thắng phím mặc định |
 | Đổi màu giao diện Tùy chỉnh (theme.toml, lưu là áp dụng) | F2 `edit-theme` | F9 › Chủ đề màu › Tùy chỉnh |
 | Chia đôi màn hình: thẻ này và thẻ dùng trước đó cạnh nhau (lần nữa để đóng) | **Ctrl+\\** | F2 `split-editor` |

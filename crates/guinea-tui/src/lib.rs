@@ -16,6 +16,7 @@ mod input;
 mod keyboard;
 mod keymap;
 mod layout_worker;
+mod lsp;
 mod output;
 mod paths;
 mod preferences;
@@ -180,6 +181,13 @@ pub fn run_with_agent(
     app.recent = recent::Recent::load(recent::path(session_path.as_deref()));
     app.preferences.path = preferences_path;
     let problems = keymap::load_at_start(app.preferences.path.as_deref());
+    app.lsp.enabled = app.config.lsp && std::env::var("GUINEANOTE_LSP").as_deref() != Ok("0");
+    if let Some(path) = lsp::config_path(app.preferences.path.as_deref())
+        && let Ok(text) = std::fs::read_to_string(&path)
+        && let Err(error) = app.lsp.configure(&text)
+    {
+        app.message = format!("lsp.toml: {error}");
+    }
     if !problems.is_empty() {
         app.message = problems.join(" · ");
     }
@@ -189,6 +197,7 @@ pub fn run_with_agent(
         app.session_drafts_done();
     }
     let mut input = input::Input::new();
+    app.lsp.set_wake(input.waker());
     if agent.enabled {
         app.enable_agent(agent.write, agent.secrets, input.waker())?;
     }

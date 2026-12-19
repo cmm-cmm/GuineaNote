@@ -75,6 +75,18 @@ released.
   the current theme (`base` plus `"#rrggbb"` values). Saving it switches to
   the new Custom theme, which F9 Settings also offers and which 256-colour
   terminals get as their nearest colours.
+- Language servers (LSP). When a file opens and its language server is on
+  PATH (rust-analyzer, pyright, typescript-language-server, gopls, clangd,
+  and more), Guinea Note starts it for the project (found by Cargo.toml,
+  package.json, go.mod, pyproject.toml, .git …). Problems are underlined in
+  their colour, the line number turns red or amber, the main problem shows
+  after its line and on the message line when the caret reaches it, and the
+  status bar counts errors and warnings. Ctrl+K shows hover text, Ctrl+B
+  goes to the definition (opening its file), Alt+E / Alt+Shift+E step
+  through problems, and Ctrl+Space puts the server's completions first
+  (also after `.`). F2 `edit-language-servers` opens `lsp.toml` to choose
+  or turn off servers; F9 Settings › Language servers turns them all off.
+  Servers run in the background: typing stays as fast with one on.
 
 ## [0.1.11] — 2026-12-19
 

@@ -478,6 +478,48 @@ pub const COMMANDS: &[Command] = &[
     command!("mark-clear", "Clear marks", "Xóa đánh dấu", Editor, []),
     // Line and text operations (Notepad++ Edit menu); F2 only.
     command!(
+        "hover",
+        "Show what the language server knows about the symbol at the caret",
+        "Xem máy chủ ngôn ngữ nói gì về ký hiệu tại con trỏ",
+        Editor,
+        [key(Char('k'), CTRL, "Ctrl+K")]
+    ),
+    command!(
+        "go-to-definition",
+        "Go to where the symbol at the caret is defined (language server)",
+        "Đi tới nơi định nghĩa ký hiệu tại con trỏ (máy chủ ngôn ngữ)",
+        Editor,
+        [key(Char('b'), CTRL, "Ctrl+B")]
+    ),
+    command!(
+        "next-problem",
+        "Go to the next problem the language server found",
+        "Đến lỗi tiếp theo máy chủ ngôn ngữ tìm thấy",
+        Editor,
+        [key(Char('e'), ALT, "Alt+E")]
+    ),
+    command!(
+        "prev-problem",
+        "Go to the previous problem the language server found",
+        "Đến lỗi trước đó máy chủ ngôn ngữ tìm thấy",
+        Editor,
+        [key(Char('e'), ALT.union(SHIFT), "Alt+Shift+E")]
+    ),
+    command!(
+        "restart-language-servers",
+        "Restart the language servers",
+        "Khởi động lại máy chủ ngôn ngữ",
+        Global,
+        []
+    ),
+    command!(
+        "edit-language-servers",
+        "Choose language servers (lsp.toml; saving restarts them)",
+        "Chọn máy chủ ngôn ngữ (lsp.toml; lưu là khởi động lại)",
+        Global,
+        []
+    ),
+    command!(
         "edit-keybindings",
         "Change keyboard shortcuts (keybindings.toml; saving applies it)",
         "Đổi phím tắt (keybindings.toml; lưu là áp dụng)",
@@ -1072,9 +1114,16 @@ mod tests {
         assert_eq!(lookup(undo, false, false), None);
         assert_eq!(lookup(KeyEvent::new(F(6), NONE), false, true), Some("prev"));
         assert_eq!(lookup(KeyEvent::new(F(1), NONE), false, true), None);
+        // Ctrl+K and Ctrl+B came back as hover and go to definition.
+        assert_eq!(
+            lookup(KeyEvent::new(Char('k'), CTRL), true, false),
+            Some("hover")
+        );
+        assert_eq!(
+            lookup(KeyEvent::new(Char('b'), CTRL), true, false),
+            Some("go-to-definition")
+        );
         for removed in [
-            KeyEvent::new(Char('k'), CTRL),
-            KeyEvent::new(Char('b'), CTRL),
             KeyEvent::new(Char('e'), CTRL),
             KeyEvent::new(F(4), NONE),
             KeyEvent::new(F(5), NONE),
