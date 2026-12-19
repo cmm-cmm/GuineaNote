@@ -1086,6 +1086,26 @@ impl Document {
         None
     }
 
+    /// Move the caret to the bracket matching the one at (or just before) the
+    /// caret, landing before it, so a second call jumps back. With `extend`
+    /// the selection covers both brackets and everything between them.
+    /// Returns false when the caret is not next to a matched bracket.
+    pub fn goto_matching_bracket(&mut self, extend: bool) -> bool {
+        let Some((bracket, partner)) = self.matching_bracket() else {
+            return false;
+        };
+        if extend {
+            let (start, end) = (bracket.min(partner), bracket.max(partner) + 1);
+            let (anchor, head) = if partner < bracket {
+                (end, start)
+            } else {
+                (start, end)
+            };
+            return self.select(anchor, head).is_ok();
+        }
+        self.select(partner, partner).is_ok()
+    }
+
     /// The selection when it is a single word (letters, digits, `_`; at most
     /// 64 scalars on one line), used for smart highlighting of occurrences.
     pub fn selected_word(&self) -> Option<String> {
@@ -1347,6 +1367,26 @@ mod bookmark_tests {
         d.undo().unwrap();
         assert_eq!(d.text(), "one\ntwo\nthree\nfour");
         assert!(!d.toggle_bookmark(99));
+    }
+
+    #[test]
+    fn caret_jumps_between_matching_brackets_and_can_select_the_pair() {
+        let mut d = Document::from_text("f(a[1], {b});");
+        d.select(1, 1).unwrap();
+        assert!(d.goto_matching_bracket(false));
+        assert_eq!(d.cursor(), 11);
+        assert!(d.goto_matching_bracket(false));
+        assert_eq!(d.cursor(), 1, "a second jump comes back");
+        d.select(12, 12).unwrap();
+        assert!(d.goto_matching_bracket(true), "caret just after ')'");
+        assert_eq!(d.selected_text(), "(a[1], {b})");
+        assert_eq!(d.cursor(), 1, "the head moves to the far bracket");
+        d.select(8, 8).unwrap();
+        assert!(d.goto_matching_bracket(true));
+        assert_eq!(d.selected_text(), "{b}");
+        d.select(0, 0).unwrap();
+        assert!(!d.goto_matching_bracket(false));
+        assert_eq!(d.cursor(), 0);
     }
 
     #[test]

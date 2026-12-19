@@ -512,6 +512,20 @@ pub const COMMANDS: &[Command] = &[
         Editor,
         [key(Char('/'), CTRL, "Ctrl+/")]
     ),
+    command!(
+        "goto-bracket",
+        "Go to matching bracket",
+        "Đến dấu ngoặc tương ứng",
+        Editor,
+        [key(Char('j'), ALT, "Alt+J")]
+    ),
+    command!(
+        "select-to-bracket",
+        "Select to matching bracket",
+        "Chọn đến dấu ngoặc tương ứng",
+        Editor,
+        [key(Char('j'), ALT.union(SHIFT), "Alt+Shift+J")]
+    ),
     // Editing.
     command!(
         "undo",
@@ -893,6 +907,14 @@ mod tests {
         ] {
             assert_eq!(lookup(slash, true, false), Some("toggle-comment"));
         }
+        assert_eq!(
+            lookup(KeyEvent::new(Char('J'), ALT | SHIFT), true, false),
+            Some("select-to-bracket")
+        );
+        assert_eq!(
+            lookup(KeyEvent::new(Char('j'), ALT), true, false),
+            Some("goto-bracket")
+        );
         assert_eq!(find("info").unwrap().id, "file-info");
         assert!(description(find("save").unwrap(), Locale::Vi).ends_with("· Ctrl+S"));
     }

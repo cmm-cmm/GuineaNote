@@ -136,7 +136,7 @@ fn inline(events: &[Event<'_>], theme: Theme, meta: &Metadata) -> Line<'static> 
                 fg(theme.accent),
             )),
             Event::Html(text) | Event::InlineHtml(text) => {
-                spans.push(Span::styled(safe(text), fg(theme.muted)))
+                html_inline(text, style, theme, &mut spans)
             }
             Event::FootnoteReference(name) => {
                 spans.push(Span::styled(format!("[{name}]"), fg(theme.keyword)))
@@ -275,24 +275,6 @@ fn image_card(
     border(writer, false, "", theme.secondary);
     writer.blank();
 }
-fn extract_html_images(html: &str) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    let lower = html.to_ascii_lowercase();
-    let mut cursor = 0;
-    while let Some(rel) = lower[cursor..].find("<img") {
-        let start = cursor + rel;
-        let Some(end_rel) = html[start..].find('>') else {
-            break;
-        };
-        let tag = &html[start..start + end_rel + 1];
-        if let Some(src) = html_attr(tag, "src") {
-            let alt = html_attr(tag, "alt").unwrap_or_default();
-            out.push((src, alt));
-        }
-        cursor = start + end_rel + 1;
-    }
-    out
-}
 fn html_attr(tag: &str, name: &str) -> Option<String> {
     let lower = tag.to_ascii_lowercase();
     let needle = format!("{name}=");
@@ -309,6 +291,291 @@ fn html_attr(tag: &str, name: &str) -> Option<String> {
         .unwrap_or(rest.len());
     Some(rest[..end].to_string())
 }
+/// One piece of raw HTML: text between tags, or a tag by lower-case name.
+#[derive(Debug, PartialEq, Eq)]
+enum Piece<'a> {
+    Text(String),
+    Open(String, &'a str),
+    Close(String),
+}
+
+/// HTML split into text and tags; comments are dropped and the common
+/// entities decoded. Malformed tags stay text.
+fn html_pieces(html: &str) -> Vec<Piece<'_>> {
+    let mut out = Vec::new();
+    let mut rest = html;
+    while !rest.is_empty() {
+        let Some(open) = rest.find('<') else {
+            out.push(Piece::Text(entities(rest)));
+            break;
+        };
+        if open > 0 {
+            out.push(Piece::Text(entities(&rest[..open])));
+        }
+        let tail = &rest[open..];
+        if let Some(comment) = tail.strip_prefix("<!--") {
+            rest = comment.find("-->").map_or("", |end| &comment[end + 3..]);
+            continue;
+        }
+        let Some(close) = tail.find('>') else {
+            out.push(Piece::Text(entities(tail)));
+            break;
+        };
+        let tag = &tail[..=close];
+        let closing = tag.starts_with("</");
+        let name: String = tag[if closing { 2 } else { 1 }..]
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric())
+            .collect::<String>()
+            .to_ascii_lowercase();
+        if name.is_empty() {
+            out.push(Piece::Text(entities(tag)));
+        } else if closing {
+            out.push(Piece::Close(name));
+        } else {
+            out.push(Piece::Open(name, tag));
+        }
+        rest = &tail[close + 1..];
+    }
+    out
+}
+
+fn entities(text: &str) -> String {
+    if !text.contains('&') {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at..];
+        let end = tail.find(';').filter(|&e| e <= 10);
+        let decoded = end.and_then(|e| {
+            let name = &tail[1..e];
+            Some(match name {
+                "amp" => '&',
+                "lt" => '<',
+                "gt" => '>',
+                "quot" => '"',
+                "apos" => '\'',
+                "nbsp" => ' ',
+                "copy" => '©',
+                "reg" => '®',
+                "middot" => '·',
+                "mdash" => '—',
+                "ndash" => '–',
+                "hellip" => '…',
+                _ => {
+                    let code = name.strip_prefix('#')?;
+                    let value = match code.strip_prefix(['x', 'X']) {
+                        Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                        None => code.parse().ok()?,
+                    };
+                    char::from_u32(value).filter(|c| !c.is_control())?
+                }
+            })
+        });
+        match (decoded, end) {
+            (Some(ch), Some(e)) => {
+                out.push(ch);
+                rest = &tail[e + 1..];
+            }
+            _ => {
+                out.push('&');
+                rest = &tail[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn remote(url: &str) -> bool {
+    let url = url.trim();
+    ["http://", "https://", "//"].iter().any(|p| {
+        url.get(..p.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(p))
+    })
+}
+
+/// A remote image (badges, shields) as one compact chip: it cannot be shown
+/// offline, and a card per badge would push the text off the screen.
+fn image_chip(writer: &mut Writer, alt: &str, theme: Theme) {
+    let alt = alt.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = if alt.is_empty() {
+        label(writer.locale, "image", "ảnh").to_string()
+    } else {
+        clipped(&safe(&alt), writer.width.saturating_sub(2).max(1))
+    };
+    let chip = format!(" {text} ");
+    let cells = Line::from(chip.as_str()).width();
+    if writer.cell > 0 && writer.cell + cells + 1 > writer.width {
+        writer.newline();
+    }
+    if writer.cell > 0
+        && !writer
+            .spans
+            .last()
+            .is_some_and(|s| s.content.ends_with(' '))
+    {
+        writer.push(" ", fg(theme.text));
+    }
+    writer.push(&chip, fg(theme.secondary).bg(theme.raised));
+}
+
+/// HTML in a Markdown document: layout tags are dropped, `<br>` and block
+/// tags break lines, `<kbd>`, `<b>`, `<i>`, `<code>` style their text,
+/// `<details>`/`<summary>` show as a titled section, remote images become
+/// chips and local images are drawn.
+#[allow(clippy::too_many_arguments)]
+fn html_block(
+    writer: &mut Writer,
+    html: &str,
+    style: &mut Style,
+    stack: &mut Vec<Style>,
+    images: &mut usize,
+    doc_path: Option<&Path>,
+    theme: Theme,
+) {
+    for piece in html_pieces(html) {
+        match piece {
+            Piece::Text(text) => {
+                let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                if collapsed.is_empty() {
+                    if !text.is_empty() && writer.cell > 0 {
+                        prose(writer, " ", *style);
+                    }
+                    continue;
+                }
+                if text.starts_with(char::is_whitespace) && writer.cell > 0 {
+                    prose(writer, " ", *style);
+                }
+                prose(writer, &safe(&collapsed), *style);
+                if text.ends_with(char::is_whitespace) {
+                    prose(writer, " ", *style);
+                }
+            }
+            Piece::Open(name, tag) => match name.as_str() {
+                "img" => {
+                    *images += 1;
+                    let src = html_attr(tag, "src").unwrap_or_default();
+                    let alt = html_attr(tag, "alt").unwrap_or_default();
+                    if remote(&src) {
+                        image_chip(writer, &alt, theme);
+                    } else {
+                        let alt_line = if alt.is_empty() {
+                            Line::default()
+                        } else {
+                            Line::styled(safe(&alt), fg(theme.text))
+                        };
+                        image_card(writer, &src, alt_line, doc_path, theme);
+                    }
+                }
+                "br" => writer.newline(),
+                "hr" => {
+                    writer.blank();
+                    writer.row(Line::styled("─".repeat(writer.width), fg(theme.line)));
+                    writer.blank();
+                }
+                "p" | "div" | "center" | "section" | "article" | "header" | "footer" | "table"
+                | "tr" | "ul" | "ol" | "details" | "blockquote" | "figure" => {
+                    if writer.cell > 0 {
+                        writer.newline();
+                    }
+                }
+                "li" => {
+                    if writer.cell > 0 {
+                        writer.newline();
+                    }
+                    writer.push("• ", fg(theme.secondary));
+                }
+                "summary" => {
+                    if writer.cell > 0 {
+                        writer.newline();
+                    }
+                    writer.push("▸ ", bold(theme.accent));
+                    stack.push(*style);
+                    *style = style.add_modifier(Modifier::BOLD);
+                }
+                "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                    writer.blank();
+                    stack.push(*style);
+                    *style = bold(theme.accent);
+                }
+                "b" | "strong" => {
+                    stack.push(*style);
+                    *style = style.add_modifier(Modifier::BOLD);
+                }
+                "i" | "em" => {
+                    stack.push(*style);
+                    *style = style.add_modifier(Modifier::ITALIC);
+                }
+                "s" | "del" | "strike" => {
+                    stack.push(*style);
+                    *style = style.add_modifier(Modifier::CROSSED_OUT);
+                }
+                "u" | "ins" => {
+                    stack.push(*style);
+                    *style = style.add_modifier(Modifier::UNDERLINED);
+                }
+                "kbd" => {
+                    stack.push(*style);
+                    *style = bold(theme.key).bg(theme.raised);
+                }
+                "code" | "samp" | "tt" => {
+                    stack.push(*style);
+                    *style = fg(theme.warm).bg(theme.raised);
+                }
+                "mark" => {
+                    stack.push(*style);
+                    *style = fg(theme.canvas).bg(theme.warm);
+                }
+                "td" | "th" if writer.cell > 0 => writer.push("  ", *style),
+                _ => {}
+            },
+            Piece::Close(name) => match name.as_str() {
+                "summary" => {
+                    *style = stack.pop().unwrap_or(fg(theme.text));
+                    writer.newline();
+                }
+                "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                    *style = stack.pop().unwrap_or(fg(theme.text));
+                    writer.blank();
+                }
+                "b" | "strong" | "i" | "em" | "s" | "del" | "strike" | "u" | "ins" | "kbd"
+                | "code" | "samp" | "tt" | "mark" => {
+                    *style = stack.pop().unwrap_or(fg(theme.text));
+                }
+                "p" | "div" | "center" | "section" | "article" | "header" | "footer" | "table"
+                | "ul" | "ol" | "details" | "blockquote" | "figure" => writer.blank(),
+                "tr" | "li" if writer.cell > 0 => writer.newline(),
+                _ => {}
+            },
+        }
+    }
+}
+
+/// HTML inside a heading, table cell or quote: tags dropped, `<br>` kept as a
+/// line break, images as their alt text.
+fn html_inline(html: &str, style: Style, theme: Theme, spans: &mut Vec<Span<'static>>) {
+    for piece in html_pieces(html) {
+        match piece {
+            Piece::Text(text) => spans.push(Span::styled(safe(&text), style)),
+            Piece::Open(name, tag) if name == "img" => {
+                let alt = html_attr(tag, "alt").unwrap_or_default();
+                if !alt.trim().is_empty() {
+                    spans.push(Span::styled(
+                        format!(" {} ", safe(alt.trim())),
+                        fg(theme.secondary).bg(theme.raised),
+                    ));
+                }
+            }
+            Piece::Open(name, _) if name == "br" => spans.push(Span::raw("\n")),
+            _ => {}
+        }
+    }
+}
+
 fn border(writer: &mut Writer, top: bool, title: &str, color: ratatui::style::Color) {
     let width = writer.width;
     if width < 6 {
@@ -707,7 +974,17 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
             Event::Start(Tag::Image { dest_url, .. }) => {
                 let contents = collect(&mut events, TagEnd::Image, &mut meta);
                 let alt = inline(&contents, theme, &meta);
-                image_card(writer, &dest_url, alt, doc_path, theme);
+                // A remote image alone in its paragraph keeps its card (which
+                // says why it is not drawn); badges in a link or a row of
+                // images become chips.
+                let alone = writer.cell == 0
+                    && matches!(events.peek(), Some((Event::End(TagEnd::Paragraph), _)));
+                if remote(&dest_url) && !alone {
+                    let text: String = alt.spans.iter().map(|s| s.content.as_ref()).collect();
+                    image_chip(writer, &text, theme);
+                } else {
+                    image_card(writer, &dest_url, alt, doc_path, theme);
+                }
             }
             Event::Start(tag) => {
                 stack.push(style);
@@ -774,22 +1051,15 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
                 if done { "[x] " } else { "[ ] " },
                 fg(if done { theme.accent } else { theme.warm }),
             ),
-            Event::Html(html) | Event::InlineHtml(html) => {
-                let imgs = extract_html_images(&html);
-                if imgs.is_empty() {
-                    writer.push(&html, fg(theme.muted));
-                } else {
-                    for (src, alt) in imgs {
-                        meta.stats.images += 1;
-                        let alt_line = if alt.is_empty() {
-                            Line::default()
-                        } else {
-                            Line::styled(safe(&alt), fg(theme.text))
-                        };
-                        image_card(writer, &src, alt_line, doc_path, theme);
-                    }
-                }
-            }
+            Event::Html(html) | Event::InlineHtml(html) => html_block(
+                writer,
+                &html,
+                &mut style,
+                &mut stack,
+                &mut meta.stats.images,
+                doc_path,
+                theme,
+            ),
             Event::FootnoteReference(name) => writer.push(&format!("[{name}]"), fg(theme.keyword)),
             _ => {}
         }

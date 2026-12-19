@@ -27,8 +27,10 @@ mod diagnostic;
 mod diagram;
 pub mod grid;
 pub mod grid_view;
+mod log;
 mod markdown;
 mod media;
+mod sql;
 mod structured;
 mod value;
 
@@ -68,7 +70,7 @@ impl DataView {
                 Self::Tree => Self::Table,
                 Self::Table => Self::Primary,
             },
-            Language::Toml => match self {
+            Language::Toml | Language::Sql => match self {
                 Self::Primary => Self::Table,
                 Self::Tree | Self::Table => Self::Primary,
             },
@@ -85,8 +87,24 @@ pub fn grid_view(language: Language, view: DataView, as_table: bool) -> bool {
     view == DataView::Table
         && matches!(
             language,
-            Language::Json | Language::Xml | Language::Yaml | Language::Toml
+            Language::Json | Language::Xml | Language::Yaml | Language::Toml | Language::Sql
         )
+}
+
+/// Languages whose review has its own structured header and outline, and
+/// switches views with `v`.
+pub fn structured(language: Language) -> bool {
+    matches!(
+        language,
+        Language::Json
+            | Language::Csv
+            | Language::Tsv
+            | Language::Xml
+            | Language::Yaml
+            | Language::Toml
+            | Language::Sql
+            | Language::Other("Log")
+    )
 }
 
 /// How delimited text becomes a table.
@@ -1079,6 +1097,8 @@ fn render_content(
             }
         }
         Language::Yaml => grid = data::yaml(&mut writer, text, theme, data_view)?,
+        Language::Sql => grid = sql::render(&mut writer, text, theme, data_view)?,
+        Language::Other("Log") => log::render(&mut writer, text, theme),
         Language::Json5 => data::json5(&mut writer, text, theme)?,
         Language::Notebook => data::notebook(&mut writer, text, theme)?,
         Language::Ini | Language::Env | Language::Config | Language::Properties => {
@@ -1130,17 +1150,7 @@ fn render_content(
             });
         }
     }
-    let outline = if delimited
-        || matches!(
-            language,
-            Language::Markdown
-                | Language::Json
-                | Language::Csv
-                | Language::Tsv
-                | Language::Xml
-                | Language::Yaml
-                | Language::Toml
-        ) {
+    let outline = if delimited || language == Language::Markdown || structured(language) {
         std::mem::take(&mut writer.outline)
     } else {
         vec![]
@@ -1824,7 +1834,10 @@ mod tests {
             "![Local SVG](shape.svg)\n\n",
             "<img src=\"sample.png\" alt=\"HTML Logo\">\n\n",
             "![Remote](https://example.com/pic.png)\n\n",
-            "![Missing](missing.png)\n",
+            "![Missing](missing.png)\n\n",
+            "[![CI passing](https://img.shields.io/ci.svg)](https://ci.example.com) ",
+            "![npm](https://img.shields.io/npm.svg)\n\n",
+            "<p align=\"center\"><img src=\"https://img.shields.io/x.svg\" alt=\"MIT\"></p>\n",
         );
 
         for width in [24, 60, 100] {
@@ -1844,7 +1857,14 @@ mod tests {
                 "width {width} overflowed"
             );
             let stats = content.stats.unwrap();
-            assert_eq!(stats.images, 5);
+            assert_eq!(stats.images, 8);
+            let badges = content
+                .lines
+                .iter()
+                .flat_map(|l| l.spans.iter())
+                .filter(|s| matches!(s.content.as_ref(), " CI passing " | " npm " | " MIT "))
+                .count();
+            assert_eq!(badges, 3, "badges are one chip each");
             let flat: String = content
                 .lines
                 .iter()
@@ -1860,6 +1880,11 @@ mod tests {
             }
             assert!(flat.contains('▀'), "half-block image pixels missing");
             assert!(flat.contains("HTML Logo"), "HTML img alt missing");
+            assert!(!flat.contains("<p"), "layout HTML is not shown");
+            assert!(
+                flat.matches("REMOTE").count() <= 1,
+                "badges get no remote card"
+            );
         }
 
         // Basic / monochrome theme uses shade blocks and no Color::Rgb.

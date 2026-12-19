@@ -1477,15 +1477,7 @@ impl App {
         let review = &self.tabs[self.active].review;
         if matches!(c, 'v' | 'V') {
             return review.table.as_table
-                || matches!(
-                    document_language(self.document()),
-                    guinea_syntax::Language::Json
-                        | guinea_syntax::Language::Csv
-                        | guinea_syntax::Language::Tsv
-                        | guinea_syntax::Language::Xml
-                        | guinea_syntax::Language::Yaml
-                        | guinea_syntax::Language::Toml
-                );
+                || crate::review::structured(document_language(self.document()));
         }
         review.grid().is_some() && matches!(c, 's' | 'S' | '/' | 'f' | 'F' | 'c' | 'C' | 'h' | 'H')
     }

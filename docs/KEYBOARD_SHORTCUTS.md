@@ -51,6 +51,8 @@ chuyển, Ctrl+S lưu, Ctrl+W đóng, Ctrl+N tạo; Esc/Ctrl+P/F12 đóng danh s
 | Thụt / lùi lề (vùng chọn nhiều dòng) | Tab / Shift+Tab | |
 | Nhân đôi dòng hoặc vùng chọn | Ctrl+D | |
 | Bật/tắt comment dòng | **Ctrl+/** | F2 `toggle-comment` |
+| Đến dấu ngoặc tương ứng (bấm lần nữa để quay lại) | **Alt+J** | F2 `goto-bracket` |
+| Chọn đến dấu ngoặc tương ứng (gồm cả hai dấu) | **Alt+Shift+J** | F2 `select-to-bracket` |
 | Đưa dòng lên / xuống | Alt+↑ / Alt+↓ | |
 | Đầu mã của dòng (sau thụt lề), bấm lần nữa về đầu dòng | Home | Shift+Home chọn tới đó |
 | Bỏ vùng chọn, giữ con trỏ | Esc | |

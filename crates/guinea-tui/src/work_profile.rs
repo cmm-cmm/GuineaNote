@@ -65,6 +65,38 @@ fn csv(bytes: usize) -> String {
     text
 }
 
+/// A SQL script: schema, queries and a dump of single-row and batched inserts.
+fn sql(bytes: usize) -> String {
+    let mut text = String::from(
+        "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT, amount NUMERIC(10, 2));\n\
+         CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id), total REAL);\n",
+    );
+    let mut n = 0;
+    while text.len() < bytes {
+        if n % 50 == 0 {
+            text.push_str(&format!(
+                "SELECT u.name, count(o.id) AS orders, sum(o.total) AS spent FROM users u \
+                 LEFT JOIN orders o ON o.user_id = u.id WHERE u.amount > {n} GROUP BY u.name ORDER BY spent DESC LIMIT 10;\n"
+            ));
+            text.push_str("INSERT INTO orders (id, user_id, total) VALUES\n");
+            for k in 0..20 {
+                text.push_str(&format!(
+                    "  ({}, {n}, {k}.5){}\n",
+                    n * 20 + k,
+                    if k < 19 { "," } else { ";" }
+                ));
+            }
+        }
+        text.push_str(&format!(
+            "INSERT INTO users (id, name, city, amount) VALUES ({n}, 'Nguyễn Văn {n}', 'Hà Nội', {}.{:02});\n",
+            n * 7 % 1000,
+            n % 100
+        ));
+        n += 1;
+    }
+    text
+}
+
 fn time(runs: usize, mut job: impl FnMut() -> String) -> (f64, f64, String) {
     let mut samples = Vec::new();
     let mut result = String::new();
@@ -202,6 +234,7 @@ fn work_profile() {
             ("markdown", markdown(4 << 20), Language::Markdown),
             ("json", json(4 << 20), Language::Json),
             ("csv", csv(4 << 20), Language::Csv),
+            ("sql", sql(4 << 20), Language::Sql),
         ] {
             row("review", case, &|| {
                 time(runs, || {

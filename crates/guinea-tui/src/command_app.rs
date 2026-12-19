@@ -409,6 +409,14 @@ impl App {
                 }
                 None => self.message = "This file type has no line comment".into(),
             },
+            "goto-bracket" | "select-to-bracket" => {
+                let extend = command == "select-to-bracket";
+                if self.document_mut().goto_matching_bracket(extend) {
+                    self.tabs[self.active].follow_cursor = true;
+                } else {
+                    self.message = "No matching bracket at the cursor".into();
+                }
+            }
             "bookmark-toggle" => {
                 let line = self.document().cursor_line();
                 self.toggle_bookmark(line);

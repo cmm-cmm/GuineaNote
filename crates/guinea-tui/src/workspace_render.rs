@@ -1318,16 +1318,7 @@ fn review_panel(
     let is_markdown = language == Language::Markdown;
     let as_table = app.tabs[app.active].review.table.as_table;
     let is_markdown = is_markdown && !as_table;
-    let is_structured = as_table
-        || matches!(
-            language,
-            Language::Json
-                | Language::Csv
-                | Language::Tsv
-                | Language::Xml
-                | Language::Yaml
-                | Language::Toml
-        );
+    let is_structured = as_table || crate::review::structured(language);
     let reading = app.reading();
     let linked = app.tabs[app.active].review_source.is_some();
     let title = locale.tr("REVIEW · F8");
@@ -1436,6 +1427,20 @@ fn review_panel(
                     "XEM DỮ LIỆU TOML"
                 } else {
                     "TOML DATA VIEWER"
+                }
+            }
+            Language::Sql => {
+                if vi {
+                    "XEM SQL"
+                } else {
+                    "SQL REVIEW"
+                }
+            }
+            Language::Other("Log") => {
+                if vi {
+                    "XEM LOG"
+                } else {
+                    "LOG VIEWER"
                 }
             }
             _ => {
@@ -1693,6 +1698,17 @@ fn review_panel(
                             review.data_view == crate::review::DataView::Table,
                         ));
                     }
+                    Language::Sql => {
+                        header_spans.push(pill(
+                            if vi { "Tổng quan" } else { "Overview" },
+                            review.data_view != crate::review::DataView::Table,
+                        ));
+                        header_spans.push(Span::raw(" "));
+                        header_spans.push(pill(
+                            if vi { "Dữ liệu" } else { "Rows" },
+                            review.data_view == crate::review::DataView::Table,
+                        ));
+                    }
                     Language::Toml => {
                         header_spans.push(pill(
                             if vi { "Định dạng" } else { "Formatted" },
@@ -1722,14 +1738,20 @@ fn review_panel(
             } else {
                 let total = review.lines().len().max(1);
                 let percent = (review.top + content.height as usize).min(total) * 100 / total;
-                if vi {
-                    format!(
+                let views = review.data_view.cycle(language, as_table) != review.data_view;
+                match (vi, views) {
+                    (true, true) => format!(
                         "{percent}% · v Đổi kiểu xem · Alt+M Cấu trúc · Tab Chuyển vùng · Shift+F8 Đóng"
-                    )
-                } else {
-                    format!(
+                    ),
+                    (false, true) => format!(
                         "{percent}% · v Switch view · Alt+M Structure · Tab Outline · Shift+F8 Close"
-                    )
+                    ),
+                    (true, false) => format!(
+                        "{percent}% · ] [ Mục kế/trước · Alt+M Cấu trúc · Tab Chuyển vùng · Shift+F8 Đóng"
+                    ),
+                    (false, false) => format!(
+                        "{percent}% · ] [ Next/previous · Alt+M Structure · Tab Outline · Shift+F8 Close"
+                    ),
                 }
             };
             frame.render_widget(

@@ -123,6 +123,7 @@ impl Locale {
             "Nothing to change" => "Không có gì để thay đổi",
             "Moved to line" => "Đã đến dòng",
             "No bookmarks" => "Chưa có bookmark",
+            "No matching bracket at the cursor" => "Không có dấu ngoặc tương ứng tại con trỏ",
             "Searching files… Esc cancels" => "Đang tìm trong các file… Esc hủy",
             "Cancelling Find in Files…" => "Đang hủy tìm trong nhiều file…",
             "Find in Files failed" => "Tìm trong nhiều file bị lỗi",

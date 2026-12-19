@@ -61,6 +61,7 @@ Enter keeps the line's indentation
 Home code start, again line start · Esc clears the selection
 Double-click selects a word, triple-click the line
 Ctrl+/ toggle line comment
+Alt+J matching bracket · Alt+Shift+J select to it
 Ctrl+D duplicate line or selection
 Alt+Up / Alt+Down move line(s) up / down
 Ctrl+C / Ctrl+X without a selection: whole line
@@ -164,6 +165,7 @@ Enter giữ thụt lề của dòng
 Home về đầu mã, bấm lần nữa về đầu dòng · Esc bỏ vùng chọn
 Nhấp đúp chọn một từ, nhấp ba lần chọn cả dòng
 Ctrl+/ bật/tắt comment dòng
+Alt+J đến dấu ngoặc tương ứng · Alt+Shift+J chọn đến đó
 Ctrl+D nhân đôi dòng hoặc vùng chọn
 Alt+Up / Alt+Down đưa dòng lên / xuống
 Ctrl+C / Ctrl+X khi không chọn: cả dòng
