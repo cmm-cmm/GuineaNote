@@ -4,7 +4,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 Release targets: Windows x64 and Linux x64 (static musl). macOS is not
 released.
 
-## [Unreleased]
+## [0.2.0] — 2026-12-19
 
 Guinea Note is for reading content and raw data and for writing AI prompts,
 not for programming: language servers are gone again and Ctrl+R lists
@@ -654,6 +654,7 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.2.0]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.2.0
 [0.1.11]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.11
 [0.1.10]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.10
 [0.1.9]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.9
