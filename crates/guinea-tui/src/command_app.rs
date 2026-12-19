@@ -467,18 +467,6 @@ impl App {
             }
             "go-to-symbol" => self.open_symbols(),
             "split-editor" => self.toggle_split(),
-            "hover" => self.lsp_hover(),
-            "go-to-definition" => self.lsp_definition(),
-            "next-problem" | "prev-problem" => self.step_problem(command == "next-problem"),
-            "restart-language-servers" => {
-                self.lsp.restart();
-                self.message = self
-                    .config
-                    .language
-                    .tr("Language servers restarted")
-                    .into_owned();
-            }
-            "edit-language-servers" => self.edit_language_servers(),
             "edit-keybindings" | "edit-theme" => self.edit_settings_file(command == "edit-theme"),
             "focus-other-pane" => self.focus_other_pane(),
             "next-symbol" | "prev-symbol" => self.step_symbol(command == "next-symbol"),

@@ -2022,7 +2022,7 @@ struct SettingRow {
     choices: Vec<(String, &'static str, bool)>,
 }
 
-fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 8] {
+fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 7] {
     use crate::theme::ThemeName;
     let on_off = |on: bool, on_id, off_id| {
         vec![
@@ -2079,15 +2079,6 @@ fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 
                 "Tự thêm ) ] } và dấu nháy trong code; Backspace xóa cặp rỗng.",
             ),
             choices: on_off(form.auto_pair, "settings-pair-on", "settings-pair-off"),
-        },
-        SettingRow {
-            label: tr(locale, "Language servers", "Máy chủ ngôn ngữ"),
-            help: tr(
-                locale,
-                "Problems, Ctrl+K hover, Ctrl+B definition from servers on PATH (F2 edit-language-servers).",
-                "Lỗi, Ctrl+K xem thông tin, Ctrl+B tới định nghĩa từ máy chủ trong PATH.",
-            ),
-            choices: on_off(form.lsp, "settings-lsp-on", "settings-lsp-off"),
         },
         SettingRow {
             label: tr(locale, "Wrap tab switching", "Chuyển thẻ vòng tròn"),
@@ -2297,7 +2288,7 @@ fn settings_dialog(
         frame,
         area,
         92,
-        21,
+        20,
         tr(locale, "SETTINGS · F9", "THIẾT LẬP · F9"),
         theme,
         hits,
@@ -2326,7 +2317,7 @@ fn settings_dialog(
                 theme,
                 focused,
             );
-            const ROW_ACTIONS: [&str; 8] = [
+            const ROW_ACTIONS: [&str; 7] = [
                 "settings-row-0",
                 "settings-row-1",
                 "settings-row-2",
@@ -2334,7 +2325,6 @@ fn settings_dialog(
                 "settings-row-4",
                 "settings-row-5",
                 "settings-row-6",
-                "settings-row-7",
             ];
             hits.modal_actions.push((rect, ROW_ACTIONS[index]));
         }
@@ -2366,8 +2356,8 @@ fn settings_dialog(
     };
     let groups: [(&str, &[usize]); 3] = [
         (tr(locale, "APPEARANCE", "GIAO DIỆN"), &[0]),
-        (tr(locale, "EDITOR", "TRÌNH SOẠN THẢO"), &[1, 2, 3, 4, 5, 6]),
-        (tr(locale, "LANGUAGE", "NGÔN NGỮ"), &[7]),
+        (tr(locale, "EDITOR", "TRÌNH SOẠN THẢO"), &[1, 2, 3, 4, 5]),
+        (tr(locale, "LANGUAGE", "NGÔN NGỮ"), &[6]),
     ];
     for (name, members) in groups {
         section(frame, y, name);
@@ -2399,22 +2389,12 @@ fn settings_dialog(
                 }),
             );
             let mut x = body.x + 2 + label_width + 1;
-            // Without their padding when the row is too narrow for all.
-            let padded: usize = setting
-                .choices
-                .iter()
-                .map(|(label, _, chosen)| {
-                    Line::from(label.as_str()).width() + if *chosen { 5 } else { 3 }
-                })
-                .sum();
-            let compact = padded > body.right().saturating_sub(x + 1) as usize;
             for (label, action, chosen) in &setting.choices {
                 // The chosen value carries a dot as well as its color.
-                let shown = match (*chosen, compact) {
-                    (true, false) => format!(" ● {label} "),
-                    (false, false) => format!(" {label} "),
-                    (true, true) => format!("●{label}"),
-                    (false, true) => label.to_string(),
+                let shown = if *chosen {
+                    format!(" ● {label} ")
+                } else {
+                    format!(" {label} ")
                 };
                 let w = (Line::from(shown.as_str()).width() as u16)
                     .min(body.right().saturating_sub(x + 1));
@@ -2484,8 +2464,8 @@ fn settings_dialog(
         Line::from(clipped(
             tr(
                 locale,
-                "↑↓ Row · ← → / Space Change · 1–8 Jump · D Defaults",
-                "↑↓ Chọn dòng · ← → / Space Đổi · 1–8 Nhảy · D Mặc định",
+                "↑↓ Row · ← → / Space Change · 1–7 Jump · D Defaults",
+                "↑↓ Chọn dòng · ← → / Space Đổi · 1–7 Nhảy · D Mặc định",
             ),
             width as usize,
         )),

@@ -14,19 +14,9 @@ impl App {
             popup.step(1);
             return;
         }
-        let document = self.document();
-        let server = document.path.as_deref().is_some_and(|path| {
-            self.lsp
-                .can(document_language(document), path, "completionProvider")
-        });
-        let (start, prefix) = match complete::prefix(document) {
-            Some(found) => found,
-            // With a language server: also after `.` or before any word.
-            None if server && document.selection().is_empty() => (document.cursor(), String::new()),
-            None => {
-                self.message = "Type the start of a word, then Ctrl+Space".into();
-                return;
-            }
+        let Some((start, prefix)) = complete::prefix(self.document()) else {
+            self.message = "Type the start of a word, then Ctrl+Space".into();
+            return;
         };
         let mut sources = Vec::new();
         let mut pending = Vec::new();
@@ -66,13 +56,10 @@ impl App {
             top: 0,
             sources,
             job: (!pending.is_empty()).then(|| complete::Job::start(pending)),
-            server: Vec::new(),
-            waiting_server: false,
         };
-        popup.waiting_server = server && self.lsp_complete(start);
         if popup.job.is_none() {
             popup.refilter();
-            if popup.items.is_empty() && !popup.waiting_server {
+            if popup.items.is_empty() {
                 self.message = self.no_completion(&popup.prefix);
                 return;
             }
@@ -110,7 +97,7 @@ impl App {
             self.word_indexes.insert(id, (revision, index));
         }
         popup.refilter();
-        if popup.items.is_empty() && !popup.waiting_server {
+        if popup.items.is_empty() {
             let prefix = popup.prefix.clone();
             self.completion = None;
             self.message = self.no_completion(&prefix);
@@ -170,14 +157,9 @@ impl App {
             self.message = reason.into();
             return;
         }
-        let caret = self.document().cursor();
-        let start = match complete::prefix(self.document()) {
-            Some((start, _)) => Some(start),
-            None if popup.prefix.is_empty() && caret == popup.start => Some(caret),
-            None => None,
-        };
-        match start {
-            Some(start) if self.document().id == popup.doc && start == popup.start => {
+        match complete::prefix(self.document()) {
+            Some((start, _)) if self.document().id == popup.doc && start == popup.start => {
+                let caret = self.document().cursor();
                 self.edit(|d| d.replace_range(start..caret, &word));
             }
             _ => self.message = "The text changed; word completion closed".into(),
@@ -194,16 +176,6 @@ impl App {
         let current = (self.modal.is_none() && !self.reading() && document.id == popup.doc)
             .then(|| complete::prefix(document))
             .flatten();
-        // An empty word (after `.`, from a language server) stays open
-        // while the caret has not moved.
-        if current.is_none()
-            && popup.prefix.is_empty()
-            && document.id == popup.doc
-            && document.cursor() == popup.start
-            && self.modal.is_none()
-        {
-            return;
-        }
         match current {
             Some((start, prefix)) if start == popup.start => {
                 if prefix != popup.prefix {
@@ -211,7 +183,7 @@ impl App {
                     popup.prefix = prefix;
                     if popup.job.is_none() {
                         popup.refilter();
-                        if popup.items.is_empty() && !popup.waiting_server {
+                        if popup.items.is_empty() {
                             self.completion = None;
                         }
                     }

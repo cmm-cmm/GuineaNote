@@ -30,8 +30,6 @@ pub struct ViewPrefs {
     pub hot_exit: Option<bool>,
     /// Auto-close brackets and quotes; written only when turned off.
     pub auto_pair: Option<bool>,
-    /// Language servers; written only when turned off.
-    pub lsp: Option<bool>,
 }
 
 pub fn path() -> Option<PathBuf> {
@@ -98,9 +96,6 @@ fn view_file(view: ViewPrefs) -> String {
     }
     if let Some(pair) = view.auto_pair {
         text.push_str(&format!("auto_pair = {pair}\n"));
-    }
-    if let Some(lsp) = view.lsp {
-        text.push_str(&format!("lsp = {lsp}\n"));
     }
     text
 }
@@ -243,7 +238,6 @@ mod tests {
             tab_wrap: None,
             hot_exit: None,
             auto_pair: None,
-            lsp: None,
         });
         state.request_view(ViewPrefs {
             wrap: Some(true),
@@ -252,7 +246,6 @@ mod tests {
             tab_wrap: Some(true),
             hot_exit: Some(false),
             auto_pair: Some(false),
-            lsp: Some(false),
         });
         drain(&mut state);
         // The language file keeps the format older releases accept.
@@ -271,19 +264,18 @@ mod tests {
                 tab_wrap: Some(true),
                 hot_exit: Some(false),
                 auto_pair: Some(false),
-                lsp: Some(false),
             }
         );
         assert_eq!(
             toml::from_str::<ViewPrefs>(
-                "wrap = true\ntheme = \"light\"\nchange_history = false\ntab_wrap = true\nhot_exit = false\nauto_pair = false\nlsp = false\npage_map = true"
+                "wrap = true\ntheme = \"light\"\nchange_history = false\ntab_wrap = true\nhot_exit = false\nauto_pair = false\npage_map = true"
             )
             .unwrap(),
             view
         );
         assert_eq!(
             std::fs::read_to_string(view_path(&path)).unwrap(),
-            "wrap = true\ntheme = \"light\"\nchange_history = false\ntab_wrap = true\nhot_exit = false\nauto_pair = false\nlsp = false\n"
+            "wrap = true\ntheme = \"light\"\nchange_history = false\ntab_wrap = true\nhot_exit = false\nauto_pair = false\n"
         );
         // A theme from a newer release keeps the rest of the file.
         assert_eq!(
@@ -295,7 +287,6 @@ mod tests {
                 tab_wrap: None,
                 hot_exit: None,
                 auto_pair: None,
-                lsp: None,
             }
         );
         // A damaged view file is ignored rather than fatal.

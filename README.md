@@ -68,9 +68,6 @@ install guide and copy buttons.
 - **Brackets and quotes close themselves.** `(` `[` `{` add their closer,
   a typed closer steps over it, Backspace removes an empty pair; quotes pair
   in code but stay apostrophes in prose. Off in F9 Settings.
-- **Language servers.** Problems underlined as you type, Ctrl+K hover,
-  Ctrl+B go to definition and completions from rust-analyzer, pyright,
-  gopls, clangd and others found on PATH.
 - **Your keys and colours.** F2 `edit-keybindings` and `edit-theme` open
   commented TOML files; saving applies them at once.
 - **Split editor.** Ctrl+\ puts two tabs side by side; Alt+W or a click
@@ -308,8 +305,6 @@ size is 100×28 or larger, and the layout still works down to small windows.
 | Alt+Shift+F | Format JSON or SQL (selection or file) |
 | Ctrl+R | Go to a function, class or section of the file |
 | Ctrl+\ / Alt+W | Split the editor into two tabs side by side / other side |
-| Ctrl+K / Ctrl+B | Language server: hover text / go to definition |
-| Alt+E / Alt+Shift+E | Next / previous problem from the language server |
 | Ctrl+Up / Ctrl+Down, Alt+PageUp / Alt+PageDown | Scroll the view up/down a row, left/right half a screen (caret stays) |
 | F1 / F2 | Keyboard guide / action list |
 | Esc | Close a dialog, cancel a large tool |

@@ -463,98 +463,6 @@ fn tabs(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme, show_con
 /// panel (after its title), instead of a separate row above it.
 /// The word completion list under the word being completed, or above it
 /// when there is more room there. It may cover the frame around the editor.
-/// The Ctrl+K text in a box under the caret (above it when there is more
-/// room there), wrapped to at most 80 columns.
-fn hover_popup(
-    frame: &mut Frame<'_>,
-    text: &[String],
-    caret: (u16, u16),
-    bounds: Rect,
-    theme: Theme,
-) {
-    let width = (bounds.width.saturating_sub(4) as usize).min(80);
-    if width < 12 {
-        return;
-    }
-    let inner = width - 2;
-    let mut rows: Vec<String> = Vec::new();
-    for line in text {
-        if line.is_empty() {
-            if rows.last().is_some_and(|r| !r.is_empty()) {
-                rows.push(String::new());
-            }
-            continue;
-        }
-        // Wrapped rows keep the line's indentation.
-        let indent: String = line.chars().take_while(|c| *c == ' ').take(12).collect();
-        let mut row = indent.clone();
-        for word in line.trim_start_matches(' ').split(' ') {
-            let candidate = if row.trim().is_empty() {
-                format!("{row}{word}")
-            } else {
-                format!("{row} {word}")
-            };
-            if Line::from(candidate.as_str()).width() > inner && !row.trim().is_empty() {
-                rows.push(std::mem::replace(&mut row, format!("{indent}{word}")));
-            } else {
-                row = candidate;
-            }
-        }
-        rows.push(row);
-    }
-    while rows.last().is_some_and(String::is_empty) {
-        rows.pop();
-    }
-    let below_room = bounds.bottom().saturating_sub(caret.1 + 2) as usize;
-    let above_room = caret.1.saturating_sub(bounds.y + 1) as usize;
-    let wanted = rows.len().min(14) + 2;
-    let (below, room) = if below_room >= wanted || below_room >= above_room {
-        (true, below_room)
-    } else {
-        (false, above_room)
-    };
-    if room < 3 {
-        return;
-    }
-    let height = wanted.min(room) as u16;
-    let used = rows
-        .iter()
-        .map(|r| Line::from(r.as_str()).width())
-        .max()
-        .unwrap_or(0);
-    let box_width = (used + 4).min(width) as u16;
-    let x = caret
-        .0
-        .min(bounds.right().saturating_sub(box_width + 1))
-        .max(bounds.x);
-    let y = if below { caret.1 + 1 } else { caret.1 - height };
-    let area = Rect::new(x, y, box_width, height);
-    frame.render_widget(ratatui::widgets::Clear, area);
-    let block = Block::default()
-        .borders(ratatui::widgets::Borders::ALL)
-        .border_type(ratatui::widgets::BorderType::Rounded)
-        .border_style(text_style(theme.accent))
-        .style(Style::default().bg(theme.panel).fg(theme.text));
-    let body = block.inner(area);
-    frame.render_widget(block, area);
-    let shown: Vec<Line<'_>> = rows
-        .iter()
-        .take(body.height as usize)
-        .enumerate()
-        .map(|(i, r)| {
-            Line::from(Span::styled(
-                clipped(r, body.width as usize),
-                if i == 0 {
-                    bold(theme.secondary)
-                } else {
-                    text_style(theme.text)
-                },
-            ))
-        })
-        .collect();
-    frame.render_widget(Paragraph::new(shown), body);
-}
-
 fn completion_popup(
     frame: &mut Frame<'_>,
     popup: Option<&crate::complete::Popup>,
@@ -567,7 +475,7 @@ fn completion_popup(
     let Some(popup) = popup else {
         return;
     };
-    let waiting = popup.job.is_some() || (popup.items.is_empty() && popup.waiting_server);
+    let waiting = popup.job.is_some();
     let below_room = bounds.bottom().saturating_sub(caret.1 + 1) as usize;
     let above_room = caret.1.saturating_sub(bounds.y) as usize;
     let wanted = if waiting {
@@ -1008,11 +916,6 @@ fn editor_pane(
     let language = crate::app::document_language(document);
     let cursor_line = document.cursor_line();
     let line_count = document.buffer().len_lines();
-    // Problems from the language server, sorted by line.
-    let problems = document
-        .path
-        .as_deref()
-        .map_or(&[][..], |path| app.lsp.diagnostics_of(path));
     if caret_pending {
         // Never scan a multi-MiB line on the input thread: index it on the
         // layout worker and show a caret-anchored window meanwhile.
@@ -1171,16 +1074,11 @@ fn editor_pane(
                 (false, Some(guinea_core::LineChange::Saved)) => "┃",
                 (false, None) => "│",
             };
-            let worst = line_problems(problems, line_idx).map(|d| d.severity).min();
-            let number_style = match worst {
-                Some(crate::lsp::Severity::Error) => text_style(theme.danger),
-                Some(crate::lsp::Severity::Warning) => text_style(theme.warm),
-                _ => text_style(if active_line {
-                    theme.accent
-                } else {
-                    theme.faint
-                }),
-            };
+            let number_style = text_style(if active_line {
+                theme.accent
+            } else {
+                theme.faint
+            });
             let marker_style = match change {
                 Some(guinea_core::LineChange::Unsaved) => text_style(theme.warm),
                 Some(guinea_core::LineChange::Saved) => text_style(theme.accent),
@@ -1274,41 +1172,6 @@ fn editor_pane(
                 marks.push((at..at + 1, crate::render::Mark::Bracket));
             }
         }
-        // Problems underline their range on this line (lowest priority).
-        let mut note: Option<&crate::lsp::Diagnostic> = None;
-        if !problems.is_empty() {
-            let mut full = None;
-            for problem in line_problems(problems, line_idx) {
-                let text = full
-                    .get_or_insert_with(|| document.buffer().line(line_idx).unwrap_or_default());
-                let length = text.trim_end_matches(['\n', '\r']).chars().count();
-                let from = if problem.line == line_idx {
-                    crate::lsp::decode_column(text, problem.column, problem.utf8)
-                } else {
-                    0
-                };
-                let to = if problem.end_line == line_idx {
-                    crate::lsp::decode_column(text, problem.end_column, problem.utf8)
-                } else {
-                    length
-                };
-                let origin = document.buffer().line_to_char(line_idx).unwrap_or(0);
-                let to = to.max(from + 1).min(length.max(from + 1));
-                marks.push((
-                    origin + from..origin + to,
-                    match problem.severity {
-                        crate::lsp::Severity::Error => crate::render::Mark::Error,
-                        crate::lsp::Severity::Warning => crate::render::Mark::Warning,
-                        _ => crate::render::Mark::Note,
-                    },
-                ));
-                if problem.line == line_idx
-                    && note.is_none_or(|n: &crate::lsp::Diagnostic| problem.severity < n.severity)
-                {
-                    note = Some(problem);
-                }
-            }
-        }
         // The compare tab colours each line by its kind.
         let tint = compare.as_deref().map(|diff| {
             if let Some(range) = diff.mark(line_idx)
@@ -1345,7 +1208,6 @@ fn editor_pane(
                 tint,
             },
         );
-        let used = line.width();
         paint_row(
             frame,
             line,
@@ -1356,29 +1218,6 @@ fn editor_pane(
             }),
             Rect::new(body.x + gutter as u16, body.y + offset, width as u16, 1),
         );
-        // The line's main problem after its text, where it fits (on the
-        // last row of a wrapped line).
-        if let Some(problem) = note
-            && last_row
-            && used + 4 < width
-        {
-            let color = match problem.severity {
-                crate::lsp::Severity::Error => theme.danger,
-                crate::lsp::Severity::Warning => theme.warm,
-                _ => theme.muted,
-            };
-            let room = width - used - 3;
-            frame.render_widget(
-                Paragraph::new(clipped(&format!("● {}", problem.text()), room))
-                    .style(text_style(color).add_modifier(Modifier::ITALIC)),
-                Rect::new(
-                    body.x + gutter as u16 + used as u16 + 3,
-                    body.y + offset,
-                    room as u16,
-                    1,
-                ),
-            );
-        }
         if active_line && (!wrap || row == caret_row) {
             caret_at = match (cursor_cell, anchored) {
                 (_, Some(caret)) => Some((offset, caret.caret_cell.min(width.saturating_sub(1)))),
@@ -1464,19 +1303,6 @@ fn editor_pane(
             Some((doc_id, sync_top, sync_visible, sync_total)),
         );
     }
-}
-
-/// Problems that touch `line` (the list is sorted by start line).
-fn line_problems(
-    problems: &[crate::lsp::Diagnostic],
-    line: usize,
-) -> impl Iterator<Item = &crate::lsp::Diagnostic> {
-    let end = problems.partition_point(|d| d.line <= line);
-    problems[..end]
-        .iter()
-        .rev()
-        .take(64)
-        .filter(move |d| d.end_line >= line)
 }
 
 /// Start and length of a scrollbar thumb on a `track`-cell track for a view
@@ -2215,38 +2041,8 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
             }),
         ),
     ]);
-    let mut line = line;
-    if let Some(path) = document.path.as_deref() {
-        let problems = app.lsp.diagnostics_of(path);
-        let errors = problems
-            .iter()
-            .filter(|d| d.severity == crate::lsp::Severity::Error)
-            .count();
-        let warnings = problems
-            .iter()
-            .filter(|d| d.severity == crate::lsp::Severity::Warning)
-            .count();
-        if errors > 0 {
-            line.spans.push(Span::styled(
-                format!("  ✖ {errors}"),
-                text_style(theme.danger),
-            ));
-        }
-        if warnings > 0 {
-            line.spans.push(Span::styled(
-                format!("  ⚠ {warnings}"),
-                text_style(theme.warm),
-            ));
-        }
-    }
-    let server = document
-        .path
-        .as_deref()
-        .and_then(|path| app.lsp.server_name(language, path))
-        .map(|name| format!(" · {name}"))
-        .unwrap_or_default();
     let full_format = format!(
-        " {}{server} · {}{} · {}{} ",
+        " {} · {}{} · {}{} ",
         language.label(),
         document.encoding.label(),
         if document.bom && document.encoding == guinea_core::TextEncoding::Utf8 {
@@ -2430,13 +2226,6 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
     status(frame, app, &areas[3..], theme);
     if let Some(caret) = app.hits.caret {
         completion_popup(frame, app.completion.as_ref(), locale, caret, area, theme);
-        if let Some(hover) = app
-            .hover
-            .as_ref()
-            .filter(|h| h.doc == app.tabs[app.active].document.id)
-        {
-            hover_popup(frame, &hover.lines, caret, area, theme);
-        }
     }
     crate::dialogs::draw(frame, app, area, theme);
 }

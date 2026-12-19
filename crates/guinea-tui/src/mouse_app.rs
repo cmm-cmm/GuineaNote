@@ -534,8 +534,6 @@ impl App {
                 | "settings-hotexit-off"
                 | "settings-pair-on"
                 | "settings-pair-off"
-                | "settings-lsp-on"
-                | "settings-lsp-off"
                 | "settings-defaults"
                 | "settings-row-0"
                 | "settings-row-1"
@@ -544,7 +542,6 @@ impl App {
                 | "settings-row-4"
                 | "settings-row-5"
                 | "settings-row-6"
-                | "settings-row-7"
                 | "settings-theme-navy"
                 | "settings-theme-graphite"
                 | "settings-theme-light"
@@ -570,10 +567,6 @@ impl App {
                             "settings-tabwrap-on" | "settings-tabwrap-off" => {
                                 form.tab_wrap = name == "settings-tabwrap-on";
                                 form.focus = SettingsForm::TAB_WRAP;
-                            }
-                            "settings-lsp-on" | "settings-lsp-off" => {
-                                form.lsp = name == "settings-lsp-on";
-                                form.focus = SettingsForm::LSP;
                             }
                             "settings-pair-on" | "settings-pair-off" => {
                                 form.auto_pair = name == "settings-pair-on";

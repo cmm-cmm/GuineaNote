@@ -57,7 +57,6 @@ run format scripts/pty_format.py
 run symbols scripts/pty_symbols.py
 run split scripts/pty_split.py
 run keymap scripts/pty_keymap.py
-run lsp scripts/pty_lsp.py
 run mark scripts/pty_mark.py
 run regex scripts/pty_regex.py
 run typeahead scripts/pty_typeahead.py

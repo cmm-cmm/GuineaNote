@@ -24,8 +24,6 @@ mod compare_ui;
 mod complete_ui;
 #[path = "find_files_app.rs"]
 mod find_files_ui;
-#[path = "lsp_app.rs"]
-mod lsp_ui;
 #[path = "modal_app.rs"]
 mod modal_ui;
 #[path = "mouse_app.rs"]
@@ -300,22 +298,20 @@ pub struct SettingsForm {
     pub tab_wrap: bool,
     pub hot_exit: bool,
     pub auto_pair: bool,
-    pub lsp: bool,
     pub language: Locale,
     /// Focused row, `0..SettingsForm::ROWS`.
     pub focus: u8,
 }
 
 impl SettingsForm {
-    pub const ROWS: u8 = 8;
+    pub const ROWS: u8 = 7;
     pub const THEME: u8 = 0;
     pub const WRAP: u8 = 1;
     pub const HISTORY: u8 = 2;
     pub const AUTO_PAIR: u8 = 3;
-    pub const LSP: u8 = 4;
-    pub const TAB_WRAP: u8 = 5;
-    pub const HOT_EXIT: u8 = 6;
-    pub const LANGUAGE: u8 = 7;
+    pub const TAB_WRAP: u8 = 4;
+    pub const HOT_EXIT: u8 = 5;
+    pub const LANGUAGE: u8 = 6;
 
     pub fn of(config: &crate::config::Config) -> Self {
         Self {
@@ -325,7 +321,6 @@ impl SettingsForm {
             tab_wrap: config.tab_wrap,
             hot_exit: config.hot_exit,
             auto_pair: config.auto_pair,
-            lsp: config.lsp,
             language: config.language,
             focus: 0,
         }
@@ -340,7 +335,6 @@ impl SettingsForm {
             tab_wrap: false,
             hot_exit: true,
             auto_pair: true,
-            lsp: true,
             ..self
         }
     }
@@ -360,7 +354,6 @@ impl SettingsForm {
             Self::TAB_WRAP => self.tab_wrap = !self.tab_wrap,
             Self::HOT_EXIT => self.hot_exit = !self.hot_exit,
             Self::AUTO_PAIR => self.auto_pair = !self.auto_pair,
-            Self::LSP => self.lsp = !self.lsp,
             _ => self.language = self.language.toggle(),
         }
     }
@@ -538,12 +531,6 @@ pub struct App {
     find_folder: Option<String>,
     find_filters: String,
     find_jump: Option<find_files_ui::Jump>,
-    /// Language servers, the Ctrl+K text, a definition waiting for its
-    /// file to open, and the last caret line whose problem was shown.
-    pub lsp: crate::lsp::Lsp,
-    pub hover: Option<lsp_ui::HoverBox>,
-    lsp_jump: Option<crate::lsp::Location>,
-    lsp_noted: Option<(u64, usize, u64)>,
     /// Word completion popup and the word indexes of open documents.
     pub(crate) completion: Option<crate::complete::Popup>,
     word_indexes: complete_ui::WordIndexes,
@@ -666,10 +653,6 @@ impl App {
             find_folder: None,
             find_filters: String::new(),
             find_jump: None,
-            lsp: crate::lsp::Lsp::default(),
-            hover: None,
-            lsp_jump: None,
-            lsp_noted: None,
             completion: None,
             word_indexes: Default::default(),
             compare_job: None,
@@ -710,7 +693,6 @@ impl App {
             || matches!(&self.modal, Some(Modal::FileInfo(p)) if p.busy())
             || matches!(&self.modal, Some(Modal::Search(p)) if p.busy())
             || self.find_job.is_some()
-            || self.lsp.waiting()
             || self.completion.as_ref().is_some_and(|p| p.job.is_some())
             || self.compare_job.is_some()
             || self.tabs[self.active]
@@ -959,7 +941,6 @@ impl App {
     /// Called once per event-loop iteration, never blocking on pending work.
     pub fn poll_jobs(&mut self) {
         self.polls = self.polls.wrapping_add(1);
-        self.poll_lsp();
         if self
             .deferred_worker
             .as_ref()
@@ -1235,7 +1216,6 @@ impl App {
                         self.message = completed.warning.unwrap_or_else(|| "Saved".into());
                         if let Some(path) = document.path.clone() {
                             self.settings_file_saved(&path);
-                            self.lsp_saved(&path);
                         }
                     }
                     Job::Compute { id, bookmarks } => {
@@ -1297,7 +1277,6 @@ impl App {
                         }
                         self.note_encoding();
                         self.finish_find_jump();
-                        self.finish_lsp_jump();
                     }
                 }
             }
@@ -1452,23 +1431,6 @@ impl App {
     /// when it ends. Queued input is held, not replayed, while a dialog the
     /// job opened (for example a large-file confirmation) is answered.
     pub fn handle(&mut self, event: Event) {
-        // The Ctrl+K text closes on the next key or click.
-        if self.hover.is_some()
-            && matches!(
-                event,
-                Event::Key(_)
-                    | Event::Paste(_)
-                    | Event::Mouse(MouseEvent {
-                        kind: MouseEventKind::Down(_)
-                            | MouseEventKind::ScrollUp
-                            | MouseEventKind::ScrollDown,
-                        ..
-                    })
-            )
-        {
-            self.hover = None;
-            self.redraw = true;
-        }
         if !matches!(
             event,
             Event::Mouse(MouseEvent {
@@ -2584,7 +2546,6 @@ impl App {
             tab_wrap,
             hot_exit,
             auto_pair,
-            lsp,
             ..
         } = form;
         self.config.language = language;
@@ -2593,18 +2554,12 @@ impl App {
             || history != self.config.change_history
             || tab_wrap != self.config.tab_wrap
             || hot_exit != self.config.hot_exit
-            || auto_pair != self.config.auto_pair
-            || lsp != self.config.lsp;
+            || auto_pair != self.config.auto_pair;
         self.config.theme = theme;
         self.config.change_history = history;
         self.config.tab_wrap = tab_wrap;
         self.config.hot_exit = hot_exit;
         self.config.auto_pair = auto_pair;
-        if lsp != self.config.lsp {
-            self.config.lsp = lsp;
-            self.lsp.restart();
-            self.lsp.enabled = lsp && std::env::var("GUINEANOTE_LSP").as_deref() != Ok("0");
-        }
         // Toggling wrap resets scroll state and remembers the choice (and
         // the other view options with it).
         if wrap != self.config.wrap {
