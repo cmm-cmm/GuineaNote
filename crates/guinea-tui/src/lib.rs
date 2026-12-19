@@ -146,21 +146,27 @@ pub fn run_with_agent(
     let preferences_path = preferences::path();
     // Notepad++-style session: reopened only when no files were named.
     let session_path = session::path(preferences_path.as_deref()).filter(|_| config.session);
+    // Unsaved tabs kept by hot exit come back either way (appended after
+    // the named files).
     let mut files = files;
     let mut restore = None;
-    if files.is_empty()
-        && let Some(path) = &session_path
-    {
+    if let Some(path) = &session_path {
         let (queued, loaded, _) = session::Restore::load(path);
-        files = queued;
-        restore = Some(loaded);
+        if files.is_empty() {
+            files = queued;
+            restore = Some(loaded);
+        } else if loaded.has_drafts() {
+            restore = Some(loaded.drafts_only());
+        }
     }
     let mut app = app::App::new(files, readonly, config);
+    app.session_enabled = session_path.is_some();
     if let Some(restore) = restore {
         if restore.is_empty() {
             if restore.missing > 0 {
                 app.message = app.config.language.render(i18n::Msg::SessionRestored {
                     files: 0,
+                    unsaved: 0,
                     missing: restore.missing,
                 });
             }
@@ -171,6 +177,10 @@ pub fn run_with_agent(
     app.recent = recent::Recent::load(recent::path(session_path.as_deref()));
     app.preferences.path = preferences_path;
     app.recovery = recovery::Recovery::start(app.preferences.path.clone(), app.config.recovery);
+    if !app.recovery.enabled {
+        // Kept drafts can only come back through recovery.
+        app.session_drafts_done();
+    }
     let mut input = input::Input::new();
     if agent.enabled {
         app.enable_agent(agent.write, agent.secrets, input.waker())?;
@@ -259,7 +269,7 @@ pub fn run_with_agent(
         let _span = trace::span("session_save");
         // Best effort: a failed session write must not lose the exit status
         // of drafts/recovery below, and there is no screen left to report on.
-        let _ = session::save(path, &app.tabs, app.active);
+        let _ = session::save(path, &app.tabs, app.active, &app.kept);
         let _ = app.recent.save();
     }
     {

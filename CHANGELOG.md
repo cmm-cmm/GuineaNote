@@ -4,6 +4,18 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 Release targets: Windows x64 and Linux x64 (static musl). macOS is not
 released.
 
+## [Unreleased]
+
+### Added
+- Hot exit (like Notepad++ and VS Code): quitting with unsaved tabs no longer
+  asks to save. Each unsaved tab is kept as a private draft and the next
+  launch reopens every tab in its place with its text, still on its file;
+  the file on disk changes only on Ctrl+S, which still refuses to overwrite a
+  file changed elsewhere meanwhile. Kept tabs also come back when files are
+  named on the command line. F9 Settings › Keep unsaved tabs (on by default,
+  `hot_exit` in config) turns it off; when a draft cannot be written the
+  usual question appears instead.
+
 ## [0.1.11] — 2026-12-19
 
 ### Added

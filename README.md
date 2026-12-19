@@ -57,7 +57,8 @@ install guide and copy buttons.
 - **Tabs like Notepad++.** A one-row tab bar, a tab manager (F12 / Ctrl+P) to
   filter, switch, save, close and compare tabs (it opens on the tab you used
   before, so Ctrl+P, Enter goes back), Alt+1 … Alt+9 to jump to a tab, and
-  session restore of open files, carets and the active tab. Wrap-around
+  session restore of open files, carets and the active tab; unsaved tabs
+  survive quitting (hot exit) and reopen as they were. Wrap-around
   switching (last tab → first) is a Settings option, off by default.
 - **One Find/Replace panel** (Ctrl+F / Ctrl+H). Match case, whole word and
   linear-time regular expressions with `$1` / `${name}` replacements. Also
@@ -320,6 +321,10 @@ The complete keymap, terminal conflicts and alternatives are in
   and the active tab. Running `guinea` without files reopens them. Ctrl+R in
   Open (Ctrl+O) lists the last 20 files opened or saved. Set
   `session = false` to turn both off.
+- **Keep unsaved tabs (hot exit).** Quitting with unsaved tabs asks nothing:
+  they come back next time in their places, with their text and still on
+  their files, which change only when you save. F9 Settings › Keep unsaved
+  tabs (or `hot_exit = false`) brings the save question back.
 - **Large files.** Opening a file above 10 MiB asks first. Long lines, file
   I/O, full-document search and big line tools run on background workers.
 - **Undo history.** History keeps up to 2,048 steps and 64 MiB of edit data.
@@ -400,6 +405,7 @@ session = true
 wrap = false                     # word wrap (Alt+Z)
 change_history = true            # changed-line margin (F9 Settings too)
 tab_wrap = false                 # F7 on the last tab goes to the first (F9 too)
+hot_exit = true                  # keep unsaved tabs on quit (F9 too)
 ```
 
 - **Word wrap.** Alt+Z toggles it and remembers the choice in `view.toml`
@@ -407,8 +413,9 @@ tab_wrap = false                 # F7 on the last tab goes to the first (F9 too)
   takes precedence.
 
 - **Settings (F9).** One dialog in three groups: **Appearance** (color
-  theme, with a live preview), **Editor** (word wrap, change margin) and
-  **Language**. ↑↓ choose a row, ← → or Space change it, 1–4 jump to a row,
+  theme, with a live preview), **Editor** (word wrap, change margin,
+  wrap-around tab switching, keep unsaved tabs) and **Language**. ↑↓ choose
+  a row, ← → or Space change it, 1–6 jump to a row,
   D restores the defaults and Enter applies and remembers everything; Esc
   restores the old values. Themes are Navy (default), Graphite, Light and
   High contrast. Theme, word wrap and the change margin are saved in

@@ -17,6 +17,11 @@ enum Request {
     Stop {
         discard_recovered: bool,
     },
+    /// Hot exit: write every dirty draft and stop without discarding.
+    Keep {
+        drafts: Vec<Checkpoint>,
+        open: Vec<u64>,
+    },
 }
 pub enum Outcome {
     Loaded(Vec<Recovered>, Vec<String>),
@@ -26,6 +31,7 @@ pub enum Outcome {
 enum Reply {
     Outcome(Outcome),
     Stopped(Result<(), String>),
+    Kept(Result<Vec<(u64, PathBuf)>, String>),
 }
 type Key = (u64, u64, bool, bool, Option<PathBuf>);
 
@@ -98,9 +104,12 @@ impl Recovery {
         if !enabled {
             return Self::default();
         }
+        Self::start_at(directory(preferences))
+    }
+    /// Starts the worker on an explicit store directory.
+    pub(crate) fn start_at(path: Option<PathBuf>) -> Self {
         let (tx, rx) = mpsc::sync_channel::<Request>(1);
         let (reply, receiver) = mpsc::sync_channel(4);
-        let path = directory(preferences);
         let worker = thread::spawn(move || {
             let load = crate::trace::span("recovery_load");
             let opened = path
@@ -132,6 +141,14 @@ impl Recovery {
                             break;
                         }
                     }
+                    Request::Keep { drafts, open } => {
+                        let _span = crate::trace::span("recovery_keep");
+                        let kept = store.keep(drafts, &open).map_err(|e| e.to_string());
+                        let done = kept.is_ok();
+                        if reply.send(Reply::Kept(kept)).is_err() || done {
+                            break;
+                        }
+                    }
                     Request::Stop { discard_recovered } => {
                         let _span = crate::trace::span("recovery_discard");
                         let _ = reply.send(Reply::Stopped(
@@ -159,7 +176,7 @@ impl Recovery {
     pub fn poll(&mut self) -> Option<Outcome> {
         let result = match self.receiver.as_ref()?.try_recv() {
             Ok(Reply::Outcome(outcome)) => Some(outcome),
-            Ok(Reply::Stopped(_)) => None,
+            Ok(Reply::Stopped(_) | Reply::Kept(_)) => None,
             Err(mpsc::TryRecvError::Empty) => return None,
             Err(mpsc::TryRecvError::Disconnected) => {
                 self.sender.take()?;
@@ -230,6 +247,55 @@ impl Recovery {
             self.key = key;
             self.pending = true;
             self.last = Instant::now();
+        }
+    }
+    /// Hot exit: synchronously writes every unsaved (non-review) tab as a
+    /// draft and stops the worker without discarding, so the drafts reopen on
+    /// the next launch. Returns each document id with its draft file. On an
+    /// error nothing is stopped: crash recovery keeps running.
+    pub fn keep(&mut self, tabs: &[Tab]) -> Result<Vec<(u64, PathBuf)>, String> {
+        if !self.enabled || self.failed {
+            return Err("Recovery is unavailable".into());
+        }
+        let (Some(sender), Some(receiver)) = (&self.sender, &self.receiver) else {
+            return Err("Recovery is unavailable".into());
+        };
+        let sources = tabs
+            .iter()
+            .filter(|t| t.review_source.is_none())
+            .collect::<Vec<_>>();
+        let open = sources.iter().map(|t| t.document.id).collect();
+        let drafts = sources
+            .iter()
+            .filter(|t| t.document.is_dirty())
+            .map(|t| Checkpoint::capture(&t.document))
+            .collect();
+        sender
+            .send(Request::Keep { drafts, open })
+            .map_err(|_| "Recovery worker stopped".to_string())?;
+        loop {
+            match receiver.recv() {
+                Ok(Reply::Kept(Ok(kept))) => {
+                    self.sender = None;
+                    self.pending = false;
+                    if let Some(worker) = self.worker.take() {
+                        worker.join().map_err(|_| "Recovery worker panicked")?;
+                    }
+                    return Ok(kept);
+                }
+                Ok(Reply::Kept(Err(error))) => {
+                    self.pending = false;
+                    self.key.clear();
+                    return Err(error);
+                }
+                // An earlier checkpoint's answer (or the first load) arriving
+                // now changes nothing: drafts not shown yet stay on disk.
+                Ok(_) => continue,
+                Err(_) => {
+                    self.sender = None;
+                    return Err("Recovery worker stopped".into());
+                }
+            }
         }
     }
     pub fn finish(&mut self) -> Result<(), String> {

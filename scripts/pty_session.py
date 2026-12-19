@@ -1,12 +1,16 @@
 """Native session restore: tabs, grapheme caret and active tab survive a
 normal exit, a bare `guinea` reopens them, files named on the command line
 or `session = false` skip the restore, and missing files are reported.
+Hot exit: Ctrl+Q with unsaved tabs quits without a question, the next launch
+reopens them in order with their text (the file on disk is untouched until
+Ctrl+S), and `hot_exit = false` brings the question back.
 Recent files (Ctrl+R in Open): newest first, a missing one is marked and
 Delete forgets it, Enter reopens one, and `session = false` leaves the list.
 Only owned temporary files/preferences change. Run after cargo build --release.
 """
 import json
 import os
+import time
 from pathlib import Path
 import tempfile
 from pty_smoke import ROOT, Session
@@ -38,7 +42,7 @@ def main():
 
         # 1. Open two files, place the caret in alpha (1-based grapheme column 3
         #    of line 2, right after the NFD "é"), leave alpha active and quit.
-        ui = Session([str(BINARY), str(alpha), str(beta)], preferences_path=prefs)
+        ui = Session([str(BINARY), str(alpha), str(beta)], preferences_path=prefs, hot_exit=True)
         try:
             ui.wait("beta content")
             ui.send(F6)
@@ -58,9 +62,9 @@ def main():
 
         # 2. Bare launch: both tabs reopen, alpha is active, the caret is where
         #    it was (typed text lands after "sé"), bytes/CRLF stay intact.
-        ui = Session([str(BINARY)], preferences_path=prefs)
+        ui = Session([str(BINARY)], preferences_path=prefs, hot_exit=True)
         try:
-            ui.wait("Previous session reopened: 2 file(s)")
+            ui.wait("Previous session reopened: 2 tab(s)")
             ui.wait("Tabs 1/2")
             ui.send("Z")
             ui.wait("Zcond")
@@ -77,7 +81,7 @@ def main():
         results.append({"case": "restore-tabs-caret-active", "ok": True})
 
         # 3. Files on the command line win over the session.
-        ui = Session([str(BINARY), str(gamma)], preferences_path=prefs)
+        ui = Session([str(BINARY), str(gamma)], preferences_path=prefs, hot_exit=True)
         try:
             ui.wait("gamma content")
             ui.wait("Tabs 1/1")
@@ -93,9 +97,9 @@ def main():
 
         # 4. A missing session file is skipped and reported.
         gamma.unlink()
-        ui = Session([str(BINARY)], preferences_path=prefs)
+        ui = Session([str(BINARY)], preferences_path=prefs, hot_exit=True)
         try:
-            ui.wait("skipped 1 missing or unreadable file(s)")
+            ui.wait("skipped 1 missing or unreadable tab(s)")
             quit_cleanly(ui)
             ui = None
         finally:
@@ -108,7 +112,7 @@ def main():
         recent_file = root / "recent.toml"
         stored = recent_file.read_text(encoding="utf-8")
         assert stored.index("gamma.txt") < stored.index("alpha.txt") < stored.index("beta.txt"), stored
-        ui = Session([str(BINARY)], preferences_path=prefs)
+        ui = Session([str(BINARY)], preferences_path=prefs, hot_exit=True)
         try:
             ui.wait("Ready")
             ui.send(CTRL_O)
@@ -140,7 +144,7 @@ def main():
         recent_before = recent_file.read_bytes()
         config = root / "off.toml"
         config.write_text("session = false\n", encoding="utf-8")
-        ui = Session([str(BINARY), "--config", str(config)], preferences_path=prefs)
+        ui = Session([str(BINARY), "--config", str(config)], preferences_path=prefs, hot_exit=True)
         try:
             ui.wait("Ready")
             ui.read(0.5)
@@ -153,6 +157,96 @@ def main():
         assert session_file.read_bytes() == before
         assert recent_file.read_bytes() == recent_before
         results.append({"case": "disabled-by-config", "ok": True})
+
+        # 7. Hot exit: an edited file and an untitled draft; Ctrl+Q asks
+        #    nothing and the file on disk is not written.
+        delta = root / "delta.txt"
+        delta.write_bytes(b"delta line\n")
+        ui = Session([str(BINARY), str(delta)], preferences_path=prefs, hot_exit=True)
+        try:
+            ui.wait("delta line")
+            ui.send("Q")
+            ui.wait("Qdelta line")
+            ui.send("\x0e")  # Ctrl+N
+            ui.wait("Tabs 2/2")
+            ui.send("ghi chú e\u0301 👩‍💻")
+            ui.wait("ghi chú")
+            ui.send(F6)
+            ui.wait("Tabs 1/2")
+            started = time.perf_counter()
+            ui.send(CTRL_Q)
+            ui.wait("TERM_STATE_OK")
+            ui.wait("CHILD_EXIT=0")
+            quit_ms = (time.perf_counter() - started) * 1000
+            assert "Discard" not in "\n".join(ui.screen.display)
+            ui.close()
+            ui = None
+        finally:
+            if ui:
+                ui.close()
+        assert delta.read_bytes() == b"delta line\n", delta.read_bytes()
+        stored = session_file.read_text(encoding="utf-8")
+        assert stored.count("[[drafts]]") == 2, stored
+        results.append({"case": "hot-exit-quits-without-asking", "ok": True, "quit_ms": round(quit_ms, 1)})
+
+        # 8. Bare launch: both unsaved tabs come back in order, delta active
+        #    and still on its file; Ctrl+S writes it there.
+        ui = Session([str(BINARY)], preferences_path=prefs, hot_exit=True)
+        try:
+            ui.wait("Previous session reopened: 2 tab(s), 2 unsaved")
+            ui.wait("Tabs 1/2")
+            ui.wait("Qdelta line")
+            ui.send("\x1b[18~")  # F7: next tab
+            ui.wait("ghi chú")
+            ui.wait("Tabs 2/2")
+            ui.send(F6)
+            ui.wait("Tabs 1/2")
+            ui.send(CTRL_S)
+            ui.wait("● Saved")
+            ui.send(CTRL_Q)
+            ui.wait("TERM_STATE_OK")
+            ui.wait("CHILD_EXIT=0")
+            ui.close()
+            ui = None
+        finally:
+            if ui:
+                ui.close()
+        assert delta.read_bytes() == b"Qdelta line\n", delta.read_bytes()
+        stored = session_file.read_text(encoding="utf-8")
+        assert stored.count("[[drafts]]") == 1, stored
+        results.append({"case": "hot-exit-restores-order-and-file", "ok": True})
+
+        # 9. hot_exit = false: the untitled draft still comes back once (it was
+        #    kept), but quitting asks again; Discard leaves nothing behind.
+        config = root / "keep-off.toml"
+        config.write_text("hot_exit = false\n", encoding="utf-8")
+        ui = Session([str(BINARY), "--config", str(config)], preferences_path=prefs, hot_exit=True)
+        try:
+            ui.wait("2 tab(s), 1 unsaved")
+            ui.send("\x1b[18~")  # F7: the kept draft is the second tab
+            ui.wait("ghi chú")
+            ui.send(CTRL_Q)
+            ui.wait("Discard & quit")
+            ui.send("d")  # Discard & quit
+            ui.wait("TERM_STATE_OK")
+            ui.wait("CHILD_EXIT=0")
+            ui.close()
+            ui = None
+        finally:
+            if ui:
+                ui.close()
+        ui = Session([str(BINARY)], preferences_path=prefs, hot_exit=True)
+        try:
+            ui.wait("Previous session reopened: 1 tab(s)")
+            ui.read(0.5)
+            assert "unsaved" not in "\n".join(ui.screen.display)
+            assert "ghi chú" not in "\n".join(ui.screen.display)
+            quit_cleanly(ui)
+            ui = None
+        finally:
+            if ui:
+                ui.close()
+        results.append({"case": "hot-exit-off-asks", "ok": True})
     print(json.dumps({"session": results}, ensure_ascii=False, indent=2))
 
 

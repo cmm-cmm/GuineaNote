@@ -101,7 +101,7 @@ impl App {
                         (form.language, form.focus) = (Locale::En, SettingsForm::LANGUAGE)
                     }
                     KeyCode::Char('d' | 'D') => form = form.defaults(),
-                    KeyCode::Char(digit @ '1'..='5') => {
+                    KeyCode::Char(digit @ '1'..='6') => {
                         form.focus = digit as u8 - b'1';
                     }
                     KeyCode::Enter => {

@@ -447,12 +447,15 @@ impl App {
                 | "settings-history-off"
                 | "settings-tabwrap-on"
                 | "settings-tabwrap-off"
+                | "settings-hotexit-on"
+                | "settings-hotexit-off"
                 | "settings-defaults"
                 | "settings-row-0"
                 | "settings-row-1"
                 | "settings-row-2"
                 | "settings-row-3"
                 | "settings-row-4"
+                | "settings-row-5"
                 | "settings-theme-navy"
                 | "settings-theme-graphite"
                 | "settings-theme-light"
@@ -477,6 +480,10 @@ impl App {
                             "settings-tabwrap-on" | "settings-tabwrap-off" => {
                                 form.tab_wrap = name == "settings-tabwrap-on";
                                 form.focus = SettingsForm::TAB_WRAP;
+                            }
+                            "settings-hotexit-on" | "settings-hotexit-off" => {
+                                form.hot_exit = name == "settings-hotexit-on";
+                                form.focus = SettingsForm::HOT_EXIT;
                             }
                             "settings-defaults" => *form = form.defaults(),
                             // A compact row cycles its option.

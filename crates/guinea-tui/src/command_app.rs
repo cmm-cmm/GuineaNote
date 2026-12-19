@@ -269,7 +269,11 @@ impl App {
                     .iter()
                     .any(|t| t.review_source.is_none() && t.document.is_dirty()) =>
             {
-                self.modal = Some(self.confirm_modal(Action::Quit, String::new()))
+                if self.can_keep_unsaved() {
+                    self.quit_keeping_unsaved();
+                } else {
+                    self.modal = Some(self.confirm_modal(Action::Quit, String::new()))
+                }
             }
             "quit" => self.request_quit(),
             "reload" if self.document().path.is_some() => {

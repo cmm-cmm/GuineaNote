@@ -380,6 +380,30 @@ impl Store {
             Err(io::Error::other(errors.join("; ")))
         }
     }
+    /// Hot exit: writes every dirty draft (as [`Self::checkpoint`]) and
+    /// returns where each document's draft lives. The caller then stops
+    /// without [`Self::discard`], so the drafts wait for the next launch. An
+    /// error means some draft could not be written; the caller keeps the
+    /// store running and asks the user instead.
+    pub fn keep(
+        &mut self,
+        snapshots: Vec<Checkpoint>,
+        open: &[u64],
+    ) -> io::Result<Vec<(u64, PathBuf)>> {
+        let ids: Vec<u64> = snapshots.iter().map(|s| s.id).collect();
+        self.checkpoint(snapshots, open)?;
+        let kept = ids
+            .into_iter()
+            .map(|id| (id, self.session.join(format!("{id}.gnr"))))
+            .collect::<Vec<_>>();
+        if let Some((_, missing)) = kept.iter().find(|(_, path)| !path.is_file()) {
+            return Err(invalid(&format!(
+                "Draft was not written: {}",
+                missing.display()
+            )));
+        }
+        Ok(kept)
+    }
     fn usage(&self) -> io::Result<(u64, usize)> {
         let mut bytes = 0u64;
         let mut files = 0usize;
@@ -631,6 +655,33 @@ mod tests {
         let (mut fourth, found, _) = Store::open(&root).unwrap();
         assert_eq!(found.len(), 2);
         fourth.discard(true).unwrap();
+    }
+
+    #[test]
+    fn kept_drafts_survive_a_normal_exit_and_reopen_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("recovery");
+        let mut dirty = Document::from_text("keep e\u{301}\n");
+        dirty.insert("x").unwrap();
+        let clean = Document::from_text("clean");
+        let (mut store, found, _) = Store::open(&root).unwrap();
+        assert!(found.is_empty());
+        let kept = store
+            .keep(vec![Checkpoint::capture(&dirty)], &[dirty.id, clean.id])
+            .unwrap();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].0, dirty.id);
+        assert!(kept[0].1.is_file());
+        drop(store); // Normal exit without discard.
+        let (mut next, found, warnings) = Store::open(&root).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].checkpoint, kept[0].1);
+        assert_eq!(found[0].document.text(), dirty.text());
+        next.discard(true).unwrap();
+        drop(next);
+        let (_, found, _) = Store::open(&root).unwrap();
+        assert!(found.is_empty(), "a discarded draft is gone");
     }
 
     #[test]

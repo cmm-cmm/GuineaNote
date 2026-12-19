@@ -221,7 +221,9 @@ def main():
             snapshot(ui, "agent-ai-readonly")
             ui.send("SHOULD_NOT_APPEAR")
             ui.wait("AI is working in this tab")
-            ui.send("\x1b[18~")
+            # Alt+1: the first tab (F7 on the last tab no longer wraps by
+            # default).
+            ui.send("\x1b1")
             ui.wait("agent # Title")
             ui.send("other ")
             ui.wait("MODIFIED")

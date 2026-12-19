@@ -56,13 +56,16 @@ def probe_child(arguments):
 
 
 class Session:
-    def __init__(self, arguments, colors=False, preferences_path=None, env=None):
+    def __init__(self, arguments, colors=False, preferences_path=None, env=None, hot_exit=False):
         command = [sys.executable, str(Path(__file__).resolve()), "--probe-child", *arguments]
         self.preference_directory = tempfile.TemporaryDirectory(prefix="guineanote-preferences-")
         environment = dict(os.environ)
         environment["GUINEANOTE_PREFERENCES"] = str(preferences_path or (Path(self.preference_directory.name) / "preferences.toml"))
         # Probes never replace the developer's system clipboard.
         environment.setdefault("GUINEANOTE_CLIPBOARD", "internal")
+        # Probes check the quit question unless they test hot exit itself.
+        if not hot_exit:
+            environment.setdefault("GUINEANOTE_HOT_EXIT", "0")
         if env:
             environment.update(env)
         if colors:

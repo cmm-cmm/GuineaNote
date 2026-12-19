@@ -559,18 +559,34 @@ impl Locale {
                     format!("Bookmarked {lines} line(s), the limit; later lines were not")
                 }
             },
-            Msg::SessionRestored { files, missing: 0 } if vi => {
-                format!("Đã mở lại phiên trước: {files} file")
+            Msg::SessionRestored {
+                files,
+                unsaved,
+                missing,
+            } => {
+                let mut text = match (vi, unsaved) {
+                    (true, 0) => format!("Đã mở lại phiên trước: {files} thẻ"),
+                    (true, u) => format!("Đã mở lại phiên trước: {files} thẻ, {u} thẻ chưa lưu"),
+                    (false, 0) => format!("Previous session reopened: {files} tab(s)"),
+                    (false, u) => {
+                        format!("Previous session reopened: {files} tab(s), {u} unsaved")
+                    }
+                };
+                if missing > 0 {
+                    text.push_str(&if vi {
+                        format!("; bỏ qua {missing} thẻ đã mất hoặc không mở được")
+                    } else {
+                        format!("; skipped {missing} missing or unreadable tab(s)")
+                    });
+                }
+                text
             }
-            Msg::SessionRestored { files, missing: 0 } => {
-                format!("Previous session reopened: {files} file(s)")
+            Msg::HotExitFailed(error) if vi => {
+                format!("Không giữ được thẻ chưa lưu ({error}). Lưu trước khi thoát?")
             }
-            Msg::SessionRestored { files, missing } if vi => format!(
-                "Đã mở lại phiên trước: {files} file; bỏ qua {missing} file đã mất hoặc không mở được"
-            ),
-            Msg::SessionRestored { files, missing } => format!(
-                "Previous session reopened: {files} file(s); skipped {missing} missing or unreadable file(s)"
-            ),
+            Msg::HotExitFailed(error) => {
+                format!("Unsaved tabs could not be kept ({error}). Save before quitting?")
+            }
         }
     }
 }
@@ -620,8 +636,11 @@ pub enum Msg<'a> {
     /// Previous session reopened; `missing` files no longer existed.
     SessionRestored {
         files: usize,
+        unsaved: usize,
         missing: usize,
     },
+    /// Hot exit could not write a draft; the quit question follows.
+    HotExitFailed(&'a str),
 }
 
 pub const HELP_VI: &str = crate::keyboard::GUIDE_VI;

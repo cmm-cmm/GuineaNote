@@ -26,6 +26,8 @@ pub struct ViewPrefs {
     pub change_history: Option<bool>,
     /// Wrap-around tab switching; written only when turned on.
     pub tab_wrap: Option<bool>,
+    /// Hot exit; written only when turned off.
+    pub hot_exit: Option<bool>,
 }
 
 pub fn path() -> Option<PathBuf> {
@@ -86,6 +88,9 @@ fn view_file(view: ViewPrefs) -> String {
     }
     if let Some(wrap) = view.tab_wrap {
         text.push_str(&format!("tab_wrap = {wrap}\n"));
+    }
+    if let Some(keep) = view.hot_exit {
+        text.push_str(&format!("hot_exit = {keep}\n"));
     }
     text
 }
@@ -226,12 +231,14 @@ mod tests {
             theme: None,
             change_history: None,
             tab_wrap: None,
+            hot_exit: None,
         });
         state.request_view(ViewPrefs {
             wrap: Some(true),
             theme: Some(crate::theme::ThemeName::Light),
             change_history: Some(false),
             tab_wrap: Some(true),
+            hot_exit: Some(false),
         });
         drain(&mut state);
         // The language file keeps the format older releases accept.
@@ -248,18 +255,19 @@ mod tests {
                 theme: Some(crate::theme::ThemeName::Light),
                 change_history: Some(false),
                 tab_wrap: Some(true),
+                hot_exit: Some(false),
             }
         );
         assert_eq!(
             toml::from_str::<ViewPrefs>(
-                "wrap = true\ntheme = \"light\"\nchange_history = false\ntab_wrap = true\npage_map = true"
+                "wrap = true\ntheme = \"light\"\nchange_history = false\ntab_wrap = true\nhot_exit = false\npage_map = true"
             )
             .unwrap(),
             view
         );
         assert_eq!(
             std::fs::read_to_string(view_path(&path)).unwrap(),
-            "wrap = true\ntheme = \"light\"\nchange_history = false\ntab_wrap = true\n"
+            "wrap = true\ntheme = \"light\"\nchange_history = false\ntab_wrap = true\nhot_exit = false\n"
         );
         // A theme from a newer release keeps the rest of the file.
         assert_eq!(
@@ -269,6 +277,7 @@ mod tests {
                 theme: None,
                 change_history: None,
                 tab_wrap: None,
+                hot_exit: None,
             }
         );
         // A damaged view file is ignored rather than fatal.

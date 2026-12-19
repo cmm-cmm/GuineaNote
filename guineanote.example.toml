@@ -37,5 +37,9 @@ recovery = true
 # without file arguments (paths and positions only, never file contents).
 # Also keeps the recent-files list (Ctrl+R in Open, F2 open-recent).
 session = true
+# Hot exit: quitting with unsaved tabs asks nothing; they are kept as private
+# drafts and reopen next time as they were (needs session and recovery).
+# On by default; F9 Settings changes it.
+hot_exit = true
 # NO_COLOR is honored by default. Set explicitly to override it.
 # no_color = true

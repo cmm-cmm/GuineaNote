@@ -81,10 +81,25 @@ for recovery sessions, not an exclusion lock against every external file writer.
 
 ## Session
 
-A normal exit writes `session.toml` (format version 1): absolute UTF-8 paths of
+A normal exit writes `session.toml` (format version 2): absolute UTF-8 paths of
 the open file tabs (at most 64), each caret as 0-based line and grapheme column,
-and the active tab. It never contains document text; dirty content is protected
-only by recovery drafts. The file is replaced atomically (temporary file in the
+each tab's place and the active tab. It never contains document text; dirty
+content is protected only by recovery drafts. Version 1 readers (0.1.11 and
+earlier) still read the `files` list and ignore the rest.
+
+Hot exit (`hot_exit = true`, the default; F9 Settings): quitting with unsaved
+tabs writes every unsaved tab as a recovery draft (the same private,
+checksummed format) synchronously, then stops recovery without discarding.
+`session.toml` names each kept draft (`[[drafts]]`: draft path, the file it
+edits, its place and that file's fingerprint when the edits began). The next
+launch, with or without file arguments, matches recovered drafts by draft path
+and reopens them as unsaved tabs on their files, in their places; without
+file arguments the tabs and active tab come back in order. The fingerprint
+keeps the save conflict check: Ctrl+S refuses to overwrite a file changed
+since. If any draft cannot be written (quota, size above 64 MiB, I/O error)
+nothing is stopped and the save question appears with the reason. Drafts not
+named by the session (a lost or damaged session) still come back as
+Recovered drafts. Hot exit needs `session` and `recovery`. The file is replaced atomically (temporary file in the
 same folder, sync, rename). Location: GUINEANOTE_SESSION; else a sibling of an
 explicit GUINEANOTE_PREFERENCES; else %LOCALAPPDATA%/GuineaNote/session.toml on
 Windows and $XDG_STATE_HOME/GuineaNote/session.toml (or
@@ -99,7 +114,8 @@ existence on a worker. UNC and device paths are never checked, so the list
 cannot make Windows contact another machine. `session = false` turns this
 list off too.
 
-Only a launch without file arguments reads it. Missing, unreadable or damaged
+Only a launch without file arguments reopens its files (kept unsaved tabs
+come back either way). Missing, unreadable or damaged
 sessions restore nothing; vanished or unreadable files are skipped and counted; a caret past
 the end of a changed file falls back to the start of its line or the document.
 Opening goes through the same strict loader, size confirmation and conflict
