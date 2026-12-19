@@ -698,7 +698,7 @@ mod tests {
                 assert!(screen.contains(wrap), "{size:?}");
                 assert!(
                     !screen.contains("Text only") && !screen.contains("Chỉ chữ"),
-                    "{size:?}: the icon set is not an option"
+                    "{size:?}: Settings has no font or icon option"
                 );
                 let actions = app.hits.modal_actions.clone();
                 let full = actions.iter().any(|(_, a)| *a == "settings-wrap-on");

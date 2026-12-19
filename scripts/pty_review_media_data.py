@@ -107,10 +107,7 @@ def main():
         invalid_xml.write_text("<![CDATA[outside]]><root/>", encoding="utf-8")
 
         # 1. Markdown images (local + inline data URI), charts & diagrams
-        # The removed nerd_icons key is still accepted (and ignored).
-        icon_config = root / "icons.toml"
-        icon_config.write_text("nerd_icons = false\n", encoding="utf-8")
-        s = Session([str(binary), "--language", "en", "--config", str(icon_config), str(md_file)], colors=True, preferences_path=prefs)
+        s = Session([str(binary), "--language", "en", str(md_file)], colors=True, preferences_path=prefs)
         try:
             s.resize(44, 130)
             s.wait("Opened")

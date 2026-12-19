@@ -12,8 +12,7 @@ ansi_colors = false
 # Color theme: "navy", "graphite", "light" or "contrast" (high contrast).
 # F9 Settings changes it and remembers it in view.toml; this key wins.
 theme = "navy"
-# The interface uses the terminal's default font; the old nerd_icons key is
-# accepted and ignored.
+# The interface uses the terminal's default font; there is no font option.
 
 # Clipboard: "auto" (system locally, internal over SSH), "system",
 # "osc52" (copy through the terminal, e.g. over SSH) or "internal".

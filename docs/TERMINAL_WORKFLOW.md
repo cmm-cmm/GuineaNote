@@ -58,7 +58,7 @@ hard RSS bound; parser ignore và allocation hệ thống cần profile riêng.
 
 `NO_COLOR`, `no_color`, `basic_colors` (256 màu), `ansi_colors` (16 màu), truecolor.
 TERM linux/vt100/vt102/ansi chọn ANSI16 mặc định. Giao diện chỉ dùng ký tự của font mặc định
-trong terminal; không cần Nerd Font.
+trong terminal.
 `mouse=false` cho keyboard-only. Clipboard: `clipboard = "auto"` dùng bộ nhớ tạm
 hệ thống khi chạy local (Windows API và xclip/X11 đã kiểm chứng bằng
 `scripts/pty_clipboard.py`; pbcopy, wl-copy, xsel chưa kiểm chứng runtime),

@@ -27,7 +27,7 @@ precedence, and `--language vi` / `--language en` overrides both.
 | All other UTF-8 source/text | Any extension or no extension | Editable text and read-only source review; generic lexical colors for unknown code extensions, shebang detection for extensionless scripts |
 
 The interface and Review use only characters of the terminal's default
-font; no icon font such as a Nerd Font is needed. The terminal profile
+font. The terminal profile
 provides the typeface for every screen, including the text in the editor and
 Review. GitHub alerts are named and colored per kind; Mermaid icon tokens are
 left out of labels. The document text is never changed.

@@ -483,7 +483,7 @@ fn parse_node_token(raw: &str) -> (String, Option<String>, Option<NodeShape>) {
                 .trim_matches('"')
                 .trim_matches('\'');
             if !id.is_empty() {
-                // `fa:fa-name` shows the built-in glyph.
+                // `fa:fa-name` icon tokens are dropped from the label.
                 let inner = strip_mermaid_icons(inner);
                 return (id.to_string(), Some(inner), Some(shape));
             }

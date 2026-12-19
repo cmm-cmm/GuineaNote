@@ -14,10 +14,6 @@ pub struct Config {
     pub basic_colors: bool,
     /// Palette: `navy`, `graphite`, `light` or `contrast` (Settings, F9).
     pub theme: crate::theme::ThemeName,
-    /// Removed with the Nerd Font icons: the interface uses the terminal's
-    /// default font. Accepted so configs from 0.1.10 still load.
-    #[serde(rename = "nerd_icons")]
-    pub _nerd_icons: Option<bool>,
     pub mouse: bool,
     pub recovery: bool,
     /// Reopen the previous session's files when launched without files, and
@@ -49,7 +45,6 @@ impl Default for Config {
                 && !std::env::var("COLORTERM")
                     .is_ok_and(|value| matches!(value.as_str(), "truecolor" | "24bit")),
             theme: crate::theme::ThemeName::Navy,
-            _nerd_icons: None,
             mouse: true,
             recovery: true,
             session: true,
@@ -122,10 +117,6 @@ mod tests {
         let old: Config = toml::from_str("sidebar_width = 30").unwrap();
         assert_eq!(old.tab_width, 4);
         assert_eq!(config.tab_width, 8);
-        assert!(
-            toml::from_str::<Config>("nerd_icons = false").is_ok(),
-            "configs written for the removed icon option still load"
-        );
         assert_eq!(config.large_file_warning_bytes, 10 * 1024 * 1024);
         assert!(toml::from_str::<Config>("unknown_key = true").is_err());
         assert!(!config.wrap);

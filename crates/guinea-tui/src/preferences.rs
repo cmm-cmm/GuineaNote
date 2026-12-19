@@ -244,7 +244,7 @@ mod tests {
         );
         assert_eq!(
             toml::from_str::<ViewPrefs>(
-                "wrap = true\ntheme = \"light\"\nchange_history = false\nnerd_icons = true\npage_map = true"
+                "wrap = true\ntheme = \"light\"\nchange_history = false\npage_map = true"
             )
             .unwrap(),
             view

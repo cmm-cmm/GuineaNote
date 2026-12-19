@@ -35,11 +35,8 @@ released.
 - Markdown Review renders about 7% faster (word counting skips letter and
   digit runs).
 
-### Removed
-- The Nerd Font icons and the F9 **Icon set** option: menus, dialogs, tab
-  management and Review use only characters of the terminal's default font
-  again, so no icon font is needed. Configs that still set `nerd_icons` load
-  and ignore it. Mermaid `fa:fa-…` icon tokens are dropped from labels.
+- Mermaid `fa:fa-…` icon tokens are dropped from labels, so diagrams use
+  only characters of the terminal's default font.
 
 ## [0.1.10] — 2026-12-16
 

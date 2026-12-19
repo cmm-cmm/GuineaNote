@@ -12,9 +12,8 @@ visible keyboard actions, and distinct editor/explorer focus. Standard Unicode
 and terminal colors; no external image dependency. A 256-color
 palette is available for terminals without true color.
 
-Update 19/12/2026 (round 7): the Nerd Font icons (added 17/12) were removed
-at the owner's request, because a terminal program cannot ship an icon font:
-the interface again uses only characters of the terminal's default font.
+Update 19/12/2026 (round 7): the interface uses only characters of the
+terminal's default font; there is no icon font and no font option.
 Dialogs share one style: a filled title tab, `Esc` on the frame of wide
 dialogs, buttons that show their key as a cap, the primary action first. F9
 Settings is grouped (Appearance, Editor, Language) with a live palette

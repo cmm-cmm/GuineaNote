@@ -12,7 +12,7 @@ timings. This corrects the measurement predicate; it is not an editor speedup.
 The [ASCII pause checkpoint](performance/ASCII_LAYOUT_PAUSE.md) retains earlier
 results, failed samples and RAM trade-offs. Historical measurements remain intact.
 
-## Built-in icons, Settings and Review, 2026-12-19 (round 7)
+## Settings and Review, 2026-12-19 (round 7)
 
 Markdown Review of the 4 MiB `work_profile` corpus at width 100, `dev` at
 `3ca9c85` against this change. Instructions from one `callgrind` run:

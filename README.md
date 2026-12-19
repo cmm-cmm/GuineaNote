@@ -276,7 +276,7 @@ size is 100×28 or larger, and the layout still works down to small windows.
 | F6 / F7, Ctrl+PageUp / Ctrl+PageDown | Previous / next tab |
 | F12 or Ctrl+P | Tab manager |
 | F8 | Split preview or linked review tab |
-| F9 / F10 | Settings (language, word wrap, theme, icons) / File details |
+| F9 / F10 | Settings (theme, word wrap, change margin, language) / File details |
 | F11 or Shift+F11 | Focus mode |
 | Alt+Z | Word wrap on or off |
 | Ctrl+Up / Ctrl+Down, Alt+PageUp / Alt+PageDown | Scroll the view up/down a row, left/right half a screen (caret stays) |
@@ -405,9 +405,8 @@ change_history = true            # changed-line margin (F9 Settings too)
   or `$XDG_CONFIG_HOME/guineanote/preferences.toml` (default
   `~/.config/guineanote/`) on Linux.
 - **Font.** Guinea Note draws its whole interface with the characters of the
-  terminal's default font: no icon font (such as a Nerd Font) is needed or
-  used, and there is no font option. The terminal profile picks the font. The
-  removed `nerd_icons` key is still accepted in `--config` files and ignored.
+  terminal's default font, and there is no font option. The terminal profile
+  picks the font.
 - **Alerts in Review.** GitHub alerts (`> [!NOTE]`, `TIP`, `IMPORTANT`,
   `WARNING`, `CAUTION`) get their own name and color. Mermaid icon syntax
   (`::icon(...)`, `fa:fa-...`) is left out of diagram labels.

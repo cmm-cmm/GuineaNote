@@ -2,12 +2,10 @@
 
 ## Checkpoint 19/12/2026 — Default font, Settings, dialogs, input and Review (round 7)
 
-- First pass made the Nerd Font icons the only set; at the owner's request
-  (a terminal program cannot ship an icon font) the icons, the F9 Icon set
-  option and `nerd_icons` were then removed entirely. The interface uses only
-  default-font characters (a test checks every screen for private-use glyphs);
-  old configs with `nerd_icons` still load. Review keeps per-kind alert names
-  and colors; Mermaid icon tokens are dropped from labels.
+- The interface uses only characters of the terminal's default font, with no
+  icon font and no font option (a test checks every screen for private-use
+  glyphs). Review keeps per-kind alert names and colors; Mermaid icon tokens
+  are dropped from labels.
 - F9 Settings redesigned (groups, live preview, change margin option,
   Defaults); one dialog style with key-cap buttons and a filled title.
 - Smart Enter for lists and bracket pairs (paste-safe), Review heading
@@ -988,7 +986,7 @@ other M5 features remain deferred. See UI_REDESIGN.md for the revised design.
 Delivered: navy/mint theme, portable ASCII welcome wordmark and actionable
 welcome screen, toolbar, lazy directory tree, neighboring file tabs,
 breadcrumbs, focused pane borders, current-line highlight, compact layouts,
-clear status/shortcuts, and themed dialogs. No Nerd Font or image runtime.
+clear status/shortcuts, and themed dialogs. Default terminal font only; no image runtime.
 
 - `cargo run -- .` opens a directory workspace. No arguments show cwd/welcome;
   file arguments open standalone mode, and folder+file arguments are supported.
