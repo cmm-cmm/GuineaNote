@@ -81,6 +81,7 @@ Selecting text highlights its other visible occurrences
 Alt+Shift+F format JSON or SQL (selection or file) · F2 minify-json one line
 Ctrl+R go to a function, class or section · F2 next-symbol / prev-symbol
 Ctrl+\\ split the editor: two tabs side by side (again to close) · Alt+W other side
+F2 edit-keybindings / edit-theme your own keys and colours (saving applies them)
 F2 line tools: sort-lines, remove-duplicate-lines, remove-empty-lines,
   trim-trailing, reverse-lines, join-lines, tabs-to-spaces,
   leading-spaces-to-tabs, upper-case, lower-case, title-case, toggle-comment
@@ -193,6 +194,7 @@ Chọn nội dung 1 dòng sẽ tô nền các chỗ trùng đang hiển thị
 Alt+Shift+F định dạng JSON hoặc SQL (vùng chọn hoặc cả file) · F2 minify-json gộp một dòng
 Ctrl+R đi tới hàm, lớp hoặc mục · F2 next-symbol / prev-symbol
 Ctrl+\\ chia đôi màn hình: hai thẻ cạnh nhau (lần nữa để đóng) · Alt+W sang bên kia
+F2 edit-keybindings / edit-theme phím tắt và màu của riêng bạn (lưu là áp dụng)
 Công cụ dòng trong F2: sort-lines, remove-duplicate-lines, remove-empty-lines,
   trim-trailing, reverse-lines, join-lines, tabs-to-spaces,
   leading-spaces-to-tabs, upper-case, lower-case, title-case, toggle-comment

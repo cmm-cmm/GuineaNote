@@ -68,6 +68,8 @@ install guide and copy buttons.
 - **Brackets and quotes close themselves.** `(` `[` `{` add their closer,
   a typed closer steps over it, Backspace removes an empty pair; quotes pair
   in code but stay apostrophes in prose. Off in F9 Settings.
+- **Your keys and colours.** F2 `edit-keybindings` and `edit-theme` open
+  commented TOML files; saving applies them at once.
 - **Split editor.** Ctrl+\ puts two tabs side by side; Alt+W or a click
   switches sides.
 - **Go to symbol.** Ctrl+R lists the file's functions, classes, types,

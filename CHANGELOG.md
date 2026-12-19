@@ -65,6 +65,16 @@ released.
   scroll and file, and choosing the other side's tab in the tab bar, F6/F7
   or Ctrl+P moves the focus there. Typing with two 2 MiB files on screen is
   as fast as with one.
+- Your own keys: F2 `edit-keybindings` opens `keybindings.toml` beside the
+  preferences, a commented list of every action with its default keys.
+  Write `"action" = "Alt+O"` (or a list, or `""` for none) and save: the
+  keys apply at once, win over a default that used them, and show in F2,
+  hints and buttons. Unknown actions and keys that would stop typing are
+  skipped and named; a file that is not valid TOML changes nothing.
+- Your own colours: F2 `edit-theme` opens `theme.toml` with every colour of
+  the current theme (`base` plus `"#rrggbb"` values). Saving it switches to
+  the new Custom theme, which F9 Settings also offers and which 256-colour
+  terminals get as their nearest colours.
 
 ## [0.1.11] — 2026-12-19
 

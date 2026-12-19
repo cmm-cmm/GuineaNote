@@ -43,6 +43,9 @@ impl Locale {
             "Recovered" => "Khôi phục",
             "No symbol below" => "Không còn ký hiệu phía dưới",
             "Split closed" => "Đã đóng chia đôi màn hình",
+            "No settings folder; set APPDATA, XDG_CONFIG_HOME or HOME" => {
+                "Không có thư mục thiết lập; hãy đặt APPDATA, XDG_CONFIG_HOME hoặc HOME"
+            }
             "Open a second tab to split the editor" => "Mở thêm một thẻ để chia đôi màn hình",
             "Split · Alt+W other side · split-editor again closes" => {
                 "Chia đôi · Alt+W sang bên kia · split-editor lần nữa để đóng"
@@ -656,6 +659,42 @@ impl Locale {
             }
             Msg::FormatUnsafe if vi => "Định dạng sẽ làm đổi nội dung nên đã giữ nguyên".into(),
             Msg::FormatUnsafe => "Formatting would change the text, so it was left as is".into(),
+            Msg::SettingsFileApplied {
+                theme,
+                applied,
+                skipped,
+            } if vi => {
+                let what = if theme {
+                    format!("Đã áp dụng giao diện Tùy chỉnh ({applied} màu)")
+                } else {
+                    format!("Đã áp dụng phím tắt ({applied} lệnh)")
+                };
+                if skipped.is_empty() {
+                    what
+                } else {
+                    format!("{what} · bỏ qua: {skipped}")
+                }
+            }
+            Msg::SettingsFileApplied {
+                theme,
+                applied,
+                skipped,
+            } => {
+                let what = if theme {
+                    format!("Custom theme applied ({applied} colours)")
+                } else {
+                    format!("Keybindings applied ({applied} actions)")
+                };
+                if skipped.is_empty() {
+                    what
+                } else {
+                    format!("{what} · skipped: {skipped}")
+                }
+            }
+            Msg::SettingsFileInvalid(error) if vi => {
+                format!("File chưa đúng TOML nên chưa áp dụng: {error}")
+            }
+            Msg::SettingsFileInvalid(error) => format!("Not valid TOML, so not applied: {error}"),
             Msg::NoSymbols(language) if vi => {
                 format!("Không tìm thấy hàm, lớp hay mục nào trong file {language} này")
             }
@@ -762,6 +801,14 @@ pub enum Msg<'a> {
     FormatUnsafe,
     /// Go to symbol found nothing in a document of this language.
     NoSymbols(&'a str),
+    /// A saved keybindings (or theme) file was applied.
+    SettingsFileApplied {
+        theme: bool,
+        applied: usize,
+        skipped: &'a str,
+    },
+    /// A saved keybindings or theme file could not be read as TOML.
+    SettingsFileInvalid(&'a str),
     /// The file's bytes are not valid in the chosen encoding.
     Malformed(&'a str),
     /// A file was opened (or reloaded) in an encoding other than UTF-8.

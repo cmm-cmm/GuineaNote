@@ -1214,6 +1214,9 @@ impl App {
                             }
                         }
                         self.message = completed.warning.unwrap_or_else(|| "Saved".into());
+                        if let Some(path) = document.path.clone() {
+                            self.settings_file_saved(&path);
+                        }
                     }
                     Job::Compute { id, bookmarks } => {
                         if let Some(tab) = self
@@ -4267,6 +4270,67 @@ mod tests {
         terminal.draw(|f| crate::render::draw(f, &mut a)).unwrap();
         let screen = format!("{:?}", terminal.backend().buffer());
         assert!(screen.contains("UTF-16 LE"));
+    }
+
+    #[test]
+    fn saved_keybindings_and_theme_files_apply_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut a = App::new(Vec::new(), false, Config::default());
+        a.preferences.path = Some(dir.path().join("preferences.toml"));
+        a.command("edit-keybindings");
+        let keys = dir.path().join("keybindings.toml");
+        let template = std::fs::read_to_string(&keys).unwrap();
+        assert!(template.contains("# \"go-to-symbol\""), "{template}");
+        std::fs::write(
+            &keys,
+            "\"go-to-symbol\" = \"Alt+O\"\n\"save\" = \"Ctrl+R\"\n",
+        )
+        .unwrap();
+        a.settings_file_saved(&keys);
+        assert!(
+            a.message.contains("Keybindings applied (2"),
+            "{}",
+            a.message
+        );
+        let alt_o = KeyEvent::new(KeyCode::Char('o'), KeyModifiers::ALT);
+        let ctrl_r = KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL);
+        assert_eq!(
+            crate::commands::lookup(alt_o, true, false),
+            Some("go-to-symbol")
+        );
+        // Ctrl+R now saves: your key wins over the default.
+        assert_eq!(crate::commands::lookup(ctrl_r, true, false), Some("save"));
+        assert_eq!(crate::commands::short_key("go-to-symbol"), "Alt+O");
+        // A broken file is reported and changes nothing.
+        std::fs::write(&keys, "\"save\" = ").unwrap();
+        a.settings_file_saved(&keys);
+        assert!(a.message.contains("Not valid TOML"), "{}", a.message);
+        assert_eq!(
+            crate::commands::lookup(alt_o, true, false),
+            Some("go-to-symbol")
+        );
+        // The theme file switches to Custom with its colours.
+        a.command("edit-theme");
+        let theme = dir.path().join("theme.toml");
+        let text = std::fs::read_to_string(&theme).unwrap();
+        let edited: String = text
+            .lines()
+            .map(|line| {
+                if line.starts_with("accent") {
+                    "accent = \"#123456\"\n".to_string()
+                } else {
+                    format!("{line}\n")
+                }
+            })
+            .collect();
+        std::fs::write(&theme, edited).unwrap();
+        a.settings_file_saved(&theme);
+        assert_eq!(a.config.theme, crate::theme::ThemeName::Custom);
+        assert_eq!(
+            crate::theme::Theme::of(crate::theme::ThemeName::Custom, false).accent,
+            ratatui::style::Color::Rgb(0x12, 0x34, 0x56)
+        );
+        assert!(a.message.contains("Custom theme applied"), "{}", a.message);
     }
 
     #[test]

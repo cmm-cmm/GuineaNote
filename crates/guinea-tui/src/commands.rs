@@ -478,6 +478,20 @@ pub const COMMANDS: &[Command] = &[
     command!("mark-clear", "Clear marks", "Xóa đánh dấu", Editor, []),
     // Line and text operations (Notepad++ Edit menu); F2 only.
     command!(
+        "edit-keybindings",
+        "Change keyboard shortcuts (keybindings.toml; saving applies it)",
+        "Đổi phím tắt (keybindings.toml; lưu là áp dụng)",
+        Global,
+        []
+    ),
+    command!(
+        "edit-theme",
+        "Change the colours of the Custom theme (theme.toml; saving applies it)",
+        "Đổi màu của giao diện Tùy chỉnh (theme.toml; lưu là áp dụng)",
+        Global,
+        []
+    ),
+    command!(
         "split-editor",
         "Split the editor: this tab and another side by side (again to close)",
         "Chia đôi màn hình: thẻ này và một thẻ khác cạnh nhau (lần nữa để đóng)",
@@ -884,14 +898,27 @@ fn applies(scope: Scope, editor: bool, dialog: bool) -> bool {
 /// focus; `dialog` is true inside tab-safe dialogs (only Tabs scope applies).
 pub fn lookup(key: KeyEvent, editor: bool, dialog: bool) -> Option<&'static str> {
     let (code, modifiers) = normalize(key);
+    let matches = |c: &&'static Command| {
+        crate::keymap::bindings(c)
+            .iter()
+            .any(|b| b.code == code && b.modifiers == modifiers)
+    };
+    // Your keys (keybindings.toml) first; a default that uses one of them
+    // steps aside.
+    if let Some(command) = COMMANDS
+        .iter()
+        .filter(|c| applies(c.scope, editor, dialog) && crate::keymap::overridden(c))
+        .find(matches)
+    {
+        return Some(command.id);
+    }
+    if crate::keymap::claimed(code, modifiers) {
+        return None;
+    }
     COMMANDS
         .iter()
         .filter(|c| applies(c.scope, editor, dialog))
-        .find(|c| {
-            c.keys
-                .iter()
-                .any(|b| b.code == code && b.modifiers == modifiers)
-        })
+        .find(matches)
         .map(|c| c.id)
 }
 
@@ -904,9 +931,8 @@ pub fn find(id: &str) -> Option<&'static Command> {
     COMMANDS.iter().find(|c| c.id == canonical(id))
 }
 
-pub fn keys(command: &Command) -> String {
-    command
-        .keys
+pub fn keys(command: &'static Command) -> String {
+    crate::keymap::bindings(command)
         .iter()
         .map(|b| b.label)
         .collect::<Vec<_>>()
@@ -917,7 +943,7 @@ pub fn keys(command: &Command) -> String {
 /// Every on-screen key label is derived here, so labels cannot drift from
 /// the dispatcher. Actions without a key show their F2 name.
 pub fn short_key(id: &str) -> String {
-    match find(id).and_then(|c| c.keys.first()) {
+    match find(id).and_then(|c| crate::keymap::bindings(c).first()) {
         Some(binding) => binding.label.replacen("Ctrl+", "^", 1),
         None => format!("F2 {id}"),
     }
@@ -968,13 +994,13 @@ pub fn suggestions(query: &str, locale: Locale) -> Vec<&'static Command> {
     matches.into_iter().map(|(_, command)| command).collect()
 }
 
-pub fn description(command: &Command, locale: Locale) -> String {
+pub fn description(command: &'static Command, locale: Locale) -> String {
     let text = if locale == Locale::Vi {
         command.vi
     } else {
         command.en
     };
-    if command.keys.is_empty() {
+    if crate::keymap::bindings(command).is_empty() {
         text.into()
     } else {
         format!("{text} · {}", keys(command))

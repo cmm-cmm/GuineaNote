@@ -59,6 +59,7 @@ step auto-pair "${P[@]}" scripts/pty_auto_pair.py
 step format "${P[@]}" scripts/pty_format.py
 step symbols "${P[@]}" scripts/pty_symbols.py
 step split "${P[@]}" scripts/pty_split.py
+step keymap "${P[@]}" scripts/pty_keymap.py
 step mark "${P[@]}" scripts/pty_mark.py
 step regex "${P[@]}" scripts/pty_regex.py
 step typeahead "${P[@]}" scripts/pty_typeahead.py

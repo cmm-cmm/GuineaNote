@@ -545,7 +545,8 @@ impl App {
                 | "settings-theme-navy"
                 | "settings-theme-graphite"
                 | "settings-theme-light"
-                | "settings-theme-contrast" => {
+                | "settings-theme-contrast"
+                | "settings-theme-custom" => {
                     let name = action;
                     if let Some(Modal::Settings(form)) = &mut self.modal {
                         match name {

@@ -1089,7 +1089,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     // primary key always comes first.
                     let room = width.saturating_sub(Line::from(described.as_str()).width() + 3);
                     let mut keys = String::new();
-                    for binding in command.keys {
+                    for binding in crate::keymap::bindings(command) {
                         let next = if keys.is_empty() {
                             binding.label.to_string()
                         } else {
@@ -2035,8 +2035,8 @@ fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 
             label: tr(locale, "Color theme", "Chủ đề màu"),
             help: tr(
                 locale,
-                "Colors for the whole editor; the screen previews your choice now.",
-                "Màu cho toàn bộ chương trình; màn hình đang xem trước lựa chọn.",
+                "Colors for the whole editor, previewed now · F2 edit-theme sets Custom.",
+                "Màu cho cả chương trình, đang xem trước · F2 edit-theme để chỉnh Tùy chỉnh.",
             ),
             choices: ThemeName::ALL
                 .into_iter()
@@ -2047,6 +2047,7 @@ fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 
                         ThemeName::Graphite => "settings-theme-graphite",
                         ThemeName::Light => "settings-theme-light",
                         ThemeName::Contrast => "settings-theme-contrast",
+                        ThemeName::Custom => "settings-theme-custom",
                     };
                     (tr(locale, en, vi).to_string(), action, name == form.theme)
                 })
@@ -2286,7 +2287,7 @@ fn settings_dialog(
     let body = surface(
         frame,
         area,
-        80,
+        92,
         20,
         tr(locale, "SETTINGS · F9", "THIẾT LẬP · F9"),
         theme,

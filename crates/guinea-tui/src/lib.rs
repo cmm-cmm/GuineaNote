@@ -14,6 +14,7 @@ mod frame_profile;
 mod i18n;
 mod input;
 mod keyboard;
+mod keymap;
 mod layout_worker;
 mod output;
 mod paths;
@@ -178,6 +179,10 @@ pub fn run_with_agent(
     }
     app.recent = recent::Recent::load(recent::path(session_path.as_deref()));
     app.preferences.path = preferences_path;
+    let problems = keymap::load_at_start(app.preferences.path.as_deref());
+    if !problems.is_empty() {
+        app.message = problems.join(" · ");
+    }
     app.recovery = recovery::Recovery::start(app.preferences.path.clone(), app.config.recovery);
     if !app.recovery.enabled {
         // Kept drafts can only come back through recovery.

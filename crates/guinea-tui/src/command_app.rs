@@ -467,6 +467,7 @@ impl App {
             }
             "go-to-symbol" => self.open_symbols(),
             "split-editor" => self.toggle_split(),
+            "edit-keybindings" | "edit-theme" => self.edit_settings_file(command == "edit-theme"),
             "focus-other-pane" => self.focus_other_pane(),
             "next-symbol" | "prev-symbol" => self.step_symbol(command == "next-symbol"),
             "format-document" | "minify-json" => {
@@ -725,6 +726,78 @@ impl App {
         self.start_compute(label, move |d| {
             op(d).map(|changed| if changed { "Done" } else { "Nothing to change" }.into())
         });
+    }
+
+    /// Open `keybindings.toml` or `theme.toml`, writing a commented
+    /// template first when it does not exist yet.
+    fn edit_settings_file(&mut self, theme: bool) {
+        let folder = self.preferences.path.as_deref();
+        let path = if theme {
+            crate::keymap::theme_path(folder)
+        } else {
+            crate::keymap::keybindings_path(folder)
+        };
+        let Some(path) = path else {
+            self.message = self
+                .config
+                .language
+                .tr("No settings folder; set APPDATA, XDG_CONFIG_HOME or HOME")
+                .into_owned();
+            self.redraw = true;
+            return;
+        };
+        if !path.exists() {
+            let template = if theme {
+                crate::keymap::theme_template(self.config.theme)
+            } else {
+                crate::keymap::keybindings_template()
+            };
+            let written = path
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::write(&path, template));
+            if let Err(error) = written {
+                self.message = format!("{}: {error}", path.display());
+                self.redraw = true;
+                return;
+            }
+        }
+        self.start_open(path, None, self.config.large_file_warning_bytes);
+        self.redraw = true;
+    }
+
+    /// After a save: a saved keybindings or theme file applies at once.
+    pub(super) fn settings_file_saved(&mut self, path: &std::path::Path) {
+        let folder = self.preferences.path.as_deref();
+        let keys = crate::keymap::keybindings_path(folder).is_some_and(|p| p == path);
+        let theme = crate::keymap::theme_path(folder).is_some_and(|p| p == path);
+        if !keys && !theme {
+            return;
+        }
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return;
+        };
+        let result = if keys {
+            crate::keymap::apply_keybindings(&text)
+        } else {
+            crate::keymap::apply_theme(&text)
+        };
+        let locale = self.config.language;
+        self.message = match result {
+            Ok(report) => {
+                if theme {
+                    self.config.theme = crate::theme::ThemeName::Custom;
+                    self.save_view();
+                }
+                locale.render(Msg::SettingsFileApplied {
+                    theme,
+                    applied: report.applied,
+                    skipped: &report.skipped.join("; "),
+                })
+            }
+            Err(error) => locale.render(Msg::SettingsFileInvalid(&error)),
+        };
+        self.redraw = true;
     }
 
     /// Split the editor into the active tab and the tab used before it (or

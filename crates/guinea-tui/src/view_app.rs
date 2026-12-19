@@ -818,8 +818,10 @@ mod tests {
             app.theme(),
             Theme::of(ThemeName::Navy, app.config.basic_colors)
         );
-        // Left from Navy wraps round to High contrast; Enter applies it.
+        // Left from Navy wraps round to Custom, then High contrast; Enter
+        // applies it.
         app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
+        app.handle(key(KeyCode::Left, KeyModifiers::NONE));
         app.handle(key(KeyCode::Left, KeyModifiers::NONE));
         app.handle(key(KeyCode::Enter, KeyModifiers::NONE));
         assert_eq!(app.config.theme, ThemeName::Contrast);
@@ -834,6 +836,7 @@ mod tests {
         // Back to the default palette and the margin off: view.toml keeps
         // only what differs from the defaults.
         app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
+        app.handle(key(KeyCode::Right, KeyModifiers::NONE));
         app.handle(key(KeyCode::Right, KeyModifiers::NONE));
         app.handle(key(KeyCode::Char('3'), KeyModifiers::NONE));
         app.handle(key(KeyCode::Char(' '), KeyModifiers::NONE));

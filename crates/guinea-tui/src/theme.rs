@@ -16,10 +16,20 @@ pub enum ThemeName {
     Light,
     /// Black background, white text and saturated accents.
     Contrast,
+    /// Your colours from `theme.toml` (F2 `edit-theme`); Navy until it exists.
+    Custom,
 }
 
 impl ThemeName {
-    pub const ALL: [Self; 4] = [Self::Navy, Self::Graphite, Self::Light, Self::Contrast];
+    pub const ALL: [Self; 5] = [
+        Self::Navy,
+        Self::Graphite,
+        Self::Light,
+        Self::Contrast,
+        Self::Custom,
+    ];
+    /// The palettes that ship with Guinea Note.
+    pub const BUILT_IN: [Self; 4] = [Self::Navy, Self::Graphite, Self::Light, Self::Contrast];
 
     /// The name written to `view.toml` and accepted in config files.
     pub fn key(self) -> &'static str {
@@ -28,6 +38,7 @@ impl ThemeName {
             Self::Graphite => "graphite",
             Self::Light => "light",
             Self::Contrast => "contrast",
+            Self::Custom => "custom",
         }
     }
 
@@ -37,7 +48,8 @@ impl ThemeName {
             Self::Navy => ("Navy", "Xanh đêm"),
             Self::Graphite => ("Graphite", "Than chì"),
             Self::Light => ("Light", "Sáng"),
-            Self::Contrast => ("High contrast", "Tương phản cao"),
+            Self::Contrast => ("High contrast", "Tương phản"),
+            Self::Custom => ("Custom", "Tùy chỉnh"),
         }
     }
 
@@ -177,6 +189,9 @@ impl Theme {
                 occurrence: Color::Rgb(0, 82, 96),
                 danger: Color::Rgb(255, 112, 112),
             },
+            (ThemeName::Custom, false) => {
+                crate::keymap::custom_theme().unwrap_or_else(|| Self::of(ThemeName::Navy, false))
+            }
             (name, true) => Self::of(name, false).indexed(),
         }
     }
