@@ -10,6 +10,34 @@ impl App {
         if mouse.kind == MouseEventKind::Up(MouseButton::Left) {
             self.mouse_selecting = None;
             self.scroll_drag = None;
+            // Alt+click without a drag adds (or removes) a caret there.
+            if let Some((_, (column, row), false)) = self.alt_drag.take()
+                && let Some(at) = self.char_at_click(column, row)
+                && self.edit_ok()
+            {
+                self.tabs[self.active].block = None;
+                self.document_mut().toggle_caret(at);
+                self.note_carets();
+                self.redraw = true;
+            }
+            return;
+        }
+        // Alt+drag selects a block, as in Notepad++.
+        if mouse.kind == MouseEventKind::Drag(MouseButton::Left)
+            && let Some((start, origin, _)) = self.alt_drag
+        {
+            if let Some(head) = self.block_point(mouse.column, mouse.row)
+                && self.edit_ok()
+            {
+                let tab_width = self.config.tab_width;
+                let tab = &mut self.tabs[self.active];
+                if tab.document.select_block(start, head, tab_width) {
+                    tab.block = Some((start, head));
+                    self.alt_drag = Some((start, origin, true));
+                    self.note_carets();
+                }
+                self.redraw = true;
+            }
             return;
         }
         if mouse.kind == MouseEventKind::Drag(MouseButton::Left)
@@ -233,6 +261,12 @@ impl App {
                     self.toggle_bookmark(line);
                 }
             } else if self.hits.editor.contains(position) {
+                if mouse.modifiers.contains(KeyModifiers::ALT)
+                    && let Some(start) = self.block_point(mouse.column, mouse.row)
+                {
+                    self.alt_drag = Some((start, (mouse.column, mouse.row), false));
+                    return;
+                }
                 let shift = mouse.modifiers.contains(KeyModifiers::SHIFT);
                 let clicks = if shift {
                     self.editor_clicks = None;
@@ -687,6 +721,20 @@ impl App {
             document: id,
         });
         count
+    }
+
+    /// The line and display cell of a click in the editor text (past the
+    /// end of a line too), for block selection.
+    fn block_point(&self, column: u16, row: u16) -> Option<guinea_core::BlockPoint> {
+        let rect = self.hits.editor_text;
+        if rect.height == 0 || row < rect.y || row >= rect.bottom() {
+            return None;
+        }
+        let hit = self.hits.rows.get((row - rect.y) as usize)?;
+        Some(guinea_core::BlockPoint {
+            line: hit.line,
+            cell: hit.left + column.saturating_sub(rect.x) as usize,
+        })
     }
 
     /// The character a click at this cell lands on, from the last frame's

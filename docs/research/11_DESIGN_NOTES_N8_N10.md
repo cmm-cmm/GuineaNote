@@ -95,6 +95,11 @@ UTF-8 is allowed at all or Save As is mandatory; a new dependency
 
 ## N10 — Column (block) selection and typing
 
+**Built 19/12/2026** with multiple carets as well (Alt+click, Alt+N,
+Alt+Shift+N, Ctrl+Alt+Up/Down); word wrap stays on, since the block is in
+logical-line cells. See `crates/guinea-core/src/multi.rs`. The notes below
+are the original proposal.
+
 **Goal.** Notepad++ column mode: select a rectangle and type, delete or paste
 on every line at once.
 

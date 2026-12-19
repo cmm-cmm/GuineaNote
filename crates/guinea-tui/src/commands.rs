@@ -596,6 +596,43 @@ pub const COMMANDS: &[Command] = &[
         Editor,
         [key(Char('j'), ALT.union(SHIFT), "Alt+Shift+J")]
     ),
+    // Multiple carets (Alt+Shift+arrows select a block; Alt+click adds a
+    // caret; Esc goes back to one).
+    command!(
+        "add-next-occurrence",
+        "Select the next occurrence too (another caret)",
+        "Chọn thêm chỗ trùng kế tiếp (thêm con trỏ)",
+        Editor,
+        [key(Char('n'), ALT, "Alt+N")]
+    ),
+    command!(
+        "select-all-occurrences",
+        "Select every occurrence (a caret at each)",
+        "Chọn mọi chỗ trùng (mỗi chỗ một con trỏ)",
+        Editor,
+        [key(Char('n'), ALT.union(SHIFT), "Alt+Shift+N")]
+    ),
+    command!(
+        "add-caret-above",
+        "Add a caret on the line above",
+        "Thêm con trỏ ở dòng trên",
+        Editor,
+        [key(Up, CTRL.union(ALT), "Ctrl+Alt+Up")]
+    ),
+    command!(
+        "add-caret-below",
+        "Add a caret on the line below",
+        "Thêm con trỏ ở dòng dưới",
+        Editor,
+        [key(Down, CTRL.union(ALT), "Ctrl+Alt+Down")]
+    ),
+    command!(
+        "single-caret",
+        "Back to one caret",
+        "Trở về một con trỏ",
+        Editor,
+        []
+    ),
     // Editing.
     command!(
         "undo",
@@ -1025,6 +1062,12 @@ mod tests {
             // Editor movement handled outside the keymap.
             "Ctrl+Home",
             "Ctrl+End",
+            // Block selection and carets with the mouse (editor input).
+            "Alt+Shift+arrows",
+            "Alt+Shift+mũi",
+            "Alt+click",
+            "Alt+drag",
+            "Alt+kéo",
         ];
         let bound: Vec<&str> = COMMANDS
             .iter()

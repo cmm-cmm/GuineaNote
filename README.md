@@ -60,6 +60,11 @@ install guide and copy buttons.
   session restore of open files, carets and the active tab; unsaved tabs
   survive quitting (hot exit) and reopen as they were. Wrap-around
   switching (last tab → first) is a Settings option, off by default.
+- **Several carets and block selection.** Alt+Shift+arrows (or Alt+drag)
+  select a block as in Notepad++; Alt+click adds a caret; Alt+N and
+  Alt+Shift+N select the next or every occurrence. Typing, deleting and
+  pasting happen at every caret at once and undo in one step; Esc goes back
+  to one caret.
 - **One Find/Replace panel** (Ctrl+F / Ctrl+H). Match case, whole word and
   linear-time regular expressions with `$1` / `${name}` replacements. Also
   Mark All, bookmarks for marked lines, and Replace all as a single Undo step.

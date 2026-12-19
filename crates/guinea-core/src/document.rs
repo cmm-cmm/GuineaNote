@@ -133,6 +133,17 @@ struct Transaction {
     charge: usize,
 }
 
+/// The last multi-caret keystroke: its kind, when, the revision it left
+/// and a fingerprint of the carets it left. The next keystroke joins its Undo
+/// step only if nothing else happened in between.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct MultiGroup {
+    pub kind: u8,
+    pub at: std::time::Instant,
+    pub revision: u64,
+    pub carets: u64,
+}
+
 /// Bounds retained edit payload accounting and transaction count, not OS RSS.
 #[derive(Debug, Clone, Copy)]
 pub struct HistoryLimits {
@@ -263,6 +274,8 @@ pub struct Document {
     revision: u64,
     newline_policy: LineEnding,
     typing_group: Option<(Typing, std::time::Instant)>,
+    /// Multi-caret typing kind and time (see `merge_last_steps`).
+    multi_typing: Option<MultiGroup>,
     /// (revision, first changed scalar) for recent revisions; lets display
     /// caches such as multi-line syntax state recompute only changed lines.
     change_log: VecDeque<(u64, usize)>,
@@ -336,6 +349,7 @@ impl Document {
             revision: 0,
             newline_policy,
             typing_group: None,
+            multi_typing: None,
             change_log: VecDeque::new(),
             bookmarks: std::collections::BTreeSet::new(),
             since_open: crate::changes::Tracker::new(&buffer),
@@ -387,6 +401,7 @@ impl Document {
             revision: self.revision,
             newline_policy: self.newline_policy,
             typing_group: None,
+            multi_typing: None,
             change_log: VecDeque::new(),
             bookmarks: std::collections::BTreeSet::new(),
             since_open: crate::changes::Tracker::new(&self.buffer),
@@ -419,6 +434,33 @@ impl Document {
             .saturating_sub(self.redo.iter().map(|t| t.charge).sum::<usize>());
         self.redo.clear();
     }
+    /// Folds the newest Undo step into the one before it, so a run of
+    /// multi-caret keystrokes undoes as one step. Both steps' changed spans
+    /// are combined (the union, mapped through each step's length change).
+    pub(crate) fn merge_last_steps(&mut self) {
+        if self.undo.len() < 2 {
+            return;
+        }
+        let new = self.undo.pop_back().expect("two steps");
+        let previous = self.undo.back_mut().expect("two steps");
+        // Spans in the text between the two steps.
+        let union_start = previous.start.min(new.start);
+        let union_end = (previous.start + previous.inserted).max(new.start + new.removed);
+        previous.after = new.after;
+        previous.start = union_start;
+        previous.removed = union_end + previous.removed - previous.inserted - union_start;
+        previous.inserted = union_end + new.inserted - new.removed - union_start;
+        previous.charge = previous
+            .charge
+            .saturating_add(new.charge.saturating_sub(4096));
+        self.history_bytes = self.history_bytes.saturating_sub(4096);
+    }
+
+    /// The kind and time of the last multi-caret keystroke, for grouping.
+    pub(crate) fn multi_group(&mut self) -> &mut Option<MultiGroup> {
+        &mut self.multi_typing
+    }
+
     fn push_history(&mut self, tx: Transaction) {
         self.typing_group = None;
         self.history_bytes = self.history_bytes.saturating_add(tx.charge);
@@ -700,6 +742,7 @@ impl Document {
     fn restore(&mut self, snapshot: &Snapshot) {
         self.buffer = snapshot.buffer.clone();
         self.view.selection = snapshot.selection;
+        self.view.extra.clear();
         self.content_state = snapshot.content_state;
         self.newline_policy = snapshot.newline_policy;
         self.revision += 1;
@@ -710,7 +753,7 @@ impl Document {
         crate::graphemes::is_boundary(&self.buffer, idx)
     }
 
-    fn snap_forward(&self, idx: usize) -> usize {
+    pub(crate) fn snap_forward(&self, idx: usize) -> usize {
         if self.is_grapheme_boundary(idx) {
             idx
         } else {
@@ -723,6 +766,7 @@ impl Document {
             return Err(EditError::GraphemeBoundary);
         }
         self.view.selection = Selection { anchor, head };
+        self.view.extra.clear();
         self.view.preferred_column = None;
         self.typing_group = None;
         Ok(())
@@ -730,6 +774,7 @@ impl Document {
 
     pub fn select_all(&mut self) {
         self.typing_group = None;
+        self.view.extra.clear();
         self.view.selection = Selection {
             anchor: 0,
             head: self.buffer.len_chars(),
@@ -763,6 +808,7 @@ impl Document {
             anchor: cursor,
             head: cursor,
         };
+        self.view.extra.clear();
         self.view.preferred_column = None;
         if changed {
             self.content_state = self.next_content_state;
@@ -1025,6 +1071,7 @@ impl Document {
         let removed = self.buffer.len_chars();
         self.buffer = prepared.buffer.clone();
         self.view.selection = prepared.view.selection;
+        self.view.extra.clear();
         self.newline_policy = prepared.newline_policy;
         self.content_state = self.next_content_state;
         self.next_content_state += 1;
@@ -1051,11 +1098,11 @@ impl Document {
         self.insert(self.newline_policy.newline())
     }
 
-    fn previous(&self, idx: usize) -> usize {
+    pub(crate) fn previous(&self, idx: usize) -> usize {
         crate::graphemes::previous(&self.buffer, idx).expect("valid cursor")
     }
 
-    fn next(&self, idx: usize) -> usize {
+    pub(crate) fn next(&self, idx: usize) -> usize {
         crate::graphemes::next(&self.buffer, idx).expect("valid cursor")
     }
 
@@ -1149,6 +1196,7 @@ impl Document {
             }
         };
         self.typing_group = None;
+        self.view.extra.clear();
         self.view.selection.head = idx;
         if !extend {
             self.view.selection.anchor = idx;

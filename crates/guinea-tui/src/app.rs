@@ -1,6 +1,6 @@
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
-use guinea_core::{Document, Movement, TextBuffer, TextEncoding};
+use guinea_core::{Document, Movement, MultiEdit, TextBuffer, TextEncoding};
 use guinea_io::FileError;
 use ratatui::layout::Rect;
 use std::{
@@ -148,6 +148,9 @@ pub struct Tab {
     pub find: Option<Box<crate::find_files::Results>>,
     /// Compare of two tabs shown by this (read-only) tab.
     pub compare: Option<Box<crate::compare::Diff>>,
+    /// Block selection corners while Alt+Shift+arrows (or Alt+drag) extend
+    /// it; the carets themselves live in the document.
+    pub block: Option<(guinea_core::BlockPoint, guinea_core::BlockPoint)>,
 }
 
 impl Tab {
@@ -171,6 +174,7 @@ impl Tab {
             mark: None,
             find: None,
             compare: None,
+            block: None,
         }
     }
     pub fn title(&self, locale: Locale) -> String {
@@ -461,6 +465,9 @@ pub struct App {
     /// Multi-line syntax state still propagating toward the viewport.
     pub syntax_pending: bool,
     mouse_selecting: Option<u64>,
+    /// Alt+press in the editor: where it started (block corner and cell)
+    /// and whether it was dragged (a block) or not (a caret toggles).
+    alt_drag: Option<(guinea_core::BlockPoint, (u16, u16), bool)>,
     selection_scroll: Option<SelectionScroll>,
     last_modal_click: Option<(std::time::Instant, ModalClick)>,
     /// The last left click in the editor, to tell double and triple clicks.
@@ -591,6 +598,7 @@ impl App {
             layout: crate::layout_worker::LayoutWorker::default(),
             syntax_pending: false,
             mouse_selecting: None,
+            alt_drag: None,
             selection_scroll: None,
             last_modal_click: None,
             editor_clicks: None,
@@ -1583,7 +1591,7 @@ impl App {
                     self.replacement = search.replacement.clone();
                 } else if self.modal.is_none() {
                     // `edit` refuses (and says why) while only a review shows.
-                    self.edit(|d| d.insert(&text));
+                    self.insert_text(&text);
                 }
             }
             Event::Key(key) if key.kind != KeyEventKind::Release => {
@@ -1892,6 +1900,22 @@ impl App {
             }
             return;
         }
+        // Alt+Shift+arrows: block (column) selection, as in Notepad++.
+        if alt
+            && shift
+            && !ctrl
+            && matches!(
+                key.code,
+                KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right
+            )
+        {
+            self.extend_block(key.code);
+            return;
+        }
+        if self.document().has_carets() && self.caret_key(key) {
+            return;
+        }
+        self.tabs[self.active].block = None;
         // Esc in the editor drops the selection and keeps the caret.
         if key.code == KeyCode::Esc
             && key.modifiers.is_empty()
@@ -1943,6 +1967,94 @@ impl App {
                 self.edit(|d| d.type_text(&ch.to_string()))
             }
             _ => {}
+        }
+    }
+
+    /// Keys while several carets are active: moves, typing, Backspace,
+    /// Delete, Enter and Tab act at every caret; Esc goes back to one.
+    /// False for keys that work on the main caret alone.
+    fn caret_key(&mut self, key: KeyEvent) -> bool {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
+        let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+        let movement = match key.code {
+            KeyCode::Left => Some(Movement::Left),
+            KeyCode::Right => Some(Movement::Right),
+            KeyCode::Up => Some(Movement::Up),
+            KeyCode::Down => Some(Movement::Down),
+            KeyCode::Home => Some(Movement::SmartHome),
+            KeyCode::End => Some(Movement::End),
+            _ => None,
+        };
+        if let Some(movement) = movement
+            && !ctrl
+            && !alt
+        {
+            self.tabs[self.active].block = None;
+            self.document_mut().move_carets(movement, shift);
+            self.tabs[self.active].follow_cursor = true;
+            return true;
+        }
+        if ctrl || alt {
+            return false;
+        }
+        let edit = match key.code {
+            KeyCode::Esc => {
+                self.document_mut().clear_carets();
+                self.tabs[self.active].block = None;
+                self.message = "One caret".into();
+                return true;
+            }
+            KeyCode::Backspace => MultiEdit::Backspace,
+            KeyCode::Delete => MultiEdit::Delete,
+            KeyCode::Enter | KeyCode::Tab | KeyCode::Char(_) => {
+                let text = match key.code {
+                    KeyCode::Enter => self.document().line_ending().newline().to_string(),
+                    KeyCode::Tab => self.document().indent_unit(self.config.tab_width),
+                    KeyCode::Char(ch) => ch.to_string(),
+                    _ => unreachable!(),
+                };
+                self.tabs[self.active].block = None;
+                self.edit(|d| d.edit_carets(MultiEdit::Insert(&text)).map(|_| ()));
+                self.tabs[self.active].follow_cursor = true;
+                return true;
+            }
+            _ => return false,
+        };
+        self.tabs[self.active].block = None;
+        self.edit(|d| d.edit_carets(edit).map(|_| ()));
+        self.tabs[self.active].follow_cursor = true;
+        true
+    }
+
+    /// Alt+Shift+arrows: starts a block at the caret or moves its corner by
+    /// one line or one display cell, and selects it (one selection a line).
+    fn extend_block(&mut self, code: KeyCode) {
+        if !self.edit_ok() {
+            return;
+        }
+        let tab_width = self.config.tab_width;
+        let tab = &mut self.tabs[self.active];
+        let (anchor, mut head) = tab.block.unwrap_or_else(|| {
+            let corner = tab.document.cell_of(tab.document.cursor(), tab_width);
+            (corner, corner)
+        });
+        let last = tab.document.buffer().len_lines().saturating_sub(1);
+        match code {
+            KeyCode::Up => head.line = head.line.saturating_sub(1),
+            KeyCode::Down => head.line = (head.line + 1).min(last),
+            KeyCode::Left => head.cell = head.cell.saturating_sub(1),
+            _ => head.cell += 1,
+        }
+        if tab.document.select_block(anchor, head, tab_width) {
+            tab.block = Some((anchor, head));
+            tab.follow_cursor = true;
+            self.note_carets();
+        } else {
+            self.message = self
+                .config
+                .language
+                .render(Msg::TooManyCarets(guinea_core::MAX_CARETS));
         }
     }
 
@@ -4102,6 +4214,98 @@ mod tests {
         terminal.draw(|f| crate::render::draw(f, &mut a)).unwrap();
         let screen = format!("{:?}", terminal.backend().buffer());
         assert!(screen.contains("UTF-16 LE"));
+    }
+
+    #[test]
+    fn block_selection_and_several_carets_type_paste_copy_and_undo_together() {
+        let mut a = App::new(Vec::new(), false, Config::default());
+        a.handle(Event::Paste("let a = 1;\nlet bb = 2;\nlet c = 3;\n".into()));
+        a.handle(keym(KeyCode::Home, KeyModifiers::CONTROL));
+        // Alt+Shift+Down twice: a caret on each of the three lines.
+        let alt_shift = KeyModifiers::ALT | KeyModifiers::SHIFT;
+        a.handle(keym(KeyCode::Down, alt_shift));
+        a.handle(keym(KeyCode::Down, alt_shift));
+        assert_eq!(a.document().carets().len(), 3);
+        assert!(a.message.contains("3 carets"), "{}", a.message);
+        for ch in "pub ".chars() {
+            a.handle(key(KeyCode::Char(ch)));
+        }
+        assert_eq!(
+            a.document().text(),
+            "pub let a = 1;\npub let bb = 2;\npub let c = 3;\n"
+        );
+        // End moves every caret; Backspace deletes at each.
+        a.handle(key(KeyCode::End));
+        a.handle(key(KeyCode::Backspace));
+        assert_eq!(
+            a.document().text(),
+            "pub let a = 1\npub let bb = 2\npub let c = 3\n"
+        );
+        // A paste of three lines puts one at each caret.
+        a.handle(Event::Paste("; // one\n; // two\n; // three\n".into()));
+        assert_eq!(
+            a.document().text(),
+            "pub let a = 1; // one\npub let bb = 2; // two\npub let c = 3; // three\n"
+        );
+        // Undo: the paste, then Backspace, then the typed word, each once.
+        a.command("undo");
+        a.command("undo");
+        a.command("undo");
+        assert_eq!(a.document().text(), "let a = 1;\nlet bb = 2;\nlet c = 3;\n");
+        assert!(!a.document().has_carets());
+        // Alt+Shift+N: every occurrence of the word; copy joins them.
+        a.handle(keym(KeyCode::Home, KeyModifiers::CONTROL));
+        a.handle(keym(KeyCode::Char('n'), alt_shift));
+        assert_eq!(a.document().carets().len(), 3);
+        a.command("copy");
+        assert!(
+            matches!(a.clipboard.paste(), crate::clipboard::Paste::Ready(t) if t == "let\nlet\nlet")
+        );
+        a.handle(Event::Paste("const".into()));
+        assert_eq!(
+            a.document().text(),
+            "const a = 1;\nconst bb = 2;\nconst c = 3;\n"
+        );
+        // A block two cells wide over the names "a ", "bb", "c ".
+        a.handle(key(KeyCode::Esc));
+        assert!(!a.document().has_carets());
+        a.handle(keym(KeyCode::Home, KeyModifiers::CONTROL));
+        for _ in 0..6 {
+            a.handle(key(KeyCode::Right));
+        }
+        a.handle(keym(KeyCode::Right, alt_shift));
+        a.handle(keym(KeyCode::Right, alt_shift));
+        a.handle(keym(KeyCode::Down, alt_shift));
+        a.handle(keym(KeyCode::Down, alt_shift));
+        a.command("copy");
+        assert!(
+            matches!(a.clipboard.paste(), crate::clipboard::Paste::Ready(t) if t == "a \nbb\nc ")
+        );
+        a.handle(key(KeyCode::Char('x')));
+        assert_eq!(
+            a.document().text(),
+            "const x= 1;\nconst x = 2;\nconst x= 3;\n"
+        );
+        // Any plain click or single-caret edit goes back to one caret.
+        a.handle(key(KeyCode::Esc));
+        assert!(!a.document().has_carets());
+        // Rendering: the other carets show as reverse-video cells.
+        a.handle(keym(
+            KeyCode::Down,
+            KeyModifiers::CONTROL | KeyModifiers::ALT,
+        ));
+        assert_eq!(a.document().carets().len(), 2);
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20)).unwrap();
+        terminal.draw(|f| crate::render::draw(f, &mut a)).unwrap();
+        let reversed = terminal
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .filter(|c| c.modifier.contains(ratatui::style::Modifier::REVERSED))
+            .count();
+        assert!(reversed >= 1, "the second caret is drawn");
     }
 
     #[test]

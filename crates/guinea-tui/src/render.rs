@@ -167,6 +167,10 @@ pub(crate) enum Mark {
     Found,
     /// The changed part of a line in the compare tab.
     Changed,
+    /// Another caret's selection (several carets).
+    Selected,
+    /// Another caret (several carets): the cell it sits on.
+    Caret,
 }
 
 /// The colour and weight of one syntax token.
@@ -277,6 +281,13 @@ pub(crate) fn styled_line(
                         .bg(paint.theme.canvas)
                         .add_modifier(Modifier::REVERSED | Modifier::BOLD);
                 }
+                Some(Mark::Selected) => {
+                    style = style.bg(paint.theme.line).fg(paint.theme.text);
+                }
+                // Reverse video, like the terminal's own block cursor.
+                Some(Mark::Caret) => {
+                    style = style.fg(paint.theme.text).add_modifier(Modifier::REVERSED);
+                }
                 None => {}
             }
             if char_idx < selection.end && char_idx + count > selection.start {
@@ -299,6 +310,20 @@ pub(crate) fn styled_line(
     }
     if !run.is_empty() {
         spans.push(Span::styled(run, run_style));
+    }
+    // Another caret at the end of the line sits on the cell after the text.
+    if (left..left + width).contains(&cell)
+        && paint
+            .marks
+            .iter()
+            .any(|(range, mark)| *mark == Mark::Caret && range.start == char_idx)
+    {
+        spans.push(Span::styled(
+            " ",
+            Style::default()
+                .fg(paint.theme.text)
+                .add_modifier(Modifier::REVERSED),
+        ));
     }
     Line::from(spans)
 }

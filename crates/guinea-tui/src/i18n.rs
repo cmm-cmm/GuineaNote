@@ -254,6 +254,10 @@ impl Locale {
             "Command (F1 lists commands)" => "Nhập lệnh (F1 xem danh sách)",
             "Already open; switched to its tab" => "File đã mở; đã chuyển sang tab tương ứng",
             "No later heading" => "Không còn tiêu đề phía sau",
+            "No other occurrence" => "Không còn chỗ trùng nào khác",
+            "No word at the caret" => "Không có từ ở con trỏ",
+            "No line there" => "Không có dòng ở đó",
+            "One caret" => "Một con trỏ",
             "No earlier heading" => "Không còn tiêu đề phía trước",
             "Review is read-only; F8 or Esc returns to source" => {
                 "Bản xem chỉ đọc; F8 hoặc Esc để về nguồn"
@@ -593,6 +597,14 @@ impl Locale {
             Msg::OpenedEncoding(name) => {
                 format!("Opened as {name} · saves keep it · F2 Encoding to change")
             }
+            Msg::Carets(count) if vi => {
+                format!("{count} con trỏ · gõ, xóa, dán ở mọi con trỏ · Esc trở về một")
+            }
+            Msg::Carets(count) => {
+                format!("{count} carets · typing, Delete and paste act at each · Esc for one")
+            }
+            Msg::TooManyCarets(limit) if vi => format!("Vùng chọn khối tối đa {limit} dòng"),
+            Msg::TooManyCarets(limit) => format!("A block can span at most {limit} lines"),
             Msg::Malformed(name) if vi => {
                 format!("File không phải {name} hợp lệ; F2 Mã hóa để mở bằng mã hóa khác")
             }
@@ -671,6 +683,10 @@ pub enum Msg<'a> {
     },
     /// Hot exit could not write a draft; the quit question follows.
     HotExitFailed(&'a str),
+    /// How many carets are active.
+    Carets(usize),
+    /// A block selection would make more carets than allowed.
+    TooManyCarets(usize),
     /// The file's bytes are not valid in the chosen encoding.
     Malformed(&'a str),
     /// A file was opened (or reloaded) in an encoding other than UTF-8.

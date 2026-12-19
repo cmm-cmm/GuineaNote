@@ -23,6 +23,15 @@ released.
   GB18030, Big5 or EUC-KR, or saves it as UTF-8, UTF-8 BOM, UTF-16 or one of
   them. Decoding and encoding are strict: bad bytes refuse the file, and a
   character the encoding cannot hold asks to save as UTF-8 instead.
+- Several carets and block selection. Alt+Shift+arrows select a block
+  (Notepad++ column mode, in display cells: a wide character at an edge is
+  taken whole, short lines get a caret at their end); Alt+drag does the same
+  with the mouse and Alt+click adds or removes a caret. Alt+N selects the
+  next occurrence too, Alt+Shift+N every occurrence, Ctrl+Alt+Up/Down add a
+  caret above or below. Typing, Backspace, Delete, Enter, Tab and paste act
+  at every caret (a paste of as many lines as carets puts one line at each),
+  arrows, Home, End and word moves move them all, Copy joins the selections,
+  and a run of keystrokes undoes in one step. Esc goes back to one caret.
 
 ## [0.1.11] — 2026-12-19
 

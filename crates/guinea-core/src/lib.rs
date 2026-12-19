@@ -6,6 +6,8 @@ mod document;
 mod editing;
 pub use editing::{CaseConversion, LineOperation, MARK_LINE_LIMIT};
 mod graphemes;
+mod multi;
+pub use multi::{BlockPoint, MAX_CARETS, MultiEdit};
 pub mod search;
 mod view;
 mod view_state;

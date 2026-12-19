@@ -104,6 +104,14 @@ của cả file trong một bước hoàn tác. `encoding` (hoặc bấm vào t�
 trạng thái) mở hộp thoại Mã hóa: ↑↓ chọn mã hóa, Tab/R/S chọn Mở lại bằng hoặc
 Lưu bằng, Enter áp dụng.
 
+Nhiều con trỏ và chọn khối: **Alt+Shift+mũi tên** chọn khối (theo ô hiển thị,
+như chế độ cột của Notepad++), **Alt+kéo chuột** cũng vậy, **Alt+click** thêm hoặc
+bỏ một con trỏ, **Alt+N** chọn thêm chỗ trùng kế tiếp, **Alt+Shift+N** chọn mọi chỗ
+trùng, **Ctrl+Alt+Up / Ctrl+Alt+Down** thêm con trỏ ở dòng trên / dưới. Gõ, xóa,
+Enter, Tab và dán tác động ở mọi con trỏ (dán số dòng bằng số con trỏ thì mỗi con
+trỏ một dòng); mũi tên, Home, End, Ctrl+mũi tên di chuyển tất cả; Ctrl+C nối các
+vùng chọn; Ctrl+Z hoàn tác một lượt gõ trong một bước; **Esc** trở về một con trỏ.
+
 Mark kiểu Notepad++ (Search › Mark All) cũng chạy từ **F2** (Ctrl+M trùng Enter
 trong terminal): `mark-all` tô mọi chỗ trùng với vùng chọn (một dòng), từ tại con
 trỏ, hoặc nội dung ô tìm của Ctrl+F, theo tùy chọn Alt+C/Alt+W đang bật;

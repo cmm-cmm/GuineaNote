@@ -221,7 +221,21 @@ impl Store {
                     continue;
                 }
             };
-            match lock.try_lock() {
+            // A lock can be held for a moment by a child process that was
+            // forking (it inherits descriptors until it runs its program), so
+            // a busy lock is tried again briefly before the session counts as
+            // a live editor's.
+            let mut attempt = 0;
+            let locked = loop {
+                match lock.try_lock() {
+                    Err(fs::TryLockError::WouldBlock) if attempt < 3 => {
+                        attempt += 1;
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                    other => break other,
+                }
+            };
+            match locked {
                 Ok(()) => {}
                 Err(fs::TryLockError::WouldBlock) => continue,
                 Err(error) => {

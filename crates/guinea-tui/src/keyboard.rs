@@ -65,6 +65,8 @@ Home code start, again line start · Esc clears the selection
 Double-click selects a word, triple-click the line
 Ctrl+/ toggle line comment
 Alt+J matching bracket · Alt+Shift+J select to it
+Alt+Shift+arrows block select · Alt+click / Alt+drag carets, block
+Alt+N next occurrence · Alt+Shift+N every one · Ctrl+Alt+Up / Ctrl+Alt+Down caret above, below
 Ctrl+D duplicate line or selection
 Alt+Up / Alt+Down move line(s) up / down
 Ctrl+C / Ctrl+X without a selection: whole line
@@ -172,6 +174,8 @@ Home về đầu mã, bấm lần nữa về đầu dòng · Esc bỏ vùng ch�
 Nhấp đúp chọn một từ, nhấp ba lần chọn cả dòng
 Ctrl+/ bật/tắt comment dòng
 Alt+J đến dấu ngoặc tương ứng · Alt+Shift+J chọn đến đó
+Alt+Shift+mũi tên chọn khối · Alt+click / Alt+kéo thêm con trỏ, chọn khối
+Alt+N chọn thêm chỗ trùng · Alt+Shift+N mọi chỗ · Ctrl+Alt+Up / Ctrl+Alt+Down con trỏ trên, dưới
 Ctrl+D nhân đôi dòng hoặc vùng chọn
 Alt+Up / Alt+Down đưa dòng lên / xuống
 Ctrl+C / Ctrl+X khi không chọn: cả dòng

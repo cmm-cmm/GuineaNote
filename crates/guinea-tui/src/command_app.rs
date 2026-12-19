@@ -137,7 +137,36 @@ impl App {
             self.redraw = true;
             return;
         }
+        // With several carets, these act at every caret; any other edit or
+        // move works on the main caret and drops the rest.
+        if self.document().has_carets() && self.caret_command(command) {
+            self.redraw = true;
+            return;
+        }
         match command {
+            "add-next-occurrence" => {
+                if self.edit_ok() && !self.document_mut().add_next_occurrence() {
+                    self.message = "No other occurrence".into();
+                }
+                self.note_carets();
+            }
+            "select-all-occurrences" => {
+                if self.edit_ok() && self.document_mut().select_all_occurrences() == 0 {
+                    self.message = "No word at the caret".into();
+                }
+                self.note_carets();
+            }
+            "add-caret-above" | "add-caret-below" => {
+                let down = command == "add-caret-below";
+                if self.edit_ok() && !self.document_mut().add_caret_vertical(down) {
+                    self.message = "No line there".into();
+                }
+                self.note_carets();
+            }
+            "single-caret" => {
+                self.document_mut().clear_carets();
+                self.tabs[self.active].block = None;
+            }
             "language" | "language-vi" | "language-en" => {
                 self.config.language = match command {
                     "language-vi" => crate::i18n::Locale::Vi,
@@ -699,6 +728,82 @@ impl App {
         self.redraw = true;
     }
 
+    /// Commands that act at every caret while there are several: copy, cut,
+    /// paste, and the word moves. False for the others.
+    fn caret_command(&mut self, command: &str) -> bool {
+        match command {
+            "copy" => {
+                let text = self.document().carets_text();
+                self.copy_text(text);
+            }
+            "cut" => {
+                let text = self.document().carets_text();
+                self.copy_text(text);
+                self.edit(|d| d.edit_carets(MultiEdit::Insert("")).map(|_| ()));
+            }
+            "word-left" | "word-right" | "select-word-left" | "select-word-right" => {
+                let movement = if command.ends_with("left") {
+                    Movement::WordLeft
+                } else {
+                    Movement::WordRight
+                };
+                self.document_mut()
+                    .move_carets(movement, command.starts_with("select"));
+                self.tabs[self.active].follow_cursor = true;
+            }
+            "indent" if !self.document().selection_spans_lines() => {
+                let unit = self.document().indent_unit(self.config.tab_width);
+                self.insert_text(&unit);
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Whether the active tab accepts edits now (says why not otherwise).
+    pub(super) fn edit_ok(&mut self) -> bool {
+        if self.tabs[self.active].ai_action.is_some() {
+            self.message = "AI is working in this tab; read-only until it finishes".into();
+            false
+        } else if self.reading() {
+            self.message = "Review is read-only; F8 or Esc returns to source".into();
+            false
+        } else {
+            true
+        }
+    }
+
+    /// The status line after the caret count changed.
+    pub(super) fn note_carets(&mut self) {
+        let count = self.document().carets().len();
+        if count > 1 {
+            self.message = self.config.language.render(Msg::Carets(count));
+        }
+        self.tabs[self.active].follow_cursor = true;
+    }
+
+    /// Types or pastes `text` at the caret, or at every caret: a paste of as
+    /// many lines as there are carets puts one line at each.
+    pub(super) fn insert_text(&mut self, text: &str) {
+        if !self.document().has_carets() {
+            self.edit(|d| d.insert(text));
+            return;
+        }
+        let count = self.document().carets().len();
+        let lines: Vec<String> = text
+            .strip_suffix("\r\n")
+            .or_else(|| text.strip_suffix('\n'))
+            .unwrap_or(text)
+            .split('\n')
+            .map(|line| line.strip_suffix('\r').unwrap_or(line).to_string())
+            .collect();
+        if lines.len() == count && count > 1 {
+            self.edit(|d| d.edit_carets(MultiEdit::InsertEach(&lines)).map(|_| ()));
+        } else {
+            self.edit(|d| d.edit_carets(MultiEdit::Insert(text)).map(|_| ()));
+        }
+    }
+
     /// Copy the selection, or the whole caret line when nothing is selected.
     pub(super) fn copy_selection(&mut self) {
         let text = if self.document().selection().is_empty() {
@@ -724,7 +829,7 @@ impl App {
 
     pub(super) fn paste(&mut self) {
         match self.clipboard.paste() {
-            crate::clipboard::Paste::Ready(text) => self.edit(|d| d.insert(&text)),
+            crate::clipboard::Paste::Ready(text) => self.insert_text(&text),
             crate::clipboard::Paste::Pending => {
                 self.paste_target = Some(self.document().id);
                 self.message = "Pasting from system clipboard…".into();
@@ -749,7 +854,7 @@ impl App {
             } else if text.is_empty() {
                 self.message = "Clipboard is empty".into();
             } else {
-                self.edit(|d| d.insert(&text));
+                self.insert_text(&text);
                 self.tabs[self.active].follow_cursor = true;
                 if let Some(error) = fallback {
                     self.message = self.config.language.render(Msg::PasteFallback(&error));

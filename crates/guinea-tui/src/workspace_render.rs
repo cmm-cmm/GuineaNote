@@ -1070,6 +1070,22 @@ fn editor(
             None
         };
         let mut marks = Vec::new();
+        // Further carets and their selections on this row (several carets).
+        let extra = document.extra_carets();
+        if !extra.is_empty() {
+            let end = start + text.chars().count();
+            let first = extra.partition_point(|s| s.range().end < start);
+            for selection in extra[first..].iter().take_while(|s| s.range().start <= end) {
+                if selection.is_empty() {
+                    marks.push((
+                        selection.head..selection.head + 1,
+                        crate::render::Mark::Caret,
+                    ));
+                } else {
+                    marks.push((selection.range(), crate::render::Mark::Selected));
+                }
+            }
+        }
         // Mark All matches inside the visible text of this line only (O(N)).
         if let Some((needle, options)) = mark {
             push_line_marks(

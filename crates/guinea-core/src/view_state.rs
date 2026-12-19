@@ -10,6 +10,9 @@ pub struct ViewState {
     pub(crate) layout_cache: RefCell<Option<Arc<LineLayout<'static>>>>,
     pub(crate) layout_others: RefCell<VecDeque<Arc<LineLayout<'static>>>>,
     pub(crate) binding: Option<(u64, u64)>,
+    /// Further carets/selections besides `selection` (multi-caret editing),
+    /// sorted and non-overlapping. Any single-caret edit or move clears them.
+    pub(crate) extra: Vec<Selection>,
 }
 impl ViewState {
     pub fn selection(&self) -> Selection {
