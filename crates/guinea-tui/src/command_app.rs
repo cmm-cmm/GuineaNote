@@ -466,6 +466,8 @@ impl App {
                 self.edit_scoped("Changing case", scope, move |d| d.convert_case(conversion));
             }
             "go-to-symbol" => self.open_symbols(),
+            "split-editor" => self.toggle_split(),
+            "focus-other-pane" => self.focus_other_pane(),
             "next-symbol" | "prev-symbol" => self.step_symbol(command == "next-symbol"),
             "format-document" | "minify-json" => {
                 let mode = if command == "minify-json" {
@@ -723,6 +725,99 @@ impl App {
         self.start_compute(label, move |d| {
             op(d).map(|changed| if changed { "Done" } else { "Nothing to change" }.into())
         });
+    }
+
+    /// Split the editor into the active tab and the tab used before it (or
+    /// the next one); close the split when it is open.
+    fn toggle_split(&mut self) {
+        self.redraw = true;
+        if self.split.take().is_some() {
+            self.message = self.config.language.tr("Split closed").into_owned();
+            return;
+        }
+        let editable = |tab: &Tab| tab.review_source.is_none();
+        let candidates: Vec<usize> = (0..self.tabs.len())
+            .filter(|&i| i != self.active && editable(&self.tabs[i]))
+            .collect();
+        let Some(&first) = candidates.first() else {
+            self.message = self
+                .config
+                .language
+                .tr("Open a second tab to split the editor")
+                .into_owned();
+            return;
+        };
+        let other = self
+            .previous_tab()
+            .filter(|i| candidates.contains(i))
+            .or_else(|| candidates.iter().copied().find(|&i| i > self.active))
+            .unwrap_or(first);
+        self.split = Some(crate::app::SplitPanes {
+            other: self.tabs[other].id,
+            other_left: false,
+            last_active: self.tabs[self.active].id,
+        });
+        self.message = self
+            .config
+            .language
+            .tr("Split · Alt+W other side · split-editor again closes")
+            .into_owned();
+    }
+
+    /// Focus the other pane of the split editor.
+    pub(super) fn focus_other_pane(&mut self) {
+        self.normalize_split();
+        let Some(split) = self.split else {
+            self.message = self
+                .config
+                .language
+                .tr("The editor is not split; F2 split-editor splits it")
+                .into_owned();
+            self.redraw = true;
+            return;
+        };
+        if let Some(index) = self.tabs.iter().position(|t| t.id == split.other) {
+            let current = self.tabs[self.active].id;
+            self.active = index;
+            self.split = Some(crate::app::SplitPanes {
+                other: current,
+                other_left: !split.other_left,
+                last_active: self.tabs[index].id,
+            });
+            self.tabs[index].follow_cursor = true;
+        }
+        self.redraw = true;
+    }
+
+    /// Keep the split consistent with the tabs: switching the focused pane
+    /// to the tab shown in the other pane moves the focus there, and a
+    /// closed tab is replaced by the one used before (or ends the split).
+    pub(crate) fn normalize_split(&mut self) {
+        let Some(mut split) = self.split else {
+            return;
+        };
+        let active = self.tabs[self.active].id;
+        let usable = |id: u64| {
+            id != active
+                && self
+                    .tabs
+                    .iter()
+                    .any(|t| t.id == id && t.review_source.is_none())
+        };
+        if split.other == active {
+            split.other = split.last_active;
+            split.other_left = !split.other_left;
+        }
+        if !usable(split.other) {
+            if usable(split.last_active) {
+                split.other = split.last_active;
+            } else {
+                self.split = None;
+                return;
+            }
+        }
+        split.last_active = active;
+        self.split = Some(split);
     }
 
     /// The document's symbols, or a message when its language has none.

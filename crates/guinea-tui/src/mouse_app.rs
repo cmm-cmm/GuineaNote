@@ -7,6 +7,31 @@ const SELECTION_SCROLL_CELLS: usize = 4;
 impl App {
     pub(super) fn mouse(&mut self, mouse: MouseEvent) {
         let position = (mouse.column, mouse.row).into();
+        // The unfocused side of a split editor: a click focuses it, the
+        // wheel scrolls it.
+        if self.modal.is_none()
+            && self.hits.other_pane.contains(position)
+            && let Some(split) = self.split
+            && let Some(other) = self.tabs.iter().position(|t| t.id == split.other)
+        {
+            match mouse.kind {
+                MouseEventKind::Down(MouseButton::Left) => self.focus_other_pane(),
+                MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
+                    let tab = &mut self.tabs[other];
+                    let lines = tab.document.buffer().len_lines();
+                    tab.follow_cursor = false;
+                    tab.top_row = 0;
+                    tab.top = if mouse.kind == MouseEventKind::ScrollDown {
+                        (tab.top + 3).min(lines.saturating_sub(1))
+                    } else {
+                        tab.top.saturating_sub(3)
+                    };
+                    self.redraw = true;
+                }
+                _ => {}
+            }
+            return;
+        }
         if mouse.kind == MouseEventKind::Up(MouseButton::Left) {
             self.mouse_selecting = None;
             self.scroll_drag = None;

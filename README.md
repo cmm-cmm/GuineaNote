@@ -68,6 +68,8 @@ install guide and copy buttons.
 - **Brackets and quotes close themselves.** `(` `[` `{` add their closer,
   a typed closer steps over it, Backspace removes an empty pair; quotes pair
   in code but stay apostrophes in prose. Off in F9 Settings.
+- **Split editor.** Ctrl+\ puts two tabs side by side; Alt+W or a click
+  switches sides.
 - **Go to symbol.** Ctrl+R lists the file's functions, classes, types,
   headings and sections; type to filter, Enter jumps to the name.
 - **Format JSON and SQL.** Alt+Shift+F formats the selection or the file:
@@ -300,6 +302,7 @@ size is 100×28 or larger, and the layout still works down to small windows.
 | Alt+Z | Word wrap on or off |
 | Alt+Shift+F | Format JSON or SQL (selection or file) |
 | Ctrl+R | Go to a function, class or section of the file |
+| Ctrl+\ / Alt+W | Split the editor into two tabs side by side / other side |
 | Ctrl+Up / Ctrl+Down, Alt+PageUp / Alt+PageDown | Scroll the view up/down a row, left/right half a screen (caret stays) |
 | F1 / F2 | Keyboard guide / action list |
 | Esc | Close a dialog, cancel a large tool |

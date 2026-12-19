@@ -130,6 +130,18 @@ pub struct HitRegions {
     /// Scrollbar tracks on the editor border.
     pub vscroll: Rect,
     pub hscroll: Rect,
+    /// The unfocused pane of a split editor; a click there focuses it.
+    pub other_pane: Rect,
+}
+
+/// Two tabs side by side (Ctrl+\\): the focused pane shows the active tab,
+/// the other pane `other`, on the left when `other_left`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SplitPanes {
+    pub other: u64,
+    pub other_left: bool,
+    /// The active tab when the split was last checked.
+    pub last_active: u64,
 }
 
 pub const HELP: &str = crate::keyboard::GUIDE_EN;
@@ -445,6 +457,8 @@ pub(crate) struct EditorClick {
 }
 
 pub struct App {
+    /// Two tabs side by side, when split.
+    pub split: Option<SplitPanes>,
     pub agent: Option<guinea_service::ipc::Bridge>,
     agent_leases: std::collections::HashMap<u64, agent::LeaseState>,
     pub tabs: Vec<Tab>,
@@ -588,6 +602,7 @@ impl App {
         document.readonly = readonly;
         let clipboard = crate::clipboard::Clipboard::new(config.clipboard);
         Self {
+            split: None,
             agent: None,
             agent_leases: std::collections::HashMap::new(),
             tabs: vec![Tab::new(document)],

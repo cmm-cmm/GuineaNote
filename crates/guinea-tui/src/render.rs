@@ -606,6 +606,67 @@ mod tests {
         }
     }
 
+    #[test]
+    fn split_editor_shows_two_tabs_and_keys_go_to_the_focused_side() {
+        use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+        let mut app = App::new(vec![], false, Config::default());
+        app.handle(Event::Paste("alpha left".into()));
+        app.command("new");
+        app.handle(Event::Paste("beta right".into()));
+        let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
+        app.command("split-editor");
+        terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+        let rows = screen(&terminal).join("\n");
+        assert!(
+            rows.contains("beta right") && rows.contains("alpha left"),
+            "{rows}"
+        );
+        // The focused tab (beta) is on the left, the other on the right.
+        let row = screen(&terminal)
+            .into_iter()
+            .find(|r| r.contains("beta right"))
+            .unwrap();
+        assert!(row.find("beta right") < row.find("alpha left"), "{row}");
+        // Alt+W focuses the other side; typing goes there.
+        app.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('w'),
+            KeyModifiers::ALT,
+        )));
+        assert_eq!(app.document().text(), "alpha left");
+        app.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('!'),
+            KeyModifiers::NONE,
+        )));
+        terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+        let row = screen(&terminal)
+            .into_iter()
+            .find(|r| r.contains("beta right"))
+            .unwrap();
+        // The tabs keep their sides.
+        assert!(row.find("beta right") < row.find("alpha left!"), "{row}");
+        // A click on the other side focuses it.
+        let other = app.hits.other_pane;
+        app.handle(Event::Mouse(crossterm::event::MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+            column: other.x + 3,
+            row: other.y + 2,
+            modifiers: KeyModifiers::NONE,
+        }));
+        assert_eq!(app.document().text(), "beta right");
+        // Switching the focused side to the other side's tab moves the focus.
+        app.command("prev");
+        terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+        assert_eq!(app.document().text(), "alpha left!");
+        assert!(app.split.is_some());
+        // The same command closes the split; one tab cannot split.
+        app.command("split-editor");
+        assert!(app.split.is_none());
+        let mut single = App::new(vec![], false, Config::default());
+        single.command("split-editor");
+        assert!(single.split.is_none());
+        assert!(single.message.contains("second tab"), "{}", single.message);
+    }
+
     fn screen(terminal: &Terminal<TestBackend>) -> Vec<String> {
         let buffer = terminal.backend().buffer();
         (0..buffer.area.height)

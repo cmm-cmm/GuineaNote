@@ -58,6 +58,13 @@ released.
   and `prev-symbol` step between them. Covers Rust, Python, JavaScript,
   TypeScript, Go, C, C++, C#, Java, Kotlin, Swift, PHP, Ruby, Lua, shell and
   PowerShell; 120,000 symbols of an 8 MiB file list in about 45 ms.
+- Split editor: Ctrl+\ (F2 `split-editor`) shows the active tab and the tab
+  used before it side by side; Ctrl+\ again closes the split. Keys go to
+  the focused side (highlighted frame, caret); Alt+W or a click moves to
+  the other side, the wheel scrolls either. Each side keeps its own caret,
+  scroll and file, and choosing the other side's tab in the tab bar, F6/F7
+  or Ctrl+P moves the focus there. Typing with two 2 MiB files on screen is
+  as fast as with one.
 
 ## [0.1.11] — 2026-12-19
 

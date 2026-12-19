@@ -42,6 +42,14 @@ impl Locale {
             }
             "Recovered" => "Khôi phục",
             "No symbol below" => "Không còn ký hiệu phía dưới",
+            "Split closed" => "Đã đóng chia đôi màn hình",
+            "Open a second tab to split the editor" => "Mở thêm một thẻ để chia đôi màn hình",
+            "Split · Alt+W other side · split-editor again closes" => {
+                "Chia đôi · Alt+W sang bên kia · split-editor lần nữa để đóng"
+            }
+            "The editor is not split; F2 split-editor splits it" => {
+                "Màn hình chưa chia đôi; F2 split-editor để chia"
+            }
             "No symbol above" => "Không còn ký hiệu phía trên",
             "Recovered drafts opened; use Save As to keep them" => {
                 "Đã mở bản nháp khôi phục; dùng Lưu thành để giữ lại"

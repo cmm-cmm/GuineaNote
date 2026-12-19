@@ -810,7 +810,56 @@ fn editor(
     } else {
         tabs(frame, app, regions[0], theme, !tab_controls_in_header);
     }
-    let mut editor_area = regions[1];
+    let editor_area = regions[1];
+    app.hits.other_pane = Rect::default();
+    let other = app
+        .split
+        .filter(|_| !app.welcome() && editor_area.width >= crate::app::SPLIT_MIN_WIDTH)
+        .and_then(|split| {
+            app.tabs
+                .iter()
+                .position(|t| t.id == split.other)
+                .map(|index| (index, split.other_left))
+        });
+    if let Some((other, other_left)) = other {
+        let panes = split_panes(editor_area);
+        let (other_area, own_area) = if other_left {
+            (panes[0], panes[1])
+        } else {
+            (panes[1], panes[0])
+        };
+        // The other tab draws as the active one would, then its hit regions
+        // are dropped: clicks and keys belong to the focused pane.
+        let active = app.active;
+        app.active = other;
+        editor_pane(frame, app, other_area, theme, false);
+        app.active = active;
+        let other_syntax = app.syntax_pending;
+        app.hits.rows.clear();
+        app.hits.vscroll = Rect::default();
+        app.hits.hscroll = Rect::default();
+        app.hits.caret = None;
+        app.hits.review = Rect::default();
+        app.hits.outline = Rect::default();
+        app.hits.grid = None;
+        app.hits.other_pane = other_area;
+        editor_pane(frame, app, own_area, theme, true);
+        app.syntax_pending |= other_syntax;
+        return;
+    }
+    editor_pane(frame, app, editor_area, theme, true);
+}
+
+/// One editor pane showing the active tab; `focused` draws the caret and
+/// the highlighted frame.
+fn editor_pane(
+    frame: &mut Frame<'_>,
+    app: &mut App,
+    mut editor_area: Rect,
+    theme: Theme,
+    focused: bool,
+) {
+    let locale = app.config.language;
     app.pane_width = editor_area.width;
     let mode = app.tabs[app.active].review.mode;
     let mut split_review = None;
@@ -829,7 +878,7 @@ fn editor(
     } else {
         "EDITOR"
     });
-    let block = panel(&title, theme, true);
+    let block = panel(&title, theme, focused);
     let body = block.inner(editor_area);
     frame.render_widget(block, editor_area);
     border_info(frame, app, editor_area, &title, theme);
@@ -1195,7 +1244,8 @@ fn editor(
         };
     }
     app.visible_lines = lines_shown.max(1);
-    if app.modal.is_none()
+    if focused
+        && app.modal.is_none()
         && !paused
         && let Some((offset, column)) = caret_at
     {
@@ -2125,6 +2175,7 @@ fn split_panes(area: Rect) -> [Rect; 2] {
 }
 
 pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
+    app.normalize_split();
     let area = frame.area();
     let locale = app.config.language;
     let theme = app.theme();

@@ -478,6 +478,20 @@ pub const COMMANDS: &[Command] = &[
     command!("mark-clear", "Clear marks", "Xóa đánh dấu", Editor, []),
     // Line and text operations (Notepad++ Edit menu); F2 only.
     command!(
+        "split-editor",
+        "Split the editor: this tab and another side by side (again to close)",
+        "Chia đôi màn hình: thẻ này và một thẻ khác cạnh nhau (lần nữa để đóng)",
+        Editor,
+        [key(Char('\\'), CTRL, "Ctrl+\\")]
+    ),
+    command!(
+        "focus-other-pane",
+        "Move to the other side of the split editor",
+        "Chuyển sang nửa màn hình bên kia",
+        Editor,
+        [key(Char('w'), ALT, "Alt+W")]
+    ),
+    command!(
         "go-to-symbol",
         "Go to a function, class or section of this file",
         "Đi tới hàm, lớp hoặc mục trong file",
@@ -851,6 +865,8 @@ fn normalize(key: KeyEvent) -> (KeyCode, KeyModifiers) {
         Char(c) if c.is_ascii_alphabetic() => Char(c.to_ascii_lowercase()),
         // Most terminals send Ctrl+/ as 0x1F, which is read as Ctrl+7.
         Char('7') if modifiers == CTRL => Char('/'),
+        // And Ctrl+\ as 0x1C, read as Ctrl+4.
+        Char('4') if modifiers == CTRL => Char('\\'),
         other => other,
     };
     (code, modifiers)
