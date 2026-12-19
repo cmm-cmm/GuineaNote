@@ -13,7 +13,6 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::{
     app::{App, HitRegions},
     i18n::Locale,
-    icons::Icon,
     render::{LinePaint, paint_row, safe, styled_line},
     review::ViewMode,
     theme::Theme,
@@ -98,12 +97,12 @@ fn draw_tab_controls(
     let locale = app.config.language;
     let key = crate::commands::short_key;
     let count = format!("{}/{}", app.active + 1, app.tabs.len());
-    let new = format!("{} {}", Icon::New.symbol("+"), locale.tr("New"));
-    let save = Icon::Save.label(&locale.tr("Save"));
-    let close = Icon::Close.label(&locale.tr("Close"));
-    let previous = Icon::Previous.symbol("<");
-    let next = Icon::Next.symbol(">");
-    let all = Icon::Tabs.label(&locale.tr("All"));
+    let new = format!("+ {}", locale.tr("New"));
+    let save = locale.tr("Save");
+    let close = locale.tr("Close");
+    let previous = "<";
+    let next = ">";
+    let all = locale.tr("All");
     let wide: Vec<(String, &str)> = vec![
         (format!(" {new} {} ", key("new")), "new"),
         (format!(" {save} {} ", key("save")), "save"),
@@ -121,7 +120,7 @@ fn draw_tab_controls(
         (format!(" {all} {} ", key("tabs")), "tabs"),
     ];
     let narrow: Vec<(String, &str)> = vec![
-        (format!(" {} ", Icon::New.symbol("+")), "new"),
+        (" + ".to_string(), "new"),
         (format!(" {previous} "), "prev"),
         (format!(" {next} "), "next"),
         (format!(" {} ", key("tabs")), "tabs"),
@@ -198,12 +197,14 @@ fn draw_tab_controls(
     cluster
 }
 
-/// The main menu and version share the top row, followed by tab management.
-/// Compact terminals show tab management beside the tabs.
+/// The main menu and version share the top row, followed by tab management
+/// on the last row; a third row, when the screen has room, keeps a blank
+/// line between the two menus so they never touch. Compact terminals show
+/// tab management beside the tabs.
 fn header(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     header_actions(frame, app, Rect::new(area.x, area.y, area.width, 1), theme);
     if area.height > 1 {
-        let controls_row = Rect::new(area.x, area.y + 1, area.width.saturating_sub(1), 1);
+        let controls_row = Rect::new(area.x, area.bottom() - 1, area.width.saturating_sub(1), 1);
         draw_tab_controls(
             frame,
             app,
@@ -217,28 +218,22 @@ fn header(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
 
 fn header_actions(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     let locale = app.config.language;
-    let nerd_icons = app.icons();
-    const ACTIONS: [(&str, Icon, [&str; 4]); 5] = [
-        ("open", Icon::Folder, ["Open file", "Open", "Open", "Open"]),
+    const ACTIONS: [(&str, [&str; 4]); 5] = [
+        ("open", ["Open file", "Open", "Open", "Open"]),
         (
             "find",
-            Icon::Search,
             ["Find/Replace", "Find/Replace", "Find", "Find/Replace"],
         ),
-        ("preview", Icon::Review, ["Review", "View", "View", "View"]),
-        (
-            "settings",
-            Icon::Settings,
-            ["Settings", "Settings", "Settings", ""],
-        ),
-        ("file-info", Icon::Info, ["Info", "Info", "Info", ""]),
+        ("preview", ["Review", "View", "View", "View"]),
+        ("settings", ["Settings", "Settings", "Settings", ""]),
+        ("file-info", ["Info", "Info", "Info", ""]),
     ];
-    let button = |label: &str, command: &str, icon: Icon, with_icon: bool| {
+    let button = |label: &str, command: &str| {
         let key = crate::commands::short_key(command);
         let text = if label.is_empty() {
             String::new()
         } else {
-            format!("{} ", icon.label_when(with_icon, &locale.tr(label)))
+            format!("{} ", locale.tr(label))
         };
         Line::from(vec![
             Span::raw(" "),
@@ -257,19 +252,12 @@ fn header_actions(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme
     ]);
     let title_width = title.width() as u16;
     let choose = |width, variants| {
-        (0..variants).find_map(|variant| {
-            [true, false]
-                .into_iter()
-                .filter(|&with_icons| !with_icons || nerd_icons)
-                .find_map(|with_icons| {
-                    let buttons: u16 = ACTIONS
-                        .iter()
-                        .map(|(command, icon, labels)| {
-                            button(labels[variant], command, *icon, with_icons).width() as u16 + 1
-                        })
-                        .sum();
-                    (buttons <= width).then_some((variant, with_icons))
-                })
+        (0..variants).find(|&variant| {
+            let buttons: u16 = ACTIONS
+                .iter()
+                .map(|(command, labels)| button(labels[variant], command).width() as u16 + 1)
+                .sum();
+            buttons <= width
         })
     };
     // Keep a label on each action when reserving room for the version.
@@ -284,12 +272,10 @@ fn header_actions(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme
     } else {
         area.right()
     };
-    let (variant, with_icons) = with_title
-        .or_else(|| choose(area.width, 4))
-        .unwrap_or((3, false));
+    let variant = with_title.or_else(|| choose(area.width, 4)).unwrap_or(3);
     let mut x = area.x + 1;
-    for (command, icon, labels) in ACTIONS {
-        let line = button(labels[variant], command, icon, with_icons);
+    for (command, labels) in ACTIONS {
+        let line = button(labels[variant], command);
         let width = line.width() as u16;
         if x + width > menu_right {
             break;
@@ -393,8 +379,7 @@ fn tabs(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme, show_con
     let mut x = area.x + 1;
     if first > 0 {
         frame.render_widget(
-            Paragraph::new(Icon::Previous.symbol("‹"))
-                .style(Style::default().bg(theme.panel).fg(theme.warm)),
+            Paragraph::new("‹").style(Style::default().bg(theme.panel).fg(theme.warm)),
             Rect::new(area.x, area.y, 1, 1),
         );
     }
@@ -441,11 +426,7 @@ fn tabs(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme, show_con
         app.hits.tabs.push((rect, index));
         let locked = app.tabs[index].ai_action.is_some();
         let close = Rect::new(rect.right() - 3, rect.y, 3, 1);
-        let mark = if locked {
-            Icon::Lock.symbol("·")
-        } else {
-            Icon::Close.symbol("x")
-        };
+        let mark = if locked { "·" } else { "x" };
         frame.render_widget(
             Paragraph::new(format!(" {mark} ")).style(Style::default().bg(background).fg(
                 if selected && !locked {
@@ -470,8 +451,7 @@ fn tabs(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme, show_con
         }
         if !last && (x >= right || x + 6 > right || x + span(index + 1) as u16 > right) {
             frame.render_widget(
-                Paragraph::new(Icon::Next.symbol("›"))
-                    .style(Style::default().bg(theme.panel).fg(theme.warm)),
+                Paragraph::new("›").style(Style::default().bg(theme.panel).fg(theme.warm)),
                 Rect::new(right, area.y, 1, 1),
             );
             break;
@@ -754,10 +734,10 @@ fn welcome(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         .style(text_style(theme.muted)),
         Rect::new(x, top + logo_height + 1, width, 1),
     );
-    for (index, (icon, label, action)) in [
-        (Icon::Folder, "Open a file", "open"),
-        (Icon::Terminal, "Type a file path", "open-path"),
-        (Icon::File, "Start a new document", "new"),
+    for (index, (label, action)) in [
+        ("Open a file", "open"),
+        ("Type a file path", "open-path"),
+        ("Start a new document", "new"),
     ]
     .into_iter()
     .enumerate()
@@ -776,7 +756,7 @@ fn welcome(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         }
         let line = Line::from(vec![
             Span::styled(
-                format!("  {:<25}", icon.label(&locale.tr(label))),
+                format!("  {:<25}", locale.tr(label)),
                 text_style(theme.text),
             ),
             Span::styled(format!("{shortcut:>9}"), text_style(theme.accent)),
@@ -1582,7 +1562,7 @@ fn review_panel(
             };
             frame.render_widget(
                 Paragraph::new(Line::from(vec![
-                    Span::styled(Icon::File.label(reader_title), bold(theme.accent)),
+                    Span::styled(reader_title, bold(theme.accent)),
                     Span::styled(live, text_style(theme.muted)),
                 ])),
                 Rect::new(body.x + 1, body.y, text_width, 1),
@@ -1596,10 +1576,7 @@ fn review_panel(
                     };
                     format!(
                         " · {} {} · {} {}",
-                        Icon::Picture.label(images),
-                        stats.images,
-                        Icon::Diagram.label(diagrams),
-                        stats.diagrams
+                        images, stats.images, diagrams, stats.diagrams
                     )
                 } else {
                     String::new()
@@ -1669,7 +1646,7 @@ fn review_panel(
                 }
             };
             let mut header_spans = vec![
-                Span::styled(Icon::Review.label(structured_title), bold(theme.accent)),
+                Span::styled(structured_title, bold(theme.accent)),
                 Span::raw("  "),
             ];
             if as_table || matches!(language, Language::Csv | Language::Tsv) {
@@ -1855,18 +1832,11 @@ fn footer_shortcuts(app: &App, available: usize, theme: Theme) -> Line<'static> 
         &[("help", "Help"), ("commands", "Commands")],
         app.config.language,
     );
-    let render = |icons: bool, labels: bool| {
+    let render = |labels: bool| {
         let mut spans = Vec::new();
         for (index, (key, label)) in parts.iter().enumerate() {
             if index > 0 {
                 spans.push(Span::raw("  "));
-            }
-            if icons {
-                let icon = [Icon::Help, Icon::Terminal][index];
-                spans.push(Span::styled(
-                    format!("{} ", icon.glyph()),
-                    text_style(theme.secondary),
-                ));
             }
             spans.push(Span::styled(key.clone(), bold(theme.secondary)));
             if labels {
@@ -1875,17 +1845,11 @@ fn footer_shortcuts(app: &App, available: usize, theme: Theme) -> Line<'static> 
         }
         Line::from(spans)
     };
-    let full = render(app.icons(), true);
+    let full = render(true);
     if full.width() <= available {
         return full;
     }
-    if app.icons() {
-        let labels = render(false, true);
-        if labels.width() <= available {
-            return labels;
-        }
-    }
-    render(false, false)
+    render(false)
 }
 
 fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
@@ -2137,8 +2101,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
         0
     } else if compact || (area.height < 16 && !app.welcome()) {
         1
-    } else {
+    } else if area.height < 20 {
         2
+    } else {
+        // Main menu, a blank spacer row, then tab management.
+        3
     };
     let areas = stack(
         area,
@@ -2173,7 +2140,7 @@ mod layout_tests {
     #[test]
     fn stacked_rows_match_the_layout_solver() {
         for height in 9..=80 {
-            for header in 0..=2 {
+            for header in 0..=3 {
                 let area = Rect::new(3, 2, 47, height);
                 let separator = u16::from(header > 0);
                 let solved = Layout::vertical([

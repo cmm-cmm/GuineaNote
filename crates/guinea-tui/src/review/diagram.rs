@@ -484,7 +484,7 @@ fn parse_node_token(raw: &str) -> (String, Option<String>, Option<NodeShape>) {
                 .trim_matches('\'');
             if !id.is_empty() {
                 // `fa:fa-name` shows the built-in glyph.
-                let inner = crate::icons::expand_mermaid(inner).into_owned();
+                let inner = strip_mermaid_icons(inner);
                 return (id.to_string(), Some(inner), Some(shape));
             }
         }
@@ -2026,6 +2026,21 @@ struct MindMap {
     nodes: Vec<MindNode>,
 }
 
+/// Drops Mermaid's `fa:fa-name` icon tokens: they need an icon font, and
+/// the terminal draws with its own default font.
+fn strip_mermaid_icons(label: &str) -> String {
+    if !label.contains("fa:fa-") {
+        return label.to_string();
+    }
+    label
+        .split(' ')
+        .filter(|word| !word.starts_with("fa:fa-"))
+        .collect::<Vec<_>>()
+        .join(" ")
+        .trim()
+        .to_string()
+}
+
 fn clean_mindmap_label(raw: &str) -> String {
     let s = raw.trim();
     let s = s.strip_prefix("root").map(str::trim).unwrap_or(s);
@@ -2051,18 +2066,8 @@ fn parse_mermaid_mindmap(raw: &str) -> Option<MindMap> {
         if trimmed.is_empty() || trimmed.starts_with("%%") || trimmed.starts_with(":::") {
             continue;
         }
-        // `::icon(fa fa-book)` decorates the node above it with the glyph.
-        if let Some(name) = trimmed
-            .strip_prefix("::icon(")
-            .and_then(|rest| rest.strip_suffix(')'))
-        {
-            if crate::icons::enabled()
-                && let Some(glyph) = crate::icons::named(name)
-                && let Some((_, label)) = raw_entries.last_mut()
-                && !label.starts_with(glyph)
-            {
-                *label = format!("{glyph} {label}");
-            }
+        // `::icon(...)` needs an icon font the terminal does not have.
+        if trimmed.starts_with("::icon(") {
             continue;
         }
         let indent = line
@@ -2070,7 +2075,7 @@ fn parse_mermaid_mindmap(raw: &str) -> Option<MindMap> {
             .take_while(|c| *c == ' ' || *c == '\t')
             .map(|c| if c == '\t' { 4 } else { 1 })
             .sum::<usize>();
-        let label = crate::icons::expand_mermaid(&clean_mindmap_label(trimmed)).into_owned();
+        let label = strip_mermaid_icons(&clean_mindmap_label(trimmed));
         if !label.is_empty() && raw_entries.len() < MAX_NODES {
             raw_entries.push((indent, label));
         }
@@ -2713,6 +2718,19 @@ fn render_ascii_diagram(raw: &str, width: usize, theme: Theme) -> Vec<Line<'stat
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn mermaid_icon_tokens_are_dropped_from_labels() {
+        assert_eq!(strip_mermaid_icons("fa:fa-car Car"), "Car");
+        assert_eq!(strip_mermaid_icons("Plain label"), "Plain label");
+        let map = parse_mermaid_mindmap(
+            "mindmap\n  root((Notes))\n    A\n      ::icon(fa fa-book)\n    fa:fa-bolt B\n",
+        )
+        .unwrap();
+        let labels: Vec<&str> = map.nodes.iter().map(|n| n.label.as_str()).collect();
+        assert_eq!(labels, ["Notes", "A", "B"]);
+    }
+
     use super::*;
 
     #[test]

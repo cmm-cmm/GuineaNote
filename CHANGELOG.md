@@ -7,12 +7,8 @@ released.
 ## Unreleased
 
 ### Added
-- One built-in icon set (Nerd Fonts symbols) in menus, dialogs, tab
-  management and Review, always on. Markdown Review shows `:name:` shortcodes
-  as icons (short names such as `:rocket:` or any Font Awesome, Octicons,
-  Codicons, Devicons, Seti, Linux and Weather name), GitHub alerts get their
-  own icon and color, and Mermaid `::icon(fa fa-…)` and `fa:fa-…` show their
-  glyph.
+- Markdown Review names GitHub alerts in the interface language and gives
+  each kind its own color.
 - Smarter Enter: Markdown and plain-text lists continue with the next
   bullet, number or unchecked task box and end on an empty item; in code a
   line ending with `{`, `(` or `[` (`:` in Python and YAML) indents one more
@@ -32,19 +28,18 @@ released.
   preview, Editor, Language), with a help line for the focused row, 1–4 to
   jump, D for the defaults and Apply / Defaults / Cancel buttons. The change
   margin is now a Settings option, remembered in `view.toml`.
-- Dialogs share one look: the title is a filled tab with its icon, wide
-  dialogs show the `Esc` key on the frame, every button shows its key as a cap
-  (`Enter`, `Esc`, `S`, `D`, `Y`), confirmations show a warning icon, the
-  primary action comes first, and the Keyboard guide draws section titles as
-  headings and key names as keys.
+- Dialogs share one look: the title is a filled tab, wide dialogs show the
+  `Esc` key on the frame, every button shows its key as a cap (`Enter`,
+  `Esc`, `S`, `D`, `Y`), the primary action comes first, and the Keyboard
+  guide draws section titles as headings and key names as keys.
 - Markdown Review renders about 7% faster (word counting skips letter and
   digit runs).
 
 ### Removed
-- The F9 **Icon set** option (Nerd Font / Text only) and the `nerd_icons`
-  preference: the built-in icons are the default and only set. Configs that
-  still set `nerd_icons` load and ignore it. Only the Linux console and plain
-  VT terminals, which cannot draw the glyphs, get text labels.
+- The Nerd Font icons and the F9 **Icon set** option: menus, dialogs, tab
+  management and Review use only characters of the terminal's default font
+  again, so no icon font is needed. Configs that still set `nerd_icons` load
+  and ignore it. Mermaid `fa:fa-…` icon tokens are dropped from labels.
 
 ## [0.1.10] — 2026-12-16
 

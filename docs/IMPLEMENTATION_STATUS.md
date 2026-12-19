@@ -1,12 +1,13 @@
 # Implementation status
 
-## Checkpoint 19/12/2026 — Built-in icons, Settings, dialogs, input and Review (round 7)
+## Checkpoint 19/12/2026 — Default font, Settings, dialogs, input and Review (round 7)
 
-- Built-in icon set always on; the F9 Icon set option and the `nerd_icons`
-  preference are removed (old configs still load). `icons.rs` holds the set
-  and a name table generated from Nerd Fonts 3.4.0 (`scripts/icons/`,
-  `icon_names.rs`). Review shows `:name:` shortcodes, alert icons and Mermaid
-  icons.
+- First pass made the Nerd Font icons the only set; at the owner's request
+  (a terminal program cannot ship an icon font) the icons, the F9 Icon set
+  option and `nerd_icons` were then removed entirely. The interface uses only
+  default-font characters (a test checks every screen for private-use glyphs);
+  old configs with `nerd_icons` still load. Review keeps per-kind alert names
+  and colors; Mermaid icon tokens are dropped from labels.
 - F9 Settings redesigned (groups, live preview, change margin option,
   Defaults); one dialog style with key-cap buttons and a filled title.
 - Smart Enter for lists and bracket pairs (paste-safe), Review heading

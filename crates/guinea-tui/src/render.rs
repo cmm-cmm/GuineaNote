@@ -1671,13 +1671,24 @@ mod tests {
                     assert_eq!(menu.y, 0);
                     assert_eq!(menu.height, 1);
                     let separate_controls = height >= 16 || (welcome && height >= 14);
-                    let divider_y = menu.bottom() + u16::from(separate_controls);
+                    // From 20 rows a blank spacer keeps the two menus apart.
+                    let spacer = u16::from(height >= 20);
+                    let divider_y = menu.bottom() + u16::from(separate_controls) + spacer;
                     for x in 0..width {
                         assert_eq!(terminal.backend().buffer()[(x, divider_y)].symbol(), "─");
                     }
                     // A separate controls row leaves the entire strip for open tabs.
                     if separate_controls {
-                        assert_eq!(controls.y, menu.bottom(), "{width}x{height}");
+                        assert_eq!(controls.y, menu.bottom() + spacer, "{width}x{height}");
+                        if spacer == 1 {
+                            for x in 0..width {
+                                assert_eq!(
+                                    terminal.backend().buffer()[(x, menu.bottom())].symbol(),
+                                    " ",
+                                    "{width}x{height}: the spacer row stays blank"
+                                );
+                            }
+                        }
                         for (r, _) in &app.hits.tabs {
                             assert_eq!(r.y, divider_y + 1, "{width}x{height}");
                         }
@@ -2343,7 +2354,13 @@ mod tests {
     }
 
     #[test]
-    fn menu_uses_single_cell_built_in_glyphs_except_on_text_only_terminals() {
+    fn interface_draws_only_characters_of_the_default_terminal_font() {
+        // No icon-font (private use area) glyphs anywhere: the terminal's
+        // default font draws every character of the interface.
+        let private = |text: &str| {
+            text.chars()
+                .any(|c| matches!(c as u32, 0xe000..=0xf8ff | 0xf0000..=0x10ffff))
+        };
         for locale in [crate::i18n::Locale::En, crate::i18n::Locale::Vi] {
             let mut app = App::new(
                 vec![],
@@ -2353,16 +2370,12 @@ mod tests {
                     ..Config::default()
                 },
             );
-            for (width, icons) in [(80, false), (132, false), (132, true)] {
-                crate::icons::set_text_only_for_test(!icons);
+            for width in [80, 132] {
                 let mut terminal = Terminal::new(TestBackend::new(width, 24)).unwrap();
                 terminal.draw(|frame| draw(frame, &mut app)).unwrap();
                 let rows = screen(&terminal);
+                assert!(!private(&rows.join("\n")), "{locale:?} {width}");
                 let header = rows.iter().find(|row| row.contains("^O")).unwrap();
-                for code in ['\u{f4d4}', '\u{f422}', '\u{f441}', '\u{f423}', '\u{f449}'] {
-                    assert_eq!(header.contains(code), icons, "{locale:?}: {header}");
-                    assert_eq!(Line::from(code.to_string()).width(), 1);
-                }
                 assert!(!header.contains(['▀', '▄', '█']));
                 assert!(!header.contains(['⌂', '◊', '►', '☼', '♦', '?', '»']));
                 for key in ["^F", "F8", "F9", "F10"] {
@@ -2377,24 +2390,16 @@ mod tests {
                 let commands = format!("F2 {}", locale.tr("Commands"));
                 assert!(shortcuts.contains(&help) && shortcuts.trim_end().ends_with(&commands));
                 assert!(shortcuts.find(&help).unwrap() > width as usize / 2);
-                assert_eq!(shortcuts.contains('\u{f420}'), icons);
-                assert_eq!(shortcuts.contains('\u{f489}'), icons);
                 assert!(rows.last().unwrap().contains("UTF-8"));
-                if width >= 120 {
-                    for icon in [
-                        '\u{f44d}', '\u{f0c7}', '\u{f467}', '\u{f47d}', '\u{f460}', '\u{f451}',
-                    ] {
-                        assert_eq!(rows[1].contains(icon), icons, "{locale:?}: {}", rows[1]);
-                    }
-                    app.command("tabs");
+                for command in ["tabs", "settings", "help", "open"] {
+                    app.command(command);
                     terminal.draw(|frame| draw(frame, &mut app)).unwrap();
                     let dialog = screen(&terminal).join("\n");
-                    assert_eq!(dialog.contains('\u{f443}'), icons, "{locale:?}: {dialog}");
+                    assert!(!private(&dialog), "{locale:?} {width} {command}: {dialog}");
                     app.modal = None;
                 }
             }
         }
-        crate::icons::set_text_only_for_test(false);
     }
 
     #[test]
@@ -2706,14 +2711,20 @@ mod tests {
                 let title = concat!("Guinea Note v", env!("CARGO_PKG_VERSION"));
                 assert!(rows[0].ends_with(&format!("{title} ")));
                 assert!(
-                    !rows[..2]
+                    !rows[..3]
                         .iter()
                         .any(|row| row.contains("G/") || row.contains("notes.md"))
                 );
+                // A blank row separates the main menu from tab management.
                 assert!(
-                    rows[1].contains("1/1") && !rows[1].contains("Guinea Note"),
-                    "{theme_name:?} {locale:?}: second row must hold tab controls:\n{}",
+                    rows[1].trim().is_empty(),
+                    "{theme_name:?} {locale:?}: spacer row must be blank:\n{}",
                     rows[1]
+                );
+                assert!(
+                    rows[2].contains("1/1") && !rows[2].contains("Guinea Note"),
+                    "{theme_name:?} {locale:?}: third row must hold tab controls:\n{}",
+                    rows[2]
                 );
                 let new_btn = app
                     .hits
@@ -2722,7 +2733,7 @@ mod tests {
                     .find(|(_, cmd)| *cmd == "new")
                     .map(|(rect, _)| *rect)
                     .expect("new tab button registered");
-                assert_eq!(new_btn.y, 1, "tab controls must live on the second row");
+                assert_eq!(new_btn.y, 2, "tab controls must live below the spacer row");
                 let tab_y = app.hits.tab_strip.y as usize;
                 // Tab strip spans the full workspace width (no controls stealing half the row).
                 assert_eq!(app.hits.tab_strip.width, 118);

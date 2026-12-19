@@ -2084,11 +2084,6 @@ impl App {
         crate::theme::Theme::of(name, self.config.basic_colors)
     }
 
-    /// Whether interface glyphs are drawn: always, except on terminals
-    /// that cannot show them (see `icons`). There is no setting.
-    pub(crate) fn icons(&self) -> bool {
-        crate::icons::enabled()
-    }
     fn picker_action(&mut self, action: PickerAction, mut picker: Box<FilePicker>) {
         for path in picker.removed.drain(..) {
             self.recent.remove(&path);

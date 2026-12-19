@@ -33,9 +33,8 @@ reclaim thread was tried and rejected: it doubled the wall time (274–298 ms
 against 118–136 ms) because the two threads contend for the allocator.
 
 `frame_profile` (30 samples per operation) stays below 1.4 ms p95 for every
-keyboard operation before and after; Settings, dialogs and the shortcode
-expansion add no measurable frame cost. Shortcode expansion returns the text
-unchanged without allocating when it holds no `:`.
+keyboard operation before and after; Settings and dialogs add no measurable
+frame cost.
 
 ## Frame output and large-file prompt, 2026-12-13 (round 6)
 

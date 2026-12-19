@@ -120,7 +120,7 @@ def main():
             s.wait("MARKDOWN READER")
             s.wait("PNG")
             s.wait("▀")
-            s.wait("\uf4e5 Images 2 · \uf437 Diagrams 5")
+            s.wait("Images 2 · Diagrams 5")
             s.send(" ")
             s.wait("INLINE")
             s.send(" ")

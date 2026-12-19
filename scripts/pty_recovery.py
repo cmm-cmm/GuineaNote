@@ -104,7 +104,7 @@ def main():
                     assert not source.exists()
                 # The tab strip has a close marker beside its title. The
                 # filename in the editor header alone does not verify #3.
-                ui.wait_until(lambda rows: any("saved.txt" in row and " \uf467 " in row for row in rows))
+                ui.wait_until(lambda rows: any("saved.txt" in row and " x " in row for row in rows))
                 ui.send("\x10")
                 manager = "OPEN TABS" if locale == "en" else "QUẢN LÝ THẺ"
                 ui.wait(manager)

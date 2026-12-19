@@ -41,15 +41,17 @@ def main():
             ui.resize(42,148)
             ui.wait("Tabs 2/2")
             nav=next(i for i,line in enumerate(ui.screen.display) if "Tabs 2/2" in line)
-            assert nav == 1 and "Open file" in ui.screen.display[0]
+            # A blank row keeps the main menu apart from tab management.
+            assert nav == 2 and "Open file" in ui.screen.display[0]
+            assert not ui.screen.display[1].strip(), "Spacer between the menus"
             tab=nav+2
-            ui.wait_until(lambda rows: "alpha.txt \uf467" in rows[tab])
+            ui.wait_until(lambda rows: "alpha.txt x" in rows[tab])
             def click_tab(name, button=0):
                 return pointer(ui.screen.display[tab].index(name) + 1, tab, button)
 
             action(ui,"mouse:activate-alpha",click_tab("alpha.txt"),"Tabs 1/2")
             ui.wait("alpha first line")
-            assert "alpha.txt \uf467" in ui.screen.display[tab], "Tab strip follows the toolbar and divider"
+            assert "alpha.txt x" in ui.screen.display[tab], "Tab strip follows the toolbar and divider"
             assert set(ui.screen.display[tab - 1].strip()) == {"─"}, "Menu/tab-bar separator"
             footer=next(line for line in ui.screen.display if "Ln 1, Col" in line)
             assert footer.index("UTF-8")>ui.screen.columns//2
@@ -66,7 +68,7 @@ def main():
             ui.send("\x17")
             ui.wait("UNSAVED CHANGES")
             # Dialogs have no mouse-only close mark in the title bar; Esc closes them.
-            assert not any("UNSAVED CHANGES" in line and " \uf467 " in line for line in ui.screen.display)
+            assert not any("UNSAVED CHANGES" in line and " x " in line for line in ui.screen.display)
             action(ui,"dialog:esc-close","\x1b",lambda s:"UNSAVED CHANGES" not in s)
             ui.send("\x17")
             ui.wait("UNSAVED CHANGES")

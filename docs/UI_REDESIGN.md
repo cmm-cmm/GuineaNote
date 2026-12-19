@@ -12,13 +12,13 @@ visible keyboard actions, and distinct editor/explorer focus. Standard Unicode
 and terminal colors; no external image dependency. A 256-color
 palette is available for terminals without true color.
 
-Update 19/12/2026 (round 7): the interface now uses one built-in icon set,
-the Nerd Fonts symbols, everywhere and always (no option). A terminal program
-cannot carry a font, so a Nerd Font in the terminal profile shows the glyphs;
-the Linux console and VT terminals get text labels. Dialogs share one style:
-a filled title tab with its icon, `Esc` on the frame of wide dialogs, buttons
-that show their key as a cap, the primary action first. F9 Settings is grouped
-(Appearance, Editor, Language) with a live palette preview and a help line.
+Update 19/12/2026 (round 7): the Nerd Font icons (added 17/12) were removed
+at the owner's request, because a terminal program cannot ship an icon font:
+the interface again uses only characters of the terminal's default font.
+Dialogs share one style: a filled title tab, `Esc` on the frame of wide
+dialogs, buttons that show their key as a cap, the primary action first. F9
+Settings is grouped (Appearance, Editor, Language) with a live palette
+preview and a help line.
 
 The user clarified that the original main backgrounds must stay unchanged:
 navy canvas #0c111c, panels #111827 and raised surfaces #192436.

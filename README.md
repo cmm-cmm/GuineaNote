@@ -404,24 +404,13 @@ change_history = true            # changed-line margin (F9 Settings too)
   Preferences are saved to `%APPDATA%\GuineaNote\preferences.toml` on Windows,
   or `$XDG_CONFIG_HOME/guineanote/preferences.toml` (default
   `~/.config/guineanote/`) on Linux.
-- **Built-in icons and the font.** Guinea Note has one built-in icon set (Nerd
-  Fonts symbols) and uses it everywhere: menus, dialogs, tab management and
-  Review. It is always on and there is no font or icon option. A terminal
-  program cannot ship or switch the font: the terminal profile draws all text
-  and glyphs, so use a Nerd Font such as **Cascadia Mono NF** (Windows Terminal:
-  **Settings → Profiles → Appearance → Font face**) to see every icon. Only the
-  Linux console and plain VT terminals (`TERM=linux`, `vt100`, `vt102`,
-  `ansi`), which cannot draw them, get text labels instead. The removed
-  `nerd_icons` key is still accepted in `--config` files and ignored.
-- **Icons in documents.** Markdown Review turns `:name:` shortcodes into the
-  built-in glyphs: short names (`:rocket:`, `:check:`, `:warning:`,
-  `:folder:`, `:idea:` …) and any Nerd Fonts name from the Font Awesome,
-  Octicons, Codicons, Devicons, Seti, Linux and Weather sets (`:fa-book:`,
-  `:nf-oct-git_branch:`). Unknown names and text such as `10:30:00` stay as
-  written; code spans and blocks are never changed. GitHub alerts
-  (`> [!NOTE]`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`) get their icon and
-  color, and Mermaid `::icon(fa fa-book)` (mind maps) and `fa:fa-car`
-  (flowchart labels) show the named glyph.
+- **Font.** Guinea Note draws its whole interface with the characters of the
+  terminal's default font: no icon font (such as a Nerd Font) is needed or
+  used, and there is no font option. The terminal profile picks the font. The
+  removed `nerd_icons` key is still accepted in `--config` files and ignored.
+- **Alerts in Review.** GitHub alerts (`> [!NOTE]`, `TIP`, `IMPORTANT`,
+  `WARNING`, `CAUTION`) get their own name and color. Mermaid icon syntax
+  (`::icon(...)`, `fa:fa-...`) is left out of diagram labels.
 - **Clipboard.**
   - Locally, the system clipboard is used: the Windows API, or `wl-clipboard`,
     `xclip` or `xsel` on Linux.

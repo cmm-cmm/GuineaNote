@@ -19,7 +19,7 @@ def click(session, label, row_text):
 
 
 def close_label(session, name):
-    mark = " \uf467 "
+    mark = " x "
     header = next(i for i, line in enumerate(session.screen.display) if "Tabs " in line)
     row = header + 2
     line = session.screen.display[row]
@@ -45,7 +45,7 @@ def main():
             session.wait("Tabs 12/12")
             session.wait("original-file11")
             capture(session, "tab-toolbar-overflow")
-            action(session, "tabs:mouse-new", click(session, " \uf44d New ", "Tabs "), "Tabs 13/13")
+            action(session, "tabs:mouse-new", click(session, " + New ", "Tabs "), "Tabs 13/13")
             session.send("draft Việt 👩‍💻")
             session.wait("MODIFIED")
             capture(session, "tab-dirty-document")
@@ -54,12 +54,12 @@ def main():
             action(session, "tabs:save-feedback", str(saved)+"\r", lambda s: "Saving " in s or "● Saved" in s)
             session.wait_file(saved, "draft Việt 👩‍💻")
             session.wait("● Saved")
-            action(session, "tabs:mouse-previous", click(session, " \uf47d ", "Tabs "), "Tabs 12/13")
-            action(session, "tabs:mouse-next", click(session, " \uf460 ", "Tabs "), "Tabs 13/13")
+            action(session, "tabs:mouse-previous", click(session, " < ", "Tabs "), "Tabs 12/13")
+            action(session, "tabs:mouse-next", click(session, " > ", "Tabs "), "Tabs 13/13")
             action(session, "tabs:individual-close", close_label(session, "draft.txt"), "Tabs 12/12")
             assert saved.read_bytes() == "draft Việt 👩‍💻".encode()
 
-            action(session, "tabs:mouse-all", click(session, " \uf451 All F12 ", "Tabs "), "\uf451 OPEN TABS · Ctrl+P")
+            action(session, "tabs:mouse-all", click(session, " All F12 ", "Tabs "), "OPEN TABS · Ctrl+P")
             capture(session, "tab-manager-all")
             action(session, "tabs:filter-alpha", "alpha", "› alpha│")
             action(session, "tabs:activate-alpha", "\r", "Tabs 1/12")
@@ -81,7 +81,7 @@ def main():
             action(session, "tabs:manager-open", "\x10", "OPEN TABS · Ctrl+P")
             action(session, "tabs:filter-hidden-tab", "file10", "› file10│")
             capture(session, "tab-manager-filtered")
-            action(session, "tabs:mouse-switch-hidden", click(session, " \uf443 Switch ", " Switch "), "Tabs 10/11")
+            action(session, "tabs:mouse-switch-hidden", click(session, " Switch ", " Switch "), "Tabs 10/11")
             session.wait("original-file10")
             session.command("review-tab")
             session.wait("Tabs 12/12")

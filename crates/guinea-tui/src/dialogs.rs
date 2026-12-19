@@ -1,7 +1,6 @@
 use crate::{
     app::{Action, App, Choice, HitRegions, Modal},
     i18n::Locale,
-    icons::Icon,
     render::safe,
     theme::Theme,
     workspace_render::{clipped, input_tail, panel},
@@ -847,8 +846,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 + 1 // gap above the buttons
                 + 3 // buttons
                 + 1; // key hints
-            let title = Icon::Warning.label(title);
-            let body = surface_toned(frame, area, 72, wanted, &title, theme, hits, true);
+            let body = surface_toned(frame, area, 72, wanted, title, theme, hits, true);
             // Bottom up: key hints, buttons, then the text in what is left,
             // so the text can never run under the buttons.
             let footer = u16::from(body.height >= 9);
@@ -870,10 +868,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 &mut y,
                 1,
                 Paragraph::new(Line::from(vec![
-                    Span::styled(
-                        format!(" {} ", Icon::Warning.symbol("!")),
-                        bold(theme.canvas).bg(theme.warm),
-                    ),
+                    Span::styled(" ! ", bold(theme.canvas).bg(theme.warm)),
                     Span::raw("  "),
                     Span::styled(
                         clipped(&question, width.saturating_sub(5) as usize),
@@ -998,10 +993,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 area,
                 88,
                 if command { 24 } else { 16 },
-                &Icon::Terminal.label_when(
-                    command,
-                    tr(locale, "OPEN / SEARCH / SAVE", "MỞ / TÌM / LƯU"),
-                ),
+                tr(locale, "OPEN / SEARCH / SAVE", "MỞ / TÌM / LƯU"),
                 theme,
                 hits,
             );
@@ -1153,7 +1145,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 area,
                 92,
                 34,
-                &Icon::Help.label(tr(locale, "KEYBOARD GUIDE", "HƯỚNG DẪN PHÍM TẮT")),
+                tr(locale, "KEYBOARD GUIDE", "HƯỚNG DẪN PHÍM TẮT"),
                 theme,
                 hits,
             );
@@ -1203,11 +1195,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 area,
                 100,
                 16 + rows,
-                &Icon::Tabs.label(tr(
+                tr(
                     locale,
                     "OPEN TABS · Ctrl+P / F12",
                     "QUẢN LÝ THẺ · Ctrl+P / F12",
-                )),
+                ),
                 theme,
                 hits,
             );
@@ -1291,19 +1283,12 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 } else {
                     tr(locale, "SAVED", "ĐÃ LƯU")
                 };
-                let icon = if entry.review {
-                    Icon::Review
-                } else if entry.readonly || entry.ai {
-                    Icon::Lock
-                } else {
-                    Icon::File
-                };
                 let title = format!(
                     "{} {:>3} {} {}",
                     if entry.index == active { "●" } else { " " },
                     entry.index + 1,
                     if entry.dirty { "*" } else { " " },
-                    icon.label_when(list.width >= 44, &entry.title)
+                    entry.title
                 );
                 let state_width = (Line::from(state).width() as u16 + 2).min(list.width / 3);
                 let title_width = list.width.saturating_sub(state_width);
@@ -1388,17 +1373,14 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 );
             }
             let mut x = body.x + 2;
-            for (icon, en, vi, action) in [
-                (Icon::Switch, "Switch", "Chuyển", "tabs-switch"),
-                (Icon::Save, "Save", "Lưu", "tabs-save"),
-                (Icon::Close, "Close", "Đóng", "tabs-close"),
-                (Icon::New, "New", "Mới", "tabs-new"),
-                (Icon::Close, "Cancel", "Hủy", "cancel"),
+            for (en, vi, action) in [
+                ("Switch", "Chuyển", "tabs-switch"),
+                ("Save", "Lưu", "tabs-save"),
+                ("Close", "Đóng", "tabs-close"),
+                ("New", "Mới", "tabs-new"),
+                ("Cancel", "Hủy", "cancel"),
             ] {
-                let label = format!(
-                    " {} ",
-                    icon.label_when(body.width >= 58, tr(locale, en, vi))
-                );
+                let label = format!(" {} ", tr(locale, en, vi));
                 let width = Line::from(label.as_str()).width() as u16;
                 if x + width > body.right() {
                     break;
@@ -1563,11 +1545,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 area,
                 106,
                 28,
-                &Icon::Folder.label(if picker.recent_mode {
+                if picker.recent_mode {
                     tr(locale, "RECENT FILES", "FILE GẦN ĐÂY")
                 } else {
                     tr(locale, "OPEN FILE", "MỞ FILE")
-                }),
+                },
                 theme,
                 hits,
             );
@@ -1653,17 +1635,10 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     (false, false, true) => tr(locale, "Link · ", "Liên kết · "),
                     _ => "",
                 };
-                let icon = if entry.missing {
-                    Icon::Warning
-                } else if entry.directory {
-                    Icon::Folder
-                } else {
-                    Icon::File
-                };
                 let label = format!(
-                    "{} {}{suffix}",
+                    "{} {state}{}{suffix}",
                     if selected { "▌" } else { " " },
-                    icon.label(&format!("{state}{}", entry.name)),
+                    entry.name,
                 );
                 let line = Line::from(vec![Span::styled(
                     clipped(
@@ -1878,7 +1853,6 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
 /// One Settings row: label, help line, and its choices as
 /// `(text, mouse action, chosen)`.
 struct SettingRow {
-    icon: Icon,
     label: &'static str,
     help: &'static str,
     choices: Vec<(String, &'static str, bool)>,
@@ -1894,7 +1868,6 @@ fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 
     };
     [
         SettingRow {
-            icon: Icon::Palette,
             label: tr(locale, "Color theme", "Chủ đề màu"),
             help: tr(
                 locale,
@@ -1916,7 +1889,6 @@ fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 
                 .collect(),
         },
         SettingRow {
-            icon: Icon::Wrap,
             label: tr(locale, "Word wrap", "Tự xuống dòng"),
             help: tr(
                 locale,
@@ -1926,7 +1898,6 @@ fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 
             choices: on_off(form.wrap, "settings-wrap-on", "settings-wrap-off"),
         },
         SettingRow {
-            icon: Icon::History,
             label: tr(locale, "Change margin", "Lề thay đổi"),
             help: tr(
                 locale,
@@ -1936,7 +1907,6 @@ fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 
             choices: on_off(form.history, "settings-history-on", "settings-history-off"),
         },
         SettingRow {
-            icon: Icon::Language,
             label: tr(locale, "Display language", "Ngôn ngữ hiển thị"),
             help: tr(
                 locale,
@@ -1956,8 +1926,7 @@ fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 
 }
 
 /// F9 Settings: grouped rows with segmented choices, a live theme
-/// preview, the built-in icon set (not an option) and Apply / Defaults /
-/// Cancel. Small screens get one line per option that cycles on click.
+/// preview and Apply / Defaults / Cancel. Small screens get one line per option that cycles on click.
 fn settings_dialog(
     frame: &mut Frame<'_>,
     form: crate::app::SettingsForm,
@@ -1970,13 +1939,13 @@ fn settings_dialog(
         frame,
         area,
         80,
-        22,
-        &Icon::Settings.label(tr(locale, "SETTINGS · F9", "THIẾT LẬP · F9")),
+        19,
+        tr(locale, "SETTINGS · F9", "THIẾT LẬP · F9"),
         theme,
         hits,
     );
     let rows = setting_rows(form, locale);
-    let full = body.width >= 56 && body.height >= 18;
+    let full = body.width >= 56 && body.height >= 17;
     let width = body.width.saturating_sub(4);
     if !full {
         for (index, setting) in rows.iter().enumerate() {
@@ -2020,8 +1989,8 @@ fn settings_dialog(
 
     let label_width = 22u16.min(width / 3);
     let mut y = body.y + 1;
-    let section = |frame: &mut Frame<'_>, y: u16, icon: Icon, name: &str| {
-        let title = format!("{} ", icon.label(name));
+    let section = |frame: &mut Frame<'_>, y: u16, name: &str| {
+        let title = format!("{name} ");
         let rule = (width as usize).saturating_sub(Line::from(title.as_str()).width());
         text(
             frame,
@@ -2033,13 +2002,13 @@ fn settings_dialog(
             Style::default(),
         );
     };
-    let groups: [(Icon, &str, &[usize]); 3] = [
-        (Icon::Palette, tr(locale, "APPEARANCE", "GIAO DIỆN"), &[0]),
-        (Icon::Edit, tr(locale, "EDITOR", "TRÌNH SOẠN THẢO"), &[1, 2]),
-        (Icon::Language, tr(locale, "LANGUAGE", "NGÔN NGỮ"), &[3]),
+    let groups: [(&str, &[usize]); 3] = [
+        (tr(locale, "APPEARANCE", "GIAO DIỆN"), &[0]),
+        (tr(locale, "EDITOR", "TRÌNH SOẠN THẢO"), &[1, 2]),
+        (tr(locale, "LANGUAGE", "NGÔN NGỮ"), &[3]),
     ];
-    for (icon, name, members) in groups {
-        section(frame, y, icon, name);
+    for (name, members) in groups {
+        section(frame, y, name);
         y += 1;
         for &index in members {
             let setting = &rows[index];
@@ -2060,10 +2029,7 @@ fn settings_dialog(
             text(
                 frame,
                 Rect::new(body.x + 2, y, label_width, 1),
-                Line::from(clipped(
-                    &setting.icon.label(setting.label),
-                    label_width as usize,
-                )),
+                Line::from(clipped(setting.label, label_width as usize)),
                 bold(if focused { theme.accent } else { theme.text }).bg(if focused {
                     theme.raised
                 } else {
@@ -2072,8 +2038,9 @@ fn settings_dialog(
             );
             let mut x = body.x + 2 + label_width + 1;
             for (label, action, chosen) in &setting.choices {
+                // The chosen value carries a dot as well as its color.
                 let shown = if *chosen {
-                    format!(" {} ", Icon::Check.label(label))
+                    format!(" ● {label} ")
                 } else {
                     format!(" {label} ")
                 };
@@ -2130,67 +2097,6 @@ fn settings_dialog(
         }
         y += 1;
     }
-    // The built-in icon set: shown, not chosen.
-    section(
-        frame,
-        y,
-        Icon::Font,
-        tr(locale, "FONT & ICONS", "FONT & ICON"),
-    );
-    y += 1;
-    let samples = [
-        Icon::File,
-        Icon::Folder,
-        Icon::Search,
-        Icon::Review,
-        Icon::Save,
-        Icon::Settings,
-        Icon::Check,
-        Icon::Warning,
-    ]
-    .map(|icon| icon.symbol(""))
-    .join(" ");
-    text(
-        frame,
-        Rect::new(body.x + 2, y, width, 1),
-        Line::from(vec![
-            Span::styled(
-                clipped(
-                    tr(locale, "Built-in icons", "Icon tích hợp"),
-                    label_width as usize,
-                ),
-                bold(theme.text),
-            ),
-            Span::raw(" ".repeat((label_width as usize + 1).saturating_sub(
-                Line::from(tr(locale, "Built-in icons", "Icon tích hợp")).width(),
-            ))),
-            Span::styled(
-                if crate::icons::enabled() {
-                    format!("{samples}  ")
-                } else {
-                    String::new()
-                },
-                fg(theme.accent),
-            ),
-            Span::styled(tr(locale, "always on", "luôn bật"), fg(theme.muted)),
-        ]),
-        Style::default(),
-    );
-    y += 1;
-    text(
-        frame,
-        Rect::new(body.x + 2, y, width, 1),
-        Line::from(clipped(
-            tr(
-                locale,
-                "The terminal font draws icons; a Nerd Font (Cascadia Mono NF) shows all.",
-                "Font của terminal vẽ icon; Nerd Font (Cascadia Mono NF) hiện đủ.",
-            ),
-            width as usize,
-        )),
-        fg(theme.faint),
-    );
-
     // Help for the focused row, the keys, then the buttons.
     let bottom = body.bottom();
     let focused = &rows[(form.focus as usize).min(3)];

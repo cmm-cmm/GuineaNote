@@ -14,8 +14,8 @@ pub struct Config {
     pub basic_colors: bool,
     /// Palette: `navy`, `graphite`, `light` or `contrast` (Settings, F9).
     pub theme: crate::theme::ThemeName,
-    /// Removed: the built-in icon set is always on (see `icons.rs`).
-    /// Accepted so configs from 0.1.10 still load.
+    /// Removed with the Nerd Font icons: the interface uses the terminal's
+    /// default font. Accepted so configs from 0.1.10 still load.
     #[serde(rename = "nerd_icons")]
     pub _nerd_icons: Option<bool>,
     pub mouse: bool,
