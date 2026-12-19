@@ -250,6 +250,9 @@ impl App {
                 let chosen = match key.code {
                     // Y (and D, "don't save") performs the action itself.
                     KeyCode::Char('y' | 'Y' | 'd' | 'D') if plain => Some(Choice::Accept),
+                    KeyCode::Char('v' | 'V') if plain && choices.contains(&Choice::View) => {
+                        Some(Choice::View)
+                    }
                     KeyCode::Char('s' | 'S') if plain && choices.contains(&Choice::Save) => {
                         Some(Choice::Save)
                     }
@@ -372,6 +375,7 @@ impl App {
                 }
                 .into();
             }
+            InputKind::LargeFind => self.large_find(value),
             InputKind::GoToLine => {
                 let coordinates = value
                     .split(':')
@@ -384,6 +388,9 @@ impl App {
                 };
                 if coordinates.is_empty() || coordinates.len() > 2 || coordinates.contains(&0) {
                     self.message = "Invalid line or column".into();
+                    return;
+                }
+                if self.large_go_to(coordinates[0]) {
                     return;
                 }
                 let line = coordinates[0] - 1;

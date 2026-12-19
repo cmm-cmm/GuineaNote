@@ -85,6 +85,15 @@ pub fn group(n: usize, vi: bool) -> String {
     out
 }
 
+/// "1 row", "2,500 rows": an English count with its noun.
+pub fn plural(n: usize, one: &str) -> String {
+    if n == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{} {one}s", group(n, false))
+    }
+}
+
 impl App {
     pub(crate) fn is_prompt_tab(&self, index: usize) -> bool {
         self.tabs.get(index).is_some_and(|tab| {
@@ -434,6 +443,7 @@ impl App {
                     && t.review_source.is_none()
                     && t.find.is_none()
                     && t.compare.is_none()
+                    && t.large.is_none()
             })
             .map(|(_, t)| {
                 let selection = !t.document.selection().is_empty();
@@ -651,8 +661,8 @@ impl App {
                 )
             } else {
                 format!(
-                    "Copied {} row(s) ({}) to {how}: ≈{} tokens",
-                    group(rows.len(), false),
+                    "Copied {} ({}) to {how}: ≈{} tokens",
+                    plural(rows.len(), "row"),
                     send.format.label(),
                     group(tokens, false)
                 )
@@ -669,9 +679,9 @@ impl App {
             )
         } else {
             format!(
-                "Data from {name}: {} row(s), {} column(s)",
-                group(rows.len(), false),
-                send.cols
+                "Data from {name}: {}, {}",
+                plural(rows.len(), "row"),
+                plural(send.cols, "column")
             )
         };
         if !filter.is_empty() {
@@ -714,8 +724,8 @@ impl App {
             )
         } else {
             format!(
-                "Sent {} row(s) ({}) to the prompt: ≈{} tokens",
-                group(rows.len(), false),
+                "Sent {} ({}) to the prompt: ≈{} tokens",
+                plural(rows.len(), "row"),
                 send.format.label(),
                 group(tokens, false)
             )

@@ -7,6 +7,9 @@ const SELECTION_SCROLL_CELLS: usize = 4;
 impl App {
     pub(super) fn mouse(&mut self, mouse: MouseEvent) {
         let position = (mouse.column, mouse.row).into();
+        if self.large_mouse(mouse) {
+            return;
+        }
         // The unfocused side of a split editor: a click focuses it, the
         // wheel scrolls it.
         if self.modal.is_none()
@@ -481,12 +484,12 @@ impl App {
             match action {
                 action if action.starts_with("search-") => self.search_action(action),
                 action if action.starts_with("files-") => self.find_files_action(action),
-                id @ ("confirm-accept" | "confirm-save") => {
+                id @ ("confirm-accept" | "confirm-save" | "confirm-view") => {
                     if let Some(Modal::Confirm { action, .. }) = self.modal.take() {
-                        let choice = if id == "confirm-save" {
-                            Choice::Save
-                        } else {
-                            Choice::Accept
+                        let choice = match id {
+                            "confirm-save" => Choice::Save,
+                            "confirm-view" => Choice::View,
+                            _ => Choice::Accept,
                         };
                         self.confirm_choice(action, choice);
                     }

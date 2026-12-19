@@ -113,11 +113,17 @@ Data grid: Enter record + column stats · c copy cell · C copy row
 Data grid: p send the rows shown (filtered, sorted) to a prompt as Markdown, CSV or JSON
 Data grid: h header row on/off · F2 review-table any text as a table
 
+LARGE FILES (V at the large-file question)
+Read-only view: only the lines on screen are read, the index builds meanwhile
+Arrows / PgUp / PgDn / Ctrl+Home / Ctrl+End move · ← → scroll sideways
+Ctrl+F find in the whole file · F3 / n next · Shift+F3 / N previous · Esc stops
+Ctrl+G go to line · Shift+arrows select lines · Ctrl+C copy them
+
 DIALOGS
 Settings: ↑↓ / Tab / Shift+Tab choose language or word wrap
 Settings: ← → / Space change · Enter apply · Esc cancel
 Confirm: Tab / arrows choose · Enter the focused button · Esc cancel
-S save · D don't save / discard · Y reload / open · N cancels
+S save · D don't save / discard · Y reload / open · V view read-only · N cancels
 Input: Ctrl+U clear · Enter submit · Esc cancel
 Help: arrows / PgUp/PgDn scroll · Home/End jump
 
@@ -233,11 +239,17 @@ Bảng dữ liệu: Enter bản ghi + thống kê cột · c chép ô · C chép
 Bảng dữ liệu: p gửi các dòng đang hiện (đã lọc, sắp xếp) vào prompt dạng Markdown, CSV hoặc JSON
 Bảng dữ liệu: h bật/tắt dòng tiêu đề · F2 review-table xem văn bản dạng bảng
 
+FILE RẤT LỚN (V ở câu hỏi file lớn)
+Xem chỉ đọc: chỉ đọc các dòng trên màn hình, chỉ mục dòng dựng song song
+Mũi tên / PgUp / PgDn / Ctrl+Home / Ctrl+End di chuyển · ← → cuộn ngang
+Ctrl+F tìm cả file · F3 / n tiếp · Shift+F3 / N trước · Esc dừng
+Ctrl+G tới dòng · Shift+mũi tên chọn dòng · Ctrl+C chép
+
 HỘP THOẠI
 Thiết lập: ↑↓ / Tab / Shift+Tab chọn ngôn ngữ hoặc tự xuống dòng
 Thiết lập: ← → / Space đổi · Enter áp dụng · Esc hủy
 Xác nhận: Tab / mũi tên chọn · Enter bấm nút đang chọn · Esc hủy
-S lưu · D không lưu / bỏ · Y tải lại / mở · N hủy
+S lưu · D không lưu / bỏ · Y tải lại / mở · V xem chỉ đọc · N hủy
 Ô nhập: Ctrl+U xóa · Enter gửi · Esc hủy
 Trợ giúp: mũi tên / PgUp/PgDn cuộn · Home/End đầu/cuối
 

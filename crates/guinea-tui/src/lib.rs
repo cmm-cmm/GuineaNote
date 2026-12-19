@@ -15,6 +15,7 @@ mod i18n;
 mod input;
 mod keyboard;
 mod keymap;
+mod large_view;
 mod layout_worker;
 mod output;
 mod paths;

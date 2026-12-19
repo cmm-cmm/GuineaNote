@@ -614,8 +614,21 @@ fn border_info(frame: &mut Frame<'_>, app: &App, area: Rect, title: &str, theme:
             )
         },
     );
+    let path = match tab.large.as_deref() {
+        Some(view) => {
+            let path = crate::paths::display(&view.path);
+            let root = crate::paths::display(&app.root);
+            path.strip_prefix(&root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .into_owned()
+        }
+        None => path,
+    };
     let context = if let Some(action) = &tab.ai_action {
         format!(" AI · {} ", locale.ai_action(action))
+    } else if let Some(view) = tab.large.as_deref() {
+        format!(" {} · {} ", locale.tr("READ ONLY"), human_size(view.size))
     } else {
         let mode = match tab.review.mode {
             ViewMode::Source => "SOURCE",
@@ -876,6 +889,8 @@ fn editor_pane(
     let prompt_tab = !app.welcome() && app.is_prompt_tab(app.active);
     let title = locale.tr(if app.welcome() {
         "START HERE"
+    } else if app.tabs[app.active].large.is_some() {
+        "LARGE FILE"
     } else if prompt_tab {
         "AI PROMPT"
     } else {
@@ -896,6 +911,10 @@ fn editor_pane(
     }
     if app.welcome() {
         welcome(frame, app, body, theme);
+        return;
+    }
+    if app.tabs[app.active].large.is_some() {
+        large_pane(frame, app, editor_area, body, theme);
         return;
     }
     // The caret hides only while this tab's input is paused; a save, or a
@@ -1309,6 +1328,126 @@ fn editor_pane(
             theme,
             Some((doc_id, sync_top, sync_visible, sync_total)),
         );
+    }
+}
+
+/// Sizes as people read them: 1.4 GB, 812 MB, 96 KB.
+pub(crate) fn human_size(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1000.0 && unit + 1 < UNITS.len() {
+        value /= 1000.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{bytes} B")
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
+/// The read-only view of a very large file: line numbers, the lines on
+/// screen read from disk, the highlighted line and range, the last match.
+fn large_pane(frame: &mut Frame<'_>, app: &mut App, editor_area: Rect, body: Rect, theme: Theme) {
+    use crate::large_view::{cells_to, visible};
+    let tab_width = app.config.tab_width;
+    let height = body.height as usize;
+    let view = app.tabs[app.active]
+        .large
+        .as_deref_mut()
+        .expect("large view");
+    let progress = view.progress();
+    // Keep the highlighted line on screen after a resize.
+    view.go_to(view.line, height);
+    let digits = progress
+        .lines
+        .max(view.top + height as u64)
+        .to_string()
+        .len()
+        .max(3);
+    let gutter = if body.width > 14 { digits + 4 } else { 0 };
+    let width = (body.width as usize).saturating_sub(gutter).max(1);
+    let (first, last) = view.range();
+    let (top, line, left, hit) = (view.top, view.line, view.left, view.hit);
+    let rows: Vec<(String, bool)> = view.screen(height).to_vec();
+    app.text_width = width;
+    app.hits.editor_text = Rect::new(body.x + gutter as u16, body.y, width as u16, body.height);
+    app.hits.rows.clear();
+    for (offset, (text, cut)) in rows.iter().enumerate() {
+        let index = top + offset as u64;
+        let y = body.y + offset as u16;
+        let current = index == line;
+        let selected = index >= first && index <= last && first != last;
+        let base = if selected {
+            Style::default().bg(theme.line).fg(theme.text)
+        } else if current {
+            Style::default().bg(theme.raised).fg(theme.text)
+        } else {
+            text_style(theme.text)
+        };
+        if gutter > 0 {
+            let number_style = text_style(if current { theme.accent } else { theme.faint });
+            paint_row(
+                frame,
+                Line::from(vec![
+                    Span::styled(format!(" {:>digits$} ", index + 1), number_style),
+                    Span::styled("│ ", number_style),
+                ]),
+                Style::default(),
+                Rect::new(body.x, y, gutter as u16, 1),
+            );
+        }
+        let mut spans = Vec::new();
+        match hit.filter(|h| h.line == index) {
+            Some(h) => {
+                let start = cells_to(text, h.start, tab_width);
+                let end = cells_to(text, h.start + h.len, tab_width);
+                let right = left + width;
+                if start > left {
+                    spans.push(Span::styled(
+                        visible(text, left, (start - left).min(width), tab_width),
+                        base,
+                    ));
+                }
+                let a = start.max(left);
+                if end > a && a < right {
+                    spans.push(Span::styled(
+                        visible(text, a, end.min(right) - a, tab_width),
+                        Style::default()
+                            .fg(theme.warm)
+                            .bg(theme.canvas)
+                            .add_modifier(Modifier::REVERSED),
+                    ));
+                }
+                let b = end.max(left);
+                if b < right {
+                    spans.push(Span::styled(visible(text, b, right - b, tab_width), base));
+                }
+            }
+            None => spans.push(Span::styled(visible(text, left, width, tab_width), base)),
+        }
+        if *cut {
+            spans.push(Span::styled(" …", text_style(theme.warm)));
+        }
+        let area = Rect::new(body.x + gutter as u16, y, width as u16, 1);
+        if current || selected {
+            frame.render_widget(Paragraph::new("").style(base), area);
+        }
+        paint_row(frame, Line::from(spans), base, area);
+    }
+    app.visible_lines = rows.len().max(1);
+    // Where the screen sits in the file, on the right border.
+    let total = progress.lines as usize;
+    if total > height {
+        let track = Rect::new(editor_area.right() - 1, body.y, 1, body.height);
+        let (start, length) = thumb(track.height as usize, top as usize, height, total);
+        for y in start..start + length {
+            frame.render_widget(
+                Paragraph::new("┃").style(text_style(theme.accent)),
+                Rect::new(track.x, track.y + y as u16, 1, 1),
+            );
+        }
     }
 }
 
@@ -1988,6 +2127,10 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
         }
     }
     frame.render_widget(Paragraph::new(message), message_area);
+    if app.tabs[app.active].large.is_some() {
+        large_status(frame, app, areas[1], theme);
+        return;
+    }
     let caret_pending = app.caret_layout_pending();
     let document = app.document();
     let (line, column) = if caret_pending {
@@ -2122,6 +2265,98 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
     );
     // A click on the language · encoding · line endings opens Encoding.
     app.hits.actions.push((right_area, "encoding"));
+}
+
+/// The status line of a large view: line of lines, indexing and search
+/// progress, the file size.
+fn large_status(frame: &mut Frame<'_>, app: &App, area: Rect, theme: Theme) {
+    let locale = app.config.language;
+    let vi = locale == Locale::Vi;
+    let view = app.tabs[app.active].large.as_deref().expect("large view");
+    let progress = view.progress();
+    let group = |n: u64| crate::app::group_digits(n as usize, vi);
+    let (first, last) = view.range();
+    let mut position = if vi {
+        format!(
+            "  Dòng {} / {}",
+            group(view.line + 1),
+            group(progress.lines)
+        )
+    } else {
+        format!("  Ln {} of {}", group(view.line + 1), group(progress.lines))
+    };
+    if !progress.done {
+        let percent = progress.scanned.saturating_mul(100) / progress.size.max(1);
+        position.push_str(&if vi {
+            format!("+ · đang lập chỉ mục {percent}%")
+        } else {
+            format!("+ · indexing {percent}%")
+        });
+    }
+    if last > first {
+        position.push_str(&if vi {
+            format!(" · chọn {} dòng", group(last - first + 1))
+        } else {
+            format!(" · {} lines selected", group(last - first + 1))
+        });
+    }
+    position.push(' ');
+    let badge = Span::styled(
+        if vi {
+            " CHỈ ĐỌC · FILE LỚN "
+        } else {
+            " READ ONLY · LARGE FILE "
+        },
+        Style::default()
+            .bg(theme.warm)
+            .fg(theme.canvas)
+            .add_modifier(Modifier::BOLD),
+    );
+    let mut left = vec![badge, Span::styled(position, text_style(theme.text))];
+    if let Some(percent) = view.search_percent() {
+        left.push(Span::styled("│", text_style(theme.line)));
+        left.push(Span::styled(
+            if vi {
+                format!("  Đang tìm {percent}% · Esc dừng ")
+            } else {
+                format!("  Searching {percent}% · Esc stops ")
+            },
+            text_style(theme.warm),
+        ));
+    }
+    if let Some(error) = view.error() {
+        left.push(Span::styled(
+            format!("  {error} "),
+            text_style(theme.danger),
+        ));
+    }
+    let size = format!(
+        " {} · {} ",
+        human_size(progress.size),
+        if vi {
+            "chỉ đọc phần đang xem"
+        } else {
+            "reads only what is shown"
+        }
+    );
+    let line = Line::from(left);
+    let right_width = if line.width() + size.len() + 2 <= area.width as usize {
+        Line::from(size.as_str()).width() as u16
+    } else {
+        0
+    };
+    frame.render_widget(
+        Paragraph::new(line).style(Style::default().bg(theme.raised)),
+        Rect::new(area.x, area.y, area.width - right_width, 1),
+    );
+    if right_width > 0 {
+        frame.render_widget(
+            Paragraph::new(Span::styled(size, text_style(theme.secondary)))
+                .alignment(Alignment::Right)
+                .style(Style::default().bg(theme.raised)),
+            Rect::new(area.right() - right_width, area.y, right_width, 1),
+        );
+    }
 }
 
 /// Rows of `area` from the top, each `heights[i]` tall, except the row at
@@ -2288,7 +2523,7 @@ fn prompt_bar(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
             if vi {
                 format!("{} biến", stats.variables)
             } else {
-                format!("{} variable(s)", stats.variables)
+                crate::app::plural(stats.variables, "variable")
             },
             text_style(theme.text),
         )];

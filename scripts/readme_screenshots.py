@@ -17,6 +17,7 @@ import os
 import shutil
 from pathlib import Path
 import tempfile
+import unicodedata
 
 from pty_smoke import ROOT, Session
 from PIL import Image, ImageDraw, ImageFont
@@ -35,6 +36,67 @@ PALETTE = {
 }
 F2, F8, F12 = "\x1bOQ", "\x1b[19~", "\x1b[24~"
 CTRL_F, CTRL_Q, ALT_R = "\x06", "\x11", "\x1br"
+
+ORDERS_CSV = "order,date,customer,region,product,total\n" + "".join(
+    f"SO-{1040 + n},2026-12-{1 + n % 18:02d},{customer},{region},{product},{total}\n"
+    for n, (customer, region, product, total) in enumerate([
+        ("Minh Phát", "North", "Bàn phím cơ", "1240.00"),
+        ("Hanoi Print", "North", "Paper A4 x50", "389.50"),
+        ("Sài Gòn Café", "South", "Espresso beans", "912.00"),
+        ("Lotus Studio", "Central", "Monitor 27in", "2150.00"),
+        ("Bắc Ninh Tech", "North", "USB-C dock", "640.00"),
+        ("Mekong Foods", "South", "Label printer", "455.00"),
+        ("Huế Books", "Central", "Barcode scanner", "298.00"),
+        ("Red River Co", "North", "Laptop stand", "174.00"),
+        ("Cần Thơ Agri", "South", "Tablet 11in", "1630.00"),
+        ("Hải Phòng Port", "North", "Rugged phone", "2890.00"),
+        ("Đà Nẵng Surf", "Central", "Action camera", "720.00"),
+        ("Thăng Long Law", "North", "Shredder", "265.00"),
+    ]))
+
+WEEKLY_PROMPT = """---
+description: Weekly sales summary for the team
+arguments:
+  - name: week
+  - name: tone
+    default: short and friendly
+---
+# Role
+You are the sales analyst for {{company}}.
+
+# Task
+Summarize week {{week}} in a {{tone}} way:
+- totals by region, with the change from last week;
+- the three largest orders and who placed them;
+- anything unusual a manager should check.
+
+Answer in Vietnamese if the reader is {{reader}}.
+
+# Data
+{{file:orders.csv}}
+"""
+
+BAO_CAO_PROMPT = """---
+description: Tóm tắt doanh số tuần cho cả nhóm
+arguments:
+  - name: tuan
+  - name: giong
+    default: ngắn gọn, thân thiện
+---
+# Vai trò
+Bạn là chuyên viên phân tích bán hàng của {{cong_ty}}.
+
+# Việc cần làm
+Tóm tắt doanh số tuần {{tuan}} theo giọng {{giong}}:
+- tổng theo vùng, kèm thay đổi so với tuần trước;
+- ba đơn lớn nhất và khách đặt;
+- điều bất thường mà quản lý nên xem lại.
+
+Trả lời bằng tiếng Việt cho {{nguoi_doc}}.
+
+# Dữ liệu
+{{file:orders.csv}}
+"""
 
 MAIN_RS = """use std::collections::HashMap;
 use std::fs;
@@ -112,6 +174,12 @@ session = true
 """
 
 
+# DejaVu Sans Mono has no composed Vietnamese letters (ố, ầ …) and builds
+# them from accents that land in the next cell; Liberation Mono has them.
+_LIBERATION = Path("/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf")
+VIETNAMESE = ImageFont.truetype(str(_LIBERATION), 20) if os.name != "nt" and _LIBERATION.exists() else None
+
+
 def font(bold=False):
     if os.name == "nt":
         candidates = ["C:/Windows/Fonts/CascadiaMono.ttf", "C:/Windows/Fonts/consola.ttf"]
@@ -163,7 +231,13 @@ def render(session, name):
                 continue
             fg = color(char.bg if char.reverse else char.fg, FOREGROUND)
             x, y = pad + column * cell_w, pad + row * cell_h + 1
-            draw.text((x, y), char.data, font=strong if char.bold else regular, fill=fg)
+            # Composed form: a base letter and its combining accents draw as
+            # one glyph in one cell (Vietnamese on fonts without mark anchors).
+            text = unicodedata.normalize("NFC", char.data)
+            face = strong if char.bold else regular
+            if VIETNAMESE and any(0x1E00 <= ord(c) <= 0x1EFF for c in text):
+                face = VIETNAMESE
+            draw.text((x, y), text, font=face, fill=fg)
             if char.underscore:
                 draw.line((x, y + ascent + 1, x + cell_w - 1, y + ascent + 1), fill=fg)
     OUT.mkdir(parents=True, exist_ok=True)
@@ -274,6 +348,74 @@ def scenes(root):
         render(ui, "tabs-vietnamese")
         ui.send("\x1b")
         settle(ui)
+        quit(ui)
+
+    if True:
+        data = root / "sales"
+        data.mkdir()
+        orders, prompt, log = data / "orders.csv", data / "weekly-report.prompt.md", data / "server.log"
+        orders.write_text(ORDERS_CSV, encoding="utf-8", newline="\n")
+        prompt.write_text(WEEKLY_PROMPT, encoding="utf-8", newline="\n")
+
+        # 6. An AI prompt tab: variables, token estimate, Copy prompt.
+        ui = launch(root, [prompt])
+        ui.wait("Copy prompt")
+        ui.command("goto")
+        ui.wait("Go to line")
+        ui.write("12:20\r")
+        settle(ui)
+        render(ui, "prompt-tab")
+        quit(ui)
+
+        # 7. Filtered data grid rows going into a prompt.
+        ui = launch(root, [orders])
+        ui.wait("Opened")
+        ui.send(F8)
+        ui.wait("REVIEW OPTIONS")
+        ui.send("2")
+        ui.wait("rows × 6 cols")
+        ui.send("/")
+        ui.write("region:North\r")
+        ui.wait("filter “region:North”")
+        ui.send("p")
+        ui.wait("SEND ROWS TO A PROMPT")
+        settle(ui)
+        render(ui, "data-to-prompt")
+        ui.send("\x1b")
+        settle(ui)
+        quit(ui)
+
+        # 8. A large log viewed read-only, with a match found far down.
+        with log.open("w", encoding="utf-8", newline="\n") as out:
+            for n in range(260_000):
+                level = "WARN " if n % 97 == 0 else "INFO "
+                text = f"GET /api/orders/{n % 977} 200 in {n % 431} ms"
+                if n == 251_234:
+                    level, text = "ERROR", "upstream timeout after 30000 ms: payments-api (retry 3/3)"
+                out.write(f"2026-12-19T{8 + n // 36000:02d}:{n // 600 % 60:02d}:{n // 10 % 60:02d}Z {level} {text}\n")
+        ui = launch(root, [log])
+        ui.wait("LARGE FILE")
+        ui.send("v")
+        ui.wait("READ ONLY · LARGE FILE")
+        ui.wait_until(lambda rows: "indexing" not in "\n".join(rows), timeout=60)
+        ui.send("\x06")
+        ui.wait("Find in the whole file")
+        ui.write("timeout\r")
+        ui.wait("Found on line")
+        settle(ui)
+        render(ui, "large-file")
+        quit(ui)
+
+        # 9. The prompt tab in Vietnamese, for the Vietnamese page.
+        bao_cao = data / "bao-cao-tuan.prompt.md"
+        bao_cao.write_text(BAO_CAO_PROMPT, encoding="utf-8", newline="\n")
+        ui = launch(root, [bao_cao], language="vi")
+        ui.wait("Chép prompt")
+        ui.send("\x07")  # Ctrl+G
+        settle(ui)
+        ui.write("12:20\r")
+        settle(ui)
+        render(ui, "prompt-tab-vi")
         quit(ui)
 
 

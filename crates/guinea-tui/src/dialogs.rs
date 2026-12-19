@@ -848,7 +848,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     )
                     .to_string(),
                     crate::paths::text(path),
-                    message.split(" Y ").next().unwrap_or(message),
+                    message.split(" V ").next().unwrap_or(message),
                 ),
             };
             // Tall enough for the text, the buttons and the hints, no more.
@@ -964,6 +964,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                         ),
                     },
                     Choice::Cancel => ("Esc", tr(locale, "Cancel", "Hủy"), "cancel"),
+                    Choice::View => (
+                        "V",
+                        tr(locale, "View read-only", "Xem chỉ đọc"),
+                        "confirm-view",
+                    ),
                 };
                 let inner = w.saturating_sub(if button_height >= 3 { 2 } else { 0 }) as usize;
                 let full = format!("{key}  {label}");
@@ -973,12 +978,9 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     label.to_string()
                 };
                 let tone = match choice {
-                    Choice::Save => Tone::Primary,
-                    Choice::Accept
-                        if matches!(action, Action::OpenLarge { .. } | Action::SaveUtf8) =>
-                    {
-                        Tone::Primary
-                    }
+                    Choice::Save | Choice::View => Tone::Primary,
+                    Choice::Accept if matches!(action, Action::OpenLarge { .. }) => Tone::Neutral,
+                    Choice::Accept if matches!(action, Action::SaveUtf8) => Tone::Primary,
                     Choice::Accept => Tone::Danger,
                     Choice::Cancel => Tone::Neutral,
                 };
@@ -992,10 +994,10 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                         tr(locale, "D don't save", "D không lưu")
                     }
                     Action::Quit => tr(locale, "D discard", "D bỏ"),
-                    Action::Reload
-                    | Action::OpenLarge { .. }
-                    | Action::ReopenWith(_)
-                    | Action::SaveUtf8 => tr(locale, "Y confirm", "Y xác nhận"),
+                    Action::OpenLarge { .. } => tr(locale, "V view · Y open", "V xem · Y mở"),
+                    Action::Reload | Action::ReopenWith(_) | Action::SaveUtf8 => {
+                        tr(locale, "Y confirm", "Y xác nhận")
+                    }
                 };
                 let hint = format!(
                     "{}{} · {}",
@@ -2945,9 +2947,9 @@ fn send_rows_dialog(
         )
     } else {
         format!(
-            "{} row(s) as shown (filtered and sorted) · {} column(s){}",
-            crate::app::group_digits(send.rows, false),
-            send.cols,
+            "{} as shown (filtered and sorted) · {}{}",
+            crate::app::plural(send.rows, "row"),
+            crate::app::plural(send.cols, "column"),
             if send.capped {
                 " · 5,000 rows at most"
             } else {

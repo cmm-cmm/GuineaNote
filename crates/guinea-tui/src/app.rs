@@ -24,13 +24,17 @@ mod compare_ui;
 mod complete_ui;
 #[path = "find_files_app.rs"]
 mod find_files_ui;
+#[path = "large_app.rs"]
+mod large_ui;
 #[path = "modal_app.rs"]
 mod modal_ui;
 #[path = "mouse_app.rs"]
 mod mouse_ui;
 #[path = "prompt_app.rs"]
 mod prompt_ui;
-pub use prompt_ui::{PromptInsert, PromptStats, PromptVars, SendRows, group as group_digits};
+pub use prompt_ui::{
+    PromptInsert, PromptStats, PromptVars, SendRows, group as group_digits, plural,
+};
 #[path = "search_app.rs"]
 mod search_ui;
 #[path = "view_app.rs"]
@@ -176,6 +180,8 @@ pub struct Tab {
     /// Block selection corners while Alt+Shift+arrows (or Alt+drag) extend
     /// it; the carets themselves live in the document.
     pub block: Option<(guinea_core::BlockPoint, guinea_core::BlockPoint)>,
+    /// A file too large to load, shown read-only from disk.
+    pub large: Option<Box<crate::large_view::LargeView>>,
 }
 
 impl Tab {
@@ -200,6 +206,7 @@ impl Tab {
             find: None,
             compare: None,
             block: None,
+            large: None,
         }
     }
     pub fn title(&self, locale: Locale) -> String {
@@ -230,6 +237,8 @@ pub enum InputKind {
     GoToLine,
     /// Data grid row filter (text, `column:text`, `column>10`, …).
     ReviewFilter,
+    /// Find in the read-only view of a large file.
+    LargeFind,
 }
 
 impl InputKind {
@@ -240,6 +249,7 @@ impl InputKind {
             Self::Command => "Command (F1 lists commands)",
             Self::GoToLine => "Go to line[:column] (1-based)",
             Self::ReviewFilter => "Filter rows: text · column:text · column>10 (empty clears)",
+            Self::LargeFind => "Find in the whole file (lowercase ignores case for A to Z)",
         }
     }
 }
@@ -263,6 +273,8 @@ pub enum Choice {
     Save,
     /// Perform the action: discard, reload or open.
     Accept,
+    /// Large file: show it read-only without loading it.
+    View,
     Cancel,
 }
 
@@ -711,6 +723,7 @@ impl App {
             || self.find_job.is_some()
             || self.completion.as_ref().is_some_and(|p| p.job.is_some())
             || self.compare_job.is_some()
+            || self.large_busy()
             || self.tabs[self.active]
                 .review
                 .needs_poll(self.document(), self.config.language)
@@ -740,6 +753,7 @@ impl App {
             && self.document().path.is_none()
             && self.document().buffer().len_chars() == 0
             && !self.document().is_dirty()
+            && self.tabs[self.active].large.is_none()
     }
     fn document_mut(&mut self) -> &mut Document {
         &mut self.tabs[self.active].document
@@ -756,7 +770,7 @@ impl App {
         }
     }
 
-    fn prompt(&mut self, kind: InputKind) {
+    pub(crate) fn prompt(&mut self, kind: InputKind) {
         self.palette_index = 0;
         self.modal = Some(Modal::Input {
             kind,
@@ -971,6 +985,7 @@ impl App {
         self.poll_find_files();
         self.poll_completion();
         self.poll_compare();
+        self.poll_large();
         self.note_active();
         if self.layout.poll(&self.tabs) {
             self.redraw = true;
@@ -1814,6 +1829,9 @@ impl App {
     }
 
     fn editor_key(&mut self, key: KeyEvent) {
+        if self.is_large() && self.large_key(key) {
+            return;
+        }
         if matches!(
             key.code,
             KeyCode::Left
@@ -2215,11 +2233,14 @@ impl App {
         };
         let choices = if can_save {
             vec![Choice::Save, Choice::Accept, Choice::Cancel]
+        } else if matches!(action, Action::OpenLarge { .. }) {
+            vec![Choice::View, Choice::Accept, Choice::Cancel]
         } else {
             vec![Choice::Accept, Choice::Cancel]
         };
         // Saving as UTF-8 is the safe answer, so Enter takes it.
-        let selected = if can_save || matches!(action, Action::SaveUtf8) {
+        let selected = if can_save || matches!(action, Action::SaveUtf8 | Action::OpenLarge { .. })
+        {
             0
         } else {
             choices.len() - 1
@@ -2237,6 +2258,11 @@ impl App {
         match choice {
             Choice::Cancel => self.message = "Cancelled".into(),
             Choice::Accept => self.confirm(action),
+            Choice::View => {
+                if let Action::OpenLarge { path, replace, .. } = action {
+                    self.open_large_view(path, replace);
+                }
+            }
             Choice::Save => match action {
                 Action::Close | Action::CloseTab(_) => {
                     if let Action::CloseTab(index) = action
@@ -5207,7 +5233,7 @@ mod tests {
         assert_eq!(a.active, 0, "the prompt tab is shown");
         let text = a.document().text();
         assert!(
-            text.contains("2 row(s), 2 column(s), filter “diem>7”"),
+            text.contains("2 rows, 2 columns, filter “diem>7”"),
             "{text}"
         );
         assert!(
@@ -5223,7 +5249,7 @@ mod tests {
         a.handle(key(KeyCode::Up));
         a.handle(key(KeyCode::Enter));
         assert_eq!(a.clipboard.internal_text(), "ten,diem\nAn,8\nBình,9\n");
-        assert!(a.message.contains("Copied 2 row(s) (CSV)"), "{}", a.message);
+        assert!(a.message.contains("Copied 2 rows (CSV)"), "{}", a.message);
     }
 
     #[test]
@@ -5271,5 +5297,65 @@ mod tests {
             assert_eq!(grid.headers[0], header, "{name}");
             assert_eq!(a.tabs[0].document.text(), text);
         }
+    }
+
+    #[test]
+    fn large_file_question_views_it_read_only_without_loading() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("big.log");
+        let text: String = (0..3000).map(|n| format!("dòng {n}\n")).collect();
+        std::fs::write(&path, &text).unwrap();
+        let mut a = app();
+        a.start_open(path.clone(), None, 1);
+        drain_jobs(&mut a);
+        let Some(Modal::Confirm {
+            choices, selected, ..
+        }) = &a.modal
+        else {
+            panic!("large file question");
+        };
+        assert_eq!(choices[*selected], Choice::View, "Enter views it");
+        a.handle(key(KeyCode::Char('v')));
+        assert!(a.modal.is_none());
+        assert_eq!(a.tabs.len(), 1, "the welcome tab is replaced");
+        assert_eq!(a.document().text(), "", "nothing is loaded");
+        for _ in 0..500 {
+            if !a.large_busy() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        a.page_height = 10;
+        a.handle(Event::Key(KeyEvent::new(
+            KeyCode::End,
+            KeyModifiers::CONTROL,
+        )));
+        let view = a.tabs[0].large.as_deref().unwrap();
+        assert_eq!((view.line, view.lines()), (3000, 3001));
+        a.handle(key(KeyCode::Char('x')));
+        assert!(a.message.contains("Read-only view"));
+        a.submit(InputKind::GoToLine, "1501".into());
+        a.handle(Event::Key(KeyEvent::new(
+            KeyCode::Down,
+            KeyModifiers::SHIFT,
+        )));
+        a.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('c'),
+            KeyModifiers::CONTROL,
+        )));
+        assert_eq!(a.clipboard.internal_text(), "dòng 1500\ndòng 1501");
+        // After line 1502 nothing matches, so the search wraps to the top.
+        a.submit(InputKind::LargeFind, "dòng 42".into());
+        for _ in 0..500 {
+            a.poll_jobs();
+            if a.message.starts_with("Found") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(a.message, "Found on line 43");
+        // The view is not a session file, a compare side or a prompt source.
+        a.command("quit");
+        assert!(a.exit, "nothing unsaved");
     }
 }

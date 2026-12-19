@@ -218,6 +218,7 @@ riêng. Nội dung dán vào không bị thay đổi. Ctrl+Z lần đầu bỏ b
 | Lọc dòng: `chữ`, `cột:chữ`, `cột=giá trị`, `cột!=giá trị`, `cột>10`, `cột<=5` | / (hoặc f) · Esc xóa lọc |
 | Bảng bản ghi: cả dòng + thống kê cột | Enter (Esc đóng) |
 | Chép ô · chép cả dòng (phân cách Tab) | c · C |
+| Gửi các dòng đang hiện (đã lọc, sắp xếp) vào prompt: Markdown, CSV hoặc JSON | p (←→ đổi dạng, ↑↓ chọn nơi gửi, Enter) |
 | Dòng đầu là tiêu đề / là dữ liệu | h |
 | Đổi kiểu xem: bảng ↔ thẻ bản ghi (JSON/XML: định dạng → cây → bảng) | v |
 | Danh sách cột (nhảy tới cột) | Alt+M rồi Tab |
@@ -226,6 +227,23 @@ riêng. Nội dung dán vào không bị thay đổi. Ctrl+Z lần đầu bỏ b
 Bảng tự nhận dấu phân cách (`,` `;` Tab `|`, cột căn bằng khoảng trắng) và
 dòng tiêu đề; file `;` đọc số thập phân dấu phẩy (`9,5`). Bảng chỉ để xem:
 nguồn không bao giờ bị sửa.
+
+## File rất lớn (xem chỉ đọc)
+
+Mở file vượt ngưỡng cảnh báo (mặc định 10 MiB) sẽ hỏi: **V Xem chỉ đọc**
+(chọn sẵn), **Y Vẫn mở** (nạp cả file để sửa) hoặc **Hủy**. Xem chỉ đọc
+không nạp file vào bộ nhớ: chỉ các dòng trên màn hình được đọc từ đĩa, chỉ mục
+dòng dựng ở luồng nền (thanh trạng thái hiện phần trăm) và vẫn cuộn được ngay.
+
+| Thao tác | Phím |
+| --- | --- |
+| Dòng trước / sau · trang · đầu / cuối file | ↑ ↓ · PageUp / PageDown · Ctrl+Home / Ctrl+End |
+| Cuộn ngang | ← → (Ctrl: nhanh hơn) · Home về đầu dòng · End tới cuối dòng |
+| Tìm trong cả file (chữ thường thì không phân biệt hoa thường A–Z) | Ctrl+F · F3 / n tiếp · Shift+F3 / N trước · Esc dừng |
+| Tới dòng | Ctrl+G |
+| Chọn một đoạn dòng · chép | Shift+↑↓ / Shift+PageUp/PageDown / Shift+nhấp chuột · Ctrl+C |
+
+Mỗi dòng hiện tối đa 64 KiB (phần cắt có dấu …); một lần chép tối đa 32 MiB.
 
 Tự xuống dòng được ghi nhớ giữa các lần chạy (`view.toml` cạnh
 `preferences.toml`) hoặc đặt bằng `wrap` trong file cấu hình.
@@ -244,8 +262,9 @@ trước: mũi tên/Page/Home/End cuộn, Esc về nguồn.
 Hộp xác nhận: đóng thẻ chưa lưu có **Lưu** (được chọn sẵn; thẻ chưa đặt tên là
 **Lưu thành…** rồi tự đóng sau khi lưu), **Không lưu**, **Hủy**; thoát có **Lưu
 hết & thoát** (chỉ khi mọi thẻ chưa lưu đều đã có tên file), **Bỏ & thoát**,
-**Hủy**; tải lại và mở file lớn chọn sẵn **Hủy**. Tab/←→ chọn, Enter/Space thực
-hiện, **S** lưu, **Y** hoặc **D** thực hiện (bỏ, tải lại, mở), **N**/Esc hủy.
+**Hủy**; tải lại chọn sẵn **Hủy**, file lớn chọn sẵn **Xem chỉ đọc**. Tab/←→
+chọn, Enter/Space thực hiện, **S** lưu, **V** xem chỉ đọc, **Y** hoặc **D** thực
+hiện (bỏ, tải lại, mở), **N**/Esc hủy.
 
 ## Khi terminal giữ phím
 

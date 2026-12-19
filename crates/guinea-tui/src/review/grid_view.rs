@@ -119,9 +119,6 @@ fn summary(review: &Review, grid: &Grid, locale: Locale, theme: Theme) -> Line<'
             fg(theme.keyword),
         ));
     }
-    if rows > 0 {
-        spans.push(Span::styled(" · p → prompt".to_string(), fg(theme.accent)));
-    }
     if review.ordering() {
         spans.push(Span::styled(
             format!(" · {}", tr(locale, "sorting…", "đang xử lý…")),
@@ -167,6 +164,10 @@ fn summary(review: &Review, grid: &Grid, locale: Locale, theme: Theme) -> Line<'
             format!(" · {}", tr(locale, "first 256 columns", "256 cột đầu")),
             fg(theme.warm),
         ));
+    }
+    // Last, so a narrow pane cuts the hint before any fact about the data.
+    if rows > 0 {
+        spans.push(Span::styled(" · p → prompt".to_string(), fg(theme.accent)));
     }
     Line::from(spans)
 }

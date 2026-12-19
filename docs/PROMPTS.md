@@ -28,6 +28,12 @@ terminal bằng OSC 52 (Windows Terminal, iTerm2, kitty, WezTerm, tmux có
 thống lỗi, Guinea Note thử OSC 52. Prompt lớn hơn khoảng 74 KB chỉ vào bộ nhớ
 nội bộ khi đi qua OSC 52 (terminal giới hạn độ dài).
 
+Dữ liệu từ bảng: trong bảng dữ liệu (CSV/TSV, log, bản ghi JSON/XML/YAML/TOML),
+lọc (`/`) và sắp xếp (`s`) như cần rồi bấm **p**: các dòng đang hiện (tối đa
+5.000) được chèn vào tab prompt đang mở, một prompt mới hoặc bộ nhớ tạm, dạng
+bảng Markdown, CSV hoặc JSON (←→ đổi dạng), kèm một dòng ghi nguồn, số dòng,
+số cột và bộ lọc.
+
 Số token là **ước tính** (chữ ASCII khoảng 4 ký tự một token, chữ có dấu
 khoảng 2, chữ Hán một ký tự một token); mỗi mô hình đếm khác nhau.
 

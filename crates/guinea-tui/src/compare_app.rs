@@ -7,7 +7,10 @@ impl App {
     /// Tabs that hold text of their own (not review, results or compare tabs).
     fn comparable(&self, index: usize) -> bool {
         self.tabs.get(index).is_some_and(|tab| {
-            tab.review_source.is_none() && tab.find.is_none() && tab.compare.is_none()
+            tab.review_source.is_none()
+                && tab.find.is_none()
+                && tab.compare.is_none()
+                && tab.large.is_none()
         })
     }
 

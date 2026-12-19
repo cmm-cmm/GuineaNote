@@ -891,6 +891,7 @@ dependencies = [
  "guinea-syntax",
  "image",
  "json5",
+ "memchr",
  "pulldown-cmark",
  "quick-xml",
  "ratatui",
@@ -902,6 +903,7 @@ dependencies = [
  "time",
  "toml",
  "unicode-segmentation",
+ "unicode-width",
 ]
 
 [[package]]

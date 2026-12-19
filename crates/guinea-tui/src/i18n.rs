@@ -77,6 +77,8 @@ impl Locale {
             "Wrap" => "Xuống dòng",
             "EDITOR" => "SOẠN THẢO",
             "AI PROMPT" => "PROMPT AI",
+            "LARGE FILE" => "FILE LỚN",
+            "READ ONLY" => "CHỈ ĐỌC",
             "START HERE" => "BẮT ĐẦU",
             "SOURCE" => "NGUỒN",
             "SPLIT" => "SONG SONG",
@@ -529,10 +531,10 @@ impl Locale {
                 format!("Unknown command: {command}. F1 lists commands.")
             }
             Msg::LargeFile { size, limit } if vi => format!(
-                "{size} byte vượt ngưỡng cảnh báo {limit}. RAM sử dụng có thể lớn hơn. Y mở / N hủy"
+                "{size} byte vượt ngưỡng cảnh báo {limit}. Mở thì nạp cả file vào RAM; Xem chỉ đọc chỉ đọc các dòng trên màn hình. V xem / Y mở / N hủy"
             ),
             Msg::LargeFile { size, limit } => format!(
-                "{size} bytes exceeds warning {limit}. Resident RAM may be much larger. Y open / N cancel"
+                "{size} bytes exceeds warning {limit}. Opening loads all of it into memory; View reads only the lines on screen. V view / Y open / N cancel"
             ),
             Msg::CopyFailed(error) if vi => {
                 format!("Không dùng được bộ nhớ tạm hệ thống; đã sao chép nội bộ: {error}")

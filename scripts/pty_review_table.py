@@ -169,12 +169,49 @@ def decimal_comma(root):
         raise
 
 
+def rows_to_prompt(root):
+    """p sends the filtered rows to a new prompt as JSON."""
+    path = root / "đơn.csv"
+    original = "khách,thành phố,tổng\nAn,Huế,120\nBình,Hà Nội,80\nChi,Huế,95\n".encode()
+    path.write_bytes(original)
+    ui = Session([str(BINARY), "--language", "en", str(path)], preferences_path=root / "prompt-prefs.toml")
+    try:
+        ui.resize(30, 120)
+        ui.wait("Opened")
+        ui.send(F8)
+        ui.wait("REVIEW OPTIONS")
+        ui.send("2")
+        ui.wait("3 rows × 3 cols")
+        ui.send("/")
+        ui.send("thành phố:Huế\r")
+        ui.wait("Huế” 2/3")
+        ui.send("p")
+        ui.wait("SEND ROWS TO A PROMPT")
+        ui.send("j")
+        ui.send("\r")
+        ui.wait('"tổng": 120')
+        ui.wait('"khách": "Chi"')
+        ui.send("\x1b[5~")
+        ui.wait("Data from đơn.csv: 2 rows, 3 columns")
+        ui.send("\x11")
+        ui.wait_until(lambda rows: "Discard" in "\n".join(rows) or "TERM_STATE_OK" in "\n".join(rows), timeout=20)
+        if "Discard" in "\n".join(ui.screen.display):
+            ui.send("d")
+        ui.wait("CHILD_EXIT=0", timeout=20)
+        ui.close()
+        assert path.read_bytes() == original, "CSV changed"
+    except BaseException:
+        ui.close()
+        raise
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="guinea-review-table-") as temp:
         root = Path(temp)
         large_grid(root)
         report_as_table(root)
         decimal_comma(root)
+        rows_to_prompt(root)
     values = sorted(ms for _, ms in RESULTS)
     p95 = values[min(len(values) - 1, int(len(values) * 0.95))]
     print(f"{len(values)} grid keys: p50 {statistics.median(values):.1f} ms · p95 {p95:.1f} ms · max {values[-1]:.1f} ms")

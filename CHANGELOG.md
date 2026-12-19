@@ -31,6 +31,16 @@ headings and sections only.
   that only call tools. Checked with the MCP Inspector, opencode and Gemini
   CLI; setup for Claude Code, Claude Desktop, Codex, opencode, Antigravity,
   Gemini CLI, Cursor and VS Code is in `docs/PROMPTS.md`.
+- Data grid to prompt: `p` in a data grid sends the rows shown (filtered and
+  sorted, up to 5,000) to a prompt tab, a new prompt or the clipboard as a
+  Markdown table, CSV or JSON, with a line naming the source, the row and
+  column counts and the filter.
+- Very large files open read-only without loading: the large-file question
+  now offers V View read-only (focused) beside Open anyway. Only the lines on
+  screen are read from disk while a line index builds in the background, so
+  a 2 GB log opens at once and stays near 10 MB of memory. Ctrl+F searches
+  the whole file on a background thread (Esc stops), Ctrl+G goes to a line,
+  Shift+arrows select lines and Ctrl+C copies them.
 - Hot exit (like Notepad++ and VS Code): quitting with unsaved tabs no longer
   asks to save. Each unsaved tab is kept as a private draft and the next
   launch reopens every tab in its place with its text, still on its file;

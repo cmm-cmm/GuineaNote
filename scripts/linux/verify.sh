@@ -59,6 +59,7 @@ step auto-pair "${P[@]}" scripts/pty_auto_pair.py
 step format "${P[@]}" scripts/pty_format.py
 step symbols "${P[@]}" scripts/pty_symbols.py
 step prompt "${P[@]}" scripts/pty_prompt.py
+step large-view "${P[@]}" scripts/pty_large_view.py
 step split "${P[@]}" scripts/pty_split.py
 step keymap "${P[@]}" scripts/pty_keymap.py
 step mark "${P[@]}" scripts/pty_mark.py

@@ -32,7 +32,7 @@ Vietnamese.
 install guide and copy buttons.
 
 <p align="center">
-  <img src="docs/images/editor.png" alt="Guinea Note editing a Rust file: tab bar, syntax colors, bookmarks in the gutter and smart highlighting of the selected word" width="900">
+  <img src="docs/images/prompt-tab.png" alt="An AI prompt tab in Guinea Note: the prompt bar shows its variables, which are empty, a token estimate and the Copy prompt button above the Markdown prompt" width="900">
 </p>
 
 ## Contents
@@ -119,13 +119,17 @@ install guide and copy buttons.
   - long lines are indexed and large tools run in the background;
   - keys typed meanwhile are queued, never dropped;
   - Esc cancels a large tool;
-  - Quit or Close pressed during a save waits for the save.
+  - Quit or Close pressed during a save waits for the save;
+  - files of any size (multi-GB logs, exports) open read-only with **V View
+    read-only**: only the lines on screen are read, memory stays around
+    10 MB, and Ctrl+F searches the whole file in the background.
 - **Readable previews** for Markdown (with a contents sidebar), JSON, CSV/TSV,
   XML, TOML, YAML, INI/ENV and notebooks, as a split view or a linked
   read-only tab.
 - **Data grid** for CSV/TSV, logs and reports (F2 `review-table`) and the
   records in JSON, XML, YAML and TOML: sticky header, cell cursor, sort (`s`),
-  filter (`/`), record panel with column statistics (Enter), copy (`c`).
+  filter (`/`), record panel with column statistics (Enter), copy (`c`), and
+  `p` to send the rows shown into an AI prompt as Markdown, CSV or JSON.
 - **Word wrap and scrollbars.**
   - Alt+Z wraps long lines at word boundaries; Up/Down then follow the rows
     on screen.
@@ -141,6 +145,14 @@ install guide and copy buttons.
 ## Screenshots
 
 <table>
+  <tr>
+    <td width="50%"><img src="docs/images/data-to-prompt.png" alt="A CSV file in the data grid filtered to one region, with the Send rows to a prompt dialog offering Markdown, CSV or JSON"></td>
+    <td width="50%"><img src="docs/images/large-file.png" alt="A large server log viewed read-only, with a search match highlighted far down the file"></td>
+  </tr>
+  <tr>
+    <td><b>Data grid to prompt</b>: <code>p</code> sends the filtered rows into a prompt as Markdown, CSV or JSON</td>
+    <td><b>Huge files, read-only</b>: only the lines on screen are read; Ctrl+F searches the whole file</td>
+  </tr>
   <tr>
     <td width="50%"><img src="docs/images/find-replace.png" alt="Find/Replace panel with a regular expression, capture-group replacement and the list of matches"></td>
     <td width="50%"><img src="docs/images/markdown-preview.png" alt="Markdown source beside its formatted read-only preview with task list and callout"></td>

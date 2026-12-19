@@ -56,6 +56,7 @@ run auto-pair scripts/pty_auto_pair.py
 run format scripts/pty_format.py
 run symbols scripts/pty_symbols.py
 run prompt scripts/pty_prompt.py
+run large-view scripts/pty_large_view.py
 run split scripts/pty_split.py
 run keymap scripts/pty_keymap.py
 run mark scripts/pty_mark.py

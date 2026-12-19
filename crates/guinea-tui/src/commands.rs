@@ -1164,6 +1164,9 @@ mod tests {
             "Alt+R",
             "Shift+F3",
             "Shift+Enter",
+            // The read-only view of a large file selects lines with these.
+            "Shift+arrows",
+            "Shift+mũi",
             // Editor movement handled outside the keymap.
             "Ctrl+Home",
             "Ctrl+End",
