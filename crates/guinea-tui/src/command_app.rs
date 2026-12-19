@@ -465,11 +465,11 @@ impl App {
                 let scope = self.caret_line_or_selection_scope();
                 self.edit_scoped("Changing case", scope, move |d| d.convert_case(conversion));
             }
-            "go-to-symbol" => self.open_symbols(),
+            "go-to-section" => self.open_symbols(),
             "split-editor" => self.toggle_split(),
             "edit-keybindings" | "edit-theme" => self.edit_settings_file(command == "edit-theme"),
             "focus-other-pane" => self.focus_other_pane(),
-            "next-symbol" | "prev-symbol" => self.step_symbol(command == "next-symbol"),
+            "next-section" | "prev-section" => self.step_symbol(command == "next-section"),
             "format-document" | "minify-json" => {
                 let mode = if command == "minify-json" {
                     crate::format::Mode::Minify
@@ -964,9 +964,9 @@ impl App {
                     .config
                     .language
                     .tr(if forward {
-                        "No symbol below"
+                        "No section below"
                     } else {
-                        "No symbol above"
+                        "No section above"
                     })
                     .into_owned();
                 self.redraw = true;

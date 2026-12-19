@@ -506,23 +506,23 @@ pub const COMMANDS: &[Command] = &[
         [key(Char('w'), ALT, "Alt+W")]
     ),
     command!(
-        "go-to-symbol",
-        "Go to a function, class or section of this file",
-        "Đi tới hàm, lớp hoặc mục trong file",
+        "go-to-section",
+        "Go to a heading or section of this file",
+        "Đi tới tiêu đề hoặc mục trong file",
         Editor,
         [key(Char('r'), CTRL, "Ctrl+R")]
     ),
     command!(
-        "next-symbol",
-        "Move to the next function, class or section",
-        "Đến hàm, lớp hoặc mục tiếp theo",
+        "next-section",
+        "Move to the next heading or section",
+        "Đến tiêu đề hoặc mục tiếp theo",
         Editor,
         []
     ),
     command!(
-        "prev-symbol",
-        "Move to the previous function, class or section",
-        "Đến hàm, lớp hoặc mục phía trước",
+        "prev-section",
+        "Move to the previous heading or section",
+        "Đến tiêu đề hoặc mục phía trước",
         Editor,
         []
     ),

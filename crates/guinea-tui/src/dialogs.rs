@@ -1323,7 +1323,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     list,
                     Line::from(tr(
                         locale,
-                        "No matching symbols",
+                        "No matching sections",
                         "Không có kết quả phù hợp",
                     )),
                     fg(theme.muted),

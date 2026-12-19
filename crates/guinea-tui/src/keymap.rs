@@ -524,10 +524,10 @@ mod tests {
     #[test]
     fn keybindings_file_reports_what_it_skips() {
         let (map, report) = parse_keybindings(
-            "\"go-to-symbol\" = \"Alt+O\"\n\"save\" = [\"Ctrl+S\", \"F2\"]\n\"word-wrap\" = \"\"\n\"sve\" = \"Ctrl+E\"\n\"split-editor\" = \"E\"\n",
+            "\"go-to-section\" = \"Alt+O\"\n\"save\" = [\"Ctrl+S\", \"F2\"]\n\"word-wrap\" = \"\"\n\"sve\" = \"Ctrl+E\"\n\"split-editor\" = \"E\"\n",
         )
         .unwrap();
-        assert_eq!(map["go-to-symbol"][0].label, "Alt+O");
+        assert_eq!(map["go-to-section"][0].label, "Alt+O");
         assert_eq!(map["save"].len(), 2);
         assert!(map["word-wrap"].is_empty());
         assert_eq!(report.applied, 4);

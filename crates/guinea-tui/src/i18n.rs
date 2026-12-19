@@ -41,7 +41,7 @@ impl Locale {
                 "Đang lập chỉ mục dòng dài… hãy nhấp lại khi hoàn tất"
             }
             "Recovered" => "Khôi phục",
-            "No symbol below" => "Không còn ký hiệu phía dưới",
+            "No section below" => "Không còn mục phía dưới",
             "Split closed" => "Đã đóng chia đôi màn hình",
             "No settings folder; set APPDATA, XDG_CONFIG_HOME or HOME" => {
                 "Không có thư mục thiết lập; hãy đặt APPDATA, XDG_CONFIG_HOME hoặc HOME"
@@ -53,7 +53,7 @@ impl Locale {
             "The editor is not split; F2 split-editor splits it" => {
                 "Màn hình chưa chia đôi; F2 split-editor để chia"
             }
-            "No symbol above" => "Không còn ký hiệu phía trên",
+            "No section above" => "Không còn mục phía trên",
             "Recovered drafts opened; use Save As to keep them" => {
                 "Đã mở bản nháp khôi phục; dùng Lưu thành để giữ lại"
             }
@@ -696,10 +696,10 @@ impl Locale {
             }
             Msg::SettingsFileInvalid(error) => format!("Not valid TOML, so not applied: {error}"),
             Msg::NoSymbols(language) if vi => {
-                format!("Không tìm thấy hàm, lớp hay mục nào trong file {language} này")
+                format!("Không có tiêu đề hay mục nào trong file {language} này")
             }
             Msg::NoSymbols(language) => {
-                format!("No functions, classes or sections found in this {language} file")
+                format!("No headings or sections in this {language} file")
             }
             Msg::Malformed(name) if vi => {
                 format!("File không phải {name} hợp lệ; F2 Mã hóa để mở bằng mã hóa khác")
@@ -799,7 +799,7 @@ pub enum Msg<'a> {
     MinifyComments,
     /// The safety check refused the result.
     FormatUnsafe,
-    /// Go to symbol found nothing in a document of this language.
+    /// Go to section found nothing in a document of this language.
     NoSymbols(&'a str),
     /// A saved keybindings (or theme) file was applied.
     SettingsFileApplied {

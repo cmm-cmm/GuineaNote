@@ -67,7 +67,7 @@ thẻ đã chọn với thẻ đang mở, Ctrl+N tạo; Esc/Ctrl+P/F12 đóng da
 | Đổi màu giao diện Tùy chỉnh (theme.toml, lưu là áp dụng) | F2 `edit-theme` | F9 › Chủ đề màu › Tùy chỉnh |
 | Chia đôi màn hình: thẻ này và thẻ dùng trước đó cạnh nhau (lần nữa để đóng) | **Ctrl+\\** | F2 `split-editor` |
 | Sang nửa màn hình bên kia | **Alt+W** | Nhấp vào bên kia; F2 `focus-other-pane` |
-| Đi tới hàm, lớp hoặc mục trong file (gõ để lọc, Enter đi tới) | **Ctrl+R** | F2 `go-to-symbol`; F2 `next-symbol` / `prev-symbol` |
+| Đi tới tiêu đề hoặc mục trong file Markdown, TOML, INI, YAML, SQL (gõ để lọc, Enter đi tới) | **Ctrl+R** | F2 `go-to-section`; F2 `next-section` / `prev-section` |
 | Định dạng JSON hoặc SQL (vùng chọn hoặc cả file) | **Alt+Shift+F** | F2 `format-document`; F2 `minify-json` gộp JSON thành một dòng |
 | Tự đóng ngoặc: `(` `[` `{` (và dấu nháy trong code) thêm dấu đóng; gõ dấu đóng để đi qua; Backspace xóa cặp rỗng; gõ khi có vùng chọn thì bọc vùng chọn | Tự động | Tắt ở F9 › Tự đóng ngoặc |
 | Chọn một từ / cả dòng (kèm xuống dòng) | Nhấp đúp / nhấp ba lần | Shift+nhấp mở rộng vùng chọn |

@@ -47,7 +47,7 @@ def main():
             ui.wait("keybindings.toml")
             ui.wait("Guinea Note keybindings")
             ui.send(CTRL_A)
-            ui.send(paste('"word-wrap" = "Alt+K"\n"go-to-symbol" = "Alt+Z"\n"sve" = "Ctrl+E"\n'))
+            ui.send(paste('"word-wrap" = "Alt+K"\n"go-to-section" = "Alt+Z"\n"sve" = "Ctrl+E"\n'))
             ui.send(CTRL_S)
             ui.wait("Keybindings applied (2 actions)")
             ui.wait('unknown action "sve"')

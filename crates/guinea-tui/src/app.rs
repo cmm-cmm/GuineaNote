@@ -4280,10 +4280,10 @@ mod tests {
         a.command("edit-keybindings");
         let keys = dir.path().join("keybindings.toml");
         let template = std::fs::read_to_string(&keys).unwrap();
-        assert!(template.contains("# \"go-to-symbol\""), "{template}");
+        assert!(template.contains("# \"go-to-section\""), "{template}");
         std::fs::write(
             &keys,
-            "\"go-to-symbol\" = \"Alt+O\"\n\"save\" = \"Ctrl+R\"\n",
+            "\"go-to-section\" = \"Alt+O\"\n\"save\" = \"Ctrl+R\"\n",
         )
         .unwrap();
         a.settings_file_saved(&keys);
@@ -4296,18 +4296,18 @@ mod tests {
         let ctrl_r = KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL);
         assert_eq!(
             crate::commands::lookup(alt_o, true, false),
-            Some("go-to-symbol")
+            Some("go-to-section")
         );
         // Ctrl+R now saves: your key wins over the default.
         assert_eq!(crate::commands::lookup(ctrl_r, true, false), Some("save"));
-        assert_eq!(crate::commands::short_key("go-to-symbol"), "Alt+O");
+        assert_eq!(crate::commands::short_key("go-to-section"), "Alt+O");
         // A broken file is reported and changes nothing.
         std::fs::write(&keys, "\"save\" = ").unwrap();
         a.settings_file_saved(&keys);
         assert!(a.message.contains("Not valid TOML"), "{}", a.message);
         assert_eq!(
             crate::commands::lookup(alt_o, true, false),
-            Some("go-to-symbol")
+            Some("go-to-section")
         );
         // The theme file switches to Custom with its colours.
         a.command("edit-theme");
@@ -4334,12 +4334,11 @@ mod tests {
     }
 
     #[test]
-    fn go_to_symbol_filters_and_selects_the_name() {
+    fn go_to_section_filters_and_selects_the_name() {
         let mut a = App::new(Vec::new(), false, Config::default());
-        a.document_mut().path = Some("shop.py".into());
+        a.document_mut().path = Some("shop.md".into());
         a.handle(Event::Paste(
-            "class Shop:\n    def load(self):\n        pass\n\ndef get_user(id):\n    return id\n"
-                .into(),
+            "# Shop\n## Load\ntext\n\n## Get user\nmore\n".into(),
         ));
         a.handle(keym(KeyCode::Home, KeyModifiers::CONTROL));
         a.handle(keym(KeyCode::Char('r'), KeyModifiers::CONTROL));
@@ -4351,19 +4350,19 @@ mod tests {
         a.handle(key(KeyCode::Enter));
         assert!(a.modal.is_none());
         let selection = a.document().selection().range();
-        assert_eq!(a.document().buffer().slice(selection).unwrap(), "get_user");
+        assert_eq!(a.document().buffer().slice(selection).unwrap(), "Get user");
         // Next / previous symbol from the caret line.
-        a.command("prev-symbol");
+        a.command("prev-section");
         assert_eq!(a.document().cursor_line(), 1);
-        a.command("next-symbol");
+        a.command("next-section");
         assert_eq!(a.document().cursor_line(), 4);
-        a.command("next-symbol");
-        assert!(a.message.contains("No symbol below"), "{}", a.message);
+        a.command("next-section");
+        assert!(a.message.contains("No section below"), "{}", a.message);
         // A plain-text file has none.
         let mut b = App::new(Vec::new(), false, Config::default());
-        b.command("go-to-symbol");
+        b.command("go-to-section");
         assert!(b.modal.is_none());
-        assert!(b.message.contains("No functions"), "{}", b.message);
+        assert!(b.message.contains("No headings"), "{}", b.message);
     }
 
     #[test]

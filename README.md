@@ -72,8 +72,9 @@ install guide and copy buttons.
   commented TOML files; saving applies them at once.
 - **Split editor.** Ctrl+\ puts two tabs side by side; Alt+W or a click
   switches sides.
-- **Go to symbol.** Ctrl+R lists the file's functions, classes, types,
-  headings and sections; type to filter, Enter jumps to the name.
+- **Go to section.** Ctrl+R lists the headings of a Markdown file and the
+  sections of TOML, INI, YAML and SQL files; type to filter, Enter jumps to
+  the name.
 - **Format JSON and SQL.** Alt+Shift+F formats the selection or the file:
   JSON one value per line (F2 `minify-json` back to one line), SQL clause
   by clause. Only whitespace changes; errors point to the line and column.

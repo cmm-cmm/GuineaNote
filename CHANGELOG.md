@@ -49,15 +49,13 @@ released.
   syntax error is named by line and column and changes nothing, and one
   Ctrl+Z undoes it. Large files are formatted in the background (15 MiB of
   JSON in about 0.4 s).
-- Go to symbol (Ctrl+R, like Notepad++'s Function List): the functions,
-  methods, classes, structs, interfaces and types of the file, Markdown
-  headings, SQL `CREATE` objects, TOML/INI sections, YAML top-level keys,
-  Makefile targets and Dockerfile stages, in a list nested by indentation.
-  Typing filters (names containing the text first, then names with its
-  letters in order), Enter selects the name in the editor. F2 `next-symbol`
-  and `prev-symbol` step between them. Covers Rust, Python, JavaScript,
-  TypeScript, Go, C, C++, C#, Java, Kotlin, Swift, PHP, Ruby, Lua, shell and
-  PowerShell; 120,000 symbols of an 8 MiB file list in about 45 ms.
+- Go to section (Ctrl+R): the headings of a Markdown file, the sections of
+  TOML/INI/config files, YAML top-level keys and SQL tables, views and
+  indexes, in a list nested by level. Typing filters (names containing the
+  text first, then names with its letters in order), Enter selects the name
+  in the editor, and F2 `next-section` / `prev-section` step between them.
+  120,000 headings list in about 30 ms. Programming languages get no
+  outline: Guinea Note is for reading content and data, not for code.
 - Split editor: Ctrl+\ (F2 `split-editor`) shows the active tab and the tab
   used before it side by side; Ctrl+\ again closes the split. Keys go to
   the focused side (highlighted frame, caret); Alt+W or a click moves to

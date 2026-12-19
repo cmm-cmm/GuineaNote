@@ -1,7 +1,7 @@
-"""Go to symbol in a real terminal: Ctrl+R lists the functions, types and
-sections of the file, typing filters (letters in order also match), Enter
-selects the name in the editor, F2 next-symbol / prev-symbol step between
-them, and a 20 MiB source file is listed quickly. Only owned temporary
+"""Go to section in a real terminal: Ctrl+R lists the headings of a
+Markdown file, typing filters (letters in order also match), Enter selects
+the heading in the editor, F2 next-section / prev-section step between
+them, and a large Markdown file is listed quickly. Only owned temporary
 files change. Run after cargo build --release.
 """
 import json
@@ -24,31 +24,31 @@ def main():
     results = []
     with tempfile.TemporaryDirectory(prefix="guineanote-symbols-") as directory:
         root = Path(directory)
-        path = root / "shop.rs"
+        path = root / "shop.md"
         path.write_text(
-            "pub struct Cart {\n    items: Vec<u32>,\n}\n\nimpl Cart {\n    pub fn total(&self) -> u32 {\n        0\n    }\n}\n\n"
-            "fn load_user(id: u32) -> u32 {\n    id\n}\n\nfn main() {\n}\n"
+            "# Cart\n\nItems in the cart.\n\n## Total\n\nThe sum.\n\n"
+            "## load_user\n\nReads a user.\n\n### Notes\n\n## Main\n"
         )
         ui = Session([str(BINARY), str(path)])
         try:
             ui.wait("load_user")
             ui.send(CTRL_R)
             ui.wait("5 in this file")
-            ui.wait("impl")
+            ui.wait("###")
             ui.send("ldu")
             ui.wait("1 matching")
             ui.send("\r")
             ui.wait_until(lambda lines: "in this file" not in "\n".join(lines))
             # The name is selected: typing replaces it.
             ui.send("fetch_user")
-            ui.wait("fn fetch_user(id")
+            ui.wait("## fetch_user")
             # Step to the previous and next symbol from the caret.
             ui.send(F2)
             ui.read(0.3)
-            ui.send("prev-symbol")
+            ui.send("prev-section")
             ui.read(0.3)
             ui.send("\r")
-            ui.wait("fn total")
+            ui.wait("## Total")
             ui.send(CTRL_S)
             ui.wait_until(lambda lines: "MODIFIED" not in "\n".join(lines))
             ui.send(CTRL_Q)
@@ -58,13 +58,13 @@ def main():
         finally:
             if ui:
                 ui.close()
-        assert "fn fetch_user(id: u32)" in path.read_text(), path.read_text()
+        assert "## fetch_user\n" in path.read_text(), path.read_text()
         results.append({"case": "filter-enter-select-step", "ok": True})
 
-        big = root / "big.rs"
+        big = root / "big.md"
         chunks = []
         for i in range(120000):
-            chunks.append(f"pub fn handler_{i}(input: &str) -> usize {{\n    input.len() + {i}\n}}\n\n")
+            chunks.append(f"## handler_{i}\n\nSome text about item {i}.\n\n")
         big.write_text("".join(chunks))
         ui = Session([str(BINARY), str(big)])
         samples = []
@@ -90,7 +90,7 @@ def main():
             if ui:
                 ui.close()
         results.append({
-            "case": "list-120000-symbols-in-big-file",
+            "case": "list-120000-headings-in-big-file",
             "ok": True,
             "bytes": big.stat().st_size,
             "p50_ms": round(statistics.median(samples), 1),
