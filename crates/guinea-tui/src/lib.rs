@@ -24,6 +24,7 @@ mod render;
 mod review;
 mod search;
 mod session;
+mod symbols;
 mod syntax_state;
 mod tab_manager;
 mod theme;

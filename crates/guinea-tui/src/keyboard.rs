@@ -79,6 +79,7 @@ Ctrl+Space complete the word from open tabs (↑↓ choose, Enter/Tab insert, Es
 F2 compare-tabs compare with the previous tab · n / p change · Enter opens the line · r again
 Selecting text highlights its other visible occurrences
 Alt+Shift+F format JSON or SQL (selection or file) · F2 minify-json one line
+Ctrl+R go to a function, class or section · F2 next-symbol / prev-symbol
 F2 line tools: sort-lines, remove-duplicate-lines, remove-empty-lines,
   trim-trailing, reverse-lines, join-lines, tabs-to-spaces,
   leading-spaces-to-tabs, upper-case, lower-case, title-case, toggle-comment
@@ -189,6 +190,7 @@ Ctrl+Space gợi ý từ lấy từ các thẻ đang mở (↑↓ chọn, Enter/
 F2 compare-tabs so sánh với thẻ trước · n / p chỗ khác · Enter mở dòng · r so sánh lại
 Chọn nội dung 1 dòng sẽ tô nền các chỗ trùng đang hiển thị
 Alt+Shift+F định dạng JSON hoặc SQL (vùng chọn hoặc cả file) · F2 minify-json gộp một dòng
+Ctrl+R đi tới hàm, lớp hoặc mục · F2 next-symbol / prev-symbol
 Công cụ dòng trong F2: sort-lines, remove-duplicate-lines, remove-empty-lines,
   trim-trailing, reverse-lines, join-lines, tabs-to-spaces,
   leading-spaces-to-tabs, upper-case, lower-case, title-case, toggle-comment

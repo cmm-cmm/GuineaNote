@@ -49,6 +49,15 @@ released.
   syntax error is named by line and column and changes nothing, and one
   Ctrl+Z undoes it. Large files are formatted in the background (15 MiB of
   JSON in about 0.4 s).
+- Go to symbol (Ctrl+R, like Notepad++'s Function List): the functions,
+  methods, classes, structs, interfaces and types of the file, Markdown
+  headings, SQL `CREATE` objects, TOML/INI sections, YAML top-level keys,
+  Makefile targets and Dockerfile stages, in a list nested by indentation.
+  Typing filters (names containing the text first, then names with its
+  letters in order), Enter selects the name in the editor. F2 `next-symbol`
+  and `prev-symbol` step between them. Covers Rust, Python, JavaScript,
+  TypeScript, Go, C, C++, C#, Java, Kotlin, Swift, PHP, Ruby, Lua, shell and
+  PowerShell; 120,000 symbols of an 8 MiB file list in about 45 ms.
 
 ## [0.1.11] — 2026-12-19
 

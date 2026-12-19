@@ -7,6 +7,39 @@ impl App {
         match modal {
             Modal::Search(search) => self.search_key(search, key),
             Modal::FindFiles(form) => self.find_files_key(form, key),
+            Modal::Symbols(mut picker) => {
+                let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+                match key.code {
+                    KeyCode::Esc => return,
+                    KeyCode::Char('r') if ctrl => return,
+                    KeyCode::Enter => {
+                        if let Some(symbol) = picker.current().cloned() {
+                            self.jump_to_symbol(&symbol);
+                        }
+                        return;
+                    }
+                    KeyCode::Up => picker.move_by(-1),
+                    KeyCode::Down => picker.move_by(1),
+                    KeyCode::PageUp => picker.move_by(-(picker.height as isize)),
+                    KeyCode::PageDown => picker.move_by(picker.height as isize),
+                    KeyCode::Home => picker.selected = 0,
+                    KeyCode::End => picker.selected = picker.filtered.len().saturating_sub(1),
+                    KeyCode::Backspace => picker.backspace(),
+                    KeyCode::Char('u') if ctrl => {
+                        picker.query.clear();
+                        picker.filter();
+                    }
+                    KeyCode::Char(ch)
+                        if !key
+                            .modifiers
+                            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+                    {
+                        picker.paste(&ch.to_string())
+                    }
+                    _ => {}
+                }
+                self.modal = Some(Modal::Symbols(picker));
+            }
             Modal::Tabs(mut manager) => {
                 let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
                 match key.code {

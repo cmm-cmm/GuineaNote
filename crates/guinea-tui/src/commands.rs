@@ -478,6 +478,27 @@ pub const COMMANDS: &[Command] = &[
     command!("mark-clear", "Clear marks", "Xóa đánh dấu", Editor, []),
     // Line and text operations (Notepad++ Edit menu); F2 only.
     command!(
+        "go-to-symbol",
+        "Go to a function, class or section of this file",
+        "Đi tới hàm, lớp hoặc mục trong file",
+        Editor,
+        [key(Char('r'), CTRL, "Ctrl+R")]
+    ),
+    command!(
+        "next-symbol",
+        "Move to the next function, class or section",
+        "Đến hàm, lớp hoặc mục tiếp theo",
+        Editor,
+        []
+    ),
+    command!(
+        "prev-symbol",
+        "Move to the previous function, class or section",
+        "Đến hàm, lớp hoặc mục phía trước",
+        Editor,
+        []
+    ),
+    command!(
         "format-document",
         "Format JSON or SQL (selection or document)",
         "Định dạng JSON hoặc SQL (vùng chọn hoặc cả file)",

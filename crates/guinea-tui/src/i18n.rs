@@ -41,6 +41,8 @@ impl Locale {
                 "Đang lập chỉ mục dòng dài… hãy nhấp lại khi hoàn tất"
             }
             "Recovered" => "Khôi phục",
+            "No symbol below" => "Không còn ký hiệu phía dưới",
+            "No symbol above" => "Không còn ký hiệu phía trên",
             "Recovered drafts opened; use Save As to keep them" => {
                 "Đã mở bản nháp khôi phục; dùng Lưu thành để giữ lại"
             }
@@ -646,6 +648,12 @@ impl Locale {
             }
             Msg::FormatUnsafe if vi => "Định dạng sẽ làm đổi nội dung nên đã giữ nguyên".into(),
             Msg::FormatUnsafe => "Formatting would change the text, so it was left as is".into(),
+            Msg::NoSymbols(language) if vi => {
+                format!("Không tìm thấy hàm, lớp hay mục nào trong file {language} này")
+            }
+            Msg::NoSymbols(language) => {
+                format!("No functions, classes or sections found in this {language} file")
+            }
             Msg::Malformed(name) if vi => {
                 format!("File không phải {name} hợp lệ; F2 Mã hóa để mở bằng mã hóa khác")
             }
@@ -744,6 +752,8 @@ pub enum Msg<'a> {
     MinifyComments,
     /// The safety check refused the result.
     FormatUnsafe,
+    /// Go to symbol found nothing in a document of this language.
+    NoSymbols(&'a str),
     /// The file's bytes are not valid in the chosen encoding.
     Malformed(&'a str),
     /// A file was opened (or reloaded) in an encoding other than UTF-8.

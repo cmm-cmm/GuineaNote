@@ -1217,6 +1217,129 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 fg(theme.muted),
             );
         }
+        Some(Modal::Symbols(picker)) => {
+            let rows = picker.symbols.len().clamp(6, 16) as u16;
+            let body = surface(
+                frame,
+                area,
+                90,
+                8 + rows,
+                tr(
+                    locale,
+                    "GO TO SYMBOL · Ctrl+R",
+                    "ĐI TỚI HÀM / LỚP / MỤC · Ctrl+R",
+                ),
+                theme,
+                hits,
+            );
+            let summary = format!(
+                "{} {} · {} {}{}",
+                picker.symbols.len(),
+                tr(locale, "in this file", "trong file"),
+                picker.filtered.len(),
+                tr(locale, "matching", "kết quả"),
+                if picker.truncated {
+                    tr(locale, " · first 2,000,000 lines", " · 2.000.000 dòng đầu")
+                } else {
+                    ""
+                }
+            );
+            text(
+                frame,
+                row(body, 0, 1),
+                Line::from(summary),
+                bold(theme.accent),
+            );
+            text(
+                frame,
+                row(body, 1, 1),
+                Line::from(format!(
+                    "› {}│",
+                    input_tail(&picker.query, body.width.saturating_sub(7) as usize)
+                )),
+                fg(theme.text),
+            );
+            let list = row(body, 3, body.height.saturating_sub(5));
+            picker.list = list;
+            picker.height = list.height.max(1) as usize;
+            if picker.selected < picker.top {
+                picker.top = picker.selected;
+            }
+            if picker.selected >= picker.top + picker.height {
+                picker.top = picker.selected + 1 - picker.height;
+            }
+            picker.top = picker
+                .top
+                .min(picker.filtered.len().saturating_sub(picker.height));
+            for (offset, &index) in picker
+                .filtered
+                .iter()
+                .skip(picker.top)
+                .take(list.height as usize)
+                .enumerate()
+            {
+                let symbol = &picker.symbols[index];
+                let chosen = picker.top + offset == picker.selected;
+                let style = Style::default()
+                    .bg(if chosen { theme.raised } else { theme.panel })
+                    .fg(if chosen { theme.text } else { theme.muted });
+                let number = format!(" {} ", symbol.line + 1);
+                let number_width = (number.len() as u16).min(list.width / 3);
+                let y = list.y + offset as u16;
+                let indent = "  ".repeat(symbol.level);
+                let kind = format!("{:<width$}", symbol.kind, width = picker.kind_width);
+                let kind_width = (Line::from(kind.as_str()).width() as u16)
+                    .min(list.width.saturating_sub(number_width) / 2);
+                text(
+                    frame,
+                    Rect::new(list.x, y, kind_width, 1),
+                    Line::from(clipped(&kind, kind_width as usize)),
+                    style.fg(theme.secondary),
+                );
+                let name_width = list.width.saturating_sub(kind_width + number_width);
+                text(
+                    frame,
+                    Rect::new(list.x + kind_width, y, name_width, 1),
+                    Line::from(clipped(
+                        &format!("{indent}{}", symbol.name),
+                        name_width as usize,
+                    )),
+                    if chosen {
+                        style.add_modifier(Modifier::BOLD)
+                    } else {
+                        style.fg(theme.text)
+                    },
+                );
+                text(
+                    frame,
+                    Rect::new(list.x + kind_width + name_width, y, number_width, 1),
+                    Line::from(number).alignment(ratatui::layout::Alignment::Right),
+                    style.fg(theme.warm),
+                );
+            }
+            if picker.filtered.is_empty() {
+                text(
+                    frame,
+                    list,
+                    Line::from(tr(
+                        locale,
+                        "No matching symbols",
+                        "Không có kết quả phù hợp",
+                    )),
+                    fg(theme.muted),
+                );
+            }
+            text(
+                frame,
+                row(body, body.height.saturating_sub(1), 1),
+                Line::from(tr(
+                    locale,
+                    "Type to filter · ↑↓ choose · Enter go · Esc close",
+                    "Gõ để lọc · ↑↓ chọn · Enter đi tới · Esc đóng",
+                )),
+                fg(theme.muted),
+            );
+        }
         Some(Modal::Tabs(manager)) => {
             // Tall enough for every open tab (13 rows at most), not a fixed
             // full-screen box: with a few tabs the list no longer sits above

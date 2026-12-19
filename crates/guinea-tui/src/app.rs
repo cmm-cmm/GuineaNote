@@ -273,6 +273,7 @@ enum ModalClick {
     Tab(u64),
     File(PathBuf),
     Search(u64, usize),
+    Symbol(usize),
 }
 
 /// The F9 Settings choices before Apply. Rows, in screen order: theme,
@@ -373,6 +374,8 @@ pub enum Modal {
     /// Reopen with / save with an encoding (F2 `encoding`, or a click on
     /// the encoding in the status bar).
     Encoding(EncodingForm),
+    /// Go to symbol (Ctrl+R).
+    Symbols(Box<crate::symbols::Picker>),
 }
 
 /// The encodings the Encoding dialog lists, with UTF-8 BOM as its own row.
@@ -1598,6 +1601,8 @@ impl App {
                     picker.paste(&text);
                 } else if let Some(Modal::Tabs(manager)) = self.modal.as_mut() {
                     manager.paste(&text);
+                } else if let Some(Modal::Symbols(picker)) = self.modal.as_mut() {
+                    picker.paste(&text);
                 } else if let Some(Modal::FindFiles(form)) = self.modal.as_mut() {
                     form.paste(&text);
                 } else if let Some(Modal::Search(search)) = self.modal.as_mut() {
@@ -4247,6 +4252,39 @@ mod tests {
         terminal.draw(|f| crate::render::draw(f, &mut a)).unwrap();
         let screen = format!("{:?}", terminal.backend().buffer());
         assert!(screen.contains("UTF-16 LE"));
+    }
+
+    #[test]
+    fn go_to_symbol_filters_and_selects_the_name() {
+        let mut a = App::new(Vec::new(), false, Config::default());
+        a.document_mut().path = Some("shop.py".into());
+        a.handle(Event::Paste(
+            "class Shop:\n    def load(self):\n        pass\n\ndef get_user(id):\n    return id\n"
+                .into(),
+        ));
+        a.handle(keym(KeyCode::Home, KeyModifiers::CONTROL));
+        a.handle(keym(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        let Some(Modal::Symbols(picker)) = &a.modal else {
+            panic!("symbols dialog");
+        };
+        assert_eq!(picker.symbols.len(), 3);
+        a.handle(Event::Paste("gu".into()));
+        a.handle(key(KeyCode::Enter));
+        assert!(a.modal.is_none());
+        let selection = a.document().selection().range();
+        assert_eq!(a.document().buffer().slice(selection).unwrap(), "get_user");
+        // Next / previous symbol from the caret line.
+        a.command("prev-symbol");
+        assert_eq!(a.document().cursor_line(), 1);
+        a.command("next-symbol");
+        assert_eq!(a.document().cursor_line(), 4);
+        a.command("next-symbol");
+        assert!(a.message.contains("No symbol below"), "{}", a.message);
+        // A plain-text file has none.
+        let mut b = App::new(Vec::new(), false, Config::default());
+        b.command("go-to-symbol");
+        assert!(b.modal.is_none());
+        assert!(b.message.contains("No functions"), "{}", b.message);
     }
 
     #[test]

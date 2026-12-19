@@ -360,6 +360,30 @@ impl App {
                 return;
             }
         }
+        if matches!(&self.modal, Some(Modal::Symbols(_))) {
+            let Some(Modal::Symbols(mut picker)) = self.modal.take() else {
+                unreachable!()
+            };
+            match mouse.kind {
+                MouseEventKind::ScrollUp if picker.list.contains(point) => picker.move_by(-3),
+                MouseEventKind::ScrollDown if picker.list.contains(point) => picker.move_by(3),
+                MouseEventKind::Down(MouseButton::Left) if picker.list.contains(point) => {
+                    let row = picker.top + (mouse.row - picker.list.y) as usize;
+                    if row < picker.filtered.len() {
+                        picker.selected = row;
+                        let symbol = picker.current().cloned();
+                        if let Some(symbol) = symbol
+                            && self.double_click(ModalClick::Symbol(symbol.line))
+                        {
+                            self.jump_to_symbol(&symbol);
+                            return;
+                        }
+                    }
+                }
+                _ => {}
+            }
+            self.modal = Some(Modal::Symbols(picker));
+        }
         if matches!(&self.modal, Some(Modal::Tabs(_))) {
             let Some(Modal::Tabs(mut manager)) = self.modal.take() else {
                 unreachable!()

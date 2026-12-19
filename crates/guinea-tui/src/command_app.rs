@@ -465,6 +465,8 @@ impl App {
                 let scope = self.caret_line_or_selection_scope();
                 self.edit_scoped("Changing case", scope, move |d| d.convert_case(conversion));
             }
+            "go-to-symbol" => self.open_symbols(),
+            "next-symbol" | "prev-symbol" => self.step_symbol(command == "next-symbol"),
             "format-document" | "minify-json" => {
                 let mode = if command == "minify-json" {
                     crate::format::Mode::Minify
@@ -721,6 +723,87 @@ impl App {
         self.start_compute(label, move |d| {
             op(d).map(|changed| if changed { "Done" } else { "Nothing to change" }.into())
         });
+    }
+
+    /// The document's symbols, or a message when its language has none.
+    fn document_symbols(&mut self) -> Option<(Vec<crate::symbols::Symbol>, bool)> {
+        let language = document_language(self.document());
+        if !crate::symbols::supports(language) {
+            self.message = self
+                .config
+                .language
+                .render(Msg::NoSymbols(language.label()));
+            self.redraw = true;
+            return None;
+        }
+        let text = self.document().text();
+        let symbols = crate::symbols::scan(language, text.lines());
+        let truncated = self.document().buffer().len_lines() > crate::symbols::MAX_LINES;
+        if symbols.is_empty() {
+            self.message = self
+                .config
+                .language
+                .render(Msg::NoSymbols(language.label()));
+            self.redraw = true;
+            return None;
+        }
+        Some((symbols, truncated))
+    }
+
+    fn open_symbols(&mut self) {
+        if let Some((symbols, truncated)) = self.document_symbols() {
+            let line = self.document().cursor_line();
+            self.modal = Some(Modal::Symbols(Box::new(crate::symbols::Picker::new(
+                symbols, line, truncated,
+            ))));
+            self.redraw = true;
+        }
+    }
+
+    /// Select a symbol's name and bring it into view.
+    pub(super) fn jump_to_symbol(&mut self, symbol: &crate::symbols::Symbol) {
+        let document = self.document();
+        let Ok(start) = document.buffer().line_to_char(symbol.line) else {
+            return;
+        };
+        let at = (start + symbol.column).min(document.buffer().len_chars());
+        let end = (at + symbol.name.chars().count()).min(document.buffer().len_chars());
+        if self.document_mut().select(at, end).is_ok() {
+            self.tabs[self.active].follow_cursor = true;
+        }
+        self.message = format!("{} {}", symbol.kind, symbol.name);
+        self.redraw = true;
+    }
+
+    /// The next (or previous) symbol after the caret line.
+    fn step_symbol(&mut self, forward: bool) {
+        let Some((symbols, _)) = self.document_symbols() else {
+            return;
+        };
+        let line = self.document().cursor_line();
+        let target = if forward {
+            symbols.iter().find(|s| s.line > line)
+        } else {
+            symbols.iter().rev().find(|s| s.line < line)
+        };
+        match target {
+            Some(symbol) => {
+                let symbol = symbol.clone();
+                self.jump_to_symbol(&symbol);
+            }
+            None => {
+                self.message = self
+                    .config
+                    .language
+                    .tr(if forward {
+                        "No symbol below"
+                    } else {
+                        "No symbol above"
+                    })
+                    .into_owned();
+                self.redraw = true;
+            }
+        }
     }
 
     /// Format or minify the selection, or the whole document without one.
