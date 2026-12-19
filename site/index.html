@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Guinea Note — Notepad++-style text editor for the terminal</title>
-<meta name="description" content="Guinea Note is a free, open-source terminal text editor written in Rust, like Notepad++: tabs, regex Find/Replace, line tools, session restore and byte-exact saves. Install with npx guinea-note on Windows, or a static binary on Linux.">
+<title>Guinea Note — read data and write AI prompts in the terminal</title>
+<meta name="description" content="Guinea Note is a free, open-source terminal editor for reading content and raw data and for writing AI prompts: prompt tabs with variables and one-key copy, an MCP server for Claude, Codex, Gemini and opencode, a data grid that sends rows to a prompt, and multi-GB files opened read-only.">
 <link rel="canonical" href="https://guineanote.konexforge.com/">
 <link rel="alternate" hreflang="en" href="https://guineanote.konexforge.com/">
 <link rel="alternate" hreflang="vi" href="https://guineanote.konexforge.com/vi/">
@@ -16,18 +16,18 @@
 
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Guinea Note">
-<meta property="og:title" content="Guinea Note — Notepad++ for your terminal">
-<meta property="og:description" content="A free, open-source terminal text editor in Rust: tabs, regex Find/Replace, line tools, session restore and saves that keep your bytes. Run npx guinea-note on Windows.">
+<meta property="og:title" content="Guinea Note — read data and write AI prompts in the terminal">
+<meta property="og:description" content="A free, open-source terminal editor in Rust for content, raw data and AI prompts: prompt tabs, MCP for every AI app, data grid to prompt, huge files read-only. Run npx guinea-note on Windows or Linux.">
 <meta property="og:url" content="https://guineanote.konexforge.com/">
 <meta property="og:image" content="https://guineanote.konexforge.com/assets/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Guinea Note: Notepad++-style text editor for the terminal. npx guinea-note notes.md">
+<meta property="og:image:alt" content="Guinea Note: read data and write AI prompts in the terminal. npx guinea-note notes.md">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="vi_VN">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Guinea Note — Notepad++ for your terminal">
-<meta name="twitter:description" content="A free, open-source terminal text editor in Rust: tabs, regex Find/Replace, line tools, session restore and saves that keep your bytes.">
+<meta name="twitter:title" content="Guinea Note — read data and write AI prompts in the terminal">
+<meta name="twitter:description" content="A free, open-source terminal editor in Rust for content, raw data and AI prompts: prompt tabs, MCP for every AI app, data grid to prompt, huge files read-only.">
 <meta name="twitter:image" content="https://guineanote.konexforge.com/assets/og-image.png">
 
 <link rel="icon" href="/favicon.ico" sizes="any">
@@ -35,7 +35,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
 <link rel="alternate" type="text/plain" title="Summary for AI assistants" href="/llms.txt">
-<link rel="preload" as="image" href="/images/editor.webp" type="image/webp">
+<link rel="preload" as="image" href="/images/prompt-tab.webp" type="image/webp">
 <link rel="stylesheet" href="/assets/site.css?v=2">
 <script src="/assets/site.js?v=2" defer></script>
 
@@ -56,14 +56,14 @@
       "datePublished": "2026-11-15", "dateModified": "2026-12-19",
       "isPartOf": { "@id": "https://guineanote.konexforge.com/#site" },
       "about": { "@id": "https://guineanote.konexforge.com/#app" },
-      "primaryImageOfPage": "https://guineanote.konexforge.com/images/editor.webp"
+      "primaryImageOfPage": "https://guineanote.konexforge.com/images/prompt-tab.webp"
     },
     {
       "@type": "SoftwareApplication",
       "@id": "https://guineanote.konexforge.com/#app",
       "name": "Guinea Note",
       "alternateName": ["guinea", "GuineaNote", "guinea-note"],
-      "description": "A free, open-source, Notepad++-style text editor for the terminal, written in Rust. It opens files in tabs and has one Find/Replace panel with regular expressions, line tools, bookmarks, session restore, read-only formatted previews and crash recovery. Saves keep the UTF-8 BOM and LF/CRLF/mixed newlines exactly as they were. English and Vietnamese interface. The command is guinea.",
+      "description": "A free, open-source terminal editor written in Rust for reading content and raw data and writing AI prompts. Prompt tabs show {{variables}} and a token estimate and copy the finished prompt with one key; guinea --mcp serves the prompts to AI apps over MCP; the data grid sends filtered rows into a prompt as Markdown, CSV or JSON; files of any size open read-only without loading. It keeps the Notepad++ keys: tabs, regex Find/Replace, line tools and session restore. Saves keep the encoding, BOM and newlines exactly as they were. English and Vietnamese interface. The command is guinea.",
       "url": "https://guineanote.konexforge.com/",
       "applicationCategory": "DeveloperApplication",
       "applicationSubCategory": "Text editor",
@@ -78,24 +78,26 @@
       "inLanguage": ["en", "vi"],
       "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
       "screenshot": [
-        "https://guineanote.konexforge.com/images/editor.webp",
+        "https://guineanote.konexforge.com/images/prompt-tab.webp",
+        "https://guineanote.konexforge.com/images/data-to-prompt.webp",
+        "https://guineanote.konexforge.com/images/large-file.webp",
         "https://guineanote.konexforge.com/images/find-replace.webp",
         "https://guineanote.konexforge.com/images/markdown-preview.webp",
         "https://guineanote.konexforge.com/images/actions.webp",
         "https://guineanote.konexforge.com/images/tabs-vietnamese.webp"
       ],
       "featureList": [
-        "Tabs with a tab manager and session restore of open files, carets and the active tab",
-        "One Find/Replace panel with match case, whole word and linear-time regular expressions ($1 and ${name} replacements), Mark All",
-        "Line tools: sort, remove duplicate or empty lines, trim trailing whitespace, case conversion, line comments",
-        "Byte-exact saves: UTF-8 BOM and LF/CRLF/mixed newlines preserved, atomic saves, conflict checks",
-        "Checksummed crash-recovery drafts",
-        "Read-only previews for Markdown, JSON, CSV/TSV, XML, TOML, YAML, INI/ENV, SQL, logs and Jupyter notebooks",
-        "Background work for large files and long lines; keys typed meanwhile are queued",
-        "Optional word wrap and vertical and horizontal scrollbars",
-        "Keyboard first with optional mouse support; F2 lists every action with its key",
-        "English and Vietnamese interface",
-        "Opt-in local Agent access through a JSON CLI and an MCP server"
+        "AI prompt tabs for *.prompt.md files: {{variables}} with defaults, {{file:...}} includes, token estimate, one-key Copy prompt (system clipboard or OSC 52 over SSH)",
+        "guinea --mcp: a read-only MCP server giving AI apps (Claude Code, Claude Desktop, Codex, Gemini CLI, opencode, Antigravity, Cursor, VS Code) the prompt library as MCP prompts, resources and tools",
+        "Data grid for CSV/TSV, logs and JSON/XML/YAML/TOML records with sort, filter and column statistics; p sends the rows shown to a prompt as Markdown, CSV or JSON",
+        "Read-only view of files of any size: only the lines on screen are read, background line index and whole-file search",
+        "Readable previews for Markdown, JSON, CSV/TSV, XML, TOML, YAML, INI/ENV, SQL, logs and Jupyter notebooks",
+        "Tabs, session restore and hot exit; tab compare and split editor",
+        "One Find/Replace panel with linear-time regular expressions, Find in Files, Mark All",
+        "Line tools, several carets and block selection, format JSON and SQL in place",
+        "Exact files: UTF-8, UTF-16 and legacy code pages, BOM and LF/CRLF/mixed newlines preserved, atomic saves, conflict checks, crash recovery",
+        "Keyboard first with optional mouse; F2 lists every action; your own keys and colours",
+        "English and Vietnamese interface"
       ],
       "author": { "@id": "https://konexforge.com/#organization" },
       "publisher": { "@id": "https://konexforge.com/#organization" }
@@ -126,7 +128,11 @@
       "inLanguage": "en",
       "mainEntity": [
         { "@type": "Question", "name": "What is Guinea Note?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Guinea Note is a free, open-source text editor for the terminal, written in Rust. It works like Notepad++: tabs, one Find/Replace panel with regular expressions, line tools, bookmarks and session restore, with no modes to learn. The command is guinea." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "Guinea Note is a free, open-source terminal editor, written in Rust, for reading content and raw data and for writing AI prompts. It has prompt tabs with variables and one-key copy, an MCP server that gives your prompts to AI apps, a data grid for CSV, logs and JSON records, and a read-only view for files of any size. It keeps the Notepad++ keys, with no modes to learn. The command is guinea." } },
+        { "@type": "Question", "name": "Which AI apps can use my prompts?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Any app that speaks MCP over stdio. Run guinea --mcp as an MCP server: Claude Code (claude mcp add --scope user guinea-note -- guinea --mcp), Codex (codex mcp add guinea-note -- guinea --mcp), Gemini CLI, opencode, Claude Desktop, Antigravity, Cursor and VS Code. Prompts arrive as MCP prompts with their variables as arguments, as resources, and as list_prompts and get_prompt tools for apps that only call tools. Without MCP, Alt+Shift+C copies the finished prompt to paste anywhere." } },
+        { "@type": "Question", "name": "Can Guinea Note open very large files?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. Above the large-file warning (10 MiB by default) Guinea Note offers View read-only: only the lines on screen are read from disk while a line index builds in the background, so a multi-GB log opens at once and memory stays around 10 MB. Ctrl+F searches the whole file, Ctrl+G goes to a line and Ctrl+C copies the selected lines." } },
         { "@type": "Question", "name": "How do I install Guinea Note on Windows?",
           "acceptedAnswer": { "@type": "Answer", "text": "With Node.js 18 or newer, run npx guinea-note notes.md, or npm install -g guinea-note to get the guinea command. Without Node.js, download guinea-0.1.11-x86_64-pc-windows-msvc.zip from GitHub Releases, check its SHA-256, unpack it and add the folder to your PATH." } },
         { "@type": "Question", "name": "How do I install Guinea Note on Linux?",
@@ -136,9 +142,9 @@
         { "@type": "Question", "name": "Is Guinea Note free?",
           "acceptedAnswer": { "@type": "Answer", "text": "Yes. Guinea Note is free and open source under the MIT License. The source code is on GitHub at github.com/cmm-cmm/GuineaNote." } },
         { "@type": "Question", "name": "Does Guinea Note change my file's encoding or line endings?",
-          "acceptedAnswer": { "@type": "Answer", "text": "No. Guinea Note edits UTF-8 and keeps the BOM and the original LF, CRLF or mixed newlines; bytes you did not edit are saved exactly as they were. Saves are atomic and stop with a conflict if another program changed the file. Other encodings, binary files and symlinked files are refused rather than damaged." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "No. Guinea Note opens UTF-8, UTF-16 and legacy code pages such as Windows-1252 and Windows-1258 and saves them back in the same encoding, with the BOM and the original LF, CRLF or mixed newlines; bytes you did not edit are saved exactly as they were. Saves are atomic and stop with a conflict if another program changed the file. Binary files and symlinked files are refused rather than damaged." } },
         { "@type": "Question", "name": "How is Guinea Note different from Nano or Vim?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Guinea Note is not modal: you type text directly and use familiar keys such as Ctrl+S, Ctrl+F, Ctrl+Z and Ctrl+Q. It is modeled on Notepad++ rather than Nano or Vim, with tabs, a Find/Replace panel and line tools. F2 lists every action with its key." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "Guinea Note is not modal: you type text directly and use familiar keys such as Ctrl+S, Ctrl+F, Ctrl+Z and Ctrl+Q. It is built for content, data and AI prompts rather than for programming, with Notepad++ keys, tabs, a Find/Replace panel, previews and a data grid. F2 lists every action with its key." } },
         { "@type": "Question", "name": "Does Guinea Note run on macOS?",
           "acceptedAnswer": { "@type": "Answer", "text": "No. Releases target Windows x64 and Linux x64 only; macOS is not released and not tested." } },
         { "@type": "Question", "name": "Can I use Guinea Note in Vietnamese?",
@@ -163,6 +169,7 @@
     <nav class="nav" aria-label="Main">
       <a href="#install">Install</a>
       <a href="#start">Quick start</a>
+      <a href="#ai">AI prompts</a>
       <a href="#features">Features</a>
       <a href="#keys">Keys</a>
       <a href="#faq">FAQ</a>
@@ -180,8 +187,8 @@
   <div class="wrap">
     <div>
       <span class="chip"><i aria-hidden="true"></i>Free · Open source · Windows &amp; Linux x64</span>
-      <h1 id="hero-title">Notepad++ for your <em>terminal.</em></h1>
-      <p class="lead"><strong>Guinea Note</strong> is a free, open-source text editor for the terminal, written in Rust. Tabs, one Find/Replace panel with regular expressions, line tools and session restore — and saves that keep your bytes exactly as they were.</p>
+      <h1 id="hero-title">Read data. Write AI prompts. <em>In your terminal.</em></h1>
+      <p class="lead"><strong>Guinea Note</strong> is a free, open-source terminal editor for content, raw data and AI prompts. Prompt tabs with variables and one-key copy, an MCP server every AI app can call, a data grid that sends filtered rows into a prompt, and multi-GB files opened read-only — with the Notepad++ keys you already know.</p>
       <div class="cmd" aria-label="Run Guinea Note with npm">
         <pre><span class="p">&gt; </span>npx guinea-note notes.md</pre>
       </div>
@@ -205,10 +212,10 @@
     <div class="hero-art">
       <img class="mascot" src="/assets/mascot-96.png" width="96" height="96" alt="">
       <div class="term">
-        <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i><span>guinea src/main.rs</span></div>
-        <img src="/images/editor.webp" width="1380" height="816" fetchpriority="high" alt="Guinea Note editing a Rust file in a terminal: tab bar, syntax colors, bookmarks in the gutter and the status bar.">
+        <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i><span>guinea weekly-report.prompt.md</span></div>
+        <img src="/images/prompt-tab.webp" width="1380" height="816" fetchpriority="high" alt="An AI prompt tab in Guinea Note: the prompt bar shows its variables, which are empty, a token estimate and the Copy prompt button above the Markdown prompt.">
       </div>
-      <p class="caption">The real editor, captured from a terminal.</p>
+      <p class="caption">An AI prompt tab, captured from a real terminal.</p>
     </div>
   </div>
 </section>
@@ -368,13 +375,14 @@
     <div class="section-head">
       <div class="kicker">Quick start</div>
       <h2 id="start-title">Open. Edit. Save.</h2>
-      <p>If you have used Notepad++, you already know most of it. There are no modes: you type, and the usual keys do the usual things.</p>
+      <p>If you have used Notepad++, you already know the keys. There are no modes: you type, and the usual keys do the usual things.</p>
     </div>
     <div class="steps">
       <div class="step"><div class="n">01</div><h3>Open a file</h3><p>A missing path is created when you save. Several files open as tabs, and <code>guinea</code> alone reopens your last session.</p>
         <div class="cmd"><pre><span class="p">$ </span>guinea notes.md</pre></div></div>
-      <div class="step"><div class="n">02</div><h3>Edit like Notepad++</h3><p><kbd>Ctrl</kbd>+<kbd>S</kbd> saves, <kbd>Ctrl</kbd>+<kbd>F</kbd> finds, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicates a line. Your BOM and line endings stay as they were.</p></div>
-      <div class="step"><div class="n">03</div><h3>Find any action</h3><p><kbd>F2</kbd> lists every action with its key — or why it is unavailable right now. <kbd>F1</kbd> shows the keyboard guide and <kbd>Ctrl</kbd>+<kbd>Q</kbd> quits.</p></div>
+      <div class="step"><div class="n">02</div><h3>Look at the data</h3><p><kbd>F8</kbd> shows Markdown, JSON, CSV, logs and SQL in a readable form; CSV and records open in a data grid with sort (<kbd>s</kbd>), filter (<kbd>/</kbd>) and <kbd>p</kbd> to send the rows into a prompt.</p></div>
+      <div class="step"><div class="n">03</div><h3>Write the prompt</h3><p>Any <code>*.prompt.md</code> file is a prompt tab. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> copies the finished prompt; <kbd>F2</kbd> lists every other action with its key.</p>
+        <div class="cmd"><pre><span class="p">$ </span>guinea weekly-report.prompt.md</pre></div></div>
     </div>
   </div>
 </section>
@@ -387,6 +395,10 @@
       <p>Every image is rendered from the editor running in a terminal.</p>
     </div>
     <div class="gallery" tabindex="0" aria-label="Screenshots">
+      <figure><div class="term"><img src="/images/data-to-prompt.webp" width="1380" height="816" loading="lazy" alt="A CSV file in the data grid filtered to one region, with the Send rows to a prompt dialog offering Markdown, CSV or JSON."></div>
+        <figcaption><strong>Data grid to prompt</strong>Filter and sort the rows, then <code>p</code> sends what is shown into a prompt as Markdown, CSV or JSON.</figcaption></figure>
+      <figure><div class="term"><img src="/images/large-file.webp" width="1380" height="816" loading="lazy" alt="A large server log viewed read-only, with a search match highlighted far down the file and the line count in the status bar."></div>
+        <figcaption><strong>Huge files, read-only</strong>Only the lines on screen are read; Ctrl+F searches the whole file in the background.</figcaption></figure>
       <figure><div class="term"><img src="/images/find-replace.webp" width="1380" height="816" loading="lazy" alt="Find/Replace panel with a regular expression, a $1 replacement and the list of matches."></div>
         <figcaption><strong>Find/Replace with regex</strong>Match case, whole word and regular expressions with <code>$1</code> replacements (Ctrl+F, Alt+R).</figcaption></figure>
       <figure><div class="term"><img src="/images/markdown-preview.webp" width="1380" height="816" loading="lazy" alt="Markdown source beside its formatted read-only preview with a task list and a callout."></div>
@@ -399,43 +411,73 @@
   </div>
 </section>
 
-<section id="features" aria-labelledby="features-title">
+<section id="ai" aria-labelledby="ai-title">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="kicker">AI prompts</div>
+      <h2 id="ai-title">Write the prompt here. Use it in any AI app.</h2>
+      <p>A prompt is a Markdown file whose name ends in <code>.prompt.md</code>. Guinea Note shows what it still needs, copies it finished, and hands your prompt library to AI apps over MCP.</p>
+    </div>
+    <div class="steps">
+      <div class="step"><div class="n">01</div><h3>Write with variables</h3><p><code>{{reader}}</code> marks a value to fill in and <code>{{file:orders.csv}}</code> pulls in a data file. The bar above the prompt counts the empty variables and estimates the tokens. <kbd>F2</kbd> <code>new-prompt</code> starts one from a template.</p></div>
+      <div class="step"><div class="n">02</div><h3>Copy it finished</h3><p><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> asks for any empty variable, then copies the whole prompt: to the system clipboard, or through the terminal (OSC 52) over SSH. Paste it into any chat.</p></div>
+      <div class="step"><div class="n">03</div><h3>Serve it over MCP</h3><p><code>guinea --mcp</code> gives AI apps your prompts as MCP prompts, resources and tools. Save the file and the AI sees the new version.</p>
+        <div class="cmd"><pre><span class="p">$ </span>claude mcp add --scope user guinea-note -- guinea --mcp</pre></div></div>
+    </div>
+    <div class="table-wrap" style="margin-top: 28px">
+      <table class="stack bare">
+        <thead><tr><th scope="col">AI app</th><th scope="col">Add Guinea Note</th></tr></thead>
+        <tbody>
+          <tr><td data-label="AI app"><span>Claude Code</span></td><td data-label="Add Guinea Note"><span><code>claude mcp add --scope user guinea-note -- guinea --mcp</code></span></td></tr>
+          <tr><td data-label="AI app"><span>Codex</span></td><td data-label="Add Guinea Note"><span><code>codex mcp add guinea-note -- guinea --mcp</code></span></td></tr>
+          <tr><td data-label="AI app"><span>Gemini CLI</span></td><td data-label="Add Guinea Note"><span><code>gemini mcp add --scope user guinea-note guinea --mcp</code></span></td></tr>
+          <tr><td data-label="AI app"><span>opencode</span></td><td data-label="Add Guinea Note"><span><code>"mcp": {"guinea-note": {"type": "local", "command": ["guinea", "--mcp"]}}</code> in <code>opencode.json</code></span></td></tr>
+          <tr><td data-label="AI app"><span>Claude Desktop, Antigravity, Cursor, Windsurf</span></td><td data-label="Add Guinea Note"><span><code>"mcpServers": {"guinea-note": {"command": "guinea", "args": ["--mcp"]}}</code></span></td></tr>
+          <tr><td data-label="AI app"><span>VS Code (GitHub Copilot)</span></td><td data-label="Add Guinea Note"><span><code>"servers": {"guinea-note": {"type": "stdio", "command": "guinea", "args": ["--mcp"]}}</code> in <code>.vscode/mcp.json</code></span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note" style="margin-top: 18px; color: var(--muted)">Checked with the MCP Inspector, opencode and Gemini CLI. With npm, use <code>npx -y guinea-note --mcp</code>. Every client, the prompt syntax and the prompt library folder: <a href="https://github.com/cmm-cmm/GuineaNote/blob/main/docs/PROMPTS.md">PROMPTS.md</a>.</p>
+  </div>
+</section>
+
+<section id="features" class="band" aria-labelledby="features-title">
   <div class="wrap">
     <div class="section-head">
       <div class="kicker">Features</div>
-      <h2 id="features-title">The Notepad++ toolbox, in a terminal.</h2>
-      <p>Fast on big files, careful with your bytes, and every action reachable from the keyboard.</p>
+      <h2 id="features-title">Made for content, data and prompts.</h2>
+      <p>Not an IDE: no language servers or code outlines. Everything here is for reading, cleaning and passing on text and data, fast and careful with your bytes.</p>
     </div>
     <div class="bento">
-      <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3zM3 7V5h6l2 2"/></svg></div>
-        <h3>Tabs and session restore</h3><p>A one-row tab bar, a tab manager (F12 / Ctrl+P) to filter, switch, save and close tabs, and the next start reopens your files, carets and active tab.</p></div>
-      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 21 21"/></svg></div>
-        <h3>Find/Replace with regex</h3><p>One panel for both, linear-time regular expressions, <code>$1</code> / <code>${name}</code> replacements, Mark All. Replace all is one Undo step.</p></div>
-      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7M17 14v6M14 17h6"/></svg></div>
-        <h3>Line and text tools</h3><p>Sort, remove duplicate or empty lines, trim trailing spaces, UPPER / lower / Title case, line comments, move and duplicate lines.</p></div>
-      <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5"/></svg></div>
-        <h3>Your bytes, exactly</h3><p>Strict UTF-8 with the BOM and LF / CRLF / mixed newlines kept as they were. Atomic saves, a conflict check when another program changed the file, and invalid encodings, binary files and symlinks refused rather than damaged.</p></div>
-      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4M12 8v4l3 2"/></svg></div>
-        <h3>Crash recovery</h3><p>Unsaved tabs are checkpointed about once a second (large files less often) into a private store and come back as drafts after a crash.</p></div>
+      <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"/></svg></div>
+        <h3>AI prompt tabs</h3><p>Every <code>*.prompt.md</code> opens with a prompt bar: its <code>{{variables}}</code> and which are empty, a token estimate, included files and a Copy prompt button. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> drops another tab's text in as a labelled block.</p></div>
+      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7V3M16 7V3M6 7h12v4a6 6 0 0 1-12 0zM12 17v4"/></svg></div>
+        <h3>MCP for every AI app</h3><p><code>guinea --mcp</code> serves your prompt library read-only to Claude, Codex, Gemini, opencode, Antigravity, Cursor and VS Code.</p></div>
+      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 10h18M3 15h18M9 5v14M15 5v14"/></svg></div>
+        <h3>Data grid to prompt</h3><p>CSV/TSV, logs and JSON/XML/YAML/TOML records in a grid with sort, filter and column statistics; <code>p</code> sends the rows shown to a prompt as Markdown, CSV or JSON.</p></div>
+      <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 15h7M9 18h4"/></svg></div>
+        <h3>Files of any size, read-only</h3><p>Multi-GB logs and exports open at once: only the lines on screen are read while a line index builds in the background, so memory stays around 10 MB. Ctrl+F searches the whole file, Ctrl+G jumps to any line, Ctrl+C copies the selected lines.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg></div>
-        <h3>Readable previews</h3><p>Markdown, JSON, CSV/TSV, XML, TOML, YAML, INI/ENV, SQL, logs and notebooks, side by side or in a linked read-only tab (F8).</p></div>
+        <h3>Readable previews</h3><p>Markdown with a contents sidebar, JSON, CSV/TSV, XML, TOML, YAML, INI/ENV, SQL (statements, tables, risky queries), logs by level and notebooks (F8).</p></div>
+      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 21 21"/></svg></div>
+        <h3>Find, in one file or many</h3><p>One Find/Replace panel with linear-time regular expressions and <code>$1</code> replacements, Mark All, and Find in Files (Ctrl+F3).</p></div>
+      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7M17 14v6M14 17h6"/></svg></div>
+        <h3>Clean up text and data</h3><p>Sort and dedupe lines, trim spaces, change case, several carets and block selection, and format or minify JSON and SQL in place (Alt+Shift+F).</p></div>
+      <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5"/></svg></div>
+        <h3>Your bytes, exactly</h3><p>UTF-8, UTF-16 and code pages such as Windows-1252 and Windows-1258 are saved back in their own encoding, with the BOM and LF / CRLF / mixed newlines kept. Atomic saves, a conflict check when another program changed the file, and checksummed crash-recovery drafts.</p></div>
+      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3zM3 7V5h6l2 2"/></svg></div>
+        <h3>Tabs that come back</h3><p>A tab manager (F12), session restore, and hot exit: unsaved tabs return as they were on the next start. Compare two tabs or show two side by side (Ctrl+\).</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
         <h3>Fast on big files</h3><p>Long lines and big tools run in the background; keys typed meanwhile are queued, never dropped. Every interaction over 50 ms is investigated before a release.</p></div>
-      <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h15a3 3 0 0 1 0 6h-4M16 16l-2 2 2 2M3 18h6"/></svg></div>
-        <h3>Word wrap</h3><p>Long lines can wrap at word boundaries, even multi-MiB ones. Toggle with Alt+Z or in F9 Settings.</p></div>
-      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12v16H4zM7 8h6M7 11h4M7 14h6M19 4v16"/></svg></div>
-        <h3>Scroll both ways</h3><p>Ctrl+↑↓ scroll rows, Alt+PageUp / PageDown scroll sideways, and the mouse can drag both scrollbars.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M7 14h10"/></svg></div>
-        <h3>Keyboard first</h3><p>Every mouse action has a key, and the labels on screen come from the keymap itself. The mouse is optional.</p></div>
+        <h3>Keyboard first, your way</h3><p>F2 lists every action with its key. Change any key in <code>keybindings.toml</code> and any colour in <code>theme.toml</code>; the mouse is optional.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h9M8.5 3v2M6 5c0 4 3 7 6.5 8M11 5c0 4-3 7-7 9M13 21l4-9 4 9M14.5 18h5"/></svg></div>
         <h3>English and Tiếng Việt</h3><p>The whole interface in both languages: <code>--language vi</code>, or F9 Settings, which remembers your choice.</p></div>
-      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v4H9zM12 7v3M5 10h14v8H5zM9 14h.01M15 14h.01M3 13v3M21 13v3"/></svg></div>
-        <h3>Opt-in Agent access</h3><p>A JSON CLI and an MCP server let a local coding agent read and edit open documents — only when you start with <code>--agent</code>.</p></div>
     </div>
   </div>
 </section>
 
-<section id="keys" class="band" aria-labelledby="keys-title">
+<section id="keys" aria-labelledby="keys-title">
   <div class="wrap">
     <div class="section-head">
       <div class="kicker">Keyboard essentials</div>
@@ -451,15 +493,16 @@
       <div class="key"><span>Find / Replace</span><span class="k"><kbd>Ctrl</kbd><kbd>F</kbd><i>/</i><kbd>Ctrl</kbd><kbd>H</kbd></span></div>
       <div class="key"><span>Next match</span><span class="k"><kbd>F3</kbd></span></div>
       <div class="key"><span>Go to line</span><span class="k"><kbd>Ctrl</kbd><kbd>G</kbd></span></div>
-      <div class="key"><span>Duplicate / move line</span><span class="k"><kbd>Ctrl</kbd><kbd>D</kbd><i>/</i><kbd>Alt</kbd><kbd>↑↓</kbd></span></div>
-      <div class="key"><span>Toggle bookmark</span><span class="k"><kbd>Ctrl</kbd><kbd>F2</kbd></span></div>
+      <div class="key"><span>Copy prompt</span><span class="k"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>C</kbd></span></div>
+      <div class="key"><span>Fill prompt variables</span><span class="k"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>V</kbd></span></div>
       <div class="key"><span>Tab manager</span><span class="k"><kbd>F12</kbd></span></div>
       <div class="key"><span>Preview</span><span class="k"><kbd>F8</kbd></span></div>
       <div class="key"><span>Keyboard guide</span><span class="k"><kbd>F1</kbd></span></div>
       <div class="key"><span>Every action</span><span class="k"><kbd>F2</kbd></span></div>
       <div class="key"><span>Settings (language, view)</span><span class="k"><kbd>F9</kbd></span></div>
       <div class="key"><span>Word wrap</span><span class="k"><kbd>Alt</kbd><kbd>Z</kbd></span></div>
-      <div class="key"><span>Scroll, caret stays</span><span class="k"><kbd>Ctrl</kbd><kbd>↑↓</kbd></span></div>
+      <div class="key"><span>Grid rows to a prompt</span><span class="k"><kbd>p</kbd></span></div>
+      <div class="key"><span>Go to heading or section</span><span class="k"><kbd>Ctrl</kbd><kbd>R</kbd></span></div>
       <div class="key"><span>Copy / paste</span><span class="k"><kbd>Ctrl</kbd><kbd>C</kbd><i>/</i><kbd>Ctrl</kbd><kbd>V</kbd></span></div>
       <div class="key"><span>Previous / next tab</span><span class="k"><kbd>F6</kbd><i>/</i><kbd>F7</kbd></span></div>
       <div class="key"><span>Close dialog, cancel</span><span class="k"><kbd>Esc</kbd></span></div>
@@ -467,7 +510,7 @@
   </div>
 </section>
 
-<section id="platforms" aria-labelledby="platforms-title">
+<section id="platforms" class="band" aria-labelledby="platforms-title">
   <div class="wrap">
     <div class="section-head">
       <div class="kicker">Platforms</div>
@@ -488,7 +531,7 @@
   </div>
 </section>
 
-<section id="faq" class="band" aria-labelledby="faq-title">
+<section id="faq" aria-labelledby="faq-title">
   <div class="wrap">
     <div class="section-head">
       <div class="kicker">FAQ</div>
@@ -496,7 +539,11 @@
     </div>
     <div class="faq">
       <details open><summary>What is Guinea Note?</summary>
-        <p>Guinea Note is a free, open-source text editor for the terminal, written in Rust. It works like Notepad++: tabs, one Find/Replace panel with regular expressions, line tools, bookmarks and session restore, with no modes to learn. The command is <code>guinea</code>.</p></details>
+        <p>Guinea Note is a free, open-source terminal editor, written in Rust, for reading content and raw data and for writing AI prompts. It has prompt tabs with variables and one-key copy, an MCP server that gives your prompts to AI apps, a data grid for CSV, logs and JSON records, and a read-only view for files of any size. It keeps the Notepad++ keys, with no modes to learn. The command is <code>guinea</code>.</p></details>
+      <details><summary>Which AI apps can use my prompts?</summary>
+        <p>Any app that speaks MCP over stdio. Run <code>guinea --mcp</code> as an MCP server: Claude Code (<code>claude mcp add --scope user guinea-note -- guinea --mcp</code>), Codex (<code>codex mcp add guinea-note -- guinea --mcp</code>), Gemini CLI, opencode, Claude Desktop, Antigravity, Cursor and VS Code (<a href="#ai">setup</a>). Prompts arrive as MCP prompts with their variables as arguments, as resources, and as <code>list_prompts</code> and <code>get_prompt</code> tools for apps that only call tools. Without MCP, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> copies the finished prompt to paste anywhere.</p></details>
+      <details><summary>Can Guinea Note open very large files?</summary>
+        <p>Yes. Above the large-file warning (10 MiB by default) Guinea Note offers <b>View read-only</b>: only the lines on screen are read from disk while a line index builds in the background, so a multi-GB log opens at once and memory stays around 10 MB. Ctrl+F searches the whole file, Ctrl+G goes to a line and Ctrl+C copies the selected lines.</p></details>
       <details><summary>How do I install Guinea Note on Windows?</summary>
         <p>With Node.js 18 or newer, run <code>npx guinea-note notes.md</code>, or <code>npm install -g guinea-note</code> to get the <code>guinea</code> command. Without Node.js, download <code>guinea-0.1.11-x86_64-pc-windows-msvc.zip</code> from GitHub Releases, check its SHA-256, unpack it and add the folder to your PATH (<a href="#install-zip">step by step</a>).</p></details>
       <details><summary>How do I install Guinea Note on Linux?</summary>
@@ -506,9 +553,9 @@
       <details><summary>Is Guinea Note free?</summary>
         <p>Yes. Guinea Note is free and open source under the MIT License. The source code is on GitHub at <a href="https://github.com/cmm-cmm/GuineaNote">github.com/cmm-cmm/GuineaNote</a>.</p></details>
       <details><summary>Does Guinea Note change my file's encoding or line endings?</summary>
-        <p>No. Guinea Note edits UTF-8 and keeps the BOM and the original LF, CRLF or mixed newlines; bytes you did not edit are saved exactly as they were. Saves are atomic and stop with a conflict if another program changed the file. Other encodings, binary files and symlinked files are refused rather than damaged.</p></details>
+        <p>No. Guinea Note opens UTF-8, UTF-16 and legacy code pages such as Windows-1252 and Windows-1258 and saves them back in the same encoding, with the BOM and the original LF, CRLF or mixed newlines; bytes you did not edit are saved exactly as they were. Saves are atomic and stop with a conflict if another program changed the file. Binary files and symlinked files are refused rather than damaged.</p></details>
       <details><summary>How is Guinea Note different from Nano or Vim?</summary>
-        <p>Guinea Note is not modal: you type text directly and use familiar keys such as Ctrl+S, Ctrl+F, Ctrl+Z and Ctrl+Q. It is modeled on Notepad++ rather than Nano or Vim, with tabs, a Find/Replace panel and line tools. F2 lists every action with its key.</p></details>
+        <p>Guinea Note is not modal: you type text directly and use familiar keys such as Ctrl+S, Ctrl+F, Ctrl+Z and Ctrl+Q. It is built for content, data and AI prompts rather than for programming, with Notepad++ keys, tabs, a Find/Replace panel, previews and a data grid. F2 lists every action with its key.</p></details>
       <details><summary>Does Guinea Note run on macOS?</summary>
         <p>No. Releases target Windows x64 and Linux x64 only; macOS is not released and not tested.</p></details>
       <details><summary>Can I use Guinea Note in Vietnamese?</summary>

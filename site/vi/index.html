@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Guinea Note — Trình soạn thảo kiểu Notepad++ cho terminal</title>
-<meta name="description" content="Guinea Note là trình soạn thảo văn bản miễn phí, mã nguồn mở cho terminal, viết bằng Rust, dùng như Notepad++: tab, Tìm/Thay thế regex, công cụ dòng, khôi phục phiên và lưu đúng từng byte. Cài bằng npx guinea-note trên Windows hoặc file tĩnh trên Linux.">
+<title>Guinea Note — xem dữ liệu và viết prompt AI ngay trong terminal</title>
+<meta name="description" content="Guinea Note là trình soạn thảo miễn phí, mã nguồn mở cho terminal để xem nội dung, dữ liệu thô và viết prompt cho AI: tab prompt có biến và chép bằng một phím, MCP cho Claude, Codex, Gemini, opencode, bảng dữ liệu gửi dòng vào prompt, và mở file nhiều GB ở chế độ chỉ đọc.">
 <link rel="canonical" href="https://guineanote.konexforge.com/vi/">
 <link rel="alternate" hreflang="en" href="https://guineanote.konexforge.com/">
 <link rel="alternate" hreflang="vi" href="https://guineanote.konexforge.com/vi/">
@@ -16,18 +16,18 @@
 
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Guinea Note">
-<meta property="og:title" content="Guinea Note — Notepad++ ngay trong terminal">
-<meta property="og:description" content="Trình soạn thảo miễn phí, mã nguồn mở cho terminal, viết bằng Rust: tab, Tìm/Thay thế regex, công cụ dòng, khôi phục phiên và lưu giữ nguyên byte. Chạy npx guinea-note trên Windows.">
+<meta property="og:title" content="Guinea Note — xem dữ liệu và viết prompt AI ngay trong terminal">
+<meta property="og:description" content="Trình soạn thảo miễn phí, mã nguồn mở cho terminal, viết bằng Rust, cho nội dung, dữ liệu thô và prompt AI: tab prompt, MCP cho mọi ứng dụng AI, bảng dữ liệu vào prompt, file rất lớn chỉ đọc. Chạy npx guinea-note trên Windows hoặc Linux.">
 <meta property="og:url" content="https://guineanote.konexforge.com/vi/">
 <meta property="og:image" content="https://guineanote.konexforge.com/assets/og-image-vi.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Guinea Note: trình soạn thảo kiểu Notepad++ cho terminal. npx guinea-note notes.md">
+<meta property="og:image:alt" content="Guinea Note: xem dữ liệu và viết prompt AI ngay trong terminal. npx guinea-note notes.md">
 <meta property="og:locale" content="vi_VN">
 <meta property="og:locale:alternate" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Guinea Note — Notepad++ ngay trong terminal">
-<meta name="twitter:description" content="Trình soạn thảo miễn phí, mã nguồn mở cho terminal, viết bằng Rust: tab, Tìm/Thay thế regex, công cụ dòng, khôi phục phiên và lưu giữ nguyên byte.">
+<meta name="twitter:title" content="Guinea Note — xem dữ liệu và viết prompt AI ngay trong terminal">
+<meta name="twitter:description" content="Trình soạn thảo miễn phí, mã nguồn mở cho terminal, viết bằng Rust, cho nội dung, dữ liệu thô và prompt AI: tab prompt, MCP cho mọi ứng dụng AI, bảng dữ liệu vào prompt, file rất lớn chỉ đọc.">
 <meta name="twitter:image" content="https://guineanote.konexforge.com/assets/og-image-vi.png">
 
 <link rel="icon" href="/favicon.ico" sizes="any">
@@ -35,7 +35,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
 <link rel="alternate" type="text/plain" title="Tóm tắt cho trợ lý AI" href="/llms.txt">
-<link rel="preload" as="image" href="/images/tabs-vietnamese.webp" type="image/webp">
+<link rel="preload" as="image" href="/images/prompt-tab-vi.webp" type="image/webp">
 <link rel="stylesheet" href="/assets/site.css?v=2">
 <script src="/assets/site.js?v=2" defer></script>
 
@@ -56,14 +56,14 @@
       "datePublished": "2026-11-15", "dateModified": "2026-12-19",
       "isPartOf": { "@id": "https://guineanote.konexforge.com/#site" },
       "about": { "@id": "https://guineanote.konexforge.com/#app" },
-      "primaryImageOfPage": "https://guineanote.konexforge.com/images/tabs-vietnamese.webp"
+      "primaryImageOfPage": "https://guineanote.konexforge.com/images/prompt-tab-vi.webp"
     },
     {
       "@type": "SoftwareApplication",
       "@id": "https://guineanote.konexforge.com/#app",
       "name": "Guinea Note",
       "alternateName": ["guinea", "GuineaNote", "guinea-note"],
-      "description": "Trình soạn thảo văn bản miễn phí, mã nguồn mở cho terminal theo phong cách Notepad++, viết bằng Rust. Mở file theo tab, một bảng Tìm/Thay thế có biểu thức chính quy, công cụ dòng, bookmark, khôi phục phiên, xem trước định dạng chỉ đọc và khôi phục sau sự cố. Khi lưu giữ nguyên BOM UTF-8 và kiểu xuống dòng LF/CRLF/hỗn hợp. Giao diện tiếng Việt và tiếng Anh. Lệnh chạy là guinea.",
+      "description": "Trình soạn thảo miễn phí, mã nguồn mở cho terminal, viết bằng Rust, để xem nội dung, dữ liệu thô và viết prompt cho AI. Tab prompt hiện {{biến}} và số token ước tính, chép prompt hoàn chỉnh bằng một phím; guinea --mcp đưa prompt cho ứng dụng AI qua MCP; bảng dữ liệu gửi các dòng đã lọc vào prompt dạng Markdown, CSV hoặc JSON; file mọi kích thước mở chỉ đọc mà không nạp hết. Giữ bộ phím của Notepad++: tab, Tìm/Thay thế regex, công cụ dòng và khôi phục phiên. Lưu giữ nguyên encoding, BOM và kiểu xuống dòng. Giao diện tiếng Việt và tiếng Anh. Lệnh chạy là guinea.",
       "url": "https://guineanote.konexforge.com/vi/",
       "applicationCategory": "DeveloperApplication",
       "applicationSubCategory": "Text editor",
@@ -97,7 +97,11 @@
       "inLanguage": "vi",
       "mainEntity": [
         { "@type": "Question", "name": "Guinea Note là gì?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Guinea Note là trình soạn thảo văn bản miễn phí, mã nguồn mở cho terminal, viết bằng Rust. Cách dùng giống Notepad++: tab, một bảng Tìm/Thay thế có biểu thức chính quy, công cụ dòng, bookmark và khôi phục phiên, không có chế độ (mode) phải học. Lệnh chạy là guinea." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "Guinea Note là trình soạn thảo miễn phí, mã nguồn mở cho terminal, viết bằng Rust, để xem nội dung, dữ liệu thô và viết prompt cho AI. Có tab prompt với biến và chép bằng một phím, MCP server đưa prompt cho ứng dụng AI, bảng dữ liệu cho CSV, log và bản ghi JSON, và chế độ xem chỉ đọc cho file mọi kích thước. Bộ phím giống Notepad++, không có mode phải học. Lệnh chạy là guinea." } },
+        { "@type": "Question", "name": "Ứng dụng AI nào dùng được prompt của tôi?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Mọi ứng dụng nói được MCP qua stdio. Chạy guinea --mcp làm MCP server: Claude Code (claude mcp add --scope user guinea-note -- guinea --mcp), Codex (codex mcp add guinea-note -- guinea --mcp), Gemini CLI, opencode, Claude Desktop, Antigravity, Cursor và VS Code. Prompt hiện thành MCP prompt với biến là tham số, thành resource, và thành tool list_prompts, get_prompt cho ứng dụng chỉ gọi tool. Không dùng MCP thì Alt+Shift+C chép prompt hoàn chỉnh để dán vào bất kỳ đâu." } },
+        { "@type": "Question", "name": "Guinea Note mở được file rất lớn không?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Được. Với file vượt ngưỡng cảnh báo (mặc định 10 MiB), Guinea Note có lựa chọn Xem chỉ đọc: chỉ các dòng trên màn hình được đọc từ đĩa, chỉ mục dòng dựng ở luồng nền, nên log nhiều GB mở ngay và bộ nhớ chỉ khoảng 10 MB. Ctrl+F tìm trong cả file, Ctrl+G tới dòng, Ctrl+C chép các dòng đã chọn." } },
         { "@type": "Question", "name": "Cài Guinea Note trên Windows thế nào?",
           "acceptedAnswer": { "@type": "Answer", "text": "Nếu có Node.js 18 trở lên, chạy npx guinea-note notes.md, hoặc npm install -g guinea-note để có lệnh guinea. Nếu không có Node.js, tải guinea-0.1.11-x86_64-pc-windows-msvc.zip từ GitHub Releases, kiểm tra SHA-256, giải nén và thêm thư mục vào PATH." } },
         { "@type": "Question", "name": "Cài Guinea Note trên Linux thế nào?",
@@ -107,9 +111,9 @@
         { "@type": "Question", "name": "Guinea Note có miễn phí không?",
           "acceptedAnswer": { "@type": "Answer", "text": "Có. Guinea Note miễn phí và là mã nguồn mở theo giấy phép MIT. Mã nguồn ở GitHub: github.com/cmm-cmm/GuineaNote." } },
         { "@type": "Question", "name": "Guinea Note có đổi encoding hay kiểu xuống dòng của file không?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Không. Guinea Note sửa file UTF-8 và giữ nguyên BOM cùng kiểu xuống dòng LF, CRLF hoặc hỗn hợp; các byte bạn không sửa được lưu y như cũ. Lưu file là thao tác nguyên tử và dừng lại báo xung đột nếu chương trình khác đã sửa file. File encoding khác, file nhị phân và symlink bị từ chối thay vì bị làm hỏng." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "Không. Guinea Note mở UTF-8, UTF-16 và bảng mã cũ như Windows-1252, Windows-1258 rồi lưu lại đúng encoding đó, giữ BOM và kiểu xuống dòng LF, CRLF hoặc hỗn hợp; các byte bạn không sửa được lưu y như cũ. Lưu file là thao tác nguyên tử và dừng lại báo xung đột nếu chương trình khác đã sửa file. File nhị phân và symlink bị từ chối thay vì bị làm hỏng." } },
         { "@type": "Question", "name": "Guinea Note khác Nano hay Vim ở điểm nào?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Guinea Note không có chế độ (mode): bạn gõ chữ trực tiếp và dùng các phím quen thuộc như Ctrl+S, Ctrl+F, Ctrl+Z, Ctrl+Q. Nó học theo Notepad++ chứ không theo Nano hay Vim, với tab, bảng Tìm/Thay thế và công cụ dòng. F2 liệt kê mọi thao tác kèm phím tắt." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "Guinea Note không có chế độ (mode): bạn gõ chữ trực tiếp và dùng các phím quen thuộc như Ctrl+S, Ctrl+F, Ctrl+Z, Ctrl+Q. Nó làm ra cho nội dung, dữ liệu và prompt AI chứ không phải để lập trình, với bộ phím của Notepad++, tab, bảng Tìm/Thay thế, xem trước và bảng dữ liệu. F2 liệt kê mọi thao tác kèm phím tắt." } },
         { "@type": "Question", "name": "Guinea Note có chạy trên macOS không?",
           "acceptedAnswer": { "@type": "Answer", "text": "Không. Bản phát hành chỉ dành cho Windows x64 và Linux x64; macOS không được phát hành và không được kiểm thử." } },
         { "@type": "Question", "name": "Dùng Guinea Note bằng tiếng Việt được không?",
@@ -134,6 +138,7 @@
     <nav class="nav" aria-label="Điều hướng chính">
       <a href="#install">Cài đặt</a>
       <a href="#start">Bắt đầu</a>
+      <a href="#ai">Prompt AI</a>
       <a href="#features">Tính năng</a>
       <a href="#keys">Phím tắt</a>
       <a href="#faq">Hỏi đáp</a>
@@ -151,8 +156,8 @@
   <div class="wrap">
     <div>
       <span class="chip"><i aria-hidden="true"></i>Miễn phí · Mã nguồn mở · Windows &amp; Linux x64</span>
-      <h1 id="hero-title">Notepad++ ngay trong <em>terminal.</em></h1>
-      <p class="lead"><strong>Guinea Note</strong> là trình soạn thảo văn bản miễn phí, mã nguồn mở cho terminal, viết bằng Rust. Có tab, một bảng Tìm/Thay thế dùng biểu thức chính quy, công cụ dòng, khôi phục phiên — và lưu file giữ nguyên từng byte như ban đầu.</p>
+      <h1 id="hero-title">Xem dữ liệu. Viết prompt AI. <em>Ngay trong terminal.</em></h1>
+      <p class="lead"><strong>Guinea Note</strong> là trình soạn thảo miễn phí, mã nguồn mở cho terminal, dành cho nội dung, dữ liệu thô và prompt AI. Tab prompt có biến và chép bằng một phím, MCP server cho mọi ứng dụng AI, bảng dữ liệu gửi các dòng đã lọc vào prompt, và file nhiều GB mở ở chế độ chỉ đọc — với bộ phím Notepad++ bạn đã quen.</p>
       <div class="cmd" aria-label="Chạy Guinea Note bằng npm">
         <pre><span class="p">&gt; </span>npx guinea-note notes.md</pre>
       </div>
@@ -176,8 +181,8 @@
     <div class="hero-art">
       <img class="mascot" src="/assets/mascot-96.png" width="96" height="96" alt="">
       <div class="term">
-        <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i><span>guinea --language vi</span></div>
-        <img src="/images/tabs-vietnamese.webp" width="1380" height="816" fetchpriority="high" alt="Guinea Note với giao diện tiếng Việt, đang mở trình quản lý tab trong terminal.">
+        <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i><span>guinea bao-cao-tuan.prompt.md</span></div>
+        <img src="/images/prompt-tab-vi.webp" width="1380" height="816" fetchpriority="high" alt="Tab prompt AI trong Guinea Note giao diện tiếng Việt: hàng prompt cho biết các biến, biến chưa điền, số token ước tính và nút Chép prompt phía trên prompt Markdown.">
       </div>
       <p class="caption">Ảnh chụp trình soạn thảo thật, giao diện tiếng Việt.</p>
     </div>
@@ -339,13 +344,14 @@
     <div class="section-head">
       <div class="kicker">Bắt đầu nhanh</div>
       <h2 id="start-title">Mở. Sửa. Lưu.</h2>
-      <p>Nếu đã dùng Notepad++, bạn gần như biết hết rồi. Không có mode: cứ gõ, và các phím quen thuộc làm đúng việc quen thuộc.</p>
+      <p>Nếu đã dùng Notepad++, bạn đã biết các phím. Không có mode: cứ gõ, và các phím quen thuộc làm đúng việc quen thuộc.</p>
     </div>
     <div class="steps">
       <div class="step"><div class="n">01</div><h3>Mở file</h3><p>Đường dẫn chưa tồn tại sẽ được tạo khi lưu. Nhiều file mở thành nhiều tab, và gõ <code>guinea</code> không kèm gì sẽ mở lại phiên trước.</p>
         <div class="cmd"><pre><span class="p">$ </span>guinea notes.md</pre></div></div>
-      <div class="step"><div class="n">02</div><h3>Sửa như Notepad++</h3><p><kbd>Ctrl</kbd>+<kbd>S</kbd> để lưu, <kbd>Ctrl</kbd>+<kbd>F</kbd> để tìm, <kbd>Ctrl</kbd>+<kbd>Z</kbd> để hoàn tác, <kbd>Ctrl</kbd>+<kbd>D</kbd> để nhân đôi dòng. BOM và kiểu xuống dòng được giữ nguyên.</p></div>
-      <div class="step"><div class="n">03</div><h3>Tìm mọi thao tác</h3><p><kbd>F2</kbd> liệt kê mọi thao tác kèm phím tắt — hoặc lý do thao tác chưa dùng được lúc này. <kbd>F1</kbd> mở hướng dẫn phím và <kbd>Ctrl</kbd>+<kbd>Q</kbd> để thoát.</p></div>
+      <div class="step"><div class="n">02</div><h3>Xem dữ liệu</h3><p><kbd>F8</kbd> hiện Markdown, JSON, CSV, log và SQL ở dạng dễ đọc; CSV và bản ghi mở thành bảng dữ liệu, có sắp xếp (<kbd>s</kbd>), lọc (<kbd>/</kbd>) và <kbd>p</kbd> để gửi các dòng vào prompt.</p></div>
+      <div class="step"><div class="n">03</div><h3>Viết prompt</h3><p>Mọi file <code>*.prompt.md</code> là một tab prompt. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> chép prompt hoàn chỉnh; <kbd>F2</kbd> liệt kê mọi thao tác khác kèm phím tắt.</p>
+        <div class="cmd"><pre><span class="p">$ </span>guinea bao-cao-tuan.prompt.md</pre></div></div>
     </div>
   </div>
 </section>
@@ -358,8 +364,12 @@
       <p>Mọi ảnh đều chụp từ trình soạn thảo đang chạy trong terminal.</p>
     </div>
     <div class="gallery" tabindex="0" aria-label="Ảnh chụp màn hình">
-      <figure><div class="term"><img src="/images/editor.webp" width="1380" height="816" loading="lazy" alt="Guinea Note đang sửa một file Rust: thanh tab, tô màu cú pháp, bookmark ở lề và thanh trạng thái."></div>
-        <figcaption><strong>Soạn thảo mã nguồn</strong>Tab, tô màu cú pháp, bookmark và tô sáng thông minh từ đang chọn.</figcaption></figure>
+      <figure><div class="term"><img src="/images/data-to-prompt.webp" width="1380" height="816" loading="lazy" alt="File CSV trong bảng dữ liệu đã lọc theo một vùng, với hộp Gửi dòng vào prompt cho chọn Markdown, CSV hoặc JSON."></div>
+        <figcaption><strong>Bảng dữ liệu vào prompt</strong>Lọc và sắp xếp các dòng, rồi <code>p</code> gửi đúng phần đang hiện vào prompt dạng Markdown, CSV hoặc JSON.</figcaption></figure>
+      <figure><div class="term"><img src="/images/large-file.webp" width="1380" height="816" loading="lazy" alt="Một file log lớn xem ở chế độ chỉ đọc, kết quả tìm được tô sáng ở rất xa cuối file và số dòng trên thanh trạng thái."></div>
+        <figcaption><strong>File rất lớn, chỉ đọc</strong>Chỉ đọc các dòng trên màn hình; Ctrl+F tìm trong cả file ở luồng nền.</figcaption></figure>
+      <figure><div class="term"><img src="/images/tabs-vietnamese.webp" width="1380" height="816" loading="lazy" alt="Guinea Note với giao diện tiếng Việt, đang mở trình quản lý tab trong terminal."></div>
+        <figcaption><strong>Giao diện tiếng Việt</strong>Trình quản lý tab (F12) bằng tiếng Việt; đổi ngôn ngữ bằng F9.</figcaption></figure>
       <figure><div class="term"><img src="/images/find-replace.webp" width="1380" height="816" loading="lazy" alt="Bảng Tìm/Thay thế với biểu thức chính quy, thay thế $1 và danh sách kết quả."></div>
         <figcaption><strong>Tìm/Thay thế bằng regex</strong>Phân biệt hoa thường, nguyên từ và biểu thức chính quy với thay thế <code>$1</code> (Ctrl+F, Alt+R).</figcaption></figure>
       <figure><div class="term"><img src="/images/markdown-preview.webp" width="1380" height="816" loading="lazy" alt="Mã Markdown bên cạnh bản xem trước chỉ đọc có danh sách việc và callout."></div>
@@ -370,43 +380,73 @@
   </div>
 </section>
 
-<section id="features" aria-labelledby="features-title">
+<section id="ai" aria-labelledby="ai-title">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="kicker">Prompt AI</div>
+      <h2 id="ai-title">Viết prompt ở đây. Dùng trong mọi ứng dụng AI.</h2>
+      <p>Prompt là một file Markdown có tên kết thúc bằng <code>.prompt.md</code>. Guinea Note cho biết prompt còn thiếu gì, chép nó ở dạng hoàn chỉnh, và đưa thư viện prompt của bạn cho ứng dụng AI qua MCP.</p>
+    </div>
+    <div class="steps">
+      <div class="step"><div class="n">01</div><h3>Viết với biến</h3><p><code>{{nguoi_doc}}</code> đánh dấu giá trị cần điền và <code>{{file:orders.csv}}</code> chèn một file dữ liệu. Hàng phía trên prompt đếm biến còn trống và ước tính số token. <kbd>F2</kbd> <code>new-prompt</code> tạo prompt từ mẫu.</p></div>
+      <div class="step"><div class="n">02</div><h3>Chép bản hoàn chỉnh</h3><p><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> hỏi các biến còn trống, rồi chép cả prompt: vào bộ nhớ tạm của hệ thống, hoặc qua terminal (OSC 52) khi làm việc qua SSH. Dán vào bất kỳ khung chat nào.</p></div>
+      <div class="step"><div class="n">03</div><h3>Đưa qua MCP</h3><p><code>guinea --mcp</code> đưa prompt của bạn cho ứng dụng AI dưới dạng MCP prompt, resource và tool. Lưu file là AI thấy ngay bản mới.</p>
+        <div class="cmd"><pre><span class="p">$ </span>claude mcp add --scope user guinea-note -- guinea --mcp</pre></div></div>
+    </div>
+    <div class="table-wrap" style="margin-top: 28px">
+      <table class="stack bare">
+        <thead><tr><th scope="col">Ứng dụng AI</th><th scope="col">Thêm Guinea Note</th></tr></thead>
+        <tbody>
+          <tr><td data-label="Ứng dụng AI"><span>Claude Code</span></td><td data-label="Thêm Guinea Note"><span><code>claude mcp add --scope user guinea-note -- guinea --mcp</code></span></td></tr>
+          <tr><td data-label="Ứng dụng AI"><span>Codex</span></td><td data-label="Thêm Guinea Note"><span><code>codex mcp add guinea-note -- guinea --mcp</code></span></td></tr>
+          <tr><td data-label="Ứng dụng AI"><span>Gemini CLI</span></td><td data-label="Thêm Guinea Note"><span><code>gemini mcp add --scope user guinea-note guinea --mcp</code></span></td></tr>
+          <tr><td data-label="Ứng dụng AI"><span>opencode</span></td><td data-label="Thêm Guinea Note"><span><code>"mcp": {"guinea-note": {"type": "local", "command": ["guinea", "--mcp"]}}</code> trong <code>opencode.json</code></span></td></tr>
+          <tr><td data-label="Ứng dụng AI"><span>Claude Desktop, Antigravity, Cursor, Windsurf</span></td><td data-label="Thêm Guinea Note"><span><code>"mcpServers": {"guinea-note": {"command": "guinea", "args": ["--mcp"]}}</code></span></td></tr>
+          <tr><td data-label="Ứng dụng AI"><span>VS Code (GitHub Copilot)</span></td><td data-label="Thêm Guinea Note"><span><code>"servers": {"guinea-note": {"type": "stdio", "command": "guinea", "args": ["--mcp"]}}</code> trong <code>.vscode/mcp.json</code></span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note" style="margin-top: 18px; color: var(--muted)">Đã kiểm tra với MCP Inspector, opencode và Gemini CLI. Cài bằng npm thì dùng <code>npx -y guinea-note --mcp</code>. Cấu hình từng ứng dụng, cú pháp prompt và thư mục thư viện prompt: <a href="https://github.com/cmm-cmm/GuineaNote/blob/main/docs/PROMPTS.md">PROMPTS.md</a>.</p>
+  </div>
+</section>
+
+<section id="features" class="band" aria-labelledby="features-title">
   <div class="wrap">
     <div class="section-head">
       <div class="kicker">Tính năng</div>
-      <h2 id="features-title">Bộ công cụ của Notepad++, trong terminal.</h2>
-      <p>Nhanh với file lớn, cẩn thận với từng byte, và mọi thao tác đều làm được bằng bàn phím.</p>
+      <h2 id="features-title">Làm ra cho nội dung, dữ liệu và prompt.</h2>
+      <p>Không phải IDE: không có language server hay danh sách hàm. Mọi thứ ở đây để đọc, làm sạch và chuyển tiếp văn bản và dữ liệu, nhanh và cẩn thận với từng byte.</p>
     </div>
     <div class="bento">
-      <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3zM3 7V5h6l2 2"/></svg></div>
-        <h3>Tab và khôi phục phiên</h3><p>Thanh tab một dòng, trình quản lý tab (F12 / Ctrl+P) để lọc, chuyển, lưu và đóng tab; lần mở sau tự mở lại file, vị trí con trỏ và tab đang chọn.</p></div>
-      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 21 21"/></svg></div>
-        <h3>Tìm/Thay thế bằng regex</h3><p>Một bảng cho cả hai, biểu thức chính quy thời gian tuyến tính, thay thế <code>$1</code> / <code>${name}</code>, đánh dấu tất cả. Thay tất cả là một bước Hoàn tác.</p></div>
-      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7M17 14v6M14 17h6"/></svg></div>
-        <h3>Công cụ dòng và chữ</h3><p>Sắp xếp, xóa dòng trùng hoặc dòng trống, cắt khoảng trắng cuối dòng, đổi HOA / thường / Hoa Đầu Từ, comment dòng, di chuyển và nhân đôi dòng.</p></div>
-      <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5"/></svg></div>
-        <h3>Giữ nguyên từng byte</h3><p>UTF-8 chặt chẽ, giữ nguyên BOM và kiểu xuống dòng LF / CRLF / hỗn hợp. Lưu nguyên tử, báo xung đột khi chương trình khác đã sửa file; encoding không hợp lệ, file nhị phân và symlink bị từ chối thay vì bị làm hỏng.</p></div>
-      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4M12 8v4l3 2"/></svg></div>
-        <h3>Khôi phục sau sự cố</h3><p>Tab chưa lưu được ghi lại khoảng mỗi giây (file lớn thưa hơn) vào kho riêng và quay lại dưới dạng bản nháp sau khi chương trình bị tắt đột ngột.</p></div>
+      <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"/></svg></div>
+        <h3>Tab prompt AI</h3><p>Mọi file <code>*.prompt.md</code> mở ra với hàng prompt: các <code>{{biến}}</code> và biến nào còn trống, số token ước tính, file được chèn và nút Chép prompt. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> chèn nội dung của tab khác thành một khối có nhãn.</p></div>
+      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7V3M16 7V3M6 7h12v4a6 6 0 0 1-12 0zM12 17v4"/></svg></div>
+        <h3>MCP cho mọi ứng dụng AI</h3><p><code>guinea --mcp</code> đưa thư viện prompt (chỉ đọc) cho Claude, Codex, Gemini, opencode, Antigravity, Cursor và VS Code.</p></div>
+      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 10h18M3 15h18M9 5v14M15 5v14"/></svg></div>
+        <h3>Bảng dữ liệu vào prompt</h3><p>CSV/TSV, log và bản ghi JSON/XML/YAML/TOML thành bảng có sắp xếp, lọc và thống kê cột; <code>p</code> gửi các dòng đang hiện vào prompt dạng Markdown, CSV hoặc JSON.</p></div>
+      <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 15h7M9 18h4"/></svg></div>
+        <h3>File mọi kích thước, chỉ đọc</h3><p>Log và file xuất nhiều GB mở ngay: chỉ các dòng trên màn hình được đọc, chỉ mục dòng dựng ở luồng nền, nên bộ nhớ chỉ khoảng 10 MB. Ctrl+F tìm trong cả file, Ctrl+G tới dòng bất kỳ, Ctrl+C chép các dòng đã chọn.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg></div>
-        <h3>Xem trước dễ đọc</h3><p>Markdown, JSON, CSV/TSV, XML, TOML, YAML, INI/ENV, SQL, log và notebook, xem song song hoặc trong tab chỉ đọc liên kết (F8).</p></div>
+        <h3>Xem trước dễ đọc</h3><p>Markdown có mục lục, JSON, CSV/TSV, XML, TOML, YAML, INI/ENV, SQL (câu lệnh, bảng, truy vấn rủi ro), log theo mức và notebook (F8).</p></div>
+      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 21 21"/></svg></div>
+        <h3>Tìm trong một hay nhiều file</h3><p>Một bảng Tìm/Thay thế với biểu thức chính quy thời gian tuyến tính và thay thế <code>$1</code>, đánh dấu tất cả, và tìm trong nhiều file (Ctrl+F3).</p></div>
+      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7M17 14v6M14 17h6"/></svg></div>
+        <h3>Làm sạch văn bản và dữ liệu</h3><p>Sắp xếp, bỏ dòng trùng, cắt khoảng trắng, đổi hoa thường, nhiều con trỏ và chọn khối, định dạng hoặc thu gọn JSON và SQL tại chỗ (Alt+Shift+F).</p></div>
+      <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5"/></svg></div>
+        <h3>Giữ nguyên từng byte</h3><p>UTF-8, UTF-16 và bảng mã như Windows-1252, Windows-1258 được lưu lại đúng encoding của nó, giữ BOM và kiểu xuống dòng LF / CRLF / hỗn hợp. Lưu nguyên tử, báo xung đột khi chương trình khác đã sửa file, và bản nháp khôi phục có checksum.</p></div>
+      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3zM3 7V5h6l2 2"/></svg></div>
+        <h3>Tab không bị mất</h3><p>Trình quản lý tab (F12), khôi phục phiên, và giữ tab chưa lưu khi thoát: lần mở sau mọi tab quay lại như cũ. So sánh hai tab hoặc xem hai tab song song (Ctrl+\).</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
         <h3>Nhanh với file lớn</h3><p>Dòng dài và công cụ nặng chạy nền; phím gõ trong lúc đó được xếp hàng, không bị mất. Mọi thao tác trên 50 ms đều được điều tra trước khi phát hành.</p></div>
-      <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h15a3 3 0 0 1 0 6h-4M16 16l-2 2 2 2M3 18h6"/></svg></div>
-        <h3>Tự xuống dòng</h3><p>Dòng dài có thể xuống dòng theo ranh giới từ, kể cả dòng nhiều MiB. Bật hoặc tắt bằng Alt+Z hay trong Thiết lập F9.</p></div>
-      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12v16H4zM7 8h6M7 11h4M7 14h6M19 4v16"/></svg></div>
-        <h3>Cuộn cả hai chiều</h3><p>Ctrl+↑↓ cuộn theo hàng, Alt+PageUp / PageDown cuộn ngang, và có thể kéo cả hai thanh cuộn bằng chuột.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M7 14h10"/></svg></div>
-        <h3>Bàn phím là chính</h3><p>Mọi thao tác chuột đều có phím tương ứng, và nhãn phím trên màn hình lấy từ chính bảng phím. Chuột là tùy chọn.</p></div>
+        <h3>Bàn phím theo ý bạn</h3><p>F2 liệt kê mọi thao tác kèm phím. Đổi phím bất kỳ trong <code>keybindings.toml</code> và màu bất kỳ trong <code>theme.toml</code>; chuột là tùy chọn.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h9M8.5 3v2M6 5c0 4 3 7 6.5 8M11 5c0 4-3 7-7 9M13 21l4-9 4 9M14.5 18h5"/></svg></div>
-        <h3>Tiếng Việt và English</h3><p>Toàn bộ giao diện có hai ngôn ngữ: <code>--language vi</code>, hoặc Cài đặt F9 — lựa chọn được ghi nhớ.</p></div>
-      <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v4H9zM12 7v3M5 10h14v8H5zM9 14h.01M15 14h.01M3 13v3M21 13v3"/></svg></div>
-        <h3>Agent khi bạn cho phép</h3><p>JSON CLI và MCP server cho coding agent cục bộ đọc và sửa tài liệu đang mở — chỉ khi bạn mở bằng <code>--agent</code>.</p></div>
+        <h3>Tiếng Việt và English</h3><p>Toàn bộ giao diện có hai ngôn ngữ: <code>--language vi</code>, hoặc Thiết lập F9 — lựa chọn được ghi nhớ.</p></div>
     </div>
   </div>
 </section>
 
-<section id="keys" class="band" aria-labelledby="keys-title">
+<section id="keys" aria-labelledby="keys-title">
   <div class="wrap">
     <div class="section-head">
       <div class="kicker">Phím tắt chính</div>
@@ -422,15 +462,16 @@
       <div class="key"><span>Tìm / Thay thế</span><span class="k"><kbd>Ctrl</kbd><kbd>F</kbd><i>/</i><kbd>Ctrl</kbd><kbd>H</kbd></span></div>
       <div class="key"><span>Kết quả tiếp theo</span><span class="k"><kbd>F3</kbd></span></div>
       <div class="key"><span>Đến dòng</span><span class="k"><kbd>Ctrl</kbd><kbd>G</kbd></span></div>
-      <div class="key"><span>Nhân đôi / di chuyển dòng</span><span class="k"><kbd>Ctrl</kbd><kbd>D</kbd><i>/</i><kbd>Alt</kbd><kbd>↑↓</kbd></span></div>
-      <div class="key"><span>Bật/tắt bookmark</span><span class="k"><kbd>Ctrl</kbd><kbd>F2</kbd></span></div>
+      <div class="key"><span>Chép prompt</span><span class="k"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>C</kbd></span></div>
+      <div class="key"><span>Điền biến của prompt</span><span class="k"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>V</kbd></span></div>
       <div class="key"><span>Quản lý tab</span><span class="k"><kbd>F12</kbd></span></div>
       <div class="key"><span>Xem trước</span><span class="k"><kbd>F8</kbd></span></div>
       <div class="key"><span>Hướng dẫn phím</span><span class="k"><kbd>F1</kbd></span></div>
       <div class="key"><span>Mọi thao tác</span><span class="k"><kbd>F2</kbd></span></div>
       <div class="key"><span>Cài đặt (ngôn ngữ, hiển thị)</span><span class="k"><kbd>F9</kbd></span></div>
       <div class="key"><span>Tự xuống dòng</span><span class="k"><kbd>Alt</kbd><kbd>Z</kbd></span></div>
-      <div class="key"><span>Cuộn, giữ con trỏ</span><span class="k"><kbd>Ctrl</kbd><kbd>↑↓</kbd></span></div>
+      <div class="key"><span>Gửi dòng của bảng vào prompt</span><span class="k"><kbd>p</kbd></span></div>
+      <div class="key"><span>Tới tiêu đề hoặc mục</span><span class="k"><kbd>Ctrl</kbd><kbd>R</kbd></span></div>
       <div class="key"><span>Chép / dán</span><span class="k"><kbd>Ctrl</kbd><kbd>C</kbd><i>/</i><kbd>Ctrl</kbd><kbd>V</kbd></span></div>
       <div class="key"><span>Tab trước / sau</span><span class="k"><kbd>F6</kbd><i>/</i><kbd>F7</kbd></span></div>
       <div class="key"><span>Đóng hộp thoại, hủy</span><span class="k"><kbd>Esc</kbd></span></div>
@@ -438,7 +479,7 @@
   </div>
 </section>
 
-<section id="platforms" aria-labelledby="platforms-title">
+<section id="platforms" class="band" aria-labelledby="platforms-title">
   <div class="wrap">
     <div class="section-head">
       <div class="kicker">Nền tảng</div>
@@ -459,7 +500,7 @@
   </div>
 </section>
 
-<section id="faq" class="band" aria-labelledby="faq-title">
+<section id="faq" aria-labelledby="faq-title">
   <div class="wrap">
     <div class="section-head">
       <div class="kicker">Hỏi đáp</div>
@@ -467,7 +508,11 @@
     </div>
     <div class="faq">
       <details open><summary>Guinea Note là gì?</summary>
-        <p>Guinea Note là trình soạn thảo văn bản miễn phí, mã nguồn mở cho terminal, viết bằng Rust. Cách dùng giống Notepad++: tab, một bảng Tìm/Thay thế có biểu thức chính quy, công cụ dòng, bookmark và khôi phục phiên, không có chế độ (mode) phải học. Lệnh chạy là <code>guinea</code>.</p></details>
+        <p>Guinea Note là trình soạn thảo miễn phí, mã nguồn mở cho terminal, viết bằng Rust, để xem nội dung, dữ liệu thô và viết prompt cho AI. Có tab prompt với biến và chép bằng một phím, MCP server đưa prompt cho ứng dụng AI, bảng dữ liệu cho CSV, log và bản ghi JSON, và chế độ xem chỉ đọc cho file mọi kích thước. Bộ phím giống Notepad++, không có mode phải học. Lệnh chạy là <code>guinea</code>.</p></details>
+      <details><summary>Ứng dụng AI nào dùng được prompt của tôi?</summary>
+        <p>Mọi ứng dụng nói được MCP qua stdio. Chạy <code>guinea --mcp</code> làm MCP server: Claude Code (<code>claude mcp add --scope user guinea-note -- guinea --mcp</code>), Codex (<code>codex mcp add guinea-note -- guinea --mcp</code>), Gemini CLI, opencode, Claude Desktop, Antigravity, Cursor và VS Code (<a href="#ai">cách cài</a>). Prompt hiện thành MCP prompt với biến là tham số, thành resource, và thành tool <code>list_prompts</code>, <code>get_prompt</code> cho ứng dụng chỉ gọi tool. Không dùng MCP thì <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> chép prompt hoàn chỉnh để dán vào bất kỳ đâu.</p></details>
+      <details><summary>Guinea Note mở được file rất lớn không?</summary>
+        <p>Được. Với file vượt ngưỡng cảnh báo (mặc định 10 MiB), Guinea Note có lựa chọn <b>Xem chỉ đọc</b>: chỉ các dòng trên màn hình được đọc từ đĩa, chỉ mục dòng dựng ở luồng nền, nên log nhiều GB mở ngay và bộ nhớ chỉ khoảng 10 MB. Ctrl+F tìm trong cả file, Ctrl+G tới dòng, Ctrl+C chép các dòng đã chọn.</p></details>
       <details><summary>Cài Guinea Note trên Windows thế nào?</summary>
         <p>Nếu có Node.js 18 trở lên, chạy <code>npx guinea-note notes.md</code>, hoặc <code>npm install -g guinea-note</code> để có lệnh <code>guinea</code>. Nếu không có Node.js, tải <code>guinea-0.1.11-x86_64-pc-windows-msvc.zip</code> từ GitHub Releases, kiểm tra SHA-256, giải nén và thêm thư mục vào PATH (<a href="#install-zip">xem từng bước</a>).</p></details>
       <details><summary>Cài Guinea Note trên Linux thế nào?</summary>
@@ -477,9 +522,9 @@
       <details><summary>Guinea Note có miễn phí không?</summary>
         <p>Có. Guinea Note miễn phí và là mã nguồn mở theo giấy phép MIT. Mã nguồn ở GitHub: <a href="https://github.com/cmm-cmm/GuineaNote">github.com/cmm-cmm/GuineaNote</a>.</p></details>
       <details><summary>Guinea Note có đổi encoding hay kiểu xuống dòng của file không?</summary>
-        <p>Không. Guinea Note sửa file UTF-8 và giữ nguyên BOM cùng kiểu xuống dòng LF, CRLF hoặc hỗn hợp; các byte bạn không sửa được lưu y như cũ. Lưu file là thao tác nguyên tử và dừng lại báo xung đột nếu chương trình khác đã sửa file. File encoding khác, file nhị phân và symlink bị từ chối thay vì bị làm hỏng.</p></details>
+        <p>Không. Guinea Note mở UTF-8, UTF-16 và bảng mã cũ như Windows-1252, Windows-1258 rồi lưu lại đúng encoding đó, giữ BOM và kiểu xuống dòng LF, CRLF hoặc hỗn hợp; các byte bạn không sửa được lưu y như cũ. Lưu file là thao tác nguyên tử và dừng lại báo xung đột nếu chương trình khác đã sửa file. File nhị phân và symlink bị từ chối thay vì bị làm hỏng.</p></details>
       <details><summary>Guinea Note khác Nano hay Vim ở điểm nào?</summary>
-        <p>Guinea Note không có chế độ (mode): bạn gõ chữ trực tiếp và dùng các phím quen thuộc như Ctrl+S, Ctrl+F, Ctrl+Z, Ctrl+Q. Nó học theo Notepad++ chứ không theo Nano hay Vim, với tab, bảng Tìm/Thay thế và công cụ dòng. F2 liệt kê mọi thao tác kèm phím tắt.</p></details>
+        <p>Guinea Note không có chế độ (mode): bạn gõ chữ trực tiếp và dùng các phím quen thuộc như Ctrl+S, Ctrl+F, Ctrl+Z, Ctrl+Q. Nó làm ra cho nội dung, dữ liệu và prompt AI chứ không phải để lập trình, với bộ phím của Notepad++, tab, bảng Tìm/Thay thế, xem trước và bảng dữ liệu. F2 liệt kê mọi thao tác kèm phím tắt.</p></details>
       <details><summary>Guinea Note có chạy trên macOS không?</summary>
         <p>Không. Bản phát hành chỉ dành cho Windows x64 và Linux x64; macOS không được phát hành và không được kiểm thử.</p></details>
       <details><summary>Dùng Guinea Note bằng tiếng Việt được không?</summary>

@@ -1,6 +1,6 @@
 # Guinea Note — full description
 
-Guinea Note is a free, open-source text editor for the terminal, written in Rust and released under the MIT License. It is modeled on Notepad++ rather than Nano or Vim: there are no modes, you type text directly, and familiar keys such as Ctrl+S, Ctrl+F, Ctrl+Z and Ctrl+Q do what they do in desktop editors. It opens files in tabs and has one Find/Replace panel with regular expressions, line tools, bookmarks, session restore, read-only formatted previews and crash recovery. Saves keep the UTF-8 BOM and the original LF, CRLF or mixed newlines exactly as they were. The interface is in English and Vietnamese.
+Guinea Note is a free, open-source terminal editor written in Rust and released under the MIT License, for reading content and raw data and for writing AI prompts. AI prompt tabs show a prompt's variables and token estimate and copy the finished prompt with one key; `guinea --mcp` serves the prompt library to AI apps over MCP; the data grid sends filtered rows into a prompt; files of any size open read-only without loading. It keeps the Notepad++ way of working: no modes, you type text directly, and familiar keys such as Ctrl+S, Ctrl+F, Ctrl+Z and Ctrl+Q do what you expect. It is not meant for programming: there are no language servers or code outlines.
 
 - Website: https://guineanote.konexforge.com/ (Vietnamese: https://guineanote.konexforge.com/vi/)
 - Source: https://github.com/cmm-cmm/GuineaNote
@@ -79,6 +79,8 @@ guinea a.txt b.txt             # one tab per file
 guinea                         # reopen the previous session (or the welcome screen)
 guinea --language vi notes.md  # Vietnamese interface
 guinea --readonly server.log   # no edits or saves
+guinea brief.prompt.md        # an AI prompt tab
+guinea --mcp                   # MCP server for AI apps (stdio)
 guinea --help
 ```
 
@@ -103,10 +105,27 @@ Inside the editor F1 shows the keyboard guide, F2 lists every action with its ke
 | F9 / F10 | Settings (language, word wrap) / File details |
 | Alt+Z | Word wrap on or off |
 | Ctrl+Up / Ctrl+Down, Alt+PageUp / Alt+PageDown | Scroll rows / scroll sideways; the caret stays |
+| Alt+Shift+C / Alt+Shift+V / Alt+Shift+I | Copy prompt / fill prompt variables / insert another tab into the prompt |
+| p (data grid) | Send the rows shown to a prompt as Markdown, CSV or JSON |
+| Ctrl+R | Go to a heading or section |
 | F1 / F2 | Keyboard guide / action list |
 | Esc | Close a dialog, cancel a large tool |
 
 The mouse is optional: click tabs, buttons and text, drag or Shift-click to select, scroll with the wheel, middle-click to close a tab.
+
+## AI prompts and MCP
+
+- Prompt tabs: any `*.prompt.md` file (Markdown with an optional front matter: `description`, `arguments` with `name`, `description`, `default`, `required`) opens with a prompt bar showing its `{{variables}}` and which are empty, an estimated token count, included files and its length, plus Copy prompt and Variables buttons.
+- Alt+Shift+C (F2 `copy-prompt`) copies the finished prompt: empty variables are asked for first, defaults fill the rest, and `{{file:path}}` includes a text file from the prompt's folder (secrets such as `.env` are never included). The copy goes to the system clipboard, or through the terminal (OSC 52) over SSH or when the system clipboard fails.
+- Alt+Shift+V fills in the variables, Alt+Shift+I inserts another tab's selection or text in a labelled fence, F2 `new-prompt` creates a prompt from a template in the prompt library (`prompts/` beside the preferences; `GUINEANOTE_PROMPTS` changes it).
+- `guinea --mcp [--root DIR]`: a read-only MCP server on stdio. Prompts of the library and the working folder (4 levels deep) are offered as MCP prompts with their variables as arguments, as `guinea-prompt://NAME` resources (text/markdown), and as the `list_prompts` / `get_prompt` tools for clients that only call tools. Protocol versions 2024-11-05 to 2025-11-25.
+- Setup: Claude Code `claude mcp add --scope user guinea-note -- guinea --mcp`; Codex `codex mcp add guinea-note -- guinea --mcp`; Gemini CLI `gemini mcp add --scope user guinea-note guinea --mcp`; opencode `"mcp": {"guinea-note": {"type": "local", "command": ["guinea", "--mcp"]}}`; Claude Desktop, Antigravity, Cursor and Windsurf `"mcpServers": {"guinea-note": {"command": "guinea", "args": ["--mcp"]}}`; VS Code `.vscode/mcp.json` `"servers": {"guinea-note": {"type": "stdio", "command": "guinea", "args": ["--mcp"]}}`. With npm, use `npx -y guinea-note --mcp`. Checked with the MCP Inspector, opencode and Gemini CLI.
+
+## Data and large files
+
+- Data grid for CSV/TSV, logs, reports (F2 `review-table`) and the records in JSON, XML, YAML and TOML: sticky header, sort (`s`), filter (`/`, `column:text`, `column>10`), record panel with column statistics (Enter), copy (`c` / `C`).
+- `p` in the data grid sends the rows shown (filtered and sorted, up to 5,000) to an open prompt tab, a new prompt or the clipboard as a Markdown table, CSV or JSON, with a line naming the source, the row and column counts and the filter.
+- Files above the large-file warning (10 MiB by default) ask V View read-only (focused), Y Open anyway or Cancel. The read-only view reads only the lines on screen while a sparse line index builds in the background, so a multi-GB log opens at once and memory stays around 10 MB. Arrows, PageUp/PageDown, Ctrl+Home/End move; Ctrl+F searches the whole file on a background thread (Esc stops; lowercase ignores case for A to Z), F3 / Shift+F3 repeat; Ctrl+G goes to a line; Shift+arrows select lines and Ctrl+C copies them (32 MiB at most). Lines longer than 64 KiB are cut for display.
 
 ## Features
 
@@ -118,16 +137,18 @@ The mouse is optional: click tabs, buttons and text, drag or Shift-click to sele
 - Keyboard first: every mouse action has a key, and the key labels on screen come from the keymap itself.
 - View: optional word wrap at word boundaries even for multi-MiB lines, and vertical and horizontal scrollbars that leave the caret in place. F9 Settings remembers word wrap. With wrap off, hold a text selection at either horizontal edge to scroll and extend it.
 - Languages: English and Vietnamese; F9 switches and remembers the language.
-- Syntax colors for common languages, smart highlighting of the selected word, bracket matching.
+- Editing helpers: several carets and block selection (Alt+Shift+arrows), auto-closing brackets, format or minify JSON and SQL in place (Alt+Shift+F), go to a Markdown heading or a TOML/INI/YAML/SQL section (Ctrl+R), compare two tabs, split editor (Ctrl+\), Find in Files (Ctrl+F3).
+- Your own keys (`keybindings.toml`, F2 `edit-keybindings`) and colours (`theme.toml`, F2 `edit-theme`).
+- Colors for data formats (keys and values by type), smart highlighting of the selected word, bracket matching.
 
 ## Files and safety
 
-- Only UTF-8 is edited. The BOM and the original LF/CRLF/mixed newline bytes are preserved; Enter uses CRLF only in files that use CRLF throughout.
-- Invalid encodings, binary/NUL content and symlinked files are refused rather than damaged.
+- UTF-8, UTF-16 LE/BE with a BOM and, for anything that is not valid UTF-8, Windows-1252 open and save back in the same encoding; F2 Encoding reopens or saves as Windows-1258 (Vietnamese), 1250, 1251, Shift_JIS, GB18030, Big5 or EUC-KR. The BOM and the original LF/CRLF/mixed newline bytes are preserved; Enter uses CRLF only in files that use CRLF throughout.
+- Bad bytes for the chosen encoding, binary/NUL content and symlinked files are refused rather than damaged.
 - Saves are atomic. If another program changed the file, saving stops with a conflict; you can reload, save to a new path or cancel. Saving runs in the background.
 - Crash recovery: unsaved tabs are checkpointed into a private local store about once per second (large files less often, up to every 30 s at 64 MiB) and come back as drafts after a crash. Drafts never overwrite the source file (`recovery = false` turns this off).
-- Opening a file above 10 MiB asks first. Undo history keeps up to 2,048 steps and 64 MiB of edit data.
-- Not included: bounded-memory editing of huge files, LSP, plugins, Git integration and folder browsing.
+- Opening a file above 10 MiB asks first and offers the read-only view. Quitting with unsaved tabs keeps them as private drafts that come back on the next start (hot exit; F9 Settings › Keep unsaved tabs). Undo history keeps up to 2,048 steps and 64 MiB of edit data.
+- Not included: editing huge files without loading them (the large view is read-only), LSP and code outlines, spell check, plugins, Git integration and folder browsing.
 
 ## Configuration
 
@@ -139,7 +160,7 @@ Off unless the editor starts with `--agent`; `--agent-write` allows edits and sa
 
 ## FAQ
 
-**What is Guinea Note?** A free, open-source text editor for the terminal, written in Rust. It works like Notepad++: tabs, one Find/Replace panel with regular expressions, line tools, bookmarks and session restore, with no modes to learn. The command is `guinea`.
+**What is Guinea Note?** A free, open-source terminal editor, written in Rust, for reading content and raw data and for writing AI prompts: prompt tabs with variables and one-key copy, an MCP server for AI apps, a data grid that sends rows into a prompt, and a read-only view for files of any size, with Notepad++ keys and no modes.
 
 **How do I install Guinea Note on Windows?** With Node.js 18 or newer, run `npx guinea-note notes.md`, or `npm install -g guinea-note`. Without Node.js, download `guinea-0.1.11-x86_64-pc-windows-msvc.zip` from GitHub Releases, check its SHA-256, unpack it and add the folder to PATH.
 
@@ -149,9 +170,13 @@ Off unless the editor starts with `--agent`; `--agent-write` allows edits and sa
 
 **Is it free?** Yes, MIT License.
 
-**Does it change my file's encoding or line endings?** No. It keeps the BOM and LF/CRLF/mixed newlines; untouched bytes are saved exactly as they were.
+**Does it change my file's encoding or line endings?** No. UTF-8, UTF-16 and legacy code pages are saved back in their own encoding, with the BOM and LF/CRLF/mixed newlines kept; untouched bytes are saved exactly as they were.
 
-**How is it different from Nano or Vim?** It is not modal and follows Notepad++ conventions: tabs, a Find/Replace panel, line tools and familiar Ctrl shortcuts.
+**Which AI apps can use my prompts?** Any app that speaks MCP over stdio: run `guinea --mcp` as an MCP server for Claude Code, Codex, Gemini CLI, opencode, Claude Desktop, Antigravity, Cursor or VS Code. Without MCP, Alt+Shift+C copies the finished prompt.
+
+**Can it open very large files?** Yes. Above the 10 MiB warning, View read-only reads only the lines on screen, so multi-GB logs open at once in about 10 MB of memory; Ctrl+F searches the whole file.
+
+**How is it different from Nano or Vim?** It is not modal, follows Notepad++ conventions (tabs, a Find/Replace panel, line tools, familiar Ctrl shortcuts) and is built for content, data and AI prompts rather than programming.
 
 **Does it run on macOS?** No; only Windows x64 and Linux x64 are released.
 

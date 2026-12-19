@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 SITE = ROOT / "site"
 FONTS = Path("C:/Windows/Fonts")
 NAVY, PANEL, GREEN, MINT, CREAM = "#0B1320", "#101B2C", "#22C55E", "#86EFAC", "#FFF7E6"
-SCREENSHOTS = ["editor", "find-replace", "markdown-preview", "actions", "tabs-vietnamese"]
+SCREENSHOTS = ["prompt-tab", "prompt-tab-vi", "data-to-prompt", "large-file", "find-replace", "markdown-preview", "actions", "tabs-vietnamese"]
 
 
 def font(name, size):
@@ -83,9 +83,9 @@ def og_card(path, subtitle, footer):
 def main():
     screenshots()
     icons()
-    og_card(SITE / "assets" / "og-image.png", "Notepad++-style text editor for the terminal",
+    og_card(SITE / "assets" / "og-image.png", "Read data and write AI prompts in the terminal",
             "Windows x64 · Linux x64 · Free & MIT · Rust")
-    og_card(SITE / "assets" / "og-image-vi.png", "Trình soạn thảo kiểu Notepad++ cho terminal",
+    og_card(SITE / "assets" / "og-image-vi.png", "Xem dữ liệu và viết prompt AI ngay trong terminal",
             "Windows x64 · Linux x64 · Miễn phí, MIT · Rust")
     for path in sorted(SITE.rglob("*")):
         if path.suffix in {".png", ".webp", ".ico"}:
