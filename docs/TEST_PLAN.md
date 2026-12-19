@@ -110,6 +110,17 @@ searched in 31 ms, result opened in 17 ms, partial results 32 ms after Esc.
 `pty_smoke`, `pty_keyboard`, `pty_view`, `pty_tabs`, `pty_search`,
 `pty_line_tools`, `pty_session` and `pty_typeahead` pass unchanged.
 
+## SQL and log review — 2026-12-19
+
+`python -X utf8 scripts/pty_review_sql_log.py` (after a release build; part
+of both verify suites) opens a SQL script in a review tab and checks the
+statement summary, the checks (UPDATE without WHERE, `= NULL`), the schema
+card and relation, then `v` to the INSERT rows in the data grid and back. It
+then opens a log with a tab-indented stack trace and checks the level counts,
+the problem list, that tabs are expanded, and that `]` moves. Each key's
+visible feedback must arrive within 50 ms (the view switch shows "Updating
+review" at once and the result follows), and both files stay unchanged.
+
 ## Data grid review — 2026-12-12
 
 `python -X utf8 scripts/pty_review_table.py` (after a release build; part of

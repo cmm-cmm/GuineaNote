@@ -1,5 +1,21 @@
 # Implementation status
 
+## Checkpoint 19/12/2026 — SQL and log review, Markdown HTML, tabs (round 8)
+
+- SQL review (`review/sql.rs`): lexer for strings, quoted names, comments,
+  `$$` bodies and parameters; statements split outside `BEGIN … END` and on
+  `GO`; kinds, tables read/written, checks, `CREATE TABLE` / `ALTER TABLE` /
+  `CREATE INDEX` schema cards and relations, clause-by-clause layout, and
+  `INSERT … VALUES` rows in the data grid (`v`). Nothing is run.
+- Log review (`review/log.rs`): levels, time span, problems in the outline,
+  lines coloured by level, continuation lines kept with their entry.
+- Markdown review lays out embedded HTML and shows remote badges as chips.
+- Tabs: wrap-around switching is a Settings option (off by default),
+  Alt+1 … Alt+9, the tab manager opens on the previously used tab and
+  compares any tab with Ctrl+D; `r` re-runs a compare.
+- Alt+J / Alt+Shift+J go to or select to the matching bracket.
+- The `nerd_icons` key and every Nerd Font mention are gone.
+
 ## Checkpoint 19/12/2026 — Default font, Settings, dialogs, input and Review (round 7)
 
 - The interface uses only characters of the terminal's default font, with no

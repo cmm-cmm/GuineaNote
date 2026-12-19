@@ -28,6 +28,9 @@ pub struct Config {
     /// Change history: mark lines changed since the file was opened (saved)
     /// and lines that differ from the file on disk (unsaved) in the margin.
     pub change_history: bool,
+    /// Next/previous tab goes from the last tab to the first (and back);
+    /// off by default, so F7 on the last tab stays there.
+    pub tab_wrap: bool,
     /// Accepted so configs from releases with Page Map still load.
     #[serde(rename = "page_map")]
     pub _page_map: Option<bool>,
@@ -54,6 +57,7 @@ impl Default for Config {
             clipboard: crate::clipboard::Mode::from_env().unwrap_or_default(),
             wrap: false,
             change_history: true,
+            tab_wrap: false,
             _page_map: None,
         }
     }
@@ -68,6 +72,7 @@ impl Config {
                 let explicit_wrap = value.get("wrap").is_some();
                 let explicit_theme = value.get("theme").is_some();
                 let explicit_history = value.get("change_history").is_some();
+                let explicit_tab_wrap = value.get("tab_wrap").is_some();
                 let mut config: Self = value.try_into()?;
                 if !explicit_language && let Some(language) = crate::preferences::load()? {
                     config.language = language;
@@ -82,6 +87,9 @@ impl Config {
                 if !explicit_history && let Some(history) = view.change_history {
                     config.change_history = history;
                 }
+                if !explicit_tab_wrap && let Some(wrap) = view.tab_wrap {
+                    config.tab_wrap = wrap;
+                }
                 config
             }
             None => {
@@ -93,6 +101,7 @@ impl Config {
                 config.wrap = view.wrap.unwrap_or(config.wrap);
                 config.theme = view.theme.unwrap_or(config.theme);
                 config.change_history = view.change_history.unwrap_or(config.change_history);
+                config.tab_wrap = view.tab_wrap.unwrap_or(config.tab_wrap);
                 config
             }
         };

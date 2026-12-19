@@ -428,9 +428,13 @@ pub fn compare(request: &Request, cancel: &AtomicBool) -> Option<Outcome> {
         });
     } else {
         notes.push(match locale {
-            Locale::Vi => "Enter mở dòng trong thẻ của nó · n / p chỗ khác sau / trước".to_string(),
+            Locale::Vi => {
+                "Enter mở dòng trong thẻ của nó · n / p chỗ khác sau / trước · r so sánh lại"
+                    .to_string()
+            }
             Locale::En => {
-                "Enter opens the line in its tab · n / p next / previous change".to_string()
+                "Enter opens the line in its tab · n / p next / previous change · r compare again"
+                    .to_string()
             }
         });
     }

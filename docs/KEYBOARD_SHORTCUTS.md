@@ -34,9 +34,16 @@ xử lý, thẻ xem trước, tác vụ nền).
 | Đóng thẻ / thoát | Ctrl+W / Ctrl+Q | |
 | Quản lý toàn bộ thẻ | **F12** | Ctrl+P |
 | Thẻ trước / sau | **F6 / F7** | Shift+F6; Alt+← / Alt+→; Ctrl+PageUp / Ctrl+PageDown; Ctrl+Shift+Tab / Ctrl+Tab |
+| Đến thẻ 1–8 / thẻ cuối | **Alt+1 … Alt+8 / Alt+9** | F2 `tab-1` … `tab-8`, `tab-last` |
 
-Trong quản lý thẻ: gõ để lọc, Ctrl+U xóa lọc; ↑↓ hoặc Tab/Shift+Tab chọn; Enter
-chuyển, Ctrl+S lưu, Ctrl+W đóng, Ctrl+N tạo; Esc/Ctrl+P/F12 đóng danh sách.
+Ở thẻ cuối, F7 giữ nguyên thẻ (ở thẻ đầu, F6 cũng vậy); bật **Chuyển thẻ vòng
+tròn** trong F9 Thiết lập (`tab_wrap = true`) để đi vòng từ thẻ cuối về thẻ đầu.
+Mặc định tắt.
+
+Quản lý thẻ (Ctrl+P / F12) mở sẵn ở thẻ vừa dùng trước đó, nên Ctrl+P rồi Enter
+quay lại thẻ đó. Trong danh sách: gõ để lọc, Ctrl+U xóa lọc; ↑↓ hoặc
+Tab/Shift+Tab chọn; Enter chuyển, Ctrl+S lưu, Ctrl+W đóng, **Ctrl+D so sánh**
+thẻ đã chọn với thẻ đang mở, Ctrl+N tạo; Esc/Ctrl+P/F12 đóng danh sách.
 
 ## Soạn thảo
 
@@ -79,7 +86,9 @@ hợp (NFD) đều khớp.
 đó, hiện kết quả trong một thẻ chỉ đọc. Dòng bị xóa màu đỏ, dòng thêm màu
 xanh, phần khác trong dòng được tô nổi. `n` / `p` (hoặc F2 `compare-next` /
 `compare-prev`) chuyển giữa các chỗ khác; Enter mở dòng đó trong thẻ của nó;
-Esc hủy khi đang so sánh.
+`r` so sánh lại với nội dung hiện tại (khi một trong hai thẻ đã sửa, `n` / `p`
+nhắc điều này); Esc hủy khi đang so sánh. Muốn so với thẻ khác, mở Ctrl+P,
+chọn thẻ đó rồi bấm Ctrl+D (hoặc nút So sánh).
 
 Công cụ dòng/chữ kiểu Notepad++ chạy từ **F2** (không gán phím để tránh xung
 đột): `sort-lines`, `sort-lines-desc`, `remove-duplicate-lines`,

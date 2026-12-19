@@ -106,9 +106,11 @@ def main():
                 ui.send('\x1b[H');ui.wait('Ln 1, Col 1 ')
                 ui.send('\x14');ui.wait('Tabs 2/2')
                 for _ in range(30):
-                    action(ui,'tabs:'+label,'\x1b[18~','Tabs 1/2')
+                    # F6 back to tab 1, F7 forward to tab 2 (switching
+                    # does not wrap unless Settings turns it on).
+                    action(ui,'tabs:'+label,'\x1b[17~','Tabs 1/2')
                     action(ui,'tabs:'+label,'\x1b[18~','Tabs 2/2')
-                ui.send('\x1b[18~');ui.wait('Tabs 1/2')
+                ui.send('\x1b[17~');ui.wait('Tabs 1/2')
                 for _ in range(25):
                     action(ui,'search-open:'+label,'\x06','FIND / REPLACE')
                     action(ui,'search-query:'+label,'m','› m│')

@@ -166,11 +166,13 @@ impl App {
             }
             "settings" => self.modal = Some(Modal::Settings(SettingsForm::of(&self.config))),
             "tabs" => {
-                self.modal = Some(Modal::Tabs(TabManager::new(
-                    &self.tabs,
-                    self.active,
-                    self.config.language,
-                )))
+                let mut manager = TabManager::new(&self.tabs, self.active, self.config.language);
+                // Open on the tab used before this one, so Ctrl+P, Enter
+                // goes back to it, as quick switching does in other editors.
+                if let Some(previous) = self.previous_tab() {
+                    manager.selected = previous;
+                }
+                self.modal = Some(Modal::Tabs(manager))
             }
             "info" | "file-info" => {
                 self.modal = Some(Modal::FileInfo(FileInfo::new(
@@ -274,11 +276,38 @@ impl App {
                 self.modal = Some(self.confirm_modal(Action::Reload, String::new()))
             }
             "reload" => self.message = "Untitled buffer has no file to reload".into(),
-            "next" => {
-                self.active = (self.active + 1) % self.tabs.len();
+            "tab-last" => self.active = self.tabs.len() - 1,
+            tab if tab.starts_with("tab-") && tab.len() == 5 => {
+                let index = tab.as_bytes()[4].wrapping_sub(b'1') as usize;
+                if index < self.tabs.len() {
+                    self.active = index;
+                } else {
+                    self.message = match self.config.language {
+                        Locale::Vi => format!("Chỉ có {} thẻ", self.tabs.len()),
+                        Locale::En => format!("Only {} tabs are open", self.tabs.len()),
+                    };
+                }
             }
-            "prev" => {
-                self.active = (self.active + self.tabs.len() - 1) % self.tabs.len();
+            "next" | "prev" => {
+                let count = self.tabs.len();
+                let forward = command == "next";
+                let edge = if forward {
+                    self.active + 1 == count
+                } else {
+                    self.active == 0
+                };
+                if count > 1 && edge && !self.config.tab_wrap {
+                    self.message = if forward {
+                        "Last tab · F9 Settings can wrap to the first"
+                    } else {
+                        "First tab · F9 Settings can wrap to the last"
+                    }
+                    .into();
+                } else if forward {
+                    self.active = (self.active + 1) % count;
+                } else {
+                    self.active = (self.active + count - 1) % count;
+                }
             }
             "help" => {
                 self.help_scroll = 0;

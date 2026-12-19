@@ -24,6 +24,8 @@ pub struct ViewPrefs {
     pub theme: Option<crate::theme::ThemeName>,
     /// Change-history margin; written only when turned off.
     pub change_history: Option<bool>,
+    /// Wrap-around tab switching; written only when turned on.
+    pub tab_wrap: Option<bool>,
 }
 
 pub fn path() -> Option<PathBuf> {
@@ -81,6 +83,9 @@ fn view_file(view: ViewPrefs) -> String {
     }
     if let Some(history) = view.change_history {
         text.push_str(&format!("change_history = {history}\n"));
+    }
+    if let Some(wrap) = view.tab_wrap {
+        text.push_str(&format!("tab_wrap = {wrap}\n"));
     }
     text
 }
@@ -220,11 +225,13 @@ mod tests {
             wrap: Some(false),
             theme: None,
             change_history: None,
+            tab_wrap: None,
         });
         state.request_view(ViewPrefs {
             wrap: Some(true),
             theme: Some(crate::theme::ThemeName::Light),
             change_history: Some(false),
+            tab_wrap: Some(true),
         });
         drain(&mut state);
         // The language file keeps the format older releases accept.
@@ -240,18 +247,19 @@ mod tests {
                 wrap: Some(true),
                 theme: Some(crate::theme::ThemeName::Light),
                 change_history: Some(false),
+                tab_wrap: Some(true),
             }
         );
         assert_eq!(
             toml::from_str::<ViewPrefs>(
-                "wrap = true\ntheme = \"light\"\nchange_history = false\npage_map = true"
+                "wrap = true\ntheme = \"light\"\nchange_history = false\ntab_wrap = true\npage_map = true"
             )
             .unwrap(),
             view
         );
         assert_eq!(
             std::fs::read_to_string(view_path(&path)).unwrap(),
-            "wrap = true\ntheme = \"light\"\nchange_history = false\n"
+            "wrap = true\ntheme = \"light\"\nchange_history = false\ntab_wrap = true\n"
         );
         // A theme from a newer release keeps the rest of the file.
         assert_eq!(
@@ -260,6 +268,7 @@ mod tests {
                 wrap: Some(true),
                 theme: None,
                 change_history: None,
+                tab_wrap: None,
             }
         );
         // A damaged view file is ignored rather than fatal.

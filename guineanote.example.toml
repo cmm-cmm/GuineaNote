@@ -27,6 +27,10 @@ wrap = false
 # it and remembers it in view.toml; this key wins.
 change_history = true
 
+# Next tab on the last tab goes back to the first (and previous on the first
+# to the last). Off by default; F9 Settings changes it.
+tab_wrap = false
+
 # Private periodic draft checkpoints; source files still save explicitly.
 recovery = true
 # Reopen the last session's files, carets and active tab when `guinea` is run

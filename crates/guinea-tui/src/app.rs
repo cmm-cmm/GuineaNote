@@ -260,23 +260,26 @@ pub struct SettingsForm {
     pub theme: crate::theme::ThemeName,
     pub wrap: bool,
     pub history: bool,
+    pub tab_wrap: bool,
     pub language: Locale,
     /// Focused row, `0..SettingsForm::ROWS`.
     pub focus: u8,
 }
 
 impl SettingsForm {
-    pub const ROWS: u8 = 4;
+    pub const ROWS: u8 = 5;
     pub const THEME: u8 = 0;
     pub const WRAP: u8 = 1;
     pub const HISTORY: u8 = 2;
-    pub const LANGUAGE: u8 = 3;
+    pub const TAB_WRAP: u8 = 3;
+    pub const LANGUAGE: u8 = 4;
 
     pub fn of(config: &crate::config::Config) -> Self {
         Self {
             theme: config.theme,
             wrap: config.wrap,
             history: config.change_history,
+            tab_wrap: config.tab_wrap,
             language: config.language,
             focus: 0,
         }
@@ -288,6 +291,7 @@ impl SettingsForm {
             theme: crate::theme::ThemeName::Navy,
             wrap: false,
             history: true,
+            tab_wrap: false,
             ..self
         }
     }
@@ -304,6 +308,7 @@ impl SettingsForm {
             }
             Self::WRAP => self.wrap = !self.wrap,
             Self::HISTORY => self.history = !self.history,
+            Self::TAB_WRAP => self.tab_wrap = !self.tab_wrap,
             _ => self.language = self.language.toggle(),
         }
     }
@@ -1591,6 +1596,7 @@ impl App {
                 KeyCode::Enter if self.open_compare_line() => return,
                 KeyCode::Char('n') => return self.step_compare(true),
                 KeyCode::Char('p') => return self.step_compare(false),
+                KeyCode::Char('r') => return self.recompare(),
                 _ => {}
             }
         }
@@ -2045,13 +2051,17 @@ impl App {
             wrap,
             theme,
             history,
+            tab_wrap,
             ..
         } = form;
         self.config.language = language;
         self.preferences.request(language);
-        let view_changed = theme != self.config.theme || history != self.config.change_history;
+        let view_changed = theme != self.config.theme
+            || history != self.config.change_history
+            || tab_wrap != self.config.tab_wrap;
         self.config.theme = theme;
         self.config.change_history = history;
+        self.config.tab_wrap = tab_wrap;
         // Toggling wrap resets scroll state and remembers the choice (and
         // the other view options with it).
         if wrap != self.config.wrap {
@@ -2728,6 +2738,17 @@ mod tests {
         drain_jobs(&mut a);
         a.command("toggle-comment");
         assert_eq!(a.document().text(), "// fn main() {}\n");
+        // Alt+J jumps between brackets; Alt+Shift+J selects the pair.
+        a.document_mut().select(13, 13).unwrap();
+        a.command("goto-bracket");
+        assert_eq!(a.document().cursor(), 14);
+        a.command("goto-bracket");
+        assert_eq!(a.document().cursor(), 13);
+        a.command("select-to-bracket");
+        assert_eq!(a.document().selected_text(), "{}");
+        a.document_mut().select(0, 0).unwrap();
+        a.command("goto-bracket");
+        assert_eq!(a.message, "No matching bracket at the cursor");
     }
 
     fn app() -> App {
@@ -2844,6 +2865,68 @@ mod tests {
             assert!(std::time::Instant::now() < deadline, "compare timed out");
             thread::sleep(std::time::Duration::from_millis(1));
         }
+    }
+
+    #[test]
+    fn tab_manager_opens_on_the_previous_tab_compares_any_tab_and_r_compares_again() {
+        let mut a = App::new(Vec::new(), false, Config::default());
+        drain_jobs(&mut a);
+        a.handle(Event::Paste("a\nb\n".into()));
+        let first = a.document().id;
+        a.handle(keym(KeyCode::Char('n'), KeyModifiers::CONTROL));
+        a.handle(Event::Paste("a\nB\n".into()));
+        a.handle(keym(KeyCode::Char('n'), KeyModifiers::CONTROL));
+        a.handle(Event::Paste("x\n".into()));
+        let third = a.document().id;
+        // From tab 3, Ctrl+P opens on tab 2 (used before): Enter goes back.
+        a.handle(keym(KeyCode::Char('p'), KeyModifiers::CONTROL));
+        let Some(Modal::Tabs(manager)) = &a.modal else {
+            panic!("tab manager")
+        };
+        assert_eq!(manager.current(), Some(1));
+        a.handle(key(KeyCode::Enter));
+        assert_eq!(a.active, 1);
+        a.handle(keym(KeyCode::Char('p'), KeyModifiers::CONTROL));
+        let Some(Modal::Tabs(manager)) = &a.modal else {
+            panic!("tab manager")
+        };
+        assert_eq!(
+            manager.current(),
+            Some(2),
+            "and Ctrl+P, Enter again returns"
+        );
+        // Ctrl+D compares the chosen tab (tab 1) with the active one.
+        a.handle(key(KeyCode::Up));
+        a.handle(key(KeyCode::Up));
+        a.handle(keym(KeyCode::Char('d'), KeyModifiers::CONTROL));
+        assert!(a.modal.is_none());
+        finish_compare(&mut a);
+        let diff = a.tabs[a.active].compare.as_deref().expect("compare tab");
+        assert_eq!(diff.a.id, first);
+        assert_eq!(diff.changes, 1);
+        // Edit the compared tab: n says the compare is out of date, r runs
+        // it again on the current text into the same compare tab.
+        let compare = a.active;
+        a.active = 1;
+        a.handle(key(KeyCode::End));
+        a.handle(key(KeyCode::Char('!')));
+        a.active = compare;
+        a.handle(key(KeyCode::Char('n')));
+        assert_eq!(a.message, "Press r to compare again with the current text");
+        a.handle(key(KeyCode::Char('r')));
+        finish_compare(&mut a);
+        assert_eq!(a.active, compare, "the same compare tab is reused");
+        let diff = a.tabs[a.active].compare.as_deref().unwrap();
+        assert_eq!(
+            (diff.removed, diff.added),
+            (1, 2),
+            "the new line is compared"
+        );
+        assert_eq!(a.tabs.iter().filter(|t| t.compare.is_some()).count(), 1);
+        // A tab cannot be compared with itself.
+        a.active = a.tabs.iter().position(|t| t.document.id == third).unwrap();
+        a.compare_with(Some(a.active));
+        assert_eq!(a.message, "Choose another file tab to compare with");
     }
 
     #[test]
@@ -3876,8 +3959,23 @@ mod tests {
         assert_eq!(a.document().text(), "e\u{301} 👩‍💻\r\n");
         a.command("undo");
         assert_eq!(a.document().text(), "");
+        // F7 on the last tab stays there unless wrap-around is on.
+        a.handle(key(KeyCode::F(7)));
+        assert_eq!(a.active, 1);
+        assert_eq!(a.message, "Last tab · F9 Settings can wrap to the first");
+        a.config.tab_wrap = true;
         a.handle(key(KeyCode::F(7)));
         assert_eq!(a.document().text(), "e\u{301} 👩‍💻\r\n");
+        a.handle(key(KeyCode::F(6)));
+        assert_eq!(a.active, 1, "F6 on the first tab wraps to the last");
+        a.config.tab_wrap = false;
+        a.command("tab-1");
+        assert_eq!(a.active, 0);
+        a.command("tab-last");
+        assert_eq!(a.active, 1);
+        a.command("tab-5");
+        assert_eq!(a.message, "Only 2 tabs are open");
+        a.command("tab-1");
         a.handle(key(KeyCode::F(2)));
         a.handle(Event::Paste("new".into()));
         a.handle(key(KeyCode::Enter));

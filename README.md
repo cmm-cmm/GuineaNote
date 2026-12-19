@@ -55,8 +55,10 @@ install guide and copy buttons.
 ## Features
 
 - **Tabs like Notepad++.** A one-row tab bar, a tab manager (F12 / Ctrl+P) to
-  filter, switch, save and close tabs, and session restore of open files,
-  carets and the active tab.
+  filter, switch, save, close and compare tabs (it opens on the tab you used
+  before, so Ctrl+P, Enter goes back), Alt+1 … Alt+9 to jump to a tab, and
+  session restore of open files, carets and the active tab. Wrap-around
+  switching (last tab → first) is a Settings option, off by default.
 - **One Find/Replace panel** (Ctrl+F / Ctrl+H). Match case, whole word and
   linear-time regular expressions with `$1` / `${name}` replacements. Also
   Mark All, bookmarks for marked lines, and Replace all as a single Undo step.
@@ -274,6 +276,7 @@ size is 100×28 or larger, and the layout still works down to small windows.
 | Ctrl+L or Ctrl+G | Go to line[:column] |
 | Ctrl+F2, Alt+F2 / Shift+F2 | Toggle bookmark, next / previous bookmark |
 | F6 / F7, Ctrl+PageUp / Ctrl+PageDown | Previous / next tab |
+| Alt+1 … Alt+8 / Alt+9 | Go to tab 1–8 / the last tab |
 | F12 or Ctrl+P | Tab manager |
 | F8 | Split preview or linked review tab |
 | F9 / F10 | Settings (theme, word wrap, change margin, language) / File details |
@@ -354,7 +357,15 @@ F8 shows a formatted, read-only preview beside the source (split) or in a
 linked review tab. Esc returns to the source, and the preview follows
 your edits.
 - **Markdown:** headings, tables, task lists, callouts, numbered code blocks
-  and a contents sidebar (Alt+M).
+  and a contents sidebar (Alt+M). Embedded HTML lays out instead of showing
+  tags, and a row of badges becomes one line of chips.
+- **SQL:** what the script does at a glance: statements by kind, tables read
+  and written, checks for risky statements (UPDATE or DELETE without WHERE,
+  `= NULL`, JOIN without ON…), a card per table with keys and relations, each
+  statement laid out clause by clause, and `v` shows `INSERT` rows as a grid.
+  Nothing is run.
+- **Logs:** lines per level with bars, the time span, errors and warnings to
+  jump to (Alt+M, `]` / `[`) and the log coloured by level.
 - **Data files:** JSON / JSONL / JSON5, CSV / TSV, XML / SVG, TOML, YAML
   (multi-document), INI / ENV / properties and Jupyter notebooks (shown, never
   run). Keys and values have their own colors, in the editor and in the
@@ -388,6 +399,7 @@ recovery = true
 session = true
 wrap = false                     # word wrap (Alt+Z)
 change_history = true            # changed-line margin (F9 Settings too)
+tab_wrap = false                 # F7 on the last tab goes to the first (F9 too)
 ```
 
 - **Word wrap.** Alt+Z toggles it and remembers the choice in `view.toml`

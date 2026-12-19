@@ -44,6 +44,7 @@ run agent scripts/pty_agent.py
 run recovery scripts/pty_recovery.py
 run review-media-data scripts/pty_review_media_data.py
 run review-table scripts/pty_review_table.py
+run review-sql-log scripts/pty_review_sql_log.py
 run find-files scripts/pty_find_files.py
 run productivity scripts/pty_productivity.py
 run data-formats scripts/pty_data_formats.py

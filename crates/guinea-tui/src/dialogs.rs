@@ -1377,6 +1377,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 ("Switch", "Chuyển", "tabs-switch"),
                 ("Save", "Lưu", "tabs-save"),
                 ("Close", "Đóng", "tabs-close"),
+                ("Compare", "So sánh", "tabs-compare"),
                 ("New", "Mới", "tabs-new"),
                 ("Cancel", "Hủy", "cancel"),
             ] {
@@ -1395,8 +1396,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 row(body, body.height.saturating_sub(1), 1),
                 Line::from(tr(
                     locale,
-                    "↑↓ / Tab Select · Enter Switch · ^S Save · ^W Close · ^N New · Esc Cancel",
-                    "↑↓ / Tab Chọn · Enter Chuyển · ^S Lưu · ^W Đóng · ^N Mới · Esc Hủy",
+                    "↑↓ / Tab Select · Enter Switch · ^S Save · ^W Close · ^D Compare · ^N New · Esc Cancel",
+                    "↑↓ / Tab Chọn · Enter Chuyển · ^S Lưu · ^W Đóng · ^D So sánh · ^N Mới · Esc Hủy",
                 )),
                 fg(theme.muted),
             );
@@ -1858,7 +1859,7 @@ struct SettingRow {
     choices: Vec<(String, &'static str, bool)>,
 }
 
-fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 4] {
+fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 5] {
     use crate::theme::ThemeName;
     let on_off = |on: bool, on_id, off_id| {
         vec![
@@ -1907,6 +1908,15 @@ fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 
             choices: on_off(form.history, "settings-history-on", "settings-history-off"),
         },
         SettingRow {
+            label: tr(locale, "Wrap tab switching", "Chuyển thẻ vòng tròn"),
+            help: tr(
+                locale,
+                "Next tab on the last tab goes to the first, and back (F6 / F7).",
+                "Thẻ kế tiếp ở thẻ cuối quay về thẻ đầu, và ngược lại (F6 / F7).",
+            ),
+            choices: on_off(form.tab_wrap, "settings-tabwrap-on", "settings-tabwrap-off"),
+        },
+        SettingRow {
             label: tr(locale, "Display language", "Ngôn ngữ hiển thị"),
             help: tr(
                 locale,
@@ -1939,13 +1949,13 @@ fn settings_dialog(
         frame,
         area,
         80,
-        19,
+        20,
         tr(locale, "SETTINGS · F9", "THIẾT LẬP · F9"),
         theme,
         hits,
     );
     let rows = setting_rows(form, locale);
-    let full = body.width >= 56 && body.height >= 17;
+    let full = body.width >= 56 && body.height >= 18;
     let width = body.width.saturating_sub(4);
     if !full {
         for (index, setting) in rows.iter().enumerate() {
@@ -1968,11 +1978,12 @@ fn settings_dialog(
                 theme,
                 focused,
             );
-            const ROW_ACTIONS: [&str; 4] = [
+            const ROW_ACTIONS: [&str; 5] = [
                 "settings-row-0",
                 "settings-row-1",
                 "settings-row-2",
                 "settings-row-3",
+                "settings-row-4",
             ];
             hits.modal_actions.push((rect, ROW_ACTIONS[index]));
         }
@@ -2004,8 +2015,8 @@ fn settings_dialog(
     };
     let groups: [(&str, &[usize]); 3] = [
         (tr(locale, "APPEARANCE", "GIAO DIỆN"), &[0]),
-        (tr(locale, "EDITOR", "TRÌNH SOẠN THẢO"), &[1, 2]),
-        (tr(locale, "LANGUAGE", "NGÔN NGỮ"), &[3]),
+        (tr(locale, "EDITOR", "TRÌNH SOẠN THẢO"), &[1, 2, 3]),
+        (tr(locale, "LANGUAGE", "NGÔN NGỮ"), &[4]),
     ];
     for (name, members) in groups {
         section(frame, y, name);
@@ -2099,7 +2110,7 @@ fn settings_dialog(
     }
     // Help for the focused row, the keys, then the buttons.
     let bottom = body.bottom();
-    let focused = &rows[(form.focus as usize).min(3)];
+    let focused = &rows[(form.focus as usize).min(rows.len() - 1)];
     text(
         frame,
         Rect::new(body.x + 2, bottom.saturating_sub(4), width, 1),
@@ -2112,8 +2123,8 @@ fn settings_dialog(
         Line::from(clipped(
             tr(
                 locale,
-                "↑↓ Row · ← → / Space Change · 1–4 Jump · D Defaults",
-                "↑↓ Chọn dòng · ← → / Space Đổi · 1–4 Nhảy · D Mặc định",
+                "↑↓ Row · ← → / Space Change · 1–5 Jump · D Defaults",
+                "↑↓ Chọn dòng · ← → / Space Đổi · 1–5 Nhảy · D Mặc định",
             ),
             width as usize,
         )),

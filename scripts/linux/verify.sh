@@ -48,6 +48,7 @@ step agent "${P[@]}" scripts/pty_agent.py
 step recovery "${P[@]}" scripts/pty_recovery.py
 step review-media-data "${P[@]}" scripts/pty_review_media_data.py
 step review-table "${P[@]}" scripts/pty_review_table.py
+step review-sql-log "${P[@]}" scripts/pty_review_sql_log.py
 step find-files "${P[@]}" scripts/pty_find_files.py
 step productivity "${P[@]}" scripts/pty_productivity.py
 step data-formats "${P[@]}" scripts/pty_data_formats.py

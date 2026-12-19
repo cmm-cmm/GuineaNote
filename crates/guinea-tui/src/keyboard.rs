@@ -21,10 +21,13 @@ F6 previous / F7 next tab
 Alt+Right / Alt+Left next / previous tab
 Ctrl+Tab / Ctrl+Shift+Tab when delivered by terminal
 Ctrl+PageDown / Ctrl+PageUp next / previous tab
+On the last tab next stays there unless F9 Settings wraps tab switching
+Alt+1 Alt+2 Alt+3 Alt+4 Alt+5 Alt+6 Alt+7 Alt+8 go to that tab · Alt+9 last tab
 Ctrl+N / Ctrl+T new · Ctrl+W close
+Manager opens on the tab you used before: Ctrl+P then Enter goes back
 Manager: type to filter · Ctrl+U clear
 Manager: arrows / Tab / Shift+Tab choose
-Manager: Enter switch · Ctrl+S save · Ctrl+W close
+Manager: Enter switch · Ctrl+S save · Ctrl+W close · Ctrl+D compare
 
 FIND / REPLACE — Ctrl+F or Ctrl+H
 One panel, both fields always available
@@ -71,7 +74,7 @@ Click a line number to toggle its bookmark
 Change history margin: amber ▌ unsaved, green ┃ saved since opening
 F2 change-next / change-prev jump between changed lines
 Ctrl+Space complete the word from open tabs (↑↓ choose, Enter/Tab insert, Esc close)
-F2 compare-tabs compare with the previous tab · n / p change · Enter opens the line
+F2 compare-tabs compare with the previous tab · n / p change · Enter opens the line · r again
 Selecting text highlights its other visible occurrences
 F2 line tools: sort-lines, remove-duplicate-lines, remove-empty-lines,
   trim-trailing, reverse-lines, join-lines, tabs-to-spaces,
@@ -125,10 +128,13 @@ F6 thẻ trước / F7 thẻ sau
 Alt+Right / Alt+Left thẻ sau / thẻ trước
 Ctrl+Tab / Ctrl+Shift+Tab khi terminal truyền được
 Ctrl+PageDown / Ctrl+PageUp thẻ sau / thẻ trước
+Ở thẻ cuối, thẻ sau giữ nguyên trừ khi bật chuyển thẻ vòng tròn trong F9
+Alt+1 Alt+2 Alt+3 Alt+4 Alt+5 Alt+6 Alt+7 Alt+8 đến thẻ đó · Alt+9 thẻ cuối
 Ctrl+N / Ctrl+T tạo thẻ · Ctrl+W đóng thẻ
+Danh sách mở ở thẻ vừa dùng trước đó: Ctrl+P rồi Enter để quay lại
 Danh sách: gõ để lọc · Ctrl+U xóa lọc
 Danh sách: mũi tên / Tab / Shift+Tab chọn
-Danh sách: Enter chuyển · Ctrl+S lưu · Ctrl+W đóng
+Danh sách: Enter chuyển · Ctrl+S lưu · Ctrl+W đóng · Ctrl+D so sánh
 
 TÌM / THAY THẾ — Ctrl+F hoặc Ctrl+H
 Một bảng chung, luôn có đủ hai ô nhập
@@ -175,7 +181,7 @@ Nhấp vào số dòng để bật/tắt bookmark
 Lề lịch sử thay đổi: ▌ cam là chưa lưu, ┃ xanh là đã lưu từ lúc mở
 F2 change-next / change-prev nhảy giữa các dòng đã sửa
 Ctrl+Space gợi ý từ lấy từ các thẻ đang mở (↑↓ chọn, Enter/Tab chèn, Esc đóng)
-F2 compare-tabs so sánh với thẻ trước · n / p chỗ khác · Enter mở dòng
+F2 compare-tabs so sánh với thẻ trước · n / p chỗ khác · Enter mở dòng · r so sánh lại
 Chọn nội dung 1 dòng sẽ tô nền các chỗ trùng đang hiển thị
 Công cụ dòng trong F2: sort-lines, remove-duplicate-lines, remove-empty-lines,
   trim-trailing, reverse-lines, join-lines, tabs-to-spaces,

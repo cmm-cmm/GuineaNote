@@ -20,6 +20,23 @@ released.
   selection without jumping.
 - Faster wheel scrolling: 3 rows a notch, rising to 6 and 9 while the wheel
   keeps turning quickly; Alt+wheel scrolls a page.
+- SQL review: statements by kind, tables read and written, checks for risky
+  statements, a card per `CREATE TABLE` with keys, defaults, references and
+  indexes, relations between tables, each statement laid out clause by
+  clause, and `v` for the rows of `INSERT … VALUES` in the data grid.
+- Log review (`.log`): lines per level with bars, the first and last
+  timestamp, errors and warnings in a list and in the outline, and every line
+  coloured by level, stack traces included.
+- Alt+J goes to the matching bracket (again to come back); Alt+Shift+J
+  selects to it, both brackets included.
+- Faster tab switching: Alt+1 … Alt+8 go to that tab and Alt+9 to the last;
+  the tab manager (Ctrl+P / F12) opens on the tab used before, so Ctrl+P,
+  Enter goes back to it.
+- Wrap-around tab switching is an F9 Settings option (`tab_wrap`), off by
+  default: F7 on the last tab and F6 on the first now stay put and say so.
+- Tab compare: Ctrl+D (or the Compare button) in the tab manager compares
+  the chosen tab with the active one, and `r` in the compare tab compares
+  the same two tabs again after edits (`n` / `p` say when it is out of date).
 
 ### Changed
 - The main menu appears above tab management. F9 opens Settings and F10
@@ -34,6 +51,10 @@ released.
   guide draws section titles as headings and key names as keys.
 - Markdown Review renders about 7% faster (word counting skips letter and
   digit runs).
+- Markdown Review lays out embedded HTML instead of printing its tags
+  (`<p align="center">`, `<br>`, `<details>`, `<kbd>`, entities…), and remote
+  badges become one-line chips instead of a card each.
+- Structured reviews offer `v` only when the file has another view.
 
 - Mermaid `fa:fa-…` icon tokens are dropped from labels, so diagrams use
   only characters of the terminal's default font.

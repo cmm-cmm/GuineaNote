@@ -129,6 +129,69 @@ pub const COMMANDS: &[Command] = &[
         [key(F(12), NONE, "F12"), key(Char('p'), CTRL, "Ctrl+P"),]
     ),
     command!(
+        "tab-1",
+        "Go to tab 1",
+        "Đến thẻ 1",
+        Tabs,
+        [key(Char('1'), ALT, "Alt+1")]
+    ),
+    command!(
+        "tab-2",
+        "Go to tab 2",
+        "Đến thẻ 2",
+        Tabs,
+        [key(Char('2'), ALT, "Alt+2")]
+    ),
+    command!(
+        "tab-3",
+        "Go to tab 3",
+        "Đến thẻ 3",
+        Tabs,
+        [key(Char('3'), ALT, "Alt+3")]
+    ),
+    command!(
+        "tab-4",
+        "Go to tab 4",
+        "Đến thẻ 4",
+        Tabs,
+        [key(Char('4'), ALT, "Alt+4")]
+    ),
+    command!(
+        "tab-5",
+        "Go to tab 5",
+        "Đến thẻ 5",
+        Tabs,
+        [key(Char('5'), ALT, "Alt+5")]
+    ),
+    command!(
+        "tab-6",
+        "Go to tab 6",
+        "Đến thẻ 6",
+        Tabs,
+        [key(Char('6'), ALT, "Alt+6")]
+    ),
+    command!(
+        "tab-7",
+        "Go to tab 7",
+        "Đến thẻ 7",
+        Tabs,
+        [key(Char('7'), ALT, "Alt+7")]
+    ),
+    command!(
+        "tab-8",
+        "Go to tab 8",
+        "Đến thẻ 8",
+        Tabs,
+        [key(Char('8'), ALT, "Alt+8")]
+    ),
+    command!(
+        "tab-last",
+        "Go to the last tab",
+        "Đến thẻ cuối",
+        Tabs,
+        [key(Char('9'), ALT, "Alt+9")]
+    ),
+    command!(
         "prev",
         "Previous tab",
         "Thẻ trước",

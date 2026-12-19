@@ -123,6 +123,12 @@ impl Locale {
             "Nothing to change" => "Không có gì để thay đổi",
             "Moved to line" => "Đã đến dòng",
             "No bookmarks" => "Chưa có bookmark",
+            "Last tab · F9 Settings can wrap to the first" => {
+                "Đây là thẻ cuối · bật chuyển vòng trong F9 Thiết lập"
+            }
+            "First tab · F9 Settings can wrap to the last" => {
+                "Đây là thẻ đầu · bật chuyển vòng trong F9 Thiết lập"
+            }
             "No matching bracket at the cursor" => "Không có dấu ngoặc tương ứng tại con trỏ",
             "Searching files… Esc cancels" => "Đang tìm trong các file… Esc hủy",
             "Cancelling Find in Files…" => "Đang hủy tìm trong nhiều file…",
@@ -151,6 +157,11 @@ impl Locale {
             "Compare is already running; Esc cancels" => "Đang so sánh; Esc để hủy",
             "Switch to a file tab to compare it" => "Hãy chuyển sang một thẻ file để so sánh",
             "Open a second tab to compare with" => "Hãy mở thêm một thẻ để so sánh",
+            "Choose another file tab to compare with" => "Hãy chọn một thẻ file khác để so sánh",
+            "Press r to compare again with the current text" => {
+                "Nhấn r để so sánh lại với nội dung hiện tại"
+            }
+            "The compared tabs are closed" => "Các thẻ đã so sánh đã bị đóng",
             "Too large to compare (32 MiB per tab at most)" => {
                 "Quá lớn để so sánh (tối đa 32 MiB mỗi thẻ)"
             }

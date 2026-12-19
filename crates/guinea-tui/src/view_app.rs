@@ -10,6 +10,7 @@ impl App {
                 theme: (self.config.theme != crate::theme::ThemeName::Navy)
                     .then_some(self.config.theme),
                 change_history: (!self.config.change_history).then_some(false),
+                tab_wrap: self.config.tab_wrap.then_some(true),
             });
     }
 
@@ -649,7 +650,7 @@ mod tests {
         assert!(!app.config.change_history);
         assert_eq!(app.config.language, Locale::Vi);
         // The dialog opens with the current values; D restores defaults
-        // (except the language) and 4 jumps to the language row.
+        // (except the language) and 5 jumps to the language row.
         app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
         assert!(matches!(
             app.modal,
@@ -657,12 +658,13 @@ mod tests {
                 language: Locale::Vi,
                 wrap: true,
                 history: false,
+                tab_wrap: false,
                 theme: crate::theme::ThemeName::Navy,
                 focus: 0,
             }))
         ));
         app.handle(key(KeyCode::Char('d'), KeyModifiers::NONE));
-        app.handle(key(KeyCode::Char('4'), KeyModifiers::NONE));
+        app.handle(key(KeyCode::Char('5'), KeyModifiers::NONE));
         assert!(matches!(
             app.modal,
             Some(Modal::Settings(SettingsForm {
@@ -708,6 +710,7 @@ mod tests {
                         "settings-en",
                         "settings-wrap-on",
                         "settings-history-off",
+                        "settings-tabwrap-on",
                         "settings-theme-light",
                         "settings-defaults",
                     ]

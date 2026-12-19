@@ -23,7 +23,26 @@ impl App {
         }
     }
 
+    /// The text tab that was active before the current one, if still open.
+    pub(super) fn previous_tab(&self) -> Option<usize> {
+        let current = self.tabs.get(self.active)?.document.id;
+        let id = if self.current_doc == Some(current) {
+            self.previous_doc?
+        } else {
+            self.current_doc?
+        };
+        self.tabs
+            .iter()
+            .position(|t| t.document.id == id)
+            .filter(|&i| i != self.active)
+    }
+
     pub(super) fn compare_tabs(&mut self) {
+        self.compare_with(None);
+    }
+
+    /// Compares the active tab with `other` (or the previous text tab).
+    pub(super) fn compare_with(&mut self, other: Option<usize>) {
         if self.compare_job.is_some() {
             self.message = "Compare is already running; Esc cancels".into();
             return;
@@ -32,10 +51,17 @@ impl App {
             self.message = "Switch to a file tab to compare it".into();
             return;
         }
-        let previous = self
-            .previous_doc
-            .and_then(|id| self.tabs.iter().position(|t| t.document.id == id))
-            .filter(|&i| i != self.active && self.comparable(i));
+        if let Some(index) = other
+            && (index == self.active || !self.comparable(index))
+        {
+            self.message = "Choose another file tab to compare with".into();
+            return;
+        }
+        let previous = other.or_else(|| {
+            self.previous_doc
+                .and_then(|id| self.tabs.iter().position(|t| t.document.id == id))
+                .filter(|&i| i != self.active && self.comparable(i))
+        });
         // Else the nearest text tab: before this one, then after it.
         let other = previous.or_else(|| {
             (0..self.active)
@@ -167,5 +193,40 @@ impl App {
             let _ = document.select(at, at);
         }
         self.tabs[self.active].follow_cursor = true;
+        if self.compare_stale() {
+            self.message = "Press r to compare again with the current text".into();
+        }
+    }
+
+    /// Either compared tab changed since the compare ran.
+    pub(super) fn compare_stale(&self) -> bool {
+        let Some(diff) = self.tabs[self.active].compare.as_deref() else {
+            return false;
+        };
+        [&diff.a, &diff.b].into_iter().any(|side| {
+            self.tabs
+                .iter()
+                .find(|t| t.document.id == side.id)
+                .is_some_and(|t| t.document.revision() != side.revision)
+        })
+    }
+
+    /// `r` in the compare tab: the same two tabs again, as they are now.
+    pub(super) fn recompare(&mut self) {
+        let Some(diff) = self.tabs[self.active].compare.as_deref() else {
+            return;
+        };
+        let find = |id: u64| self.tabs.iter().position(|t| t.document.id == id);
+        let (Some(a), Some(b)) = (find(diff.a.id), find(diff.b.id)) else {
+            self.message = "The compared tabs are closed".into();
+            return;
+        };
+        // compare_with compares the active tab (new side) with `other`.
+        let compare_tab = self.active;
+        self.active = b;
+        self.compare_with(Some(a));
+        if self.compare_job.is_none() {
+            self.active = compare_tab;
+        }
     }
 }

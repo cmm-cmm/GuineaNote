@@ -12,6 +12,25 @@ timings. This corrects the measurement predicate; it is not an editor speedup.
 The [ASCII pause checkpoint](performance/ASCII_LAYOUT_PAUSE.md) retains earlier
 results, failed samples and RAM trade-offs. Historical measurements remain intact.
 
+## SQL, log and Markdown review, tabs, 2026-12-19 (round 8)
+
+`work_profile` review cases, 4 MiB corpora at width 100, `dev` at `85695ec`
+against this change, three interleaved runs of 7 (p50 ms):
+
+| Case | Before | After |
+| --- | ---: | ---: |
+| Markdown | 62.6 / 70.7 / 63.8 | 63.8 / 66.0 / 65.4 |
+| JSON | 115.3 / 136.2 / 119.6 | 114.9 / 113.3 / 118.3 |
+| CSV | 15.2 / 17.8 / 15.7 | 14.5 / 14.2 / 14.5 |
+| SQL (new corpus) | 17.6 / 20.1 / 17.9 | 88.9 / 88.5 / 88.2 |
+
+Markdown, JSON and CSV are unchanged within noise. SQL was a plain colored
+source view before; the SQL review now lexes and analyses the whole 4 MiB
+script (about 40,000 statements) on the review worker, which costs about
+89 ms, below JSON. Keys stay fast: `pty_review_sql_log` measures at most
+3.7 ms from key to screen, `pty_interaction_latency` at most 3.1 ms and
+`pty_latency` p95 1.3–1.5 ms.
+
 ## Settings and Review, 2026-12-19 (round 7)
 
 Markdown Review of the 4 MiB `work_profile` corpus at width 100, `dev` at

@@ -30,6 +30,12 @@ impl App {
                             return;
                         }
                     }
+                    KeyCode::Char('d') if ctrl => {
+                        if let Some(index) = manager.current() {
+                            self.compare_with(Some(index));
+                            return;
+                        }
+                    }
                     KeyCode::Enter => {
                         if let Some(index) = manager.current() {
                             self.active = index;
@@ -95,7 +101,7 @@ impl App {
                         (form.language, form.focus) = (Locale::En, SettingsForm::LANGUAGE)
                     }
                     KeyCode::Char('d' | 'D') => form = form.defaults(),
-                    KeyCode::Char(digit @ '1'..='4') => {
+                    KeyCode::Char(digit @ '1'..='5') => {
                         form.focus = digit as u8 - b'1';
                     }
                     KeyCode::Enter => {

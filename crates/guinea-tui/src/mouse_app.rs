@@ -417,11 +417,13 @@ impl App {
                     self.modal = None;
                     self.command("new");
                 }
-                "tabs-switch" | "tabs-save" | "tabs-close" => {
+                "tabs-switch" | "tabs-save" | "tabs-close" | "tabs-compare" => {
                     if let Some(Modal::Tabs(manager)) = self.modal.take() {
                         if let Some(index) = manager.current() {
                             if action == "tabs-close" {
                                 self.request_close_tab(index);
+                            } else if action == "tabs-compare" {
+                                self.compare_with(Some(index));
                             } else {
                                 self.active = index;
                                 if action == "tabs-save" {
@@ -443,11 +445,14 @@ impl App {
                 | "settings-wrap-off"
                 | "settings-history-on"
                 | "settings-history-off"
+                | "settings-tabwrap-on"
+                | "settings-tabwrap-off"
                 | "settings-defaults"
                 | "settings-row-0"
                 | "settings-row-1"
                 | "settings-row-2"
                 | "settings-row-3"
+                | "settings-row-4"
                 | "settings-theme-navy"
                 | "settings-theme-graphite"
                 | "settings-theme-light"
@@ -468,6 +473,10 @@ impl App {
                             "settings-history-on" | "settings-history-off" => {
                                 form.history = name == "settings-history-on";
                                 form.focus = SettingsForm::HISTORY;
+                            }
+                            "settings-tabwrap-on" | "settings-tabwrap-off" => {
+                                form.tab_wrap = name == "settings-tabwrap-on";
+                                form.focus = SettingsForm::TAB_WRAP;
                             }
                             "settings-defaults" => *form = form.defaults(),
                             // A compact row cycles its option.
