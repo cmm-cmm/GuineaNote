@@ -106,6 +106,21 @@ impl App {
         if self.hits.outline.contains(position) {
             let rect = self.hits.outline;
             let review = &mut self.tabs[self.active].review;
+            // The wheel moves the outline selection without jumping.
+            let last = review.outline().len().saturating_sub(1);
+            match mouse.kind {
+                MouseEventKind::ScrollDown => {
+                    review.outline_selected = (review.outline_selected + 3).min(last);
+                    self.redraw = true;
+                    return;
+                }
+                MouseEventKind::ScrollUp => {
+                    review.outline_selected = review.outline_selected.saturating_sub(3);
+                    self.redraw = true;
+                    return;
+                }
+                _ => {}
+            }
             if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
                 let top = review
                     .outline_selected
@@ -146,10 +161,16 @@ impl App {
         }
         if self.hits.review.contains(position) {
             let height = self.page_height;
+            let step = match mouse.kind {
+                MouseEventKind::ScrollDown => self.wheel_rows(true, mouse.modifiers),
+                MouseEventKind::ScrollUp => self.wheel_rows(false, mouse.modifiers),
+                _ => 0,
+            };
             let review = &mut self.tabs[self.active].review;
             match mouse.kind {
-                MouseEventKind::ScrollDown => review.scroll(3, height),
-                MouseEventKind::ScrollUp => review.scroll(-3, height),
+                MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
+                    review.scroll(step, height)
+                }
                 MouseEventKind::ScrollRight if review.grid().is_some() => review.grid_move(0, 1),
                 MouseEventKind::ScrollLeft if review.grid().is_some() => review.grid_move(0, -1),
                 _ => {}
@@ -179,8 +200,11 @@ impl App {
             match sideways {
                 Some(cells) if !self.config.wrap => self.scroll_columns(cells),
                 Some(_) => {}
-                None if mouse.kind == MouseEventKind::ScrollUp => self.scroll_rows(-3),
-                None => self.scroll_rows(3),
+                None => {
+                    let rows =
+                        self.wheel_rows(mouse.kind == MouseEventKind::ScrollDown, mouse.modifiers);
+                    self.scroll_rows(rows)
+                }
             }
             self.redraw = true;
         } else if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
@@ -415,53 +439,62 @@ impl App {
                 }
                 "settings-vi"
                 | "settings-en"
-                | "settings-wrap"
-                | "settings-nerd-icons"
-                | "settings-nerd-on"
-                | "settings-nerd-off"
-                | "settings-theme"
+                | "settings-wrap-on"
+                | "settings-wrap-off"
+                | "settings-history-on"
+                | "settings-history-off"
+                | "settings-defaults"
+                | "settings-row-0"
+                | "settings-row-1"
+                | "settings-row-2"
+                | "settings-row-3"
                 | "settings-theme-navy"
                 | "settings-theme-graphite"
                 | "settings-theme-light"
                 | "settings-theme-contrast" => {
-                    if let Some(Modal::Settings {
-                        selected,
-                        wrap,
-                        theme,
-                        nerd_icons,
-                        focus,
-                    }) = &mut self.modal
-                    {
-                        match action {
-                            "settings-vi" => (*selected, *focus) = (Locale::Vi, 0),
-                            "settings-en" => (*selected, *focus) = (Locale::En, 0),
-                            "settings-wrap" => (*wrap, *focus) = (!*wrap, 1),
-                            "settings-nerd-icons" => (*nerd_icons, *focus) = (!*nerd_icons, 3),
-                            "settings-nerd-on" => (*nerd_icons, *focus) = (true, 3),
-                            "settings-nerd-off" => (*nerd_icons, *focus) = (false, 3),
-                            // The compact dialog has one button that cycles.
-                            "settings-theme" => (*theme, *focus) = (theme.next(), 2),
-                            name => {
-                                if let Some(chosen) = crate::theme::ThemeName::ALL
-                                    .into_iter()
-                                    .find(|t| name.strip_prefix("settings-theme-") == Some(t.key()))
+                    let name = action;
+                    if let Some(Modal::Settings(form)) = &mut self.modal {
+                        match name {
+                            "settings-vi" => {
+                                (form.language, form.focus) = (Locale::Vi, SettingsForm::LANGUAGE)
+                            }
+                            "settings-en" => {
+                                (form.language, form.focus) = (Locale::En, SettingsForm::LANGUAGE)
+                            }
+                            "settings-wrap-on" | "settings-wrap-off" => {
+                                form.wrap = name == "settings-wrap-on";
+                                form.focus = SettingsForm::WRAP;
+                            }
+                            "settings-history-on" | "settings-history-off" => {
+                                form.history = name == "settings-history-on";
+                                form.focus = SettingsForm::HISTORY;
+                            }
+                            "settings-defaults" => *form = form.defaults(),
+                            // A compact row cycles its option.
+                            row if row.starts_with("settings-row-") => {
+                                if let Some(index) = row
+                                    .strip_prefix("settings-row-")
+                                    .and_then(|n| n.parse::<u8>().ok())
                                 {
-                                    (*theme, *focus) = (chosen, 2);
+                                    form.focus = index.min(SettingsForm::ROWS - 1);
+                                    form.change(true);
+                                }
+                            }
+                            theme => {
+                                if let Some(chosen) =
+                                    crate::theme::ThemeName::ALL.into_iter().find(|t| {
+                                        theme.strip_prefix("settings-theme-") == Some(t.key())
+                                    })
+                                {
+                                    (form.theme, form.focus) = (chosen, SettingsForm::THEME);
                                 }
                             }
                         }
                     }
                 }
                 "settings-apply" => {
-                    if let Some(Modal::Settings {
-                        selected,
-                        wrap,
-                        theme,
-                        nerd_icons,
-                        ..
-                    }) = self.modal.take()
-                    {
-                        self.apply_settings(selected, wrap, theme, nerd_icons);
+                    if let Some(Modal::Settings(form)) = self.modal.take() {
+                        self.apply_settings(form);
                     }
                 }
                 "review-split" => {
@@ -652,5 +685,29 @@ impl App {
         };
         let _ = self.document_mut().select(anchor, at);
         self.tabs[self.active].follow_cursor = true;
+    }
+}
+
+impl App {
+    /// Rows one wheel notch scrolls: 3, rising to 6 and 9 while notches
+    /// keep coming within 60 ms the same way (a fast flick travels
+    /// further); Alt+wheel scrolls a page.
+    pub(crate) fn wheel_rows(&mut self, down: bool, modifiers: KeyModifiers) -> isize {
+        let sign = if down { 1 } else { -1 };
+        if modifiers.contains(KeyModifiers::ALT) {
+            self.wheel = None;
+            return sign * self.page_height.max(1) as isize;
+        }
+        let now = std::time::Instant::now();
+        let streak = match self.wheel {
+            Some((at, way, streak))
+                if way == down && now.duration_since(at) < std::time::Duration::from_millis(60) =>
+            {
+                streak.saturating_add(1)
+            }
+            _ => 0,
+        };
+        self.wheel = Some((now, down, streak));
+        sign * (3 + 3 * (streak / 4).min(2) as isize)
     }
 }

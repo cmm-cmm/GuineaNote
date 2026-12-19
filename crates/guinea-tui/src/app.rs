@@ -253,6 +253,62 @@ enum ModalClick {
     Search(u64, usize),
 }
 
+/// The F9 Settings choices before Apply. Rows, in screen order: theme,
+/// word wrap, change history, language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SettingsForm {
+    pub theme: crate::theme::ThemeName,
+    pub wrap: bool,
+    pub history: bool,
+    pub language: Locale,
+    /// Focused row, `0..SettingsForm::ROWS`.
+    pub focus: u8,
+}
+
+impl SettingsForm {
+    pub const ROWS: u8 = 4;
+    pub const THEME: u8 = 0;
+    pub const WRAP: u8 = 1;
+    pub const HISTORY: u8 = 2;
+    pub const LANGUAGE: u8 = 3;
+
+    pub fn of(config: &crate::config::Config) -> Self {
+        Self {
+            theme: config.theme,
+            wrap: config.wrap,
+            history: config.change_history,
+            language: config.language,
+            focus: 0,
+        }
+    }
+
+    /// The built-in defaults (language stays: it is not a view option).
+    pub fn defaults(self) -> Self {
+        Self {
+            theme: crate::theme::ThemeName::Navy,
+            wrap: false,
+            history: true,
+            ..self
+        }
+    }
+
+    /// Moves the focused option one step; `forward` is Right / Space.
+    pub fn change(&mut self, forward: bool) {
+        match self.focus {
+            Self::THEME => {
+                self.theme = if forward {
+                    self.theme.next()
+                } else {
+                    self.theme.previous()
+                }
+            }
+            Self::WRAP => self.wrap = !self.wrap,
+            Self::HISTORY => self.history = !self.history,
+            _ => self.language = self.language.toggle(),
+        }
+    }
+}
+
 pub enum Modal {
     Input {
         kind: InputKind,
@@ -268,14 +324,7 @@ pub enum Modal {
     Help,
     /// F9 view and language options, committed on Apply.
     /// The screen previews the chosen theme while the dialog is open.
-    Settings {
-        selected: Locale,
-        wrap: bool,
-        theme: crate::theme::ThemeName,
-        nerd_icons: bool,
-        /// Focused option: language, word wrap, theme or icons.
-        focus: u8,
-    },
+    Settings(SettingsForm),
     ReviewOptions {
         selected: usize,
     },
@@ -377,7 +426,14 @@ pub struct App {
     pub clipboard: crate::clipboard::Clipboard,
     paste_target: Option<u64>,
     input_batch: bool,
-    pending_indent: Option<(u64, u64, String)>,
+    /// Text Enter adds after the newline once the input burst ends (so a
+    /// pasted newline adds nothing): document id, revision, text before the
+    /// caret and text after it (the closer of a bracket pair), or the
+    /// start of an empty list item to remove with the newline.
+    pending_indent: Option<(u64, u64, command_ui::SmartEnter)>,
+    /// Last wheel notch: when, which way, and how many came in quick
+    /// succession (fast flicks scroll further).
+    wheel: Option<(std::time::Instant, bool, u8)>,
     search: String,
     replacement: String,
     search_options: guinea_core::SearchOptions,
@@ -493,6 +549,7 @@ impl App {
             paste_target: None,
             input_batch: false,
             pending_indent: None,
+            wheel: None,
             search: String::new(),
             replacement: String::new(),
             search_options: guinea_core::SearchOptions::default(),
@@ -1365,7 +1422,9 @@ impl App {
                             | KeyCode::Tab
                             | KeyCode::Enter
                             | KeyCode::F(1..=12)
-                            | KeyCode::Char('j' | 'k' | ' ')
+                            | KeyCode::Char(
+                                'j' | 'k' | ' ' | 'u' | 'd' | 'g' | 'G' | ']' | '[' | 'n' | 'p'
+                            )
                     )
                 {
                     let message = "Review is read-only; F8 or Esc returns to source";
@@ -1625,9 +1684,28 @@ impl App {
                 KeyCode::Down | KeyCode::Char('j') => review.scroll(1, height),
                 KeyCode::Char('k') => review.scroll(-1, height),
                 KeyCode::PageUp => review.scroll(-(height as isize), height),
+                // Shift+Space pages back, as in a browser.
+                KeyCode::Char(' ') if shift => review.scroll(-(height as isize), height),
                 KeyCode::PageDown | KeyCode::Char(' ') => review.scroll(height as isize, height),
-                KeyCode::Home => review.top = 0,
-                KeyCode::End => review.scroll(isize::MAX, height),
+                KeyCode::Char('d') if !ctrl && !alt => {
+                    review.scroll((height / 2).max(1) as isize, height)
+                }
+                KeyCode::Char('u') if !ctrl && !alt => {
+                    review.scroll(-((height / 2).max(1) as isize), height)
+                }
+                KeyCode::Home | KeyCode::Char('g') => review.top = 0,
+                KeyCode::End | KeyCode::Char('G') => review.scroll(isize::MAX, height),
+                // Heading to heading (Markdown and the structured outlines).
+                KeyCode::Char(']' | 'n') if !ctrl && !alt => {
+                    if !review.step_heading(true, height) {
+                        self.message = "No later heading".into();
+                    }
+                }
+                KeyCode::Char('[' | 'p') if !ctrl && !alt => {
+                    if !review.step_heading(false, height) {
+                        self.message = "No earlier heading".into();
+                    }
+                }
                 KeyCode::Esc => self.command("source"),
                 _ => {}
             }
@@ -1969,18 +2047,19 @@ impl App {
             self.active = self.tabs.len() - 1;
         }
     }
-    fn apply_settings(
-        &mut self,
-        selected: Locale,
-        wrap: bool,
-        theme: crate::theme::ThemeName,
-        nerd_icons: bool,
-    ) {
-        self.config.language = selected;
-        self.preferences.request(selected);
-        let view_changed = theme != self.config.theme || nerd_icons != self.config.nerd_icons;
+    fn apply_settings(&mut self, form: SettingsForm) {
+        let SettingsForm {
+            language,
+            wrap,
+            theme,
+            history,
+            ..
+        } = form;
+        self.config.language = language;
+        self.preferences.request(language);
+        let view_changed = theme != self.config.theme || history != self.config.change_history;
         self.config.theme = theme;
-        self.config.nerd_icons = nerd_icons;
+        self.config.change_history = history;
         // Toggling wrap resets scroll state and remembers the choice (and
         // the other view options with it).
         if wrap != self.config.wrap {
@@ -1999,17 +2078,16 @@ impl App {
     /// the configured one.
     pub(crate) fn theme(&self) -> crate::theme::Theme {
         let name = match &self.modal {
-            Some(Modal::Settings { theme, .. }) => *theme,
+            Some(Modal::Settings(form)) => form.theme,
             _ => self.config.theme,
         };
         crate::theme::Theme::of(name, self.config.basic_colors)
     }
 
-    pub(crate) fn nerd_icons(&self) -> bool {
-        match &self.modal {
-            Some(Modal::Settings { nerd_icons, .. }) => *nerd_icons,
-            _ => self.config.nerd_icons,
-        }
+    /// Whether interface glyphs are drawn: always, except on terminals
+    /// that cannot show them (see `icons`). There is no setting.
+    pub(crate) fn icons(&self) -> bool {
+        crate::icons::enabled()
     }
     fn picker_action(&mut self, action: PickerAction, mut picker: Box<FilePicker>) {
         for path in picker.removed.drain(..) {
@@ -2043,7 +2121,7 @@ mod tests {
         app.handle(key(KeyCode::F(8)));
         assert!(app.modal.is_none());
         app.handle(key(KeyCode::F(9)));
-        assert!(matches!(app.modal, Some(Modal::Settings { .. })));
+        assert!(matches!(app.modal, Some(Modal::Settings(_))));
         app.handle(key(KeyCode::F(9)));
         assert!(app.modal.is_none());
         app.tabs[app.active].review.mode = ViewMode::Review;
@@ -2219,6 +2297,83 @@ mod tests {
     }
 
     #[test]
+    fn review_steps_heading_to_heading_and_scrolls_by_half_pages() {
+        let mut a = app();
+        let mut text = String::new();
+        for n in 1..=6 {
+            text.push_str(&format!("# Part {n}\n\n"));
+            for _ in 0..30 {
+                text.push_str("Some words to read.\n\n");
+            }
+        }
+        a.tabs[a.active].document.path = Some("notes.md".into());
+        a.handle(Event::Paste(text));
+        a.command("review-tab");
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            terminal
+                .draw(|f| crate::workspace_render::draw(f, &mut a))
+                .unwrap();
+            a.poll_jobs();
+            let review = &a.tabs[a.active].review;
+            if review.ready() && !review.busy() && review.outline().len() >= 6 {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "review timed out");
+            thread::sleep(std::time::Duration::from_millis(2));
+        }
+        a.page_height = 20;
+        let rows: Vec<usize> = a.tabs[a.active]
+            .review
+            .outline()
+            .iter()
+            .map(|entry| entry.row)
+            .collect();
+        a.handle(key(KeyCode::Char(']')));
+        assert_eq!(a.tabs[a.active].review.top, rows[1]);
+        a.handle(key(KeyCode::Char('n')));
+        assert_eq!(a.tabs[a.active].review.top, rows[2]);
+        assert_eq!(a.tabs[a.active].review.outline_selected, 2);
+        a.handle(key(KeyCode::Char('[')));
+        assert_eq!(a.tabs[a.active].review.top, rows[1]);
+        a.handle(key(KeyCode::Char('d')));
+        assert_eq!(a.tabs[a.active].review.top, rows[1] + 10);
+        a.handle(key(KeyCode::Char('u')));
+        assert_eq!(a.tabs[a.active].review.top, rows[1]);
+        a.handle(key(KeyCode::Char('g')));
+        a.handle(key(KeyCode::Char('[')));
+        assert_eq!(a.message, "No earlier heading");
+        // The last heading cannot always reach the top: stepping on stops.
+        for _ in 0..8 {
+            a.handle(key(KeyCode::Char(']')));
+        }
+        assert_eq!(a.message, "No later heading");
+    }
+
+    #[test]
+    fn wheel_notches_speed_up_in_quick_succession_and_alt_pages() {
+        let mut a = app();
+        a.page_height = 30;
+        assert_eq!(a.wheel_rows(true, KeyModifiers::NONE), 3);
+        let steps: Vec<isize> = (0..10)
+            .map(|_| a.wheel_rows(true, KeyModifiers::NONE))
+            .collect();
+        assert_eq!(steps.first(), Some(&3));
+        assert_eq!(steps.last(), Some(&9), "{steps:?}");
+        // Turning back starts slow again; Alt scrolls a page.
+        assert_eq!(a.wheel_rows(false, KeyModifiers::NONE), -3);
+        assert_eq!(a.wheel_rows(true, KeyModifiers::ALT), 30);
+        a.wheel = Some((
+            std::time::Instant::now() - std::time::Duration::from_millis(200),
+            true,
+            9,
+        ));
+        assert_eq!(a.wheel_rows(true, KeyModifiers::NONE), 3, "a pause resets");
+    }
+
+    #[test]
     fn closing_inactive_dirty_and_linked_tabs_preserves_selection_and_source() {
         let mut a = app();
         a.handle(Event::Paste("# draft".into()));
@@ -2347,7 +2502,7 @@ mod tests {
         let mut a = app();
         let initial = a.config.language;
         a.handle(key(KeyCode::F(9)));
-        assert!(matches!(a.modal, Some(Modal::Settings { .. })));
+        assert!(matches!(a.modal, Some(Modal::Settings(_))));
         a.handle(key(KeyCode::Right));
         assert_eq!(a.config.language, initial);
         a.handle(key(KeyCode::Esc));
@@ -2442,6 +2597,48 @@ mod tests {
     }
     fn keym(code: KeyCode, modifiers: KeyModifiers) -> Event {
         Event::Key(KeyEvent::new(code, modifiers))
+    }
+
+    #[test]
+    fn enter_continues_lists_ends_empty_items_and_splits_bracket_pairs() {
+        let mut a = app();
+        // Plain text and Markdown: the next bullet, numbers count up.
+        for c in "- milk".chars() {
+            a.handle(key(KeyCode::Char(c)));
+        }
+        a.handle(key(KeyCode::Enter));
+        assert_eq!(a.document().text(), "- milk\n- ");
+        // Enter on the empty item removes it and ends the list.
+        a.handle(key(KeyCode::Enter));
+        assert_eq!(a.document().text(), "- milk\n");
+        // Undo first takes back the automatic step, like auto-indent.
+        a.command("undo");
+        assert_eq!(a.document().text(), "- milk\n- \n");
+        a.command("select-all");
+        a.handle(Event::Paste("1. one".into()));
+        a.handle(key(KeyCode::Enter));
+        assert_eq!(a.document().text(), "1. one\n2. ");
+        // A pasted list arriving as keys keeps its own markers.
+        a.command("select-all");
+        a.begin_input();
+        for c in "- a\n- \nb".chars() {
+            a.handle(key(if c == '\n' {
+                KeyCode::Enter
+            } else {
+                KeyCode::Char(c)
+            }));
+        }
+        a.end_input(true);
+        assert_eq!(a.document().text(), "- a\n- \nb");
+        // Code: one more level after an opener; a pair is split.
+        a.tabs[a.active].document.path = Some("main.rs".into());
+        a.command("select-all");
+        a.handle(Event::Paste("fn main() {}".into()));
+        let _ = a.document_mut().select(11, 11);
+        a.handle(key(KeyCode::Enter));
+        // The unit is the document's (a tab here: nothing indented yet).
+        assert_eq!(a.document().text(), "fn main() {\n\t\n}");
+        assert_eq!(a.document().cursor(), 13, "caret on the indented line");
     }
 
     #[test]

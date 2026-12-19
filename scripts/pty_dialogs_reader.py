@@ -25,12 +25,13 @@ def main():
         try:
             first.wait("Opened"); first.resize(42,148); first.wait("\uf4d4 Open file ^O")
             first.send(F9); first.wait("SETTINGS · F9"); snapshot(first,"settings-en")
-            first.send("v\t\t\t \r"); first.wait("SOẠN THẢO")
-            first.wait_until(lambda lines: any("^O" in line and "\uf4d4" not in line for line in lines[:3]))
+            # Vietnamese, then row 3 (change margin) off; the built-in icons stay.
+            first.send("v3 \r"); first.wait("SOẠN THẢO")
+            first.wait_until(lambda lines: any("^O" in line and "\uf4d4" in line for line in lines[:3]))
             first.send("\x11"); first.wait("TERM_STATE_OK"); first.wait("CHILD_EXIT=0")
         finally: first.close()
         assert '"vi"' in prefs.read_text(encoding="utf-8")
-        assert "nerd_icons = false" in (root / "view.toml").read_text(encoding="utf-8")
+        assert "change_history = false" in (root / "view.toml").read_text(encoding="utf-8")
         config=root/"ui.toml"; config.write_text("tab_width = 4\n",encoding="utf-8")
         session=Session([str(BINARY),"--config",str(config),str(source)],colors=True,preferences_path=prefs)
         try:

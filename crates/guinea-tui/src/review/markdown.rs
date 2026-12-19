@@ -125,7 +125,10 @@ fn inline(events: &[Event<'_>], theme: Theme, meta: &Metadata) -> Line<'static> 
                 }
                 style = stack.pop().unwrap_or(fg(theme.text));
             }
-            Event::Text(text) => spans.push(Span::styled(safe(text), style)),
+            Event::Text(text) => spans.push(Span::styled(
+                safe(&crate::icons::expand_shortcodes(text)),
+                style,
+            )),
             Event::Code(text) => {
                 spans.push(Span::styled(safe(text), fg(theme.warm).bg(theme.raised)))
             }
@@ -679,14 +682,35 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
             }
             Event::Start(Tag::BlockQuote(kind)) => {
                 let contents = collect(&mut events, TagEnd::BlockQuote(kind), &mut meta);
-                let title = kind
-                    .map(|k| format!("{k:?}").to_uppercase())
-                    .unwrap_or_else(|| label(writer.locale, "QUOTE", "TRÍCH DẪN").into());
-                let color = if title == "WARNING" || title == "CAUTION" {
-                    theme.warm
-                } else {
-                    theme.keyword
+                // GitHub alerts get their own icon, name and color.
+                use crate::icons::Icon;
+                use pulldown_cmark::BlockQuoteKind as Kind;
+                let locale = writer.locale;
+                let (icon, title, color) = match kind {
+                    Some(Kind::Note) => (Icon::Info, label(locale, "NOTE", "GHI CHÚ"), theme.key),
+                    Some(Kind::Tip) => (Icon::Tip, label(locale, "TIP", "MẸO"), theme.accent),
+                    Some(Kind::Important) => (
+                        Icon::Important,
+                        label(locale, "IMPORTANT", "QUAN TRỌNG"),
+                        theme.keyword,
+                    ),
+                    Some(Kind::Warning) => (
+                        Icon::Warning,
+                        label(locale, "WARNING", "CẢNH BÁO"),
+                        theme.warm,
+                    ),
+                    Some(Kind::Caution) => (
+                        Icon::Caution,
+                        label(locale, "CAUTION", "THẬN TRỌNG"),
+                        theme.warm,
+                    ),
+                    None => (
+                        Icon::Quote,
+                        label(locale, "QUOTE", "TRÍCH DẪN"),
+                        theme.keyword,
+                    ),
                 };
+                let title = icon.label(title);
                 writer.blank();
                 border(writer, true, &title, color);
                 for line in wrapped(
@@ -756,7 +780,7 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
                 }
                 style = stack.pop().unwrap_or(fg(theme.text));
             }
-            Event::Text(text) => prose(writer, &text, style),
+            Event::Text(text) => prose(writer, &crate::icons::expand_shortcodes(&text), style),
             Event::Code(text) => writer.push(&format!(" {text} "), fg(theme.warm).bg(theme.raised)),
             Event::SoftBreak => prose(writer, " ", style),
             Event::HardBreak => writer.newline(),

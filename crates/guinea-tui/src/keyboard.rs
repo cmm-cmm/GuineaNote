@@ -88,7 +88,7 @@ File picker: Ctrl+R recent files (F2 open-recent) · Delete forgets one
 F11 / Shift+F11 focus mode · F9 settings · F10 file details
 F8 split/review chooser: arrows or Tab, Enter apply
 Shift+F8 / Alt+F8 close split or review and return to source
-Review: arrows / PgUp/PgDn / Home/End · Esc source
+Review: arrows / PgUp/PgDn / Home/End · Space page · u/d half page · ] / [ next/previous heading · Esc source
 Alt+M Markdown contents · Tab focus outline
 v switches view: grid / cards / tree / formatted
 Data grid: arrows move the cell · Ctrl+Left/Right first/last column
@@ -191,7 +191,7 @@ Chọn file: Ctrl+R file gần đây (F2 open-recent) · Delete bỏ một mục
 F11 / Shift+F11 tập trung · F9 thiết lập · F10 thông tin file
 F8 chọn xem: mũi tên hoặc Tab, Enter áp dụng
 Shift+F8 / Alt+F8 đóng xem song song hoặc xem trước, về nguồn
-Xem trước: mũi tên / PgUp/PgDn / Home/End · Esc nguồn
+Xem trước: mũi tên / PgUp/PgDn / Home/End · Space trang · u/d nửa trang · ] / [ tiêu đề sau/trước · Esc nguồn
 Alt+M mục lục Markdown · Tab chuyển vùng mục lục
 v đổi kiểu xem: bảng / thẻ / cây / định dạng
 Bảng dữ liệu: mũi tên di chuyển ô · Ctrl+Left/Right cột đầu/cuối

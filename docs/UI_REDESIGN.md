@@ -9,8 +9,16 @@ Design: the original navy surfaces, green focus/brand accents, walnut-brown
 borders, warm-white text, sage/olive and light-brown syntax, restrained
 rounded borders, an explorer sidebar, file tabs, breadcrumbs, a welcome screen,
 visible keyboard actions, and distinct editor/explorer focus. Standard Unicode
-and terminal colors; no Nerd Font or external image dependency. A 256-color
+and terminal colors; no external image dependency. A 256-color
 palette is available for terminals without true color.
+
+Update 19/12/2026 (round 7): the interface now uses one built-in icon set,
+the Nerd Fonts symbols, everywhere and always (no option). A terminal program
+cannot carry a font, so a Nerd Font in the terminal profile shows the glyphs;
+the Linux console and VT terminals get text labels. Dialogs share one style:
+a filled title tab with its icon, `Esc` on the frame of wide dialogs, buttons
+that show their key as a cap, the primary action first. F9 Settings is grouped
+(Appearance, Editor, Language) with a live palette preview and a help line.
 
 The user clarified that the original main backgrounds must stay unchanged:
 navy canvas #0c111c, panels #111827 and raised surfaces #192436.

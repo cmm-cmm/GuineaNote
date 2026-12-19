@@ -12,8 +12,8 @@ ansi_colors = false
 # Color theme: "navy", "graphite", "light" or "contrast" (high contrast).
 # F9 Settings changes it and remembers it in view.toml; this key wins.
 theme = "navy"
-# Choose Text only in F9 for profiles with a standard terminal font.
-# nerd_icons = true
+# Icons: the built-in set is always on (a Nerd Font in the terminal profile
+# shows every glyph); the old nerd_icons key is accepted and ignored.
 
 # Clipboard: "auto" (system locally, internal over SSH), "system",
 # "osc52" (copy through the terminal, e.g. over SSH) or "internal".
@@ -24,7 +24,8 @@ wrap = false
 
 # Change history margin: amber marks lines that differ from the file on disk,
 # green marks lines changed since opening that are already saved
-# (F2 next-change / previous-change jump between them).
+# (F2 next-change / previous-change jump between them). F9 Settings changes
+# it and remembers it in view.toml; this key wins.
 change_history = true
 
 # Private periodic draft checkpoints; source files still save explicitly.

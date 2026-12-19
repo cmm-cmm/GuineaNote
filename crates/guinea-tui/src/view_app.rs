@@ -9,7 +9,7 @@ impl App {
                 wrap: Some(self.config.wrap),
                 theme: (self.config.theme != crate::theme::ThemeName::Navy)
                     .then_some(self.config.theme),
-                nerd_icons: (!self.config.nerd_icons).then_some(false),
+                change_history: (!self.config.change_history).then_some(false),
             });
     }
 
@@ -618,6 +618,7 @@ mod tests {
 
     #[test]
     fn settings_dialog_sets_wrap_and_language_only_on_apply() {
+        use crate::app::SettingsForm;
         let mut app = app_with("text", Config::default());
         app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
         // Down to word wrap, Space changes it; Esc keeps everything.
@@ -625,41 +626,58 @@ mod tests {
         app.handle(key(KeyCode::Char(' '), KeyModifiers::NONE));
         assert!(matches!(
             app.modal,
-            Some(Modal::Settings {
+            Some(Modal::Settings(SettingsForm {
                 wrap: true,
-                focus: 1,
+                focus: SettingsForm::WRAP,
                 ..
-            })
+            }))
         ));
         assert!(!app.config.wrap, "nothing changes before Apply");
         app.handle(key(KeyCode::Esc, KeyModifiers::NONE));
         assert!(!app.config.wrap && app.modal.is_none());
-        // Change both options, then Enter.
+        // Change wrap, the change margin and the language, then Enter.
         app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
         app.handle(key(KeyCode::Tab, KeyModifiers::NONE));
         app.handle(key(KeyCode::Right, KeyModifiers::NONE));
-        app.handle(key(KeyCode::Up, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Down, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Right, KeyModifiers::NONE));
+        app.handle(key(KeyCode::End, KeyModifiers::NONE));
         app.handle(key(KeyCode::Right, KeyModifiers::NONE));
         app.handle(key(KeyCode::Enter, KeyModifiers::NONE));
         assert!(app.modal.is_none());
         assert!(app.config.wrap);
+        assert!(!app.config.change_history);
         assert_eq!(app.config.language, Locale::Vi);
-        // The dialog opens with the current values.
+        // The dialog opens with the current values; D restores defaults
+        // (except the language) and 4 jumps to the language row.
         app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
         assert!(matches!(
             app.modal,
-            Some(Modal::Settings {
-                selected: Locale::Vi,
+            Some(Modal::Settings(SettingsForm {
+                language: Locale::Vi,
                 wrap: true,
+                history: false,
                 theme: crate::theme::ThemeName::Navy,
                 focus: 0,
+            }))
+        ));
+        app.handle(key(KeyCode::Char('d'), KeyModifiers::NONE));
+        app.handle(key(KeyCode::Char('4'), KeyModifiers::NONE));
+        assert!(matches!(
+            app.modal,
+            Some(Modal::Settings(SettingsForm {
+                language: Locale::Vi,
+                wrap: false,
+                history: true,
+                focus: SettingsForm::LANGUAGE,
                 ..
-            })
+            }))
         ));
     }
 
     #[test]
     fn settings_dialog_shows_and_clicks_wrap_at_every_size() {
+        use crate::app::SettingsForm;
         for locale in [Locale::En, Locale::Vi] {
             for size in [(30, 9), (40, 14), (80, 24), (110, 32), (148, 42)] {
                 let mut app = app_with(
@@ -679,14 +697,27 @@ mod tests {
                 };
                 assert!(screen.contains(wrap), "{size:?}");
                 assert!(
-                    !screen.contains("Page map") && !screen.contains("Bản đồ trang"),
-                    "{size:?}"
+                    !screen.contains("Text only") && !screen.contains("Chỉ chữ"),
+                    "{size:?}: the icon set is not an option"
                 );
                 let actions = app.hits.modal_actions.clone();
-                for name in ["settings-vi", "settings-en", "settings-wrap"] {
+                let full = actions.iter().any(|(_, a)| *a == "settings-wrap-on");
+                let names: &[&str] = if full {
+                    &[
+                        "settings-vi",
+                        "settings-en",
+                        "settings-wrap-on",
+                        "settings-history-off",
+                        "settings-theme-light",
+                        "settings-defaults",
+                    ]
+                } else {
+                    &["settings-row-0", "settings-row-1", "settings-row-3"]
+                };
+                for name in names.iter().chain(&["settings-apply", "cancel"]) {
                     let (rect, _) = actions
                         .iter()
-                        .find(|(_, action)| *action == name)
+                        .find(|(_, action)| action == name)
                         .unwrap_or_else(|| panic!("{size:?}: {name} missing"));
                     assert!(!rect.is_empty(), "{size:?}: {name} has no area");
                     assert!(rect.right() <= size.0 && rect.bottom() <= size.1);
@@ -696,15 +727,15 @@ mod tests {
                         assert!(a.intersection(*b).is_empty(), "{size:?}: {x} overlaps {y}");
                     }
                 }
-                // Clicking the word wrap option and then Apply turns it on.
+                // Clicking word wrap on and then Apply turns it on.
                 let click =
                     |rect: Rect| mouse(MouseEventKind::Down(MouseButton::Left), rect.x + 1, rect.y);
-                let wrap_rect = actions
-                    .iter()
-                    .find(|(_, a)| *a == "settings-wrap")
-                    .unwrap()
-                    .0;
-                app.handle(click(wrap_rect));
+                let find = |name: &str| actions.iter().find(|(_, a)| *a == name).unwrap().0;
+                app.handle(click(find(if full {
+                    "settings-wrap-on"
+                } else {
+                    "settings-row-1"
+                })));
                 draw(&mut app, &mut terminal);
                 let apply = app
                     .hits
@@ -716,30 +747,30 @@ mod tests {
                 app.handle(click(apply));
                 assert!(app.config.wrap, "{size:?}");
                 assert!(app.modal.is_none());
-                // The theme option is clickable at every size: a chip per
-                // palette when they fit, else one button that cycles.
+                // The theme is clickable at every size: a chip per palette
+                // when they fit, else a row that cycles.
                 app.command("settings");
                 draw(&mut app, &mut terminal);
-                let actions = app.hits.modal_actions.clone();
-                let target = actions
-                    .iter()
-                    .find(|(_, a)| *a == "settings-theme-light" || *a == "settings-theme")
-                    .unwrap_or_else(|| panic!("{size:?}: no theme option"))
-                    .to_owned();
-                assert!(target.0.right() <= size.0 && target.0.bottom() <= size.1);
-                for (i, (a, x)) in actions.iter().enumerate() {
-                    for (b, y) in &actions[i + 1..] {
-                        assert!(a.intersection(*b).is_empty(), "{size:?}: {x} overlaps {y}");
-                    }
-                }
-                app.handle(click(target.0));
-                let expected = if target.1 == "settings-theme" {
-                    crate::theme::ThemeName::Graphite
+                let target = if full {
+                    "settings-theme-light"
                 } else {
+                    "settings-row-0"
+                };
+                let rect = app
+                    .hits
+                    .modal_actions
+                    .iter()
+                    .find(|(_, a)| *a == target)
+                    .unwrap_or_else(|| panic!("{size:?}: no theme option"))
+                    .0;
+                app.handle(click(rect));
+                let expected = if full {
                     crate::theme::ThemeName::Light
+                } else {
+                    crate::theme::ThemeName::Graphite
                 };
                 assert!(
-                    matches!(app.modal, Some(Modal::Settings { theme, focus: 2, .. }) if theme == expected),
+                    matches!(app.modal, Some(Modal::Settings(SettingsForm { theme, focus: 0, .. })) if theme == expected),
                     "{size:?}"
                 );
                 app.handle(key(KeyCode::Esc, KeyModifiers::NONE));
@@ -757,8 +788,6 @@ mod tests {
         app.preferences.path = Some(path.clone());
         let mut terminal = Terminal::new(TestBackend::new(110, 32)).unwrap();
         app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
-        app.handle(key(KeyCode::Down, KeyModifiers::NONE));
-        app.handle(key(KeyCode::Down, KeyModifiers::NONE));
         app.handle(key(KeyCode::Right, KeyModifiers::NONE));
         app.handle(key(KeyCode::Right, KeyModifiers::NONE));
         // The screen behind the dialog already uses the light palette.
@@ -784,8 +813,6 @@ mod tests {
         );
         // Left from Navy wraps round to High contrast; Enter applies it.
         app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
-        app.handle(key(KeyCode::Up, KeyModifiers::NONE));
-        app.handle(key(KeyCode::Up, KeyModifiers::NONE));
         app.handle(key(KeyCode::Left, KeyModifiers::NONE));
         app.handle(key(KeyCode::Enter, KeyModifiers::NONE));
         assert_eq!(app.config.theme, ThemeName::Contrast);
@@ -797,42 +824,22 @@ mod tests {
         }
         let view = std::fs::read_to_string(crate::preferences::view_path(&path)).unwrap();
         assert_eq!(view, "wrap = false\ntheme = \"contrast\"\n");
-        // Back to the default palette: view.toml no longer names one.
+        // Back to the default palette and the margin off: view.toml keeps
+        // only what differs from the defaults.
         app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
-        app.handle(key(KeyCode::Up, KeyModifiers::NONE));
-        app.handle(key(KeyCode::Up, KeyModifiers::NONE));
         app.handle(key(KeyCode::Right, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Char('3'), KeyModifiers::NONE));
+        app.handle(key(KeyCode::Char(' '), KeyModifiers::NONE));
         app.handle(key(KeyCode::Enter, KeyModifiers::NONE));
         assert_eq!(app.config.theme, ThemeName::Navy);
+        assert!(!app.config.change_history);
         while app.preferences.busy() {
             app.poll_jobs();
             assert!(std::time::Instant::now() < deadline);
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
         let view = std::fs::read_to_string(crate::preferences::view_path(&path)).unwrap();
-        assert_eq!(view, "wrap = false\n");
-    }
-
-    #[test]
-    fn nerd_icons_option_is_reachable_on_small_screens_and_applies_on_enter() {
-        let mut app = app_with(
-            "text",
-            Config {
-                nerd_icons: false,
-                ..Config::default()
-            },
-        );
-        let mut terminal = Terminal::new(TestBackend::new(30, 9)).unwrap();
-        for finish in [KeyCode::Esc, KeyCode::Enter] {
-            app.command("settings");
-            app.handle(key(KeyCode::BackTab, KeyModifiers::SHIFT));
-            assert!(draw(&mut app, &mut terminal).contains("Icon"));
-            app.handle(key(KeyCode::Char(' '), KeyModifiers::NONE));
-            assert!(app.nerd_icons());
-            assert!(!app.config.nerd_icons);
-            app.handle(key(finish, KeyModifiers::NONE));
-            assert_eq!(app.config.nerd_icons, finish == KeyCode::Enter);
-        }
+        assert_eq!(view, "wrap = false\nchange_history = false\n");
     }
 
     #[test]

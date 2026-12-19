@@ -2343,7 +2343,7 @@ mod tests {
     }
 
     #[test]
-    fn menu_uses_single_cell_nerd_glyphs_only_when_enabled() {
+    fn menu_uses_single_cell_built_in_glyphs_except_on_text_only_terminals() {
         for locale in [crate::i18n::Locale::En, crate::i18n::Locale::Vi] {
             let mut app = App::new(
                 vec![],
@@ -2354,7 +2354,7 @@ mod tests {
                 },
             );
             for (width, icons) in [(80, false), (132, false), (132, true)] {
-                app.config.nerd_icons = icons;
+                crate::icons::set_text_only_for_test(!icons);
                 let mut terminal = Terminal::new(TestBackend::new(width, 24)).unwrap();
                 terminal.draw(|frame| draw(frame, &mut app)).unwrap();
                 let rows = screen(&terminal);
@@ -2394,6 +2394,7 @@ mod tests {
                 }
             }
         }
+        crate::icons::set_text_only_for_test(false);
     }
 
     #[test]

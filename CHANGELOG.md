@@ -7,13 +7,44 @@ released.
 ## Unreleased
 
 ### Added
-- Native Nerd Fonts glyphs by default in menus, tab management and Review.
-  Redesigned F9 Settings gives live previews of the theme and icon set,
-  including a text-only option for terminals with a standard font.
+- One built-in icon set (Nerd Fonts symbols) in menus, dialogs, tab
+  management and Review, always on. Markdown Review shows `:name:` shortcodes
+  as icons (short names such as `:rocket:` or any Font Awesome, Octicons,
+  Codicons, Devicons, Seti, Linux and Weather name), GitHub alerts get their
+  own icon and color, and Mermaid `::icon(fa fa-…)` and `fa:fa-…` show their
+  glyph.
+- Smarter Enter: Markdown and plain-text lists continue with the next
+  bullet, number or unchecked task box and end on an empty item; in code a
+  line ending with `{`, `(` or `[` (`:` in Python and YAML) indents one more
+  level and Enter between a bracket pair puts the closer on its own line.
+  Pasted text is never changed.
+- Review navigation: `]` / `[` (or `n` / `p`) jump to the next or previous
+  heading, `d` / `u` scroll half a page, `g` / `G` go to the start or end and
+  Shift+Space pages back. The mouse wheel over the outline moves its
+  selection without jumping.
+- Faster wheel scrolling: 3 rows a notch, rising to 6 and 9 while the wheel
+  keeps turning quickly; Alt+wheel scrolls a page.
 
 ### Changed
 - The main menu appears above tab management. F9 opens Settings and F10
   opens File Details.
+- F9 Settings redesigned in three groups (Appearance with a live palette
+  preview, Editor, Language), with a help line for the focused row, 1–4 to
+  jump, D for the defaults and Apply / Defaults / Cancel buttons. The change
+  margin is now a Settings option, remembered in `view.toml`.
+- Dialogs share one look: the title is a filled tab with its icon, wide
+  dialogs show the `Esc` key on the frame, every button shows its key as a cap
+  (`Enter`, `Esc`, `S`, `D`, `Y`), confirmations show a warning icon, the
+  primary action comes first, and the Keyboard guide draws section titles as
+  headings and key names as keys.
+- Markdown Review renders about 7% faster (word counting skips letter and
+  digit runs).
+
+### Removed
+- The F9 **Icon set** option (Nerd Font / Text only) and the `nerd_icons`
+  preference: the built-in icons are the default and only set. Configs that
+  still set `nerd_icons` load and ignore it. Only the Linux console and plain
+  VT terminals, which cannot draw the glyphs, get text labels.
 
 ## [0.1.10] — 2026-12-16
 

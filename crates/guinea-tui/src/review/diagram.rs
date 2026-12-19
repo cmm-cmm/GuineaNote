@@ -483,7 +483,9 @@ fn parse_node_token(raw: &str) -> (String, Option<String>, Option<NodeShape>) {
                 .trim_matches('"')
                 .trim_matches('\'');
             if !id.is_empty() {
-                return (id.to_string(), Some(inner.to_string()), Some(shape));
+                // `fa:fa-name` shows the built-in glyph.
+                let inner = crate::icons::expand_mermaid(inner).into_owned();
+                return (id.to_string(), Some(inner), Some(shape));
             }
         }
     }
@@ -2046,11 +2048,21 @@ fn parse_mermaid_mindmap(raw: &str) -> Option<MindMap> {
     let mut raw_entries: Vec<(usize, String)> = Vec::new();
     for line in raw.lines().skip(1) {
         let trimmed = line.trim();
-        if trimmed.is_empty()
-            || trimmed.starts_with("%%")
-            || trimmed.starts_with("::icon(")
-            || trimmed.starts_with(":::")
+        if trimmed.is_empty() || trimmed.starts_with("%%") || trimmed.starts_with(":::") {
+            continue;
+        }
+        // `::icon(fa fa-book)` decorates the node above it with the glyph.
+        if let Some(name) = trimmed
+            .strip_prefix("::icon(")
+            .and_then(|rest| rest.strip_suffix(')'))
         {
+            if crate::icons::enabled()
+                && let Some(glyph) = crate::icons::named(name)
+                && let Some((_, label)) = raw_entries.last_mut()
+                && !label.starts_with(glyph)
+            {
+                *label = format!("{glyph} {label}");
+            }
             continue;
         }
         let indent = line
@@ -2058,7 +2070,7 @@ fn parse_mermaid_mindmap(raw: &str) -> Option<MindMap> {
             .take_while(|c| *c == ' ' || *c == '\t')
             .map(|c| if c == '\t' { 4 } else { 1 })
             .sum::<usize>();
-        let label = clean_mindmap_label(trimmed);
+        let label = crate::icons::expand_mermaid(&clean_mindmap_label(trimmed)).into_owned();
         if !label.is_empty() && raw_entries.len() < MAX_NODES {
             raw_entries.push((indent, label));
         }

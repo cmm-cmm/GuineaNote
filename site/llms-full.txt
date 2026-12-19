@@ -131,7 +131,7 @@ The mouse is optional: click tabs, buttons and text, drag or Shift-click to sele
 
 ## Configuration
 
-Settings come from a TOML file passed with `--config`: `language` ("en" or "vi"), `tab_width`, `large_file_warning_bytes`, `syntax`, `mouse`, `basic_colors`, `ansi_colors`, `clipboard` ("auto", "system", "osc52" or "internal"), `recovery`, `session`. Preferences are saved to `%APPDATA%\GuineaNote\preferences.toml` on Windows or `~/.config/guineanote/preferences.toml` on Linux. `NO_COLOR` is honored and no Nerd Font is needed. Over SSH the editor uses an internal clipboard; OSC 52 is opt-in.
+Settings come from a TOML file passed with `--config`: `language` ("en" or "vi"), `tab_width`, `large_file_warning_bytes`, `syntax`, `mouse`, `basic_colors`, `ansi_colors`, `clipboard` ("auto", "system", "osc52" or "internal"), `recovery`, `session`. Preferences are saved to `%APPDATA%\GuineaNote\preferences.toml` on Windows or `~/.config/guineanote/preferences.toml` on Linux. `NO_COLOR` is honored. The interface uses one built-in icon set (Nerd Fonts symbols), always on; a Nerd Font in the terminal profile shows every glyph. Over SSH the editor uses an internal clipboard; OSC 52 is opt-in.
 
 ## Agent access (CLI and MCP)
 

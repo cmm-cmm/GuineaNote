@@ -387,29 +387,41 @@ clipboard = "auto"               # "auto", "system", "osc52" or "internal"
 recovery = true
 session = true
 wrap = false                     # word wrap (Alt+Z)
-nerd_icons = true                # F9 can switch to text labels
+change_history = true            # changed-line margin (F9 Settings too)
 ```
 
 - **Word wrap.** Alt+Z toggles it and remembers the choice in `view.toml`
   next to `preferences.toml`. An explicit `wrap` in a `--config` file
   takes precedence.
 
-- **Language and view.** In F9 Settings, use ↑↓ to choose language, word
-  wrap, theme or icons, ← → or Space to change it, and Enter to apply and remember
-  them. Themes are Navy (default), Graphite, Light and High contrast; the
-  screen previews a theme while it is selected and Esc restores the old one.
-  The theme is saved in `view.toml`; `theme = "..."` in a `--config` file
-  takes precedence.
+- **Settings (F9).** One dialog in three groups: **Appearance** (color
+  theme, with a live preview), **Editor** (word wrap, change margin) and
+  **Language**. ↑↓ choose a row, ← → or Space change it, 1–4 jump to a row,
+  D restores the defaults and Enter applies and remembers everything; Esc
+  restores the old values. Themes are Navy (default), Graphite, Light and
+  High contrast. Theme, word wrap and the change margin are saved in
+  `view.toml`; the same keys in a `--config` file take precedence.
   Preferences are saved to `%APPDATA%\GuineaNote\preferences.toml` on Windows,
   or `$XDG_CONFIG_HOME/guineanote/preferences.toml` (default
   `~/.config/guineanote/`) on Linux.
-- **Font and icons.** Guinea Note uses Nerd Font glyphs by default. In F9
-  Settings, **Icon set** switches the interface between **Nerd Font** and
-  **Text only**. The terminal profile supplies the font for the entire editor,
-  including menu labels, editor text and Review. In Windows Terminal, choose
-  a font such as **Cascadia Mono NF** under **Settings → Profiles → Appearance
-  → Font face**. A `nerd_icons` key in `--config` overrides the icon choice
-  saved in `view.toml`.
+- **Built-in icons and the font.** Guinea Note has one built-in icon set (Nerd
+  Fonts symbols) and uses it everywhere: menus, dialogs, tab management and
+  Review. It is always on and there is no font or icon option. A terminal
+  program cannot ship or switch the font: the terminal profile draws all text
+  and glyphs, so use a Nerd Font such as **Cascadia Mono NF** (Windows Terminal:
+  **Settings → Profiles → Appearance → Font face**) to see every icon. Only the
+  Linux console and plain VT terminals (`TERM=linux`, `vt100`, `vt102`,
+  `ansi`), which cannot draw them, get text labels instead. The removed
+  `nerd_icons` key is still accepted in `--config` files and ignored.
+- **Icons in documents.** Markdown Review turns `:name:` shortcodes into the
+  built-in glyphs: short names (`:rocket:`, `:check:`, `:warning:`,
+  `:folder:`, `:idea:` …) and any Nerd Fonts name from the Font Awesome,
+  Octicons, Codicons, Devicons, Seti, Linux and Weather sets (`:fa-book:`,
+  `:nf-oct-git_branch:`). Unknown names and text such as `10:30:00` stay as
+  written; code spans and blocks are never changed. GitHub alerts
+  (`> [!NOTE]`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`) get their icon and
+  color, and Mermaid `::icon(fa fa-book)` (mind maps) and `fa:fa-car`
+  (flowchart labels) show the named glyph.
 - **Clipboard.**
   - Locally, the system clipboard is used: the Windows API, or `wl-clipboard`,
     `xclip` or `xsel` on Linux.

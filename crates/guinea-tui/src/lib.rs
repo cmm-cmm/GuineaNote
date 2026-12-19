@@ -11,6 +11,7 @@ mod find_files;
 #[cfg(test)]
 mod frame_profile;
 mod i18n;
+mod icon_names;
 mod icons;
 mod input;
 mod keyboard;
@@ -121,6 +122,9 @@ pub fn run_with_agent(
             _ => return Err("language must be vi or en".into()),
         };
     }
+    // The built-in icon set is always on; only terminals that cannot draw it
+    // (Linux console, VT types: the ANSI-16 ones) get text instead.
+    icons::set_enabled(!config.ansi_colors);
     // Guinea Note edits files; folder/workspace modes were removed.
     if let Some(folder) = files.iter().find(|path| path.is_dir()) {
         return Err(format!(

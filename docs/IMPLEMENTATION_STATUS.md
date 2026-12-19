@@ -1,5 +1,19 @@
 # Implementation status
 
+## Checkpoint 19/12/2026 — Built-in icons, Settings, dialogs, input and Review (round 7)
+
+- Built-in icon set always on; the F9 Icon set option and the `nerd_icons`
+  preference are removed (old configs still load). `icons.rs` holds the set
+  and a name table generated from Nerd Fonts 3.4.0 (`scripts/icons/`,
+  `icon_names.rs`). Review shows `:name:` shortcodes, alert icons and Mermaid
+  icons.
+- F9 Settings redesigned (groups, live preview, change margin option,
+  Defaults); one dialog style with key-cap buttons and a filled title.
+- Smart Enter for lists and bracket pairs (paste-safe), Review heading
+  navigation and half pages, wheel acceleration and Alt+wheel paging.
+- Markdown Review about 7% faster (word counting). Measurements in
+  PERFORMANCE.md. Not merged to `main`, not released.
+
 ## Release 16/12/2026 — v0.1.10
 
 - Improved Split view scrolling and close controls, expanded Markdown and

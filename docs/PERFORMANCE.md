@@ -12,6 +12,31 @@ timings. This corrects the measurement predicate; it is not an editor speedup.
 The [ASCII pause checkpoint](performance/ASCII_LAYOUT_PAUSE.md) retains earlier
 results, failed samples and RAM trade-offs. Historical measurements remain intact.
 
+## Built-in icons, Settings and Review, 2026-12-19 (round 7)
+
+Markdown Review of the 4 MiB `work_profile` corpus at width 100, `dev` at
+`3ca9c85` against this change. Instructions from one `callgrind` run:
+
+| Function | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| `review::render_content` | 687.1 M | 657.7 M | −4.3% |
+| `coordinates::word_count` | 115.2 M | 85.8 M | −25.5% |
+
+Wall clock, three interleaved pairs of `work_profile` (7 runs each, p50 ms):
+before 73.2 / 72.0 / 70.7, after 66.0 / 67.6 / 66.2 (about −7%). Word
+counting now reads ASCII through a lookup table and skips runs of letters
+(ASCII and precomposed Latin, Vietnamese included) and digits in one tight
+loop; a randomized test checks it against `unicode_words()` on 20,000
+strings. JSON and CSV Review are unchanged (JSON p50 144.5 vs 157.5 ms, CSV
+15.6 vs 15.4 ms, within noise). Moving the drop of a parsed JSON tree to the
+reclaim thread was tried and rejected: it doubled the wall time (274–298 ms
+against 118–136 ms) because the two threads contend for the allocator.
+
+`frame_profile` (30 samples per operation) stays below 1.4 ms p95 for every
+keyboard operation before and after; Settings, dialogs and the shortcode
+expansion add no measurable frame cost. Shortcode expansion returns the text
+unchanged without allocating when it holds no `:`.
+
 ## Frame output and large-file prompt, 2026-12-13 (round 6)
 
 Writes to the terminal per action, counted with `strace -e trace=write` on

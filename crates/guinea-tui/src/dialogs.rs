@@ -1,7 +1,7 @@
 use crate::{
     app::{Action, App, Choice, HitRegions, Modal},
     i18n::Locale,
-    icons::NerdIcon,
+    icons::Icon,
     render::safe,
     theme::Theme,
     workspace_render::{clipped, input_tail, panel},
@@ -66,15 +66,26 @@ fn surface_toned(
         shadow,
     );
     frame.render_widget(Clear, rect);
-    let block = panel("", theme, true)
+    // The title is a filled pill in the dialog's tone; wide dialogs also
+    // name the key that closes them on the right of the top border.
+    let tone = if warning { theme.warm } else { theme.accent };
+    let esc = rect.width >= 40;
+    let room = rect.width.saturating_sub(if esc { 14 } else { 6 }) as usize;
+    let mut block = panel("", theme, true)
         .border_style(fg(if warning { theme.warm } else { theme.secondary }))
         .title(Line::styled(
-            format!(
-                " {} ",
-                clipped(title, rect.width.saturating_sub(8) as usize)
-            ),
-            bold(if warning { theme.warm } else { theme.text }).bg(theme.raised),
+            format!(" {} ", clipped(title, room)),
+            bold(theme.canvas).bg(tone),
         ));
+    if esc {
+        block = block.title(
+            Line::from(vec![
+                Span::styled(" Esc ", bold(theme.muted).bg(theme.raised)),
+                Span::raw(" "),
+            ])
+            .alignment(ratatui::layout::Alignment::Right),
+        );
+    }
     let inner = block.inner(rect);
     frame.render_widget(block, rect);
     // No mouse-only close mark in the corner: Esc closes every dialog, and
@@ -167,16 +178,97 @@ fn row(area: Rect, offset: u16, height: u16) -> Rect {
         height.min(area.height.saturating_sub(offset)),
     )
 }
+/// A Keyboard guide line: section titles (upper case) stand out as
+/// headings, key names are drawn as keys, the rest as text.
+fn help_line(line: String, theme: Theme) -> Line<'static> {
+    let letters = line.chars().filter(|c| c.is_alphabetic());
+    let heading = line.chars().any(char::is_alphabetic)
+        && line.split(" — ").next().is_some_and(|title| {
+            title
+                .chars()
+                .filter(|c| c.is_alphabetic())
+                .all(char::is_uppercase)
+        })
+        && letters.take(3).count() == 3;
+    if heading {
+        return Line::styled(line, bold(theme.accent));
+    }
+    let mut spans = Vec::new();
+    let mut plain = String::new();
+    for (index, word) in line.split(' ').enumerate() {
+        if index > 0 {
+            plain.push(' ');
+        }
+        let bare = word.trim_end_matches([',', ';', '.', ':']);
+        let is_key = matches!(
+            bare,
+            "Esc" | "Enter" | "Tab" | "Space" | "Home" | "End" | "PgUp" | "PgDn" | "Delete"
+        ) || bare.split_once('+').is_some_and(|(modifier, rest)| {
+            matches!(modifier, "Ctrl" | "Alt" | "Shift") && !rest.is_empty()
+        }) || (bare.len() >= 2
+            && bare.len() <= 3
+            && bare.starts_with('F')
+            && bare[1..].chars().all(|c| c.is_ascii_digit()));
+        if is_key {
+            if !plain.is_empty() {
+                spans.push(Span::raw(std::mem::take(&mut plain)));
+            }
+            spans.push(Span::styled(bare.to_string(), bold(theme.key)));
+            plain.push_str(&word[bare.len()..]);
+        } else {
+            plain.push_str(word);
+        }
+    }
+    if !plain.is_empty() {
+        spans.push(Span::raw(plain));
+    }
+    Line::from(spans)
+}
+
+/// Splits "Enter  Apply" into ("Enter", "Apply") when the label starts
+/// with a key name, so buttons can draw the key as a cap.
+fn key_split(label: &str) -> Option<(&str, &str)> {
+    let trimmed = label.trim();
+    let (key, rest) = trimmed.split_once(' ')?;
+    let rest = rest.trim();
+    let is_key = matches!(key, "Enter" | "Esc" | "Tab" | "Space" | "Del")
+        || key
+            .split_once('+')
+            .is_some_and(|(modifier, _)| matches!(modifier, "Ctrl" | "Alt" | "Shift"))
+        || (key.len() <= 3 && key.starts_with('F') && key[1..].parse::<u8>().is_ok())
+        || (key.chars().count() == 1 && key.chars().all(|c| c.is_ascii_alphanumeric()));
+    (is_key && !rest.is_empty()).then_some((key, rest))
+}
+
+/// A one-row button. A leading key name ("Enter  Apply") is drawn as a
+/// cap in the button's tone, the action after it; primary buttons are
+/// filled with the accent.
 fn button(frame: &mut Frame<'_>, rect: Rect, label: &str, theme: Theme, primary: bool) {
-    text(
-        frame,
-        rect,
-        Line::from(label.to_owned()),
-        Style::default()
-            .bg(if primary { theme.accent } else { theme.raised })
-            .fg(if primary { theme.canvas } else { theme.text })
-            .add_modifier(Modifier::BOLD),
-    );
+    let (cap, body) = if primary {
+        (
+            bold(theme.canvas).bg(theme.text),
+            bold(theme.canvas).bg(theme.accent),
+        )
+    } else {
+        (
+            bold(theme.canvas).bg(theme.muted),
+            bold(theme.text).bg(theme.raised),
+        )
+    };
+    // The text stays exactly the label; only the key part is drawn as a
+    // cap (with the label's own padding before it and one space after).
+    let line = match key_split(label) {
+        Some((key, _)) => {
+            let end = label.find(key).map_or(0, |at| at + key.len());
+            let cap_end = (end + 1).min(label.len());
+            Line::from(vec![
+                Span::styled(label[..cap_end].to_owned(), cap),
+                Span::styled(label[cap_end..].to_owned(), body),
+            ])
+        }
+        None => Line::from(Span::styled(label.to_owned(), body)),
+    };
+    frame.render_widget(Paragraph::new(line).style(body), rect);
 }
 
 #[derive(Clone, Copy)]
@@ -208,8 +300,25 @@ fn choice_button(
     } else {
         (theme.panel, color)
     };
+    // "S  Save": the key is a cap inverted against the button's fill.
+    let cap = if focused {
+        bold(theme.canvas).bg(theme.text)
+    } else {
+        bold(theme.canvas).bg(color)
+    };
     let label_line = |width: u16| {
-        Line::from(clipped(label, width as usize)).alignment(ratatui::layout::Alignment::Center)
+        let line = match key_split(label) {
+            Some((key, action))
+                if width as usize >= Line::from(key).width() + Line::from(action).width() + 4 =>
+            {
+                Line::from(vec![
+                    Span::styled(format!(" {key} "), cap),
+                    Span::styled(format!(" {action}"), bold(ink).bg(fill)),
+                ])
+            }
+            _ => Line::from(clipped(label, width as usize)),
+        };
+        line.alignment(ratatui::layout::Alignment::Center)
     };
     if rect.height >= 3 {
         let block = Block::default()
@@ -231,7 +340,6 @@ fn choice_button(
 
 pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> bool {
     let locale = app.config.language;
-    let show_icons = app.nerd_icons();
     let active = app.active;
     // F2 shows why an action is unavailable; computed before borrowing hits.
     let unavailable: Vec<(&'static str, &'static str)> = crate::commands::COMMANDS
@@ -739,7 +847,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 + 1 // gap above the buttons
                 + 3 // buttons
                 + 1; // key hints
-            let body = surface_toned(frame, area, 72, wanted, title, theme, hits, true);
+            let title = Icon::Warning.label(title);
+            let body = surface_toned(frame, area, 72, wanted, &title, theme, hits, true);
             // Bottom up: key hints, buttons, then the text in what is left,
             // so the text can never run under the buttons.
             let footer = u16::from(body.height >= 9);
@@ -761,7 +870,10 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 &mut y,
                 1,
                 Paragraph::new(Line::from(vec![
-                    Span::styled(" ! ", bold(theme.canvas).bg(theme.warm)),
+                    Span::styled(
+                        format!(" {} ", Icon::Warning.symbol("!")),
+                        bold(theme.canvas).bg(theme.warm),
+                    ),
                     Span::raw("  "),
                     Span::styled(
                         clipped(&question, width.saturating_sub(5) as usize),
@@ -886,8 +998,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 area,
                 88,
                 if command { 24 } else { 16 },
-                &NerdIcon::Terminal.label(
-                    show_icons && command,
+                &Icon::Terminal.label_when(
+                    command,
                     tr(locale, "OPEN / SEARCH / SAVE", "MỞ / TÌM / LƯU"),
                 ),
                 theme,
@@ -1009,20 +1121,14 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     fg(theme.muted),
                 );
             }
+            // Primary action first, as in every dialog.
             let y = body.bottom().saturating_sub(2);
-            let cancel = Rect::new(body.x + 2, y, 16.min(body.width / 2), 1);
-            let submit = Rect::new(
-                cancel.right() + 2,
+            let submit = Rect::new(body.x + 2, y, 20.min(body.width / 2), 1);
+            let cancel = Rect::new(
+                submit.right() + 2,
                 y,
-                body.width.saturating_sub(cancel.width + 6).min(20),
+                body.width.saturating_sub(submit.width + 6).min(14),
                 1,
-            );
-            button(
-                frame,
-                cancel,
-                tr(locale, " Esc Cancel ", " Esc Hủy "),
-                theme,
-                false,
             );
             button(
                 frame,
@@ -1030,6 +1136,13 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 tr(locale, " Enter Submit ", " Enter Thực hiện "),
                 theme,
                 true,
+            );
+            button(
+                frame,
+                cancel,
+                tr(locale, " Esc Cancel ", " Esc Hủy "),
+                theme,
+                false,
             );
             hits.modal_actions.push((cancel, "cancel"));
             hits.modal_actions.push((submit, "input-submit"));
@@ -1040,10 +1153,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 area,
                 92,
                 34,
-                &NerdIcon::Help.label(
-                    show_icons,
-                    tr(locale, "KEYBOARD GUIDE", "HƯỚNG DẪN PHÍM TẮT"),
-                ),
+                &Icon::Help.label(tr(locale, "KEYBOARD GUIDE", "HƯỚNG DẪN PHÍM TẮT")),
                 theme,
                 hits,
             );
@@ -1065,7 +1175,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                         .into_iter()
                         .skip(app.help_scroll)
                         .take(app.help_height)
-                        .map(Line::from)
+                        .map(|line| help_line(line, theme))
                         .collect::<Vec<_>>(),
                 )
                 .style(fg(theme.text)),
@@ -1093,14 +1203,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 area,
                 100,
                 16 + rows,
-                &NerdIcon::Tabs.label(
-                    show_icons,
-                    tr(
-                        locale,
-                        "OPEN TABS · Ctrl+P / F12",
-                        "QUẢN LÝ THẺ · Ctrl+P / F12",
-                    ),
-                ),
+                &Icon::Tabs.label(tr(
+                    locale,
+                    "OPEN TABS · Ctrl+P / F12",
+                    "QUẢN LÝ THẺ · Ctrl+P / F12",
+                )),
                 theme,
                 hits,
             );
@@ -1185,18 +1292,18 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     tr(locale, "SAVED", "ĐÃ LƯU")
                 };
                 let icon = if entry.review {
-                    NerdIcon::Review
+                    Icon::Review
                 } else if entry.readonly || entry.ai {
-                    NerdIcon::Lock
+                    Icon::Lock
                 } else {
-                    NerdIcon::File
+                    Icon::File
                 };
                 let title = format!(
                     "{} {:>3} {} {}",
                     if entry.index == active { "●" } else { " " },
                     entry.index + 1,
                     if entry.dirty { "*" } else { " " },
-                    icon.label(show_icons && list.width >= 44, &entry.title)
+                    icon.label_when(list.width >= 44, &entry.title)
                 );
                 let state_width = (Line::from(state).width() as u16 + 2).min(list.width / 3);
                 let title_width = list.width.saturating_sub(state_width);
@@ -1282,15 +1389,15 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
             }
             let mut x = body.x + 2;
             for (icon, en, vi, action) in [
-                (NerdIcon::Switch, "Switch", "Chuyển", "tabs-switch"),
-                (NerdIcon::Save, "Save", "Lưu", "tabs-save"),
-                (NerdIcon::Close, "Close", "Đóng", "tabs-close"),
-                (NerdIcon::New, "New", "Mới", "tabs-new"),
-                (NerdIcon::Close, "Cancel", "Hủy", "cancel"),
+                (Icon::Switch, "Switch", "Chuyển", "tabs-switch"),
+                (Icon::Save, "Save", "Lưu", "tabs-save"),
+                (Icon::Close, "Close", "Đóng", "tabs-close"),
+                (Icon::New, "New", "Mới", "tabs-new"),
+                (Icon::Close, "Cancel", "Hủy", "cancel"),
             ] {
                 let label = format!(
                     " {} ",
-                    icon.label(show_icons && body.width >= 58, tr(locale, en, vi))
+                    icon.label_when(body.width >= 58, tr(locale, en, vi))
                 );
                 let width = Line::from(label.as_str()).width() as u16;
                 if x + width > body.right() {
@@ -1312,207 +1419,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 fg(theme.muted),
             );
         }
-        Some(Modal::Settings {
-            selected,
-            wrap,
-            theme: chosen_theme,
-            nerd_icons,
-            focus,
-        }) => {
-            use crate::theme::ThemeName;
-
-            let body = surface(
-                frame,
-                area,
-                84,
-                16,
-                &NerdIcon::Settings
-                    .label(show_icons, tr(locale, "SETTINGS · F9", "THIẾT LẬP · F9")),
-                theme,
-                hits,
-            );
-            let wide = body.width >= 62 && body.height >= 12;
-            let wrap_value = if *wrap {
-                tr(locale, "On", "Bật")
-            } else {
-                tr(locale, "Off", "Tắt")
-            };
-            let icons_value = if *nerd_icons {
-                "Nerd Font"
-            } else {
-                tr(locale, "Text only", "Chỉ chữ")
-            };
-            let (theme_en, theme_vi) = chosen_theme.label();
-            let compact_values = [
-                String::new(),
-                format!("{}: {wrap_value}", tr(locale, "Word wrap", "Tự xuống dòng")),
-                format!(
-                    "{}: {}",
-                    tr(locale, "Theme", "Giao diện"),
-                    tr(locale, theme_en, theme_vi)
-                ),
-                format!("{}: {icons_value}", tr(locale, "Icons", "Icon")),
-            ];
-            let language = vec![
-                (
-                    if body.width < 34 { "EN" } else { "English" }.into(),
-                    "settings-en",
-                    *selected == Locale::En,
-                ),
-                (
-                    if body.width < 34 {
-                        "VI"
-                    } else {
-                        "Tiếng Việt"
-                    }
-                    .into(),
-                    "settings-vi",
-                    *selected == Locale::Vi,
-                ),
-            ];
-            let palettes = ThemeName::ALL
-                .into_iter()
-                .map(|name| {
-                    let (en, vi) = name.label();
-                    let action = match name {
-                        ThemeName::Navy => "settings-theme-navy",
-                        ThemeName::Graphite => "settings-theme-graphite",
-                        ThemeName::Light => "settings-theme-light",
-                        ThemeName::Contrast => "settings-theme-contrast",
-                    };
-                    (
-                        tr(locale, en, vi).to_string(),
-                        action,
-                        name == *chosen_theme,
-                    )
-                })
-                .collect::<Vec<_>>();
-            let fields = [
-                (tr(locale, "Language", "Ngôn ngữ"), language),
-                (
-                    tr(locale, "Word wrap", "Tự xuống dòng"),
-                    vec![(wrap_value.into(), "settings-wrap", *wrap)],
-                ),
-                (tr(locale, "Theme", "Giao diện"), palettes),
-                (
-                    tr(locale, "Icon set", "Bộ icon"),
-                    vec![
-                        (
-                            NerdIcon::Settings.label(show_icons, "Nerd Font"),
-                            "settings-nerd-on",
-                            *nerd_icons,
-                        ),
-                        (
-                            tr(locale, "Text only", "Chỉ chữ").into(),
-                            "settings-nerd-off",
-                            !*nerd_icons,
-                        ),
-                    ],
-                ),
-            ];
-
-            for (index, (label, choices)) in fields.into_iter().enumerate() {
-                let focused = *focus as usize == index;
-                let marker = if focused {
-                    NerdIcon::Next.symbol(show_icons, "›")
-                } else {
-                    " "
-                };
-                let field = row(
-                    body,
-                    if wide {
-                        1 + index as u16 * 2
-                    } else {
-                        index as u16
-                    },
-                    1,
-                );
-                if wide {
-                    text(
-                        frame,
-                        Rect::new(field.x, field.y, 19, 1),
-                        Line::from(format!("{marker} {label}")),
-                        bold(if focused { theme.accent } else { theme.text }),
-                    );
-                } else if index != 0 {
-                    let action =
-                        ["", "settings-wrap", "settings-theme", "settings-nerd-icons"][index];
-                    let label = format!("{marker} {}", compact_values[index]);
-                    button(
-                        frame,
-                        field,
-                        &clipped(&label, field.width as usize),
-                        theme,
-                        focused,
-                    );
-                    hits.modal_actions.push((field, action));
-                    continue;
-                } else {
-                    text(
-                        frame,
-                        Rect::new(field.x, field.y, 1, 1),
-                        Line::from(marker),
-                        bold(theme.accent),
-                    );
-                }
-
-                let mut x = field.x + if wide { 19 } else { 2 };
-                for (label, action, checked) in choices {
-                    let label = format!(" {label} ");
-                    let width = (Line::from(label.as_str()).width() as u16)
-                        .min(field.right().saturating_sub(x));
-                    if width == 0 {
-                        break;
-                    }
-                    let choice = Rect::new(x, field.y, width, 1);
-                    button(frame, choice, &label, theme, checked);
-                    hits.modal_actions.push((choice, action));
-                    x += width + 1;
-                }
-            }
-
-            let footer = row(body, body.height.saturating_sub(1), 1);
-            let button_width = (footer.width.saturating_sub(1) / 2).min(20);
-            let apply = Rect::new(footer.x, footer.y, button_width, 1);
-            let cancel = Rect::new(apply.right() + 1, footer.y, button_width, 1);
-            let apply_label = if wide {
-                tr(locale, "Enter  Apply", "Enter  Áp dụng")
-            } else {
-                tr(locale, "Apply", "Áp dụng")
-            };
-            let cancel_label = if wide {
-                tr(locale, "Esc  Cancel", "Esc  Hủy")
-            } else {
-                tr(locale, "Cancel", "Hủy")
-            };
-            button(frame, apply, apply_label, theme, true);
-            button(frame, cancel, cancel_label, theme, false);
-            hits.modal_actions.push((apply, "settings-apply"));
-            hits.modal_actions.push((cancel, "cancel"));
-
-            if body.height >= 7 {
-                let hint_row = if wide { 9 } else { 4 };
-                text(
-                    frame,
-                    row(body, hint_row, 1),
-                    Line::from(tr(
-                        locale,
-                        "Text and glyphs use the terminal profile font.",
-                        "Chữ và icon dùng font của hồ sơ terminal.",
-                    )),
-                    fg(theme.muted),
-                );
-                text(
-                    frame,
-                    row(body, hint_row + 1, 1),
-                    Line::from(tr(
-                        locale,
-                        "↑↓ Select · ← → / Space Change",
-                        "↑↓ Chọn mục · ← → / Space Đổi",
-                    )),
-                    fg(theme.secondary),
-                );
-            }
+        Some(Modal::Settings(form)) => {
+            settings_dialog(frame, *form, area, locale, theme, hits);
         }
         Some(Modal::ReviewOptions { selected }) => {
             let can_close = app.tabs[active].review.mode != crate::review::ViewMode::Source;
@@ -1655,14 +1563,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 area,
                 106,
                 28,
-                &NerdIcon::Folder.label(
-                    show_icons,
-                    if picker.recent_mode {
-                        tr(locale, "RECENT FILES", "FILE GẦN ĐÂY")
-                    } else {
-                        tr(locale, "OPEN FILE", "MỞ FILE")
-                    },
-                ),
+                &Icon::Folder.label(if picker.recent_mode {
+                    tr(locale, "RECENT FILES", "FILE GẦN ĐÂY")
+                } else {
+                    tr(locale, "OPEN FILE", "MỞ FILE")
+                }),
                 theme,
                 hits,
             );
@@ -1749,16 +1654,16 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     _ => "",
                 };
                 let icon = if entry.missing {
-                    NerdIcon::Warning
+                    Icon::Warning
                 } else if entry.directory {
-                    NerdIcon::Folder
+                    Icon::Folder
                 } else {
-                    NerdIcon::File
+                    Icon::File
                 };
                 let label = format!(
                     "{} {}{suffix}",
                     if selected { "▌" } else { " " },
-                    icon.label(show_icons, &format!("{state}{}", entry.name)),
+                    icon.label(&format!("{state}{}", entry.name)),
                 );
                 let line = Line::from(vec![Span::styled(
                     clipped(
@@ -1970,6 +1875,370 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
 /// Find in Files: query, folder and filters, with the same option toggles as
 /// Find / Replace. Every field and toggle is clickable; Tab moves between
 /// them and Enter searches from any field.
+/// One Settings row: label, help line, and its choices as
+/// `(text, mouse action, chosen)`.
+struct SettingRow {
+    icon: Icon,
+    label: &'static str,
+    help: &'static str,
+    choices: Vec<(String, &'static str, bool)>,
+}
+
+fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 4] {
+    use crate::theme::ThemeName;
+    let on_off = |on: bool, on_id, off_id| {
+        vec![
+            (tr(locale, "Off", "Tắt").to_string(), off_id, !on),
+            (tr(locale, "On", "Bật").to_string(), on_id, on),
+        ]
+    };
+    [
+        SettingRow {
+            icon: Icon::Palette,
+            label: tr(locale, "Color theme", "Chủ đề màu"),
+            help: tr(
+                locale,
+                "Colors for the whole editor; the screen previews your choice now.",
+                "Màu cho toàn bộ chương trình; màn hình đang xem trước lựa chọn.",
+            ),
+            choices: ThemeName::ALL
+                .into_iter()
+                .map(|name| {
+                    let (en, vi) = name.label();
+                    let action = match name {
+                        ThemeName::Navy => "settings-theme-navy",
+                        ThemeName::Graphite => "settings-theme-graphite",
+                        ThemeName::Light => "settings-theme-light",
+                        ThemeName::Contrast => "settings-theme-contrast",
+                    };
+                    (tr(locale, en, vi).to_string(), action, name == form.theme)
+                })
+                .collect(),
+        },
+        SettingRow {
+            icon: Icon::Wrap,
+            label: tr(locale, "Word wrap", "Tự xuống dòng"),
+            help: tr(
+                locale,
+                "Long lines continue on the next row instead of scrolling sideways.",
+                "Dòng dài tiếp tục ở hàng dưới thay vì cuộn ngang.",
+            ),
+            choices: on_off(form.wrap, "settings-wrap-on", "settings-wrap-off"),
+        },
+        SettingRow {
+            icon: Icon::History,
+            label: tr(locale, "Change margin", "Lề thay đổi"),
+            help: tr(
+                locale,
+                "Marks saved and unsaved changed lines in the margin.",
+                "Đánh dấu ở lề các dòng đã sửa, đã lưu và chưa lưu.",
+            ),
+            choices: on_off(form.history, "settings-history-on", "settings-history-off"),
+        },
+        SettingRow {
+            icon: Icon::Language,
+            label: tr(locale, "Display language", "Ngôn ngữ hiển thị"),
+            help: tr(
+                locale,
+                "Menus, dialogs and messages.",
+                "Menu, hộp thoại và thông báo.",
+            ),
+            choices: vec![
+                ("English".into(), "settings-en", form.language == Locale::En),
+                (
+                    "Tiếng Việt".into(),
+                    "settings-vi",
+                    form.language == Locale::Vi,
+                ),
+            ],
+        },
+    ]
+}
+
+/// F9 Settings: grouped rows with segmented choices, a live theme
+/// preview, the built-in icon set (not an option) and Apply / Defaults /
+/// Cancel. Small screens get one line per option that cycles on click.
+fn settings_dialog(
+    frame: &mut Frame<'_>,
+    form: crate::app::SettingsForm,
+    area: Rect,
+    locale: Locale,
+    theme: Theme,
+    hits: &mut HitRegions,
+) {
+    let body = surface(
+        frame,
+        area,
+        80,
+        22,
+        &Icon::Settings.label(tr(locale, "SETTINGS · F9", "THIẾT LẬP · F9")),
+        theme,
+        hits,
+    );
+    let rows = setting_rows(form, locale);
+    let full = body.width >= 56 && body.height >= 18;
+    let width = body.width.saturating_sub(4);
+    if !full {
+        for (index, setting) in rows.iter().enumerate() {
+            if index as u16 + 2 > body.height {
+                break;
+            }
+            let focused = form.focus as usize == index;
+            let value = setting
+                .choices
+                .iter()
+                .find(|(_, _, chosen)| *chosen)
+                .map_or("", |(text, _, _)| text.as_str());
+            let marker = if focused { "›" } else { " " };
+            let rect = row(body, index as u16, 1);
+            let label = format!("{marker} {}: {value}", setting.label);
+            button(
+                frame,
+                rect,
+                &clipped(&label, rect.width as usize),
+                theme,
+                focused,
+            );
+            const ROW_ACTIONS: [&str; 4] = [
+                "settings-row-0",
+                "settings-row-1",
+                "settings-row-2",
+                "settings-row-3",
+            ];
+            hits.modal_actions.push((rect, ROW_ACTIONS[index]));
+        }
+        let footer = row(body, body.height.saturating_sub(1), 1);
+        let each = (footer.width.saturating_sub(1) / 2).min(18);
+        let apply = Rect::new(footer.x, footer.y, each, 1);
+        let cancel = Rect::new(apply.right() + 1, footer.y, each, 1);
+        button(frame, apply, tr(locale, "Apply", "Áp dụng"), theme, true);
+        button(frame, cancel, tr(locale, "Cancel", "Hủy"), theme, false);
+        hits.modal_actions.push((apply, "settings-apply"));
+        hits.modal_actions.push((cancel, "cancel"));
+        return;
+    }
+
+    let label_width = 22u16.min(width / 3);
+    let mut y = body.y + 1;
+    let section = |frame: &mut Frame<'_>, y: u16, icon: Icon, name: &str| {
+        let title = format!("{} ", icon.label(name));
+        let rule = (width as usize).saturating_sub(Line::from(title.as_str()).width());
+        text(
+            frame,
+            Rect::new(body.x + 2, y, width, 1),
+            Line::from(vec![
+                Span::styled(title, bold(theme.secondary)),
+                Span::styled("─".repeat(rule), fg(theme.line)),
+            ]),
+            Style::default(),
+        );
+    };
+    let groups: [(Icon, &str, &[usize]); 3] = [
+        (Icon::Palette, tr(locale, "APPEARANCE", "GIAO DIỆN"), &[0]),
+        (Icon::Edit, tr(locale, "EDITOR", "TRÌNH SOẠN THẢO"), &[1, 2]),
+        (Icon::Language, tr(locale, "LANGUAGE", "NGÔN NGỮ"), &[3]),
+    ];
+    for (icon, name, members) in groups {
+        section(frame, y, icon, name);
+        y += 1;
+        for &index in members {
+            let setting = &rows[index];
+            let focused = form.focus as usize == index;
+            let line = Rect::new(body.x + 1, y, width + 2, 1);
+            if focused {
+                frame.render_widget(
+                    Block::default().style(Style::default().bg(theme.raised)),
+                    line,
+                );
+            }
+            text(
+                frame,
+                Rect::new(body.x + 1, y, 1, 1),
+                Line::from(if focused { "▌" } else { " " }),
+                fg(theme.accent).bg(if focused { theme.raised } else { theme.panel }),
+            );
+            text(
+                frame,
+                Rect::new(body.x + 2, y, label_width, 1),
+                Line::from(clipped(
+                    &setting.icon.label(setting.label),
+                    label_width as usize,
+                )),
+                bold(if focused { theme.accent } else { theme.text }).bg(if focused {
+                    theme.raised
+                } else {
+                    theme.panel
+                }),
+            );
+            let mut x = body.x + 2 + label_width + 1;
+            for (label, action, chosen) in &setting.choices {
+                let shown = if *chosen {
+                    format!(" {} ", Icon::Check.label(label))
+                } else {
+                    format!(" {label} ")
+                };
+                let w = (Line::from(shown.as_str()).width() as u16)
+                    .min(body.right().saturating_sub(x + 1));
+                if w == 0 {
+                    break;
+                }
+                let rect = Rect::new(x, y, w, 1);
+                let style = if *chosen {
+                    bold(theme.canvas).bg(if focused {
+                        theme.accent
+                    } else {
+                        theme.secondary
+                    })
+                } else {
+                    fg(theme.text).bg(theme.raised)
+                };
+                text(frame, rect, Line::from(shown), style);
+                hits.modal_actions.push((rect, action));
+                x += w + 1;
+            }
+            y += 1;
+            if index == 0 {
+                // Live preview of the palette being chosen.
+                let swatches = [
+                    theme.accent,
+                    theme.secondary,
+                    theme.warm,
+                    theme.keyword,
+                    theme.key,
+                    theme.text,
+                    theme.muted,
+                ];
+                let mut spans = vec![Span::styled(
+                    clipped(tr(locale, "Preview", "Xem trước"), label_width as usize),
+                    fg(theme.muted),
+                )];
+                spans.push(Span::raw(" ".repeat(
+                    (label_width as usize + 1).saturating_sub(spans[0].width()),
+                )));
+                for color in swatches {
+                    spans.push(Span::styled("██", fg(color)));
+                    spans.push(Span::raw(" "));
+                }
+                text(
+                    frame,
+                    Rect::new(body.x + 2, y, width, 1),
+                    Line::from(spans),
+                    Style::default(),
+                );
+                y += 1;
+            }
+        }
+        y += 1;
+    }
+    // The built-in icon set: shown, not chosen.
+    section(
+        frame,
+        y,
+        Icon::Font,
+        tr(locale, "FONT & ICONS", "FONT & ICON"),
+    );
+    y += 1;
+    let samples = [
+        Icon::File,
+        Icon::Folder,
+        Icon::Search,
+        Icon::Review,
+        Icon::Save,
+        Icon::Settings,
+        Icon::Check,
+        Icon::Warning,
+    ]
+    .map(|icon| icon.symbol(""))
+    .join(" ");
+    text(
+        frame,
+        Rect::new(body.x + 2, y, width, 1),
+        Line::from(vec![
+            Span::styled(
+                clipped(
+                    tr(locale, "Built-in icons", "Icon tích hợp"),
+                    label_width as usize,
+                ),
+                bold(theme.text),
+            ),
+            Span::raw(" ".repeat((label_width as usize + 1).saturating_sub(
+                Line::from(tr(locale, "Built-in icons", "Icon tích hợp")).width(),
+            ))),
+            Span::styled(
+                if crate::icons::enabled() {
+                    format!("{samples}  ")
+                } else {
+                    String::new()
+                },
+                fg(theme.accent),
+            ),
+            Span::styled(tr(locale, "always on", "luôn bật"), fg(theme.muted)),
+        ]),
+        Style::default(),
+    );
+    y += 1;
+    text(
+        frame,
+        Rect::new(body.x + 2, y, width, 1),
+        Line::from(clipped(
+            tr(
+                locale,
+                "The terminal font draws icons; a Nerd Font (Cascadia Mono NF) shows all.",
+                "Font của terminal vẽ icon; Nerd Font (Cascadia Mono NF) hiện đủ.",
+            ),
+            width as usize,
+        )),
+        fg(theme.faint),
+    );
+
+    // Help for the focused row, the keys, then the buttons.
+    let bottom = body.bottom();
+    let focused = &rows[(form.focus as usize).min(3)];
+    text(
+        frame,
+        Rect::new(body.x + 2, bottom.saturating_sub(4), width, 1),
+        Line::from(clipped(focused.help, width as usize)),
+        fg(theme.secondary),
+    );
+    text(
+        frame,
+        Rect::new(body.x + 2, bottom.saturating_sub(3), width, 1),
+        Line::from(clipped(
+            tr(
+                locale,
+                "↑↓ Row · ← → / Space Change · 1–4 Jump · D Defaults",
+                "↑↓ Chọn dòng · ← → / Space Đổi · 1–4 Nhảy · D Mặc định",
+            ),
+            width as usize,
+        )),
+        fg(theme.faint),
+    );
+    let y = bottom.saturating_sub(2);
+    let mut x = body.x + 2;
+    for (label, action, primary) in [
+        (
+            tr(locale, "Enter Apply", "Enter Áp dụng"),
+            "settings-apply",
+            true,
+        ),
+        (
+            tr(locale, "D Defaults", "D Mặc định"),
+            "settings-defaults",
+            false,
+        ),
+        (tr(locale, "Esc Cancel", "Esc Hủy"), "cancel", false),
+    ] {
+        let w = (Line::from(label).width() as u16 + 4).min(body.right().saturating_sub(x + 1));
+        if w < 4 {
+            break;
+        }
+        let rect = Rect::new(x, y, w, 1);
+        button(frame, rect, label, theme, primary);
+        hits.modal_actions.push((rect, action));
+        x += w + 2;
+    }
+}
+
 fn find_files_dialog(
     frame: &mut Frame<'_>,
     form: &mut crate::find_files::Form,

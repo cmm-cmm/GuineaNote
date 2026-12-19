@@ -542,6 +542,33 @@ impl Review {
         }
         self.outline_focus = false;
     }
+
+    /// Scrolls to the next (or previous) heading of the outline after (or
+    /// before) the top row, and selects it there. False when there is none.
+    pub fn step_heading(&mut self, forward: bool, height: usize) -> bool {
+        let top = self.top;
+        let target = if forward {
+            self.outline()
+                .iter()
+                .position(|entry| entry.column.is_none() && entry.row > top)
+        } else {
+            self.outline()
+                .iter()
+                .rposition(|entry| entry.column.is_none() && entry.row < top)
+        };
+        let Some(index) = target else {
+            return false;
+        };
+        self.outline_selected = index;
+        let row = self.outline()[index].row;
+        self.top = row.min(self.lines().len().saturating_sub(height));
+        // A heading near the end may not reach the top; stepping again must
+        // still move on rather than find the same one.
+        if forward && self.top < row {
+            self.top = row.min(self.lines().len().saturating_sub(1));
+        }
+        true
+    }
     pub fn cycle_data_view(&mut self, language: Language) -> bool {
         let next = self.data_view.cycle(language, self.table.as_table);
         if next == self.data_view {

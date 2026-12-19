@@ -69,51 +69,43 @@ impl App {
                 }
                 self.modal = Some(Modal::Tabs(manager));
             }
-            Modal::Settings {
-                mut selected,
-                mut wrap,
-                mut theme,
-                mut nerd_icons,
-                mut focus,
-            } => {
+            Modal::Settings(mut form) => {
                 let mut open = true;
                 match key.code {
                     KeyCode::Esc | KeyCode::F(9) => {
                         open = false;
                         self.message = "Cancelled".into();
                     }
-                    // Up/Down (or Tab) choose an option, Left/Right or Space
+                    // Up/Down (or Tab) choose a row, Left/Right or Space
                     // change it; Enter applies them all at once.
-                    KeyCode::Down | KeyCode::Tab => focus = (focus + 1) % 4,
-                    KeyCode::Up | KeyCode::BackTab => focus = (focus + 3) % 4,
-                    KeyCode::Left => match focus {
-                        0 => selected = selected.toggle(),
-                        1 => wrap = !wrap,
-                        2 => theme = theme.previous(),
-                        _ => nerd_icons = !nerd_icons,
-                    },
-                    KeyCode::Right | KeyCode::Char(' ') => match focus {
-                        0 => selected = selected.toggle(),
-                        1 => wrap = !wrap,
-                        2 => theme = theme.next(),
-                        _ => nerd_icons = !nerd_icons,
-                    },
-                    KeyCode::Char('v' | 'V') => (selected, focus) = (Locale::Vi, 0),
-                    KeyCode::Char('e' | 'E') => (selected, focus) = (Locale::En, 0),
+                    KeyCode::Down | KeyCode::Tab => {
+                        form.focus = (form.focus + 1) % SettingsForm::ROWS
+                    }
+                    KeyCode::Up | KeyCode::BackTab => {
+                        form.focus = (form.focus + SettingsForm::ROWS - 1) % SettingsForm::ROWS
+                    }
+                    KeyCode::Home => form.focus = 0,
+                    KeyCode::End => form.focus = SettingsForm::ROWS - 1,
+                    KeyCode::Left => form.change(false),
+                    KeyCode::Right | KeyCode::Char(' ') => form.change(true),
+                    KeyCode::Char('v' | 'V') => {
+                        (form.language, form.focus) = (Locale::Vi, SettingsForm::LANGUAGE)
+                    }
+                    KeyCode::Char('e' | 'E') => {
+                        (form.language, form.focus) = (Locale::En, SettingsForm::LANGUAGE)
+                    }
+                    KeyCode::Char('d' | 'D') => form = form.defaults(),
+                    KeyCode::Char(digit @ '1'..='4') => {
+                        form.focus = digit as u8 - b'1';
+                    }
                     KeyCode::Enter => {
                         open = false;
-                        self.apply_settings(selected, wrap, theme, nerd_icons);
+                        self.apply_settings(form);
                     }
                     _ => {}
                 }
                 if open {
-                    self.modal = Some(Modal::Settings {
-                        selected,
-                        wrap,
-                        theme,
-                        nerd_icons,
-                        focus,
-                    });
+                    self.modal = Some(Modal::Settings(form));
                 }
             }
             Modal::ReviewOptions { mut selected } => {

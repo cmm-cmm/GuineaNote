@@ -208,7 +208,21 @@ enum WordClass {
     Other,
 }
 
-fn word_class(ch: char) -> Option<WordClass> {
+/// [`word_class`] of every ASCII byte.
+const ASCII_CLASS: [WordClass; 128] = {
+    let mut table = [WordClass::Other; 128];
+    let mut byte = 0;
+    while byte < 128 {
+        table[byte] = match word_class(byte as u8 as char) {
+            Some(class) => class,
+            None => WordClass::Other,
+        };
+        byte += 1;
+    }
+    table
+};
+
+const fn word_class(ch: char) -> Option<WordClass> {
     use WordClass::*;
     Some(match ch {
         'a'..='z' | 'A'..='Z' => Letter,
@@ -240,8 +254,22 @@ fn latin_words(text: &str) -> Option<usize> {
     // holds a letter or digit, and a pending in-word punctuation mark.
     let mut segment: Option<(WordClass, bool)> = None;
     let mut mid: Option<WordClass> = None;
-    for ch in text.chars() {
-        let class = word_class(ch)?;
+    let bytes = text.as_bytes();
+    let mut at = 0;
+    while at < bytes.len() {
+        // ASCII (most prose, and every space and mark) is one table lookup;
+        // other scalars are decoded and classified.
+        let class = match bytes[at] {
+            byte @ 0..0x80 => {
+                at += 1;
+                ASCII_CLASS[byte as usize]
+            }
+            _ => {
+                let ch = text[at..].chars().next()?;
+                at += ch.len_utf8();
+                word_class(ch)?
+            }
+        };
         match class {
             Letter | Digit | Join => {
                 let joins = segment.is_some_and(|(last, _)| match mid {
@@ -260,6 +288,26 @@ fn latin_words(text: &str) -> Option<usize> {
                     }
                 });
                 mid = None;
+                // More ASCII letters (or digits) after one only extend the
+                // word: skip them in one tight loop.
+                if class == Letter {
+                    while let Some(&byte) = bytes.get(at) {
+                        if byte.is_ascii_alphabetic() {
+                            at += 1;
+                        } else if byte >= 0x80
+                            && let Some(ch) = text[at..].chars().next()
+                            && matches!(word_class(ch), Some(Letter))
+                        {
+                            at += ch.len_utf8();
+                        } else {
+                            break;
+                        }
+                    }
+                } else if class == Digit {
+                    while bytes.get(at).is_some_and(u8::is_ascii_digit) {
+                        at += 1;
+                    }
+                }
             }
             MidLetter | MidNum | MidBoth
                 if mid.is_none() && segment.is_some_and(|(last, _)| last != Join) =>
@@ -306,6 +354,24 @@ pub fn cell_column(text: &str, idx: CharIndex, tab_width: usize) -> Result<CellC
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn word_counts_match_unicode_words_on_mixed_random_text() {
+        let alphabet: Vec<char> = "abcXYZ019 _:,;.'\n\t-!·ếệưĐ²½\u{b8}".chars().collect();
+        let mut seed = 0x2545_f491_u64;
+        for _ in 0..20_000 {
+            let len = (seed % 24) as usize;
+            let text: String = (0..len)
+                .map(|_| {
+                    seed = seed
+                        .wrapping_mul(6_364_136_223_846_793_005)
+                        .wrapping_add(1_442_695_040_888_963_407);
+                    alphabet[(seed >> 33) as usize % alphabet.len()]
+                })
+                .collect();
+            assert_eq!(word_count(&text), text.unicode_words().count(), "{text:?}");
+        }
+    }
 
     #[test]
     fn latin_word_counts_match_unicode_words() {

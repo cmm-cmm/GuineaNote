@@ -22,7 +22,8 @@ pub struct ViewPrefs {
     /// The palette chosen in Settings; an unknown name reads as unset.
     #[serde(default, deserialize_with = "crate::theme::ThemeName::lenient")]
     pub theme: Option<crate::theme::ThemeName>,
-    pub nerd_icons: Option<bool>,
+    /// Change-history margin; written only when turned off.
+    pub change_history: Option<bool>,
 }
 
 pub fn path() -> Option<PathBuf> {
@@ -78,8 +79,8 @@ fn view_file(view: ViewPrefs) -> String {
     if let Some(theme) = view.theme {
         text.push_str(&format!("theme = \"{}\"\n", theme.key()));
     }
-    if let Some(nerd_icons) = view.nerd_icons {
-        text.push_str(&format!("nerd_icons = {nerd_icons}\n"));
+    if let Some(history) = view.change_history {
+        text.push_str(&format!("change_history = {history}\n"));
     }
     text
 }
@@ -218,12 +219,12 @@ mod tests {
         state.request_view(ViewPrefs {
             wrap: Some(false),
             theme: None,
-            nerd_icons: None,
+            change_history: None,
         });
         state.request_view(ViewPrefs {
             wrap: Some(true),
             theme: Some(crate::theme::ThemeName::Light),
-            nerd_icons: Some(true),
+            change_history: Some(false),
         });
         drain(&mut state);
         // The language file keeps the format older releases accept.
@@ -238,19 +239,19 @@ mod tests {
             ViewPrefs {
                 wrap: Some(true),
                 theme: Some(crate::theme::ThemeName::Light),
-                nerd_icons: Some(true),
+                change_history: Some(false),
             }
         );
         assert_eq!(
             toml::from_str::<ViewPrefs>(
-                "wrap = true\ntheme = \"light\"\nnerd_icons = true\npage_map = true"
+                "wrap = true\ntheme = \"light\"\nchange_history = false\nnerd_icons = true\npage_map = true"
             )
             .unwrap(),
             view
         );
         assert_eq!(
             std::fs::read_to_string(view_path(&path)).unwrap(),
-            "wrap = true\ntheme = \"light\"\nnerd_icons = true\n"
+            "wrap = true\ntheme = \"light\"\nchange_history = false\n"
         );
         // A theme from a newer release keeps the rest of the file.
         assert_eq!(
@@ -258,7 +259,7 @@ mod tests {
             ViewPrefs {
                 wrap: Some(true),
                 theme: None,
-                nerd_icons: None,
+                change_history: None,
             }
         );
         // A damaged view file is ignored rather than fatal.

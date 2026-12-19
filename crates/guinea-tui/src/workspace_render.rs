@@ -13,7 +13,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::{
     app::{App, HitRegions},
     i18n::Locale,
-    icons::NerdIcon,
+    icons::Icon,
     render::{LinePaint, paint_row, safe, styled_line},
     review::ViewMode,
     theme::Theme,
@@ -96,19 +96,14 @@ fn draw_tab_controls(
         return 0;
     }
     let locale = app.config.language;
-    let nerd_icons = app.nerd_icons();
     let key = crate::commands::short_key;
     let count = format!("{}/{}", app.active + 1, app.tabs.len());
-    let new = format!(
-        "{} {}",
-        NerdIcon::New.symbol(nerd_icons, "+"),
-        locale.tr("New")
-    );
-    let save = NerdIcon::Save.label(nerd_icons, &locale.tr("Save"));
-    let close = NerdIcon::Close.label(nerd_icons, &locale.tr("Close"));
-    let previous = NerdIcon::Previous.symbol(nerd_icons, "<");
-    let next = NerdIcon::Next.symbol(nerd_icons, ">");
-    let all = NerdIcon::Tabs.label(nerd_icons, &locale.tr("All"));
+    let new = format!("{} {}", Icon::New.symbol("+"), locale.tr("New"));
+    let save = Icon::Save.label(&locale.tr("Save"));
+    let close = Icon::Close.label(&locale.tr("Close"));
+    let previous = Icon::Previous.symbol("<");
+    let next = Icon::Next.symbol(">");
+    let all = Icon::Tabs.label(&locale.tr("All"));
     let wide: Vec<(String, &str)> = vec![
         (format!(" {new} {} ", key("new")), "new"),
         (format!(" {save} {} ", key("save")), "save"),
@@ -126,10 +121,7 @@ fn draw_tab_controls(
         (format!(" {all} {} ", key("tabs")), "tabs"),
     ];
     let narrow: Vec<(String, &str)> = vec![
-        (
-            format!(" {} ", NerdIcon::New.symbol(nerd_icons, "+")),
-            "new",
-        ),
+        (format!(" {} ", Icon::New.symbol("+")), "new"),
         (format!(" {previous} "), "prev"),
         (format!(" {next} "), "next"),
         (format!(" {} ", key("tabs")), "tabs"),
@@ -225,36 +217,28 @@ fn header(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
 
 fn header_actions(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     let locale = app.config.language;
-    let nerd_icons = app.nerd_icons();
-    const ACTIONS: [(&str, NerdIcon, [&str; 4]); 5] = [
-        (
-            "open",
-            NerdIcon::Folder,
-            ["Open file", "Open", "Open", "Open"],
-        ),
+    let nerd_icons = app.icons();
+    const ACTIONS: [(&str, Icon, [&str; 4]); 5] = [
+        ("open", Icon::Folder, ["Open file", "Open", "Open", "Open"]),
         (
             "find",
-            NerdIcon::Search,
+            Icon::Search,
             ["Find/Replace", "Find/Replace", "Find", "Find/Replace"],
         ),
-        (
-            "preview",
-            NerdIcon::Review,
-            ["Review", "View", "View", "View"],
-        ),
+        ("preview", Icon::Review, ["Review", "View", "View", "View"]),
         (
             "settings",
-            NerdIcon::Settings,
+            Icon::Settings,
             ["Settings", "Settings", "Settings", ""],
         ),
-        ("file-info", NerdIcon::Info, ["Info", "Info", "Info", ""]),
+        ("file-info", Icon::Info, ["Info", "Info", "Info", ""]),
     ];
-    let button = |label: &str, command: &str, icon: NerdIcon, with_icon: bool| {
+    let button = |label: &str, command: &str, icon: Icon, with_icon: bool| {
         let key = crate::commands::short_key(command);
         let text = if label.is_empty() {
             String::new()
         } else {
-            format!("{} ", icon.label(with_icon, &locale.tr(label)))
+            format!("{} ", icon.label_when(with_icon, &locale.tr(label)))
         };
         Line::from(vec![
             Span::raw(" "),
@@ -360,7 +344,6 @@ fn tabs(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme, show_con
     );
     let locale = app.config.language;
     let welcome = app.welcome();
-    let nerd_icons = app.nerd_icons();
     // " 3 main.rs ●" (" 3 AI · main.rs" while AI works), then the close button.
     let label_for = |tab: &crate::app::Tab, index: usize| {
         let label = tab_label(tab, welcome, locale);
@@ -410,7 +393,7 @@ fn tabs(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme, show_con
     let mut x = area.x + 1;
     if first > 0 {
         frame.render_widget(
-            Paragraph::new(NerdIcon::Previous.symbol(nerd_icons, "‹"))
+            Paragraph::new(Icon::Previous.symbol("‹"))
                 .style(Style::default().bg(theme.panel).fg(theme.warm)),
             Rect::new(area.x, area.y, 1, 1),
         );
@@ -459,9 +442,9 @@ fn tabs(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme, show_con
         let locked = app.tabs[index].ai_action.is_some();
         let close = Rect::new(rect.right() - 3, rect.y, 3, 1);
         let mark = if locked {
-            NerdIcon::Lock.symbol(nerd_icons, "·")
+            Icon::Lock.symbol("·")
         } else {
-            NerdIcon::Close.symbol(nerd_icons, "x")
+            Icon::Close.symbol("x")
         };
         frame.render_widget(
             Paragraph::new(format!(" {mark} ")).style(Style::default().bg(background).fg(
@@ -487,7 +470,7 @@ fn tabs(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme, show_con
         }
         if !last && (x >= right || x + 6 > right || x + span(index + 1) as u16 > right) {
             frame.render_widget(
-                Paragraph::new(NerdIcon::Next.symbol(nerd_icons, "›"))
+                Paragraph::new(Icon::Next.symbol("›"))
                     .style(Style::default().bg(theme.panel).fg(theme.warm)),
                 Rect::new(right, area.y, 1, 1),
             );
@@ -772,9 +755,9 @@ fn welcome(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         Rect::new(x, top + logo_height + 1, width, 1),
     );
     for (index, (icon, label, action)) in [
-        (NerdIcon::Folder, "Open a file", "open"),
-        (NerdIcon::Terminal, "Type a file path", "open-path"),
-        (NerdIcon::File, "Start a new document", "new"),
+        (Icon::Folder, "Open a file", "open"),
+        (Icon::Terminal, "Type a file path", "open-path"),
+        (Icon::File, "Start a new document", "new"),
     ]
     .into_iter()
     .enumerate()
@@ -793,7 +776,7 @@ fn welcome(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         }
         let line = Line::from(vec![
             Span::styled(
-                format!("  {:<25}", icon.label(app.nerd_icons(), &locale.tr(label))),
+                format!("  {:<25}", icon.label(&locale.tr(label))),
                 text_style(theme.text),
             ),
             Span::styled(format!("{shortcut:>9}"), text_style(theme.accent)),
@@ -1381,7 +1364,6 @@ fn review_panel(
     if body.width < 4 || body.height < 2 {
         return;
     }
-    let nerd_icons = app.nerd_icons();
     let review = &mut app.tabs[app.active].review;
     let show_outline = (is_markdown || (is_structured && !review.outline().is_empty()))
         && review.outline_visible
@@ -1600,10 +1582,7 @@ fn review_panel(
             };
             frame.render_widget(
                 Paragraph::new(Line::from(vec![
-                    Span::styled(
-                        NerdIcon::File.label(nerd_icons, reader_title),
-                        bold(theme.accent),
-                    ),
+                    Span::styled(Icon::File.label(reader_title), bold(theme.accent)),
                     Span::styled(live, text_style(theme.muted)),
                 ])),
                 Rect::new(body.x + 1, body.y, text_width, 1),
@@ -1617,9 +1596,9 @@ fn review_panel(
                     };
                     format!(
                         " · {} {} · {} {}",
-                        NerdIcon::Picture.label(nerd_icons, images),
+                        Icon::Picture.label(images),
                         stats.images,
-                        NerdIcon::Diagram.label(nerd_icons, diagrams),
+                        Icon::Diagram.label(diagrams),
                         stats.diagrams
                     )
                 } else {
@@ -1690,10 +1669,7 @@ fn review_panel(
                 }
             };
             let mut header_spans = vec![
-                Span::styled(
-                    NerdIcon::Review.label(nerd_icons, structured_title),
-                    bold(theme.accent),
-                ),
+                Span::styled(Icon::Review.label(structured_title), bold(theme.accent)),
                 Span::raw("  "),
             ];
             if as_table || matches!(language, Language::Csv | Language::Tsv) {
@@ -1886,7 +1862,7 @@ fn footer_shortcuts(app: &App, available: usize, theme: Theme) -> Line<'static> 
                 spans.push(Span::raw("  "));
             }
             if icons {
-                let icon = [NerdIcon::Help, NerdIcon::Terminal][index];
+                let icon = [Icon::Help, Icon::Terminal][index];
                 spans.push(Span::styled(
                     format!("{} ", icon.glyph()),
                     text_style(theme.secondary),
@@ -1899,11 +1875,11 @@ fn footer_shortcuts(app: &App, available: usize, theme: Theme) -> Line<'static> 
         }
         Line::from(spans)
     };
-    let full = render(app.nerd_icons(), true);
+    let full = render(app.icons(), true);
     if full.width() <= available {
         return full;
     }
-    if app.nerd_icons() {
+    if app.icons() {
         let labels = render(false, true);
         if labels.width() <= available {
             return labels;

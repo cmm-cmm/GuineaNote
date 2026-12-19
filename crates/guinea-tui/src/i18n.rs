@@ -241,6 +241,8 @@ impl Locale {
             }
             "Command (F1 lists commands)" => "Nhập lệnh (F1 xem danh sách)",
             "Already open; switched to its tab" => "File đã mở; đã chuyển sang tab tương ứng",
+            "No later heading" => "Không còn tiêu đề phía sau",
+            "No earlier heading" => "Không còn tiêu đề phía trước",
             "Review is read-only; F8 or Esc returns to source" => {
                 "Bản xem chỉ đọc; F8 hoặc Esc để về nguồn"
             }

@@ -14,8 +14,10 @@ pub struct Config {
     pub basic_colors: bool,
     /// Palette: `navy`, `graphite`, `light` or `contrast` (Settings, F9).
     pub theme: crate::theme::ThemeName,
-    /// Emit interface glyphs when the terminal already uses a Nerd Font.
-    pub nerd_icons: bool,
+    /// Removed: the built-in icon set is always on (see `icons.rs`).
+    /// Accepted so configs from 0.1.10 still load.
+    #[serde(rename = "nerd_icons")]
+    pub _nerd_icons: Option<bool>,
     pub mouse: bool,
     pub recovery: bool,
     /// Reopen the previous session's files when launched without files, and
@@ -47,7 +49,7 @@ impl Default for Config {
                 && !std::env::var("COLORTERM")
                     .is_ok_and(|value| matches!(value.as_str(), "truecolor" | "24bit")),
             theme: crate::theme::ThemeName::Navy,
-            nerd_icons: true,
+            _nerd_icons: None,
             mouse: true,
             recovery: true,
             session: true,
@@ -70,7 +72,7 @@ impl Config {
                 let explicit_language = value.get("language").is_some();
                 let explicit_wrap = value.get("wrap").is_some();
                 let explicit_theme = value.get("theme").is_some();
-                let explicit_icons = value.get("nerd_icons").is_some();
+                let explicit_history = value.get("change_history").is_some();
                 let mut config: Self = value.try_into()?;
                 if !explicit_language && let Some(language) = crate::preferences::load()? {
                     config.language = language;
@@ -82,8 +84,8 @@ impl Config {
                 if !explicit_theme && let Some(theme) = view.theme {
                     config.theme = theme;
                 }
-                if !explicit_icons && let Some(nerd_icons) = view.nerd_icons {
-                    config.nerd_icons = nerd_icons;
+                if !explicit_history && let Some(history) = view.change_history {
+                    config.change_history = history;
                 }
                 config
             }
@@ -95,7 +97,7 @@ impl Config {
                 let view = crate::preferences::load_view();
                 config.wrap = view.wrap.unwrap_or(config.wrap);
                 config.theme = view.theme.unwrap_or(config.theme);
-                config.nerd_icons = view.nerd_icons.unwrap_or(config.nerd_icons);
+                config.change_history = view.change_history.unwrap_or(config.change_history);
                 config
             }
         };
@@ -120,7 +122,10 @@ mod tests {
         let old: Config = toml::from_str("sidebar_width = 30").unwrap();
         assert_eq!(old.tab_width, 4);
         assert_eq!(config.tab_width, 8);
-        assert!(config.nerd_icons);
+        assert!(
+            toml::from_str::<Config>("nerd_icons = false").is_ok(),
+            "configs written for the removed icon option still load"
+        );
         assert_eq!(config.large_file_warning_bytes, 10 * 1024 * 1024);
         assert!(toml::from_str::<Config>("unknown_key = true").is_err());
         assert!(!config.wrap);

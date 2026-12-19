@@ -158,12 +158,23 @@ trong thư mục mạng (UNC).
 | Tìm kết quả tiếp theo | F3 | |
 | Chọn bố cục xem trước | F8 | |
 | Đóng chế độ xem song song / xem trước (về nguồn) | **Shift+F8** | **Alt+F8** (hoặc nút `× Close`) |
-| Thiết lập (ngôn ngữ, xuống dòng, giao diện) / Thông tin file | F9 / F10 | ↑↓ chọn mục, ← → / Space đổi, Enter áp dụng |
+| Thiết lập (chủ đề màu, xuống dòng, lề thay đổi, ngôn ngữ) / Thông tin file | F9 / F10 | ↑↓ chọn dòng, ← → / Space đổi, 1–4 nhảy tới dòng, D mặc định, Enter áp dụng |
 | Chế độ tập trung | F11 | **Shift+F11** |
 | Mục lục Markdown | Alt+M | |
 | Bật/tắt tự xuống dòng (`word-wrap`) | Alt+Z | F2 |
-| Cuộn khung nhìn lên / xuống một hàng, con trỏ giữ nguyên | Ctrl+↑ / Ctrl+↓ | Lăn chuột |
+| Cuộn khung nhìn lên / xuống một hàng, con trỏ giữ nguyên | Ctrl+↑ / Ctrl+↓ | Lăn chuột: 3 hàng mỗi nấc, lăn nhanh liên tục tăng lên 6 rồi 9 hàng; Alt+lăn chuột cuộn một trang |
 | Cuộn khung nhìn sang trái / phải nửa màn hình | Alt+PageUp / Alt+PageDown | Shift+lăn chuột |
+| Xem trước: trang sau / trang trước | Space / Shift+Space | PageDown / PageUp |
+| Xem trước: nửa trang xuống / lên · đầu / cuối | d / u · g / G | Home / End |
+| Xem trước: tiêu đề sau / trước (theo mục lục) | ] / [ | n / p |
+| Lăn chuột trên mục lục | chọn mục mà không nhảy; Enter hoặc nhấp để nhảy | |
+
+Enter trong trình soạn thảo: giữ thụt lề như cũ; trong Markdown và văn bản
+thường, dòng danh sách (`-`, `*`, `+`, `1.`, `1)`, `- [ ]`) tự tiếp tục với ký
+hiệu kế tiếp (số tự tăng, ô việc mới chưa đánh dấu) và Enter trên mục rỗng kết
+thúc danh sách; trong mã nguồn, dòng kết thúc bằng `{`, `(`, `[` (và `:` trong
+Python/YAML) thụt thêm một mức, Enter giữa cặp ngoặc đưa ngoặc đóng xuống dòng
+riêng. Nội dung dán vào không bị thay đổi. Ctrl+Z lần đầu bỏ bước tự động này.
 
 ## Bảng dữ liệu (review CSV/TSV, dữ liệu thô, `v` trong JSON/XML/YAML/TOML)
 

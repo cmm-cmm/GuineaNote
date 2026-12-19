@@ -164,15 +164,7 @@ impl App {
                 let step = self.half_width();
                 self.scroll_columns(step);
             }
-            "settings" => {
-                self.modal = Some(Modal::Settings {
-                    selected: self.config.language,
-                    wrap: self.config.wrap,
-                    theme: self.config.theme,
-                    nerd_icons: self.config.nerd_icons,
-                    focus: 0,
-                })
-            }
+            "settings" => self.modal = Some(Modal::Settings(SettingsForm::of(&self.config))),
             "tabs" => {
                 self.modal = Some(Modal::Tabs(TabManager::new(
                     &self.tabs,
@@ -516,19 +508,56 @@ impl App {
     /// Enter keeps the caret line's indentation. A newline followed by more
     /// input in the same burst is a paste delivered as key events (ConPTY);
     /// its own indentation arrives with it, so auto-indent is cancelled then.
+    ///
+    /// On top of that (see [`smart_enter`]): Markdown and plain-text lists
+    /// continue with the next bullet or number and end on an empty item;
+    /// in code, a line ending with an opening bracket (or `:` in Python and
+    /// YAML) indents one more level, and Enter between a bracket pair puts
+    /// the closer on its own line.
     pub(super) fn newline(&mut self) {
-        let indent = self.document().caret_indentation();
+        let document = self.document();
+        let selection = document.selection().range();
+        let line = document.cursor_line();
+        let start = document
+            .line_bounds(line)
+            .map_or(document.cursor(), |bounds| bounds.start);
+        let caret = document.cursor();
+        let buffer = document.buffer();
+        let before: String = buffer
+            .slice(start.max(caret.saturating_sub(1024))..caret)
+            .map(|slice| slice.chars().collect())
+            .unwrap_or_default();
+        let after: String = document
+            .line_bounds(line)
+            .ok()
+            .and_then(|bounds| buffer.slice(caret..bounds.end.min(caret + 256)).ok())
+            .map(|slice| slice.chars().collect())
+            .unwrap_or_default();
+        let smart = if selection.is_empty() {
+            smart_enter(
+                crate::app::document_language(document),
+                &before,
+                &after,
+                &document.indent_unit(self.config.tab_width),
+            )
+        } else {
+            SmartEnter::Indent(document.caret_indentation(), None)
+        };
         let newline = self.document().line_ending().newline();
         let revision = self.document().revision();
         self.edit(|d| d.type_text(newline));
-        if indent.is_empty() || self.document().revision() == revision {
+        let pending = match smart {
+            SmartEnter::Indent(indent, None) if indent.is_empty() => return,
+            SmartEnter::Indent(indent, closer) => {
+                SmartEnter::Indent(indent, closer.map(|indent| format!("{newline}{indent}")))
+            }
+            SmartEnter::EndList(_) => SmartEnter::EndList(start),
+        };
+        if self.document().revision() == revision {
             return;
         }
-        let pending = (self.document().id, self.document().revision(), indent);
-        if self.input_batch {
-            self.pending_indent = Some(pending);
-        } else {
-            self.pending_indent = Some(pending);
+        self.pending_indent = Some((self.document().id, self.document().revision(), pending));
+        if !self.input_batch {
             self.end_input(true);
         }
     }
@@ -544,11 +573,26 @@ impl App {
         if !drained {
             return;
         }
-        if let Some((id, revision, indent)) = self.pending_indent.take()
+        if let Some((id, revision, pending)) = self.pending_indent.take()
             && self.document().id == id
             && self.document().revision() == revision
         {
-            self.edit(|d| d.type_text(&indent));
+            self.edit(|d| match pending {
+                SmartEnter::Indent(indent, closer) => {
+                    d.type_text(&indent)?;
+                    if let Some(closer) = closer {
+                        let caret = d.cursor();
+                        d.replace_range(caret..caret, &closer)?;
+                        d.select(caret, caret)?;
+                    }
+                    Ok(())
+                }
+                // The empty item's marker and the newline go: the list ends.
+                SmartEnter::EndList(start) => {
+                    d.break_typing();
+                    d.replace_range(start..d.cursor(), "")
+                }
+            });
             self.redraw = true;
         }
     }
@@ -670,5 +714,154 @@ impl App {
                 }
             }
         }
+    }
+}
+
+/// What Enter adds after the newline.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SmartEnter {
+    /// Text before the caret on the new line, and the indentation of a line
+    /// to insert after it (the closer of a bracket pair).
+    Indent(String, Option<String>),
+    /// Enter on an empty list item: remove its marker (from this char
+    /// index, once known) instead of adding a line.
+    EndList(usize),
+}
+
+/// Decides what Enter adds, from the text of the caret line before and
+/// after the caret.
+pub(super) fn smart_enter(
+    language: guinea_syntax::Language,
+    before: &str,
+    after: &str,
+    unit: &str,
+) -> SmartEnter {
+    use guinea_syntax::Language;
+    let indent: String = before
+        .chars()
+        .take_while(|c| *c == ' ' || *c == '\t')
+        .collect();
+    if matches!(language, Language::Markdown | Language::Plain) {
+        if let Some((marker, body)) = list_item(&before[indent.len()..]) {
+            if body.trim().is_empty() && after.trim().is_empty() {
+                return SmartEnter::EndList(0);
+            }
+            return SmartEnter::Indent(format!("{indent}{marker}"), None);
+        }
+        return SmartEnter::Indent(indent, None);
+    }
+    let last = before.trim_end().chars().last();
+    let opens = matches!(last, Some('{' | '(' | '['))
+        || (last == Some(':') && matches!(language, Language::Python | Language::Yaml));
+    if !opens {
+        return SmartEnter::Indent(indent, None);
+    }
+    let closer = match (last, after.trim_start().chars().next()) {
+        (Some('{'), Some('}')) | (Some('('), Some(')')) | (Some('['), Some(']')) => {
+            Some(indent.clone())
+        }
+        _ => None,
+    };
+    SmartEnter::Indent(format!("{indent}{unit}"), closer)
+}
+
+/// A list item at the start of `text` (after its indentation): the marker
+/// for the next item and the item's text. Bullets `-`, `*`, `+`, numbers
+/// `1.` / `1)` (the next one is counted up), with an optional `[ ]` / `[x]`
+/// task box (the next one starts unchecked).
+fn list_item(text: &str) -> Option<(String, &str)> {
+    let digits = text.bytes().take_while(u8::is_ascii_digit).count();
+    let (next, rest) = if digits > 0 {
+        if digits > 9 {
+            return None;
+        }
+        let delimiter = text[digits..].chars().next()?;
+        if !matches!(delimiter, '.' | ')') {
+            return None;
+        }
+        let number: u64 = text[..digits].parse().ok()?;
+        (format!("{}{delimiter}", number + 1), &text[digits + 1..])
+    } else {
+        let bullet = text.chars().next()?;
+        if !matches!(bullet, '-' | '*' | '+') {
+            return None;
+        }
+        (bullet.to_string(), &text[1..])
+    };
+    let rest = rest.strip_prefix(' ')?;
+    for task in ["[ ] ", "[x] ", "[X] "] {
+        if let Some(body) = rest.strip_prefix(task) {
+            return Some((format!("{next} [ ] "), body));
+        }
+    }
+    Some((format!("{next} "), rest))
+}
+
+#[cfg(test)]
+mod smart_enter_tests {
+    use super::*;
+    use guinea_syntax::Language;
+
+    fn enter(language: Language, before: &str, after: &str) -> SmartEnter {
+        smart_enter(language, before, after, "    ")
+    }
+
+    #[test]
+    fn lists_continue_and_end_on_an_empty_item() {
+        let md = Language::Markdown;
+        let next = |s: &str| SmartEnter::Indent(s.into(), None);
+        assert_eq!(enter(md, "- milk", ""), next("- "));
+        assert_eq!(enter(md, "  * eggs", ""), next("  * "));
+        assert_eq!(enter(md, "9. nine", ""), next("10. "));
+        assert_eq!(enter(md, "3) three", ""), next("4) "));
+        assert_eq!(enter(md, "- [x] done", ""), next("- [ ] "));
+        assert_eq!(enter(Language::Plain, "+ item", ""), next("+ "));
+        assert_eq!(enter(md, "- ", ""), SmartEnter::EndList(0));
+        assert_eq!(enter(md, "  1. ", ""), SmartEnter::EndList(0));
+        assert_eq!(enter(md, "- [ ] ", ""), SmartEnter::EndList(0));
+        // Text after the caret moves to a new item instead.
+        assert_eq!(enter(md, "- ", "rest"), next("- "));
+        // Not lists: rules, emphasis, plain numbers, a dash without space.
+        for line in ["---", "**bold**", "2026 was", "-dash", "  plain"] {
+            assert_eq!(
+                enter(md, line, ""),
+                next(&line[..line.len() - line.trim_start().len()]),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn code_indents_after_openers_and_splits_bracket_pairs() {
+        let rust = Language::Rust;
+        assert_eq!(
+            enter(rust, "fn main() {", ""),
+            SmartEnter::Indent("    ".into(), None)
+        );
+        assert_eq!(
+            enter(rust, "    let v = vec![", "];"),
+            SmartEnter::Indent("        ".into(), Some("    ".into()))
+        );
+        assert_eq!(
+            enter(rust, "    call(", ")"),
+            SmartEnter::Indent("        ".into(), Some("    ".into()))
+        );
+        assert_eq!(
+            enter(rust, "    x = 1;", ""),
+            SmartEnter::Indent("    ".into(), None)
+        );
+        // ':' opens a block only in Python and YAML; lists are prose only.
+        assert_eq!(
+            enter(Language::Python, "def f():", ""),
+            SmartEnter::Indent("    ".into(), None)
+        );
+        assert_eq!(
+            enter(rust, "match x:", ""),
+            SmartEnter::Indent(String::new(), None)
+        );
+        assert_eq!(
+            enter(rust, "- item", ""),
+            SmartEnter::Indent(String::new(), None)
+        );
     }
 }
