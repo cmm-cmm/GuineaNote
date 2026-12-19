@@ -60,7 +60,7 @@ install -m 755 guinea-0.2.0-x86_64-unknown-linux-musl/guinea ~/.local/bin/
 guinea notes.md
 ```
 
-The archive is 7.3 MB. The system clipboard works through wl-clipboard, xclip or xsel when one is installed.
+The archive is 10.3 MB. The system clipboard works through wl-clipboard, xclip or xsel when one is installed.
 
 ### Cargo (developers, Rust 1.98+)
 
