@@ -4,7 +4,7 @@ pub use changes::LineChange;
 pub mod coordinates;
 mod document;
 mod editing;
-pub use editing::{CaseConversion, LineOperation, MARK_LINE_LIMIT};
+pub use editing::{CaseConversion, LineOperation, MARK_LINE_LIMIT, Paired};
 mod graphemes;
 mod multi;
 pub use multi::{BlockPoint, MAX_CARETS, MultiEdit};

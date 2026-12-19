@@ -1682,3 +1682,187 @@ mod line_tool_tests {
         assert_eq!(d.line_ending(), LineEnding::CrLf);
     }
 }
+
+/// Bracket and quote pairs typed together (auto-close).
+const PAIRS: [(char, char); 6] = [
+    ('(', ')'),
+    ('[', ']'),
+    ('{', '}'),
+    ('"', '"'),
+    ('\'', '\''),
+    ('`', '`'),
+];
+
+/// What [`Document::type_paired`] did with a typed character.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Paired {
+    /// Not a pair character here: type it as usual.
+    No,
+    /// Inserted the pair and put the caret between.
+    Opened,
+    /// Wrapped the selection in the pair (the selection stays selected).
+    Wrapped,
+    /// Typed over the closer already after the caret.
+    SkippedOver,
+}
+
+impl Document {
+    fn char_at_index(&self, idx: usize) -> Option<char> {
+        if idx >= self.buffer().len_chars() {
+            return None;
+        }
+        self.buffer().slice(idx..idx + 1).ok()?.chars().next()
+    }
+
+    /// Auto-close for a typed character: an opening bracket (or, with
+    /// `quotes`, a quote) gets its closer when the next character is a
+    /// space, a closer or the line end; typing a closer that already follows
+    /// the caret steps over it; with a selection, the pair wraps it. A quote
+    /// after a letter or digit (an apostrophe in "don't") is typed as is.
+    pub fn type_paired(&mut self, ch: char, quotes: bool) -> Result<Paired, EditError> {
+        let Some(&(open, close)) = PAIRS
+            .iter()
+            .find(|(open, close)| *open == ch || *close == ch)
+        else {
+            return Ok(Paired::No);
+        };
+        let quote = open == close;
+        if quote && !quotes {
+            return Ok(Paired::No);
+        }
+        let selection = self.selection();
+        let caret = selection.head;
+        let next = self.char_at_index(caret);
+        let previous = caret.checked_sub(1).and_then(|i| self.char_at_index(i));
+        // Step over a closer that already follows the caret.
+        if selection.is_empty() && ch == close && next == Some(close) {
+            let after = self.next(caret);
+            self.select(after, after)?;
+            return Ok(Paired::SkippedOver);
+        }
+        if ch != open {
+            return Ok(Paired::No);
+        }
+        if !selection.is_empty() {
+            let range = selection.range();
+            let inner = self.buffer().slice(range.clone())?;
+            if inner.contains('\n') && quote {
+                return Ok(Paired::No);
+            }
+            let text = format!("{open}{inner}{close}");
+            self.replace_range(range.clone(), &text)?;
+            let start = range.start + 1;
+            let end = start + range.len();
+            let (anchor, head) = if selection.head >= selection.anchor {
+                (start, end)
+            } else {
+                (end, start)
+            };
+            self.select(anchor, head)?;
+            return Ok(Paired::Wrapped);
+        }
+        let next_ok = next.is_none_or(|c| {
+            c.is_whitespace() || matches!(c, ')' | ']' | '}' | ',' | ';' | ':' | '.')
+        });
+        let previous_word = previous.is_some_and(|c| c.is_alphanumeric() || c == '_');
+        if !next_ok || (quote && (previous_word || previous == Some(open))) {
+            return Ok(Paired::No);
+        }
+        let text: String = [open, close].into_iter().collect();
+        self.type_text(&text)?;
+        let inside = self.cursor() - 1;
+        self.select(inside, inside)?;
+        Ok(Paired::Opened)
+    }
+
+    /// Backspace between an empty pair, `(|)` or `"|"`, deletes both.
+    /// False (nothing done) anywhere else.
+    pub fn backspace_pair(&mut self) -> Result<bool, EditError> {
+        let selection = self.selection();
+        if !selection.is_empty() || selection.head == 0 {
+            return Ok(false);
+        }
+        let caret = selection.head;
+        let (Some(before), Some(after)) =
+            (self.char_at_index(caret - 1), self.char_at_index(caret))
+        else {
+            return Ok(false);
+        };
+        if !PAIRS.contains(&(before, after)) {
+            return Ok(false);
+        }
+        self.replace_range(caret - 1..caret + 1, "")?;
+        Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod pair_tests {
+    use super::*;
+
+    fn typed(text: &str, keys: &str, quotes: bool) -> (String, usize) {
+        let mut d = Document::from_text(text);
+        d.select(d.buffer().len_chars(), d.buffer().len_chars())
+            .unwrap();
+        for ch in keys.chars() {
+            if d.type_paired(ch, quotes).unwrap() == Paired::No {
+                d.type_text(&ch.to_string()).unwrap();
+            }
+        }
+        (d.text(), d.cursor())
+    }
+
+    #[test]
+    fn brackets_close_and_closers_step_over() {
+        assert_eq!(typed("", "f(", true), ("f()".into(), 2));
+        assert_eq!(typed("", "f(x)", true), ("f(x)".into(), 4));
+        assert_eq!(typed("", "{[(", true), ("{[()]}".into(), 3));
+        assert_eq!(typed("", "{[()]}", true), ("{[()]}".into(), 6));
+        // Before a word, no closer is added.
+        let mut d = Document::from_text("word");
+        d.select(0, 0).unwrap();
+        assert_eq!(d.type_paired('(', true).unwrap(), Paired::No);
+    }
+
+    #[test]
+    fn quotes_close_only_where_a_string_can_start() {
+        assert_eq!(
+            typed("let s = ", "\"hi\"", true),
+            ("let s = \"hi\"".into(), 12)
+        );
+        // An apostrophe after a letter is just an apostrophe.
+        assert_eq!(typed("don", "'t", true), ("don't".into(), 5));
+        // Prose (quotes off): quotes are plain characters.
+        assert_eq!(typed("", "\"", false), ("\"".into(), 1));
+        // Brackets still pair in prose.
+        assert_eq!(typed("", "(", false), ("()".into(), 1));
+    }
+
+    #[test]
+    fn selections_are_wrapped_and_empty_pairs_delete_together() {
+        let mut d = Document::from_text("name");
+        d.select(0, 4).unwrap();
+        assert_eq!(d.type_paired('"', true).unwrap(), Paired::Wrapped);
+        assert_eq!(d.text(), "\"name\"");
+        assert_eq!(d.selection().range(), 1..5);
+        assert_eq!(d.type_paired('(', true).unwrap(), Paired::Wrapped);
+        assert_eq!(d.text(), "\"(name)\"");
+        // Backspace in an empty pair removes both halves.
+        let mut d = Document::from_text("");
+        assert_eq!(d.type_paired('[', true).unwrap(), Paired::Opened);
+        assert!(d.backspace_pair().unwrap());
+        assert_eq!(d.text(), "");
+        let mut d = Document::from_text("(x)");
+        d.select(1, 1).unwrap();
+        assert!(!d.backspace_pair().unwrap());
+        // Undo takes back the typing inside, then the pair.
+        let mut d = Document::from_text("");
+        d.type_paired('(', true).unwrap();
+        d.type_text("x").unwrap();
+        assert_eq!(d.text(), "(x)");
+        d.undo().unwrap();
+        assert_eq!(d.text(), "()");
+        d.undo().unwrap();
+        assert_eq!(d.text(), "");
+    }
+}

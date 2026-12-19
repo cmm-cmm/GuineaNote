@@ -35,6 +35,10 @@ pub struct Config {
     /// next launch reopens them as they were, without asking to save. Needs
     /// `session` and `recovery`; on by default.
     pub hot_exit: bool,
+    /// Typing an opening bracket adds its closer (and a quote its closing
+    /// quote in code); typing a closer steps over one; Backspace in an empty
+    /// pair deletes both. On by default; F9 Settings changes it.
+    pub auto_pair: bool,
     /// Accepted so configs from releases with Page Map still load.
     #[serde(rename = "page_map")]
     pub _page_map: Option<bool>,
@@ -65,6 +69,7 @@ impl Default for Config {
             // GUINEANOTE_HOT_EXIT=0 turns it off by default (PTY probes that
             // exercise the quit question); a config file or Settings wins.
             hot_exit: std::env::var_os("GUINEANOTE_HOT_EXIT").is_none_or(|value| value != "0"),
+            auto_pair: true,
             _page_map: None,
         }
     }
@@ -81,6 +86,7 @@ impl Config {
                 let explicit_history = value.get("change_history").is_some();
                 let explicit_tab_wrap = value.get("tab_wrap").is_some();
                 let explicit_hot_exit = value.get("hot_exit").is_some();
+                let explicit_auto_pair = value.get("auto_pair").is_some();
                 let mut config: Self = value.try_into()?;
                 if !explicit_language && let Some(language) = crate::preferences::load()? {
                     config.language = language;
@@ -101,6 +107,9 @@ impl Config {
                 if !explicit_hot_exit && let Some(keep) = view.hot_exit {
                     config.hot_exit = keep;
                 }
+                if !explicit_auto_pair && let Some(pair) = view.auto_pair {
+                    config.auto_pair = pair;
+                }
                 config
             }
             None => {
@@ -114,6 +123,7 @@ impl Config {
                 config.change_history = view.change_history.unwrap_or(config.change_history);
                 config.tab_wrap = view.tab_wrap.unwrap_or(config.tab_wrap);
                 config.hot_exit = view.hot_exit.unwrap_or(config.hot_exit);
+                config.auto_pair = view.auto_pair.unwrap_or(config.auto_pair);
                 config
             }
         };

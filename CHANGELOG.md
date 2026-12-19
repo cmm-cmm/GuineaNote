@@ -32,6 +32,13 @@ released.
   at every caret (a paste of as many lines as carets puts one line at each),
   arrows, Home, End and word moves move them all, Copy joins the selections,
   and a run of keystrokes undoes in one step. Esc goes back to one caret.
+- Brackets and quotes close themselves: typing `(`, `[` or `{` adds the
+  closer, a typed closer steps over the one already there, a selection is
+  wrapped, and Backspace in an empty pair removes both halves. In code and
+  data files `"`, `'` and a backtick pair too (not in plain text, Markdown or
+  logs, where they are apostrophes); nothing pairs in front of a word.
+  F9 Settings › Auto-close brackets (on by default, `auto_pair` in config)
+  turns it off.
 
 ## [0.1.11] — 2026-12-19
 

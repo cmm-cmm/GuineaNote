@@ -1899,7 +1899,7 @@ struct SettingRow {
     choices: Vec<(String, &'static str, bool)>,
 }
 
-fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 6] {
+fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 7] {
     use crate::theme::ThemeName;
     let on_off = |on: bool, on_id, off_id| {
         vec![
@@ -1946,6 +1946,15 @@ fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 
                 "Đánh dấu ở lề các dòng đã sửa, đã lưu và chưa lưu.",
             ),
             choices: on_off(form.history, "settings-history-on", "settings-history-off"),
+        },
+        SettingRow {
+            label: tr(locale, "Auto-close brackets", "Tự đóng ngoặc"),
+            help: tr(
+                locale,
+                "Adds ) ] } and code quotes as you type; Backspace removes an empty pair.",
+                "Tự thêm ) ] } và dấu nháy trong code; Backspace xóa cặp rỗng.",
+            ),
+            choices: on_off(form.auto_pair, "settings-pair-on", "settings-pair-off"),
         },
         SettingRow {
             label: tr(locale, "Wrap tab switching", "Chuyển thẻ vòng tròn"),
@@ -2184,13 +2193,14 @@ fn settings_dialog(
                 theme,
                 focused,
             );
-            const ROW_ACTIONS: [&str; 6] = [
+            const ROW_ACTIONS: [&str; 7] = [
                 "settings-row-0",
                 "settings-row-1",
                 "settings-row-2",
                 "settings-row-3",
                 "settings-row-4",
                 "settings-row-5",
+                "settings-row-6",
             ];
             hits.modal_actions.push((rect, ROW_ACTIONS[index]));
         }
@@ -2222,8 +2232,8 @@ fn settings_dialog(
     };
     let groups: [(&str, &[usize]); 3] = [
         (tr(locale, "APPEARANCE", "GIAO DIỆN"), &[0]),
-        (tr(locale, "EDITOR", "TRÌNH SOẠN THẢO"), &[1, 2, 3, 4]),
-        (tr(locale, "LANGUAGE", "NGÔN NGỮ"), &[5]),
+        (tr(locale, "EDITOR", "TRÌNH SOẠN THẢO"), &[1, 2, 3, 4, 5]),
+        (tr(locale, "LANGUAGE", "NGÔN NGỮ"), &[6]),
     ];
     for (name, members) in groups {
         section(frame, y, name);
@@ -2330,8 +2340,8 @@ fn settings_dialog(
         Line::from(clipped(
             tr(
                 locale,
-                "↑↓ Row · ← → / Space Change · 1–6 Jump · D Defaults",
-                "↑↓ Chọn dòng · ← → / Space Đổi · 1–6 Nhảy · D Mặc định",
+                "↑↓ Row · ← → / Space Change · 1–7 Jump · D Defaults",
+                "↑↓ Chọn dòng · ← → / Space Đổi · 1–7 Nhảy · D Mặc định",
             ),
             width as usize,
         )),

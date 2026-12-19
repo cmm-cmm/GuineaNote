@@ -483,6 +483,8 @@ impl App {
                 | "settings-tabwrap-off"
                 | "settings-hotexit-on"
                 | "settings-hotexit-off"
+                | "settings-pair-on"
+                | "settings-pair-off"
                 | "settings-defaults"
                 | "settings-row-0"
                 | "settings-row-1"
@@ -490,6 +492,7 @@ impl App {
                 | "settings-row-3"
                 | "settings-row-4"
                 | "settings-row-5"
+                | "settings-row-6"
                 | "settings-theme-navy"
                 | "settings-theme-graphite"
                 | "settings-theme-light"
@@ -514,6 +517,10 @@ impl App {
                             "settings-tabwrap-on" | "settings-tabwrap-off" => {
                                 form.tab_wrap = name == "settings-tabwrap-on";
                                 form.focus = SettingsForm::TAB_WRAP;
+                            }
+                            "settings-pair-on" | "settings-pair-off" => {
+                                form.auto_pair = name == "settings-pair-on";
+                                form.focus = SettingsForm::AUTO_PAIR;
                             }
                             "settings-hotexit-on" | "settings-hotexit-off" => {
                                 form.hot_exit = name == "settings-hotexit-on";

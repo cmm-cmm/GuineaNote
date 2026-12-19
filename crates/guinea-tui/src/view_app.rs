@@ -12,6 +12,7 @@ impl App {
                 change_history: (!self.config.change_history).then_some(false),
                 tab_wrap: self.config.tab_wrap.then_some(true),
                 hot_exit: (!self.config.hot_exit).then_some(false),
+                auto_pair: (!self.config.auto_pair).then_some(false),
             });
     }
 
@@ -651,7 +652,7 @@ mod tests {
         assert!(!app.config.change_history);
         assert_eq!(app.config.language, Locale::Vi);
         // The dialog opens with the current values; D restores defaults
-        // (except the language) and 6 jumps to the language row.
+        // (except the language) and 7 jumps to the language row.
         app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
         assert!(matches!(
             app.modal,
@@ -661,12 +662,13 @@ mod tests {
                 history: false,
                 tab_wrap: false,
                 hot_exit: true,
+                auto_pair: true,
                 theme: crate::theme::ThemeName::Navy,
                 focus: 0,
             }))
         ));
         app.handle(key(KeyCode::Char('d'), KeyModifiers::NONE));
-        app.handle(key(KeyCode::Char('6'), KeyModifiers::NONE));
+        app.handle(key(KeyCode::Char('7'), KeyModifiers::NONE));
         assert!(matches!(
             app.modal,
             Some(Modal::Settings(SettingsForm {

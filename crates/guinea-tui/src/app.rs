@@ -40,6 +40,16 @@ use crate::{
     tab_manager::TabManager,
 };
 
+/// Whether typing a quote adds its closing quote: in code and data, not in
+/// prose (plain text, Markdown, logs), where quotes are mostly apostrophes.
+pub(crate) fn pairs_quotes(language: guinea_syntax::Language) -> bool {
+    use guinea_syntax::Language as L;
+    !matches!(
+        language,
+        L::Plain | L::Generic | L::Markdown | L::Diff | L::Other(_)
+    )
+}
+
 pub(crate) fn document_language(document: &Document) -> guinea_syntax::Language {
     let detected = guinea_syntax::Language::detect(
         document
@@ -274,19 +284,21 @@ pub struct SettingsForm {
     pub history: bool,
     pub tab_wrap: bool,
     pub hot_exit: bool,
+    pub auto_pair: bool,
     pub language: Locale,
     /// Focused row, `0..SettingsForm::ROWS`.
     pub focus: u8,
 }
 
 impl SettingsForm {
-    pub const ROWS: u8 = 6;
+    pub const ROWS: u8 = 7;
     pub const THEME: u8 = 0;
     pub const WRAP: u8 = 1;
     pub const HISTORY: u8 = 2;
-    pub const TAB_WRAP: u8 = 3;
-    pub const HOT_EXIT: u8 = 4;
-    pub const LANGUAGE: u8 = 5;
+    pub const AUTO_PAIR: u8 = 3;
+    pub const TAB_WRAP: u8 = 4;
+    pub const HOT_EXIT: u8 = 5;
+    pub const LANGUAGE: u8 = 6;
 
     pub fn of(config: &crate::config::Config) -> Self {
         Self {
@@ -295,6 +307,7 @@ impl SettingsForm {
             history: config.change_history,
             tab_wrap: config.tab_wrap,
             hot_exit: config.hot_exit,
+            auto_pair: config.auto_pair,
             language: config.language,
             focus: 0,
         }
@@ -308,6 +321,7 @@ impl SettingsForm {
             history: true,
             tab_wrap: false,
             hot_exit: true,
+            auto_pair: true,
             ..self
         }
     }
@@ -326,6 +340,7 @@ impl SettingsForm {
             Self::HISTORY => self.history = !self.history,
             Self::TAB_WRAP => self.tab_wrap = !self.tab_wrap,
             Self::HOT_EXIT => self.hot_exit = !self.hot_exit,
+            Self::AUTO_PAIR => self.auto_pair = !self.auto_pair,
             _ => self.language = self.language.toggle(),
         }
     }
@@ -1960,11 +1975,26 @@ impl App {
                 };
                 self.move_vertical(movement, shift, self.page_height.max(1));
             }
+            KeyCode::Backspace if self.config.auto_pair => self.edit(|d| {
+                if d.backspace_pair()? {
+                    Ok(())
+                } else {
+                    d.type_backspace()
+                }
+            }),
             KeyCode::Backspace => self.edit(Document::type_backspace),
             KeyCode::Delete => self.edit(Document::type_delete),
             KeyCode::Enter => self.newline(),
             KeyCode::Char(ch) if !key.modifiers.contains(KeyModifiers::ALT) => {
-                self.edit(|d| d.type_text(&ch.to_string()))
+                if self.config.auto_pair {
+                    let quotes = pairs_quotes(document_language(self.document()));
+                    self.edit(|d| match d.type_paired(ch, quotes)? {
+                        guinea_core::Paired::No => d.type_text(&ch.to_string()),
+                        _ => Ok(()),
+                    })
+                } else {
+                    self.edit(|d| d.type_text(&ch.to_string()))
+                }
             }
             _ => {}
         }
@@ -2492,6 +2522,7 @@ impl App {
             history,
             tab_wrap,
             hot_exit,
+            auto_pair,
             ..
         } = form;
         self.config.language = language;
@@ -2499,11 +2530,13 @@ impl App {
         let view_changed = theme != self.config.theme
             || history != self.config.change_history
             || tab_wrap != self.config.tab_wrap
-            || hot_exit != self.config.hot_exit;
+            || hot_exit != self.config.hot_exit
+            || auto_pair != self.config.auto_pair;
         self.config.theme = theme;
         self.config.change_history = history;
         self.config.tab_wrap = tab_wrap;
         self.config.hot_exit = hot_exit;
+        self.config.auto_pair = auto_pair;
         // Toggling wrap resets scroll state and remembers the choice (and
         // the other view options with it).
         if wrap != self.config.wrap {
@@ -4214,6 +4247,39 @@ mod tests {
         terminal.draw(|f| crate::render::draw(f, &mut a)).unwrap();
         let screen = format!("{:?}", terminal.backend().buffer());
         assert!(screen.contains("UTF-16 LE"));
+    }
+
+    #[test]
+    fn brackets_close_themselves_and_prose_apostrophes_stay_single() {
+        let mut a = App::new(Vec::new(), false, Config::default());
+        for ch in "f(x".chars() {
+            a.handle(key(KeyCode::Char(ch)));
+        }
+        assert_eq!(a.document().text(), "f(x)");
+        // The typed closer steps over the one already there.
+        a.handle(key(KeyCode::Char(')')));
+        assert_eq!(a.document().text(), "f(x)");
+        // Backspace in an empty pair takes both halves.
+        a.handle(key(KeyCode::Char('[')));
+        assert_eq!(a.document().text(), "f(x)[]");
+        a.handle(key(KeyCode::Backspace));
+        assert_eq!(a.document().text(), "f(x)");
+        // Plain text: an apostrophe is only an apostrophe.
+        for ch in " don't".chars() {
+            a.handle(key(KeyCode::Char(ch)));
+        }
+        assert_eq!(a.document().text(), "f(x) don't");
+        // Turned off in Settings, typing is literal again.
+        let mut b = App::new(
+            Vec::new(),
+            false,
+            Config {
+                auto_pair: false,
+                ..Config::default()
+            },
+        );
+        b.handle(key(KeyCode::Char('(')));
+        assert_eq!(b.document().text(), "(");
     }
 
     #[test]

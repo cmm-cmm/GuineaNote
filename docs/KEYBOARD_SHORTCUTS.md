@@ -63,6 +63,7 @@ thẻ đã chọn với thẻ đang mở, Ctrl+N tạo; Esc/Ctrl+P/F12 đóng da
 | Đưa dòng lên / xuống | Alt+↑ / Alt+↓ | |
 | Đầu mã của dòng (sau thụt lề), bấm lần nữa về đầu dòng | Home | Shift+Home chọn tới đó |
 | Bỏ vùng chọn, giữ con trỏ | Esc | |
+| Tự đóng ngoặc: `(` `[` `{` (và dấu nháy trong code) thêm dấu đóng; gõ dấu đóng để đi qua; Backspace xóa cặp rỗng; gõ khi có vùng chọn thì bọc vùng chọn | Tự động | Tắt ở F9 › Tự đóng ngoặc |
 | Chọn một từ / cả dòng (kèm xuống dòng) | Nhấp đúp / nhấp ba lần | Shift+nhấp mở rộng vùng chọn |
 | Đầu / cuối tài liệu | Ctrl+Home / Ctrl+End | |
 | Đến dòng[:cột grapheme], 1-based | Ctrl+L | Ctrl+G (như Notepad++) |

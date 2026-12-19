@@ -52,6 +52,7 @@ run review-network scripts/pty_review_network.py
 run session scripts/pty_session.py
 run encodings scripts/pty_encodings.py
 run multi-caret scripts/pty_multi_caret.py
+run auto-pair scripts/pty_auto_pair.py
 run mark scripts/pty_mark.py
 run regex scripts/pty_regex.py
 run typeahead scripts/pty_typeahead.py

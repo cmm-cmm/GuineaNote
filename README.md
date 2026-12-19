@@ -65,6 +65,9 @@ install guide and copy buttons.
   Alt+Shift+N select the next or every occurrence. Typing, deleting and
   pasting happen at every caret at once and undo in one step; Esc goes back
   to one caret.
+- **Brackets and quotes close themselves.** `(` `[` `{` add their closer,
+  a typed closer steps over it, Backspace removes an empty pair; quotes pair
+  in code but stay apostrophes in prose. Off in F9 Settings.
 - **One Find/Replace panel** (Ctrl+F / Ctrl+H). Match case, whole word and
   linear-time regular expressions with `$1` / `${name}` replacements. Also
   Mark All, bookmarks for marked lines, and Replace all as a single Undo step.
@@ -295,7 +298,8 @@ size is 100×28 or larger, and the layout still works down to small windows.
 | Esc | Close a dialog, cancel a large tool |
 
 Typing groups into one Undo step until you pause or move the caret, and Enter
-keeps the indentation. Ctrl+C or Ctrl+X without a selection copies or cuts the
+keeps the indentation. Brackets and (in code) quotes close themselves; type
+the closer to step over it. Ctrl+C or Ctrl+X without a selection copies or cuts the
 whole line.
 
 The complete keymap, terminal conflicts and alternatives are in
