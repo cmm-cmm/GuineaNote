@@ -4,7 +4,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 Release targets: Windows x64 and Linux x64 (static musl). macOS is not
 released.
 
-## [Unreleased]
+## [0.1.12] — 2026-12-19
 
 ### Added
 - Hot exit (like Notepad++ and VS Code): quitting with unsaved tabs no longer
@@ -634,6 +634,7 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.1.12]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.12
 [0.1.11]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.11
 [0.1.10]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.10
 [0.1.9]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.9
