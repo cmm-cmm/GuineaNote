@@ -1326,7 +1326,13 @@ fn clauses<'a, 'b>(tokens: &'b [Token<'a>]) -> Vec<Clause<'a, 'b>> {
 }
 
 /// Lines of one clause: one line when short, else one item per line.
-fn clause_lines(clause: &Clause<'_, '_>, limit: usize, values: &mut usize, out: &mut Vec<String>) {
+fn clause_lines(
+    clause: &Clause<'_, '_>,
+    limit: usize,
+    max_rows: usize,
+    values: &mut usize,
+    out: &mut Vec<String>,
+) {
     let pad = if clause.indent { "  " } else { "" };
     let tokens = clause.tokens;
     let inline = joined(tokens);
@@ -1423,7 +1429,7 @@ fn clause_lines(clause: &Clause<'_, '_>, limit: usize, values: &mut usize, out: 
         if depth == 0 && t.punct(",") {
             if is_values {
                 shown_rows += 1;
-                if shown_rows >= SHOWN_VALUES {
+                if shown_rows >= max_rows {
                     let rest = items(&body[k + 1..]).len();
                     *values += rest;
                     flush(&mut current, out);
@@ -1476,8 +1482,18 @@ fn create_lines(tokens: &[Token<'_>], limit: usize, out: &mut Vec<String>) -> bo
     true
 }
 
-/// The statement laid out clause by clause.
+/// The statement laid out clause by clause, the first rows of a long
+/// `VALUES` list only.
 fn layout(tokens: &[Token<'_>], kind: &str, limit: usize) -> (Vec<String>, usize) {
+    layout_rows(tokens, kind, limit, SHOWN_VALUES)
+}
+
+fn layout_rows(
+    tokens: &[Token<'_>],
+    kind: &str,
+    limit: usize,
+    max_rows: usize,
+) -> (Vec<String>, usize) {
     let mut out = Vec::new();
     let mut more = 0;
     let code_start = tokens.iter().position(|t| !t.comment()).unwrap_or(0);
@@ -1524,9 +1540,102 @@ fn layout(tokens: &[Token<'_>], kind: &str, limit: usize) -> (Vec<String>, usize
         return (out, 0);
     }
     for clause in clauses(body) {
-        clause_lines(&clause, limit, &mut more, &mut out);
+        clause_lines(&clause, limit, max_rows, &mut more, &mut out);
     }
     (out, more)
+}
+
+/// The whole script laid out for the editor: each statement clause by
+/// clause (every `VALUES` row kept), a blank line between statements, the
+/// author's comments where they were. A statement whose layout would drop or
+/// change a token (a comment inside it, say) keeps its own text. Only
+/// whitespace changes; the tokens are checked to make sure.
+pub(crate) fn format_sql(text: &str) -> Result<String, crate::format::Problem> {
+    use crate::format::Problem;
+    let lexed = lex(text);
+    if let Some((line, what)) = lexed.unterminated {
+        return Err(Problem::Invalid {
+            line: line + 1,
+            column: 1,
+            what: match what {
+                "string" => "unterminated string",
+                "comment" => "unterminated comment",
+                _ => "unterminated quoted name",
+            },
+        });
+    }
+    let tokens = &lexed.tokens;
+    let index_of = |slice: &[Token<'_>]| {
+        (slice.as_ptr() as usize - tokens.as_ptr() as usize) / std::mem::size_of::<Token>()
+    };
+    let same = |a: &[Token<'_>], b: &[Token<'_>]| {
+        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.text == y.text)
+    };
+    let mut lines: Vec<String> = Vec::new();
+    // Tokens outside statements: `;`, `GO`, comments after the last one.
+    let gap = |slice: &[Token<'_>], lines: &mut Vec<String>| {
+        for t in slice {
+            match lines.last_mut() {
+                Some(last) if t.punct(";") => last.push(';'),
+                Some(last) if t.comment() && !t.line_start => {
+                    last.push(' ');
+                    last.push_str(t.text);
+                }
+                _ => lines.extend(t.text.lines().map(str::to_string)),
+            }
+        }
+    };
+    let mut next = 0;
+    for statement in split(tokens) {
+        let start = index_of(statement);
+        gap(&tokens[next..start], &mut lines);
+        next = start + statement.len();
+        let code = statement
+            .iter()
+            .position(|t| !t.comment())
+            .unwrap_or(statement.len());
+        let mut first = true;
+        for comment in &statement[..code] {
+            if !comment.line_start
+                && let Some(last) = lines.last_mut()
+            {
+                last.push(' ');
+                last.push_str(comment.text);
+                continue;
+            }
+            if first && !lines.is_empty() {
+                lines.push(String::new());
+            }
+            first = false;
+            lines.extend(comment.text.lines().map(str::to_string));
+        }
+        let body = &statement[code..];
+        if body.is_empty() {
+            continue;
+        }
+        if first && !lines.is_empty() {
+            lines.push(String::new());
+        }
+        let (laid, _) = layout_rows(body, &kind_of(body), COMPACT, usize::MAX);
+        let joined = laid.join("\n");
+        let again = lex(&joined);
+        if again.unterminated.is_none() && same(&again.tokens, body) {
+            lines.extend(laid);
+        } else {
+            // The author's own text for this statement.
+            let from = body[0].text.as_ptr() as usize - text.as_ptr() as usize;
+            let last = body[body.len() - 1].text;
+            let to = last.as_ptr() as usize - text.as_ptr() as usize + last.len();
+            lines.extend(text[from..to].lines().map(|l| l.trim_end().to_string()));
+        }
+    }
+    gap(&tokens[next..], &mut lines);
+    let out = lines.join("\n");
+    let again = lex(&out);
+    if again.unterminated.is_some() || !same(&again.tokens, tokens) {
+        return Err(Problem::Unsafe);
+    }
+    Ok(out)
 }
 
 // ---------------------------------------------------------------------------
@@ -2339,6 +2448,30 @@ mod tests {
         assert_eq!(orders.columns[1].references.as_deref(), Some("users.id"));
         assert_eq!(orders.columns.last().unwrap().name, "note");
         assert_eq!(orders.indexes, ["orders_user UNIQUE (user_id, total DESC)"]);
+    }
+
+    #[test]
+    fn format_lays_out_statements_and_keeps_comments_and_every_row() {
+        let text = "-- customers\nselect id, name, email, created_at, updated_at, status from customers c join orders o on o.customer_id = c.id where c.status = 'active' and o.total > 100 order by c.name; -- done\ninsert into t values (1,'a'),(2,'b');\nselect /* keep */ 1";
+        let out = format_sql(text).unwrap();
+        assert_eq!(
+            out,
+            "-- customers\nselect id, name, email, created_at, updated_at, status\nfrom customers c\n  join orders o on o.customer_id = c.id\nwhere c.status = 'active' and o.total > 100\norder by c.name; -- done\n\ninsert into t\nvalues (1, 'a'), (2, 'b');\n\nselect /* keep */ 1"
+        );
+        // A long VALUES list keeps all its rows.
+        let rows: Vec<String> = (0..40)
+            .map(|i| format!("({i}, 'name {i}', 'city')"))
+            .collect();
+        let insert = format!("insert into t (id, name, city) values {};", rows.join(", "));
+        let out = format_sql(&insert).unwrap();
+        assert!(out.contains("(39, 'name 39', 'city');"), "{out}");
+        assert!(!out.contains('…'));
+        // Formatting twice changes nothing more.
+        assert_eq!(format_sql(&out).unwrap(), out);
+        assert!(matches!(
+            format_sql("select 'open"),
+            Err(crate::format::Problem::Invalid { .. })
+        ));
     }
 
     #[test]

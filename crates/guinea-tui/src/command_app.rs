@@ -12,6 +12,8 @@ impl App {
     pub fn unavailable(&self, command: &str) -> Option<&'static str> {
         // Line/case/comment operations change text like the other edits.
         const LINE_OPS: &[&str] = &[
+            "format-document",
+            "minify-json",
             "sort-lines",
             "sort-lines-desc",
             "remove-duplicate-lines",
@@ -463,6 +465,14 @@ impl App {
                 let scope = self.caret_line_or_selection_scope();
                 self.edit_scoped("Changing case", scope, move |d| d.convert_case(conversion));
             }
+            "format-document" | "minify-json" => {
+                let mode = if command == "minify-json" {
+                    crate::format::Mode::Minify
+                } else {
+                    crate::format::Mode::Pretty
+                };
+                self.format_document(mode);
+            }
             "toggle-comment" => match document_language(self.document()).line_comment() {
                 Some(prefix) => {
                     let scope = self.caret_line_or_selection_scope();
@@ -713,6 +723,52 @@ impl App {
         });
     }
 
+    /// Format or minify the selection, or the whole document without one.
+    /// Large texts are formatted on the compute worker.
+    fn format_document(&mut self, mode: crate::format::Mode) {
+        let locale = self.config.language;
+        let language = document_language(self.document());
+        if !crate::format::supports(language, mode) {
+            self.message =
+                locale.render(Msg::FormatUnsupported(mode == crate::format::Mode::Minify));
+            self.redraw = true;
+            return;
+        }
+        let document = self.document();
+        let tab = self.config.tab_width.max(1);
+        let unit = match document.indent_unit(tab) {
+            // A file with no indentation yet: spaces, as most JSON uses.
+            unit if unit == "\t" && !document.indents_with_tabs() => " ".repeat(tab),
+            unit => unit,
+        };
+        let selection = document.selection().range();
+        let scope = if selection.is_empty() {
+            document.buffer().len_chars()
+        } else {
+            selection.len()
+        };
+        let op = move |d: &mut Document| format_in(d, language, &unit, mode, locale);
+        if scope < OFFLOAD_SCALARS {
+            let mut message = None;
+            self.edit(|d| op(d).map(|m| message = Some(m)));
+            if let Some(message) = message {
+                self.message = message;
+            }
+            self.tabs[self.active].follow_cursor = true;
+            self.redraw = true;
+            return;
+        }
+        if self.tabs[self.active].ai_action.is_some() {
+            self.message = "AI is working in this tab; read-only until it finishes".into();
+            return;
+        }
+        if self.reading() {
+            self.message = "Review is read-only; F8 or Esc returns to source".into();
+            return;
+        }
+        self.start_compute("Formatting", op);
+    }
+
     /// Toggle the bookmark on `line` (keyboard Ctrl+F2 or a gutter click).
     pub(super) fn toggle_bookmark(&mut self, line: usize) {
         if self.tabs[self.active].review_source.is_some() {
@@ -942,6 +998,78 @@ fn list_item(text: &str) -> Option<(String, &str)> {
         }
     }
     Some((format!("{next} "), rest))
+}
+
+/// Format the selection (or the whole text) of `d`; the message to show.
+fn format_in(
+    d: &mut Document,
+    language: guinea_syntax::Language,
+    unit: &str,
+    mode: crate::format::Mode,
+    locale: crate::i18n::Locale,
+) -> Result<String, guinea_core::EditError> {
+    use crate::format::{self, Problem};
+    let selection = d.selection().range();
+    let whole = selection.is_empty();
+    let range = if whole {
+        0..d.buffer().len_chars()
+    } else {
+        selection
+    };
+    let text = d.buffer().slice(range.clone())?;
+    let first_line = d.buffer().char_to_line(range.start)?;
+    let formatted = match format::format(language, &text, unit, mode) {
+        Ok(Some(formatted)) => formatted,
+        Ok(None) => return Ok(locale.render(Msg::FormatUnchanged)),
+        Err(Problem::Invalid { line, column, what }) => {
+            return Ok(locale.render(Msg::FormatInvalid {
+                line: line + first_line,
+                column,
+                what,
+            }));
+        }
+        Err(Problem::LineComments) => return Ok(locale.render(Msg::MinifyComments)),
+        Err(Problem::Unsupported) => {
+            return Ok(locale.render(Msg::FormatUnsupported(mode == format::Mode::Minify)));
+        }
+        Err(Problem::Unsafe) => return Ok(locale.render(Msg::FormatUnsafe)),
+    };
+    let newline = d.line_ending().newline();
+    let mut out = String::with_capacity(formatted.len() + 64);
+    if whole {
+        out.push_str(&formatted);
+        if text.ends_with('\n') {
+            out.push('\n');
+        }
+    } else {
+        // A selection keeps the space around it and the indentation of
+        // the line it starts on.
+        let line_start = d.buffer().line_to_char(first_line).unwrap_or(range.start);
+        let before = d.buffer().slice(line_start..range.start)?;
+        let base: String = before
+            .chars()
+            .take_while(|c| *c == ' ' || *c == '\t')
+            .collect();
+        let lead = &text[..text.len() - text.trim_start().len()];
+        let trail = &text[text.trim_end().len()..];
+        out.push_str(lead);
+        out.push_str(&formatted.replace('\n', &format!("\n{base}")));
+        out.push_str(trail);
+    }
+    if newline != "\n" {
+        out = out.replace('\n', newline);
+    }
+    let caret = d.cursor().clamp(range.start, range.end) - range.start;
+    let caret = range.start + format::map_caret(&text, caret, &out);
+    let lines = out.lines().count().max(1);
+    let length = out.chars().count();
+    d.replace_range(range.clone(), &out)?;
+    if whole {
+        d.select(caret, caret)?;
+    } else {
+        d.select(range.start, range.start + length)?;
+    }
+    Ok(locale.render(Msg::Formatted(lines)))
 }
 
 #[cfg(test)]

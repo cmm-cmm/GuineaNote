@@ -68,6 +68,9 @@ install guide and copy buttons.
 - **Brackets and quotes close themselves.** `(` `[` `{` add their closer,
   a typed closer steps over it, Backspace removes an empty pair; quotes pair
   in code but stay apostrophes in prose. Off in F9 Settings.
+- **Format JSON and SQL.** Alt+Shift+F formats the selection or the file:
+  JSON one value per line (F2 `minify-json` back to one line), SQL clause
+  by clause. Only whitespace changes; errors point to the line and column.
 - **One Find/Replace panel** (Ctrl+F / Ctrl+H). Match case, whole word and
   linear-time regular expressions with `$1` / `${name}` replacements. Also
   Mark All, bookmarks for marked lines, and Replace all as a single Undo step.
@@ -293,6 +296,7 @@ size is 100×28 or larger, and the layout still works down to small windows.
 | F9 / F10 | Settings (theme, word wrap, change margin, language) / File details |
 | F11 or Shift+F11 | Focus mode |
 | Alt+Z | Word wrap on or off |
+| Alt+Shift+F | Format JSON or SQL (selection or file) |
 | Ctrl+Up / Ctrl+Down, Alt+PageUp / Alt+PageDown | Scroll the view up/down a row, left/right half a screen (caret stays) |
 | F1 / F2 | Keyboard guide / action list |
 | Esc | Close a dialog, cancel a large tool |

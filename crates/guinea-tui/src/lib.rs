@@ -8,6 +8,7 @@ mod dialogs;
 mod file_info;
 mod file_picker;
 mod find_files;
+mod format;
 #[cfg(test)]
 mod frame_profile;
 mod i18n;

@@ -221,6 +221,16 @@ impl Document {
         }
     }
 
+    /// Whether any of the first 2,000 lines starts with a tab.
+    pub fn indents_with_tabs(&self) -> bool {
+        (0..self.buffer().len_lines().min(2000)).any(|line| {
+            self.buffer().line_to_char(line).is_ok_and(|start| {
+                let end = (start + 1).min(self.buffer().len_chars());
+                self.buffer().slice(start..end).ok().as_deref() == Some("\t")
+            })
+        })
+    }
+
     /// Leading whitespace of the caret line, limited to text before the caret.
     pub fn caret_indentation(&self) -> String {
         let line = self.line_of(self.cursor());

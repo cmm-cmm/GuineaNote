@@ -39,6 +39,16 @@ released.
   logs, where they are apostrophes); nothing pairs in front of a word.
   F9 Settings › Auto-close brackets (on by default, `auto_pair` in config)
   turns it off.
+- Format JSON and SQL in place: Alt+Shift+F (F2 `format-document`) formats
+  the selection, or the whole file without one. JSON (also with comments and
+  JSON5) gets one value per line, indented like the file (spaces when it has
+  no indentation yet), with `{}` and `[]` kept short; F2 `minify-json` puts
+  it on one line. SQL is laid out clause by clause with every `VALUES` row
+  and every comment. Only whitespace changes: strings, numbers, duplicate
+  keys and comments come out byte for byte (the result is checked), a
+  syntax error is named by line and column and changes nothing, and one
+  Ctrl+Z undoes it. Large files are formatted in the background (15 MiB of
+  JSON in about 0.4 s).
 
 ## [0.1.11] — 2026-12-19
 

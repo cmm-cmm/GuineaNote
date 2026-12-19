@@ -478,6 +478,20 @@ pub const COMMANDS: &[Command] = &[
     command!("mark-clear", "Clear marks", "Xóa đánh dấu", Editor, []),
     // Line and text operations (Notepad++ Edit menu); F2 only.
     command!(
+        "format-document",
+        "Format JSON or SQL (selection or document)",
+        "Định dạng JSON hoặc SQL (vùng chọn hoặc cả file)",
+        Editor,
+        [key(Char('f'), ALT.union(SHIFT), "Alt+Shift+F")]
+    ),
+    command!(
+        "minify-json",
+        "Minify JSON onto one line (selection or document)",
+        "Thu gọn JSON thành một dòng (vùng chọn hoặc cả file)",
+        Editor,
+        []
+    ),
+    command!(
         "sort-lines",
         "Sort lines ascending (selection or document)",
         "Sắp xếp dòng tăng dần (vùng chọn hoặc cả file)",

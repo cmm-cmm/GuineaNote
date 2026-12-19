@@ -78,6 +78,7 @@ F2 change-next / change-prev jump between changed lines
 Ctrl+Space complete the word from open tabs (↑↓ choose, Enter/Tab insert, Esc close)
 F2 compare-tabs compare with the previous tab · n / p change · Enter opens the line · r again
 Selecting text highlights its other visible occurrences
+Alt+Shift+F format JSON or SQL (selection or file) · F2 minify-json one line
 F2 line tools: sort-lines, remove-duplicate-lines, remove-empty-lines,
   trim-trailing, reverse-lines, join-lines, tabs-to-spaces,
   leading-spaces-to-tabs, upper-case, lower-case, title-case, toggle-comment
@@ -187,6 +188,7 @@ F2 change-next / change-prev nhảy giữa các dòng đã sửa
 Ctrl+Space gợi ý từ lấy từ các thẻ đang mở (↑↓ chọn, Enter/Tab chèn, Esc đóng)
 F2 compare-tabs so sánh với thẻ trước · n / p chỗ khác · Enter mở dòng · r so sánh lại
 Chọn nội dung 1 dòng sẽ tô nền các chỗ trùng đang hiển thị
+Alt+Shift+F định dạng JSON hoặc SQL (vùng chọn hoặc cả file) · F2 minify-json gộp một dòng
 Công cụ dòng trong F2: sort-lines, remove-duplicate-lines, remove-empty-lines,
   trim-trailing, reverse-lines, join-lines, tabs-to-spaces,
   leading-spaces-to-tabs, upper-case, lower-case, title-case, toggle-comment

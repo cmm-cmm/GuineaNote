@@ -34,6 +34,8 @@ mod sql;
 mod structured;
 mod value;
 
+pub(crate) use sql::format_sql;
+
 const MAX_ROWS: usize = 100_000;
 const MAX_RENDER_BYTES: usize = 16 * 1024 * 1024;
 const MAX_PARSE_BYTES: usize = 16 * 1024 * 1024;

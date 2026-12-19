@@ -605,6 +605,47 @@ impl Locale {
             }
             Msg::TooManyCarets(limit) if vi => format!("Vùng chọn khối tối đa {limit} dòng"),
             Msg::TooManyCarets(limit) => format!("A block can span at most {limit} lines"),
+            Msg::FormatInvalid { line, column, what } if vi => {
+                let what = match what {
+                    "unterminated string" => "chuỗi chưa đóng",
+                    "unterminated comment" => "chú thích chưa đóng",
+                    "unexpected character" => "ký tự không hợp lệ",
+                    "text after the end of the value" => "còn nội dung sau giá trị",
+                    "unexpected bracket" => "dấu ngoặc không đúng chỗ",
+                    "unmatched closing bracket" => "dấu đóng ngoặc thừa",
+                    "mismatched bracket" => "dấu ngoặc không khớp",
+                    "missing value" => "thiếu giá trị",
+                    "unexpected colon" => "dấu hai chấm không đúng chỗ",
+                    "unexpected comma" => "dấu phẩy không đúng chỗ",
+                    "missing comma" => "thiếu dấu phẩy",
+                    "missing colon" => "thiếu dấu hai chấm",
+                    "missing closing bracket" => "thiếu dấu đóng ngoặc",
+                    "unterminated quoted name" => "tên trong dấu nháy chưa đóng",
+                    other => other,
+                };
+                format!("Không định dạng được: {what} ở dòng {line}, cột {column}")
+            }
+            Msg::FormatInvalid { line, column, what } => {
+                format!("Cannot format: {what} at line {line}, column {column}")
+            }
+            Msg::Formatted(lines) if vi => {
+                format!("Đã định dạng · {lines} dòng · Ctrl+Z để hoàn tác")
+            }
+            Msg::Formatted(lines) => format!("Formatted · {lines} lines · Ctrl+Z to undo"),
+            Msg::FormatUnchanged if vi => "Đã đúng định dạng, không có gì thay đổi".into(),
+            Msg::FormatUnchanged => "Already formatted; nothing changed".into(),
+            Msg::FormatUnsupported(true) if vi => "Thu gọn dùng cho file JSON".into(),
+            Msg::FormatUnsupported(true) => "Minify works in JSON files".into(),
+            Msg::FormatUnsupported(false) if vi => "Định dạng dùng cho file JSON và SQL".into(),
+            Msg::FormatUnsupported(false) => "Formatting works in JSON and SQL files".into(),
+            Msg::MinifyComments if vi => {
+                "Thu gọn sẽ nối chú thích // với code; hãy bỏ chú thích trước".into()
+            }
+            Msg::MinifyComments => {
+                "Minify would join // comments with the code; remove them first".into()
+            }
+            Msg::FormatUnsafe if vi => "Định dạng sẽ làm đổi nội dung nên đã giữ nguyên".into(),
+            Msg::FormatUnsafe => "Formatting would change the text, so it was left as is".into(),
             Msg::Malformed(name) if vi => {
                 format!("File không phải {name} hợp lệ; F2 Mã hóa để mở bằng mã hóa khác")
             }
@@ -687,6 +728,22 @@ pub enum Msg<'a> {
     Carets(usize),
     /// A block selection would make more carets than allowed.
     TooManyCarets(usize),
+    /// Format or minify found a syntax error (1-based line and column).
+    FormatInvalid {
+        line: usize,
+        column: usize,
+        what: &'a str,
+    },
+    /// The text was formatted (or minified) into this many lines.
+    Formatted(usize),
+    /// Formatting would change nothing.
+    FormatUnchanged,
+    /// The language has no formatter; `true` for minify.
+    FormatUnsupported(bool),
+    /// Minify would join a `//` comment with code.
+    MinifyComments,
+    /// The safety check refused the result.
+    FormatUnsafe,
     /// The file's bytes are not valid in the chosen encoding.
     Malformed(&'a str),
     /// A file was opened (or reloaded) in an encoding other than UTF-8.

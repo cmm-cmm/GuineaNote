@@ -4250,6 +4250,59 @@ mod tests {
     }
 
     #[test]
+    fn format_document_pretty_prints_json_and_undoes_in_one_step() {
+        let mut a = App::new(Vec::new(), false, Config::default());
+        a.document_mut().path = Some("data.json".into());
+        a.handle(Event::Paste("{\"a\":[1,2],\"b\":{}}\n".into()));
+        a.command("format-document");
+        assert_eq!(
+            a.document().text(),
+            "{\n    \"a\": [\n        1,\n        2\n    ],\n    \"b\": {}\n}\n"
+        );
+        assert!(a.message.contains("Formatted"), "{}", a.message);
+        a.command("format-document");
+        assert!(a.message.contains("Already formatted"), "{}", a.message);
+        a.command("minify-json");
+        assert_eq!(a.document().text(), "{\"a\":[1,2],\"b\":{}}\n");
+        a.command("undo");
+        a.command("undo");
+        assert_eq!(a.document().text(), "{\"a\":[1,2],\"b\":{}}\n");
+        // A syntax error names the place and changes nothing.
+        a.handle(keym(KeyCode::End, KeyModifiers::CONTROL));
+        a.handle(Event::Paste("{\"x\" 1}".into()));
+        a.command("format-document");
+        assert_eq!(
+            a.message,
+            "Cannot format: text after the end of the value at line 2, column 1"
+        );
+        a.command("select-all");
+        a.handle(Event::Paste("[\n  {\"x\" 1}]".into()));
+        a.command("format-document");
+        assert_eq!(
+            a.message,
+            "Cannot format: missing colon at line 2, column 8"
+        );
+        assert_eq!(a.document().text(), "[\n  {\"x\" 1}]");
+        // SQL: a clause per line.
+        let mut b = App::new(Vec::new(), false, Config::default());
+        b.document_mut().path = Some("q.sql".into());
+        b.handle(Event::Paste(
+            "select a, b from t where a = 1 and b = 2;".into(),
+        ));
+        b.command("format-document");
+        assert_eq!(
+            b.document().text(),
+            "select a, b\nfrom t\nwhere a = 1 and b = 2;"
+        );
+        b.command("format-document");
+        assert!(b.message.contains("Already formatted"), "{}", b.message);
+        let mut c = App::new(Vec::new(), false, Config::default());
+        c.handle(Event::Paste("{}".into()));
+        c.command("format-document");
+        assert!(c.message.contains("JSON and SQL"), "{}", c.message);
+    }
+
+    #[test]
     fn brackets_close_themselves_and_prose_apostrophes_stay_single() {
         let mut a = App::new(Vec::new(), false, Config::default());
         for ch in "f(x".chars() {
