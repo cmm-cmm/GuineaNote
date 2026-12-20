@@ -47,6 +47,55 @@ pub(crate) fn clipped(text: &str, width: usize) -> String {
     out
 }
 
+/// `line` cut to `width` cells, ending in "…" when visible text was cut,
+/// so a label never stops mid-word against whatever is drawn next to it.
+/// Styles and alignment are kept; cutting only trailing blanks adds no mark.
+pub(crate) fn fit_line(line: Line<'static>, width: usize) -> Line<'static> {
+    if line.width() <= width {
+        return line;
+    }
+    let mut cut = Line::default().style(line.style);
+    cut.alignment = line.alignment;
+    let visible: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+    let mut cells = 0;
+    let mut keep = 0;
+    for grapheme in visible.graphemes(true) {
+        let size = Line::from(grapheme).width();
+        if cells + size > width {
+            break;
+        }
+        cells += size;
+        keep += grapheme.len();
+    }
+    let rest_blank = visible[keep..].trim().is_empty();
+    // Room for the mark: drop graphemes until "…" fits.
+    if !rest_blank {
+        while cells + 1 > width && keep > 0 {
+            let last = visible[..keep].graphemes(true).next_back().unwrap_or("");
+            keep -= last.len();
+            cells -= Line::from(last).width();
+        }
+        // "word…", not "word …".
+        keep = visible[..keep].trim_end().len();
+    }
+    let mut taken = 0;
+    for span in line.spans {
+        if taken >= keep {
+            break;
+        }
+        let len = span.content.len();
+        let end = (keep - taken).min(len);
+        cut.spans
+            .push(Span::styled(span.content[..end].to_string(), span.style));
+        taken += len;
+    }
+    if !rest_blank && width > 0 {
+        let style = cut.spans.last().map(|s| s.style).unwrap_or_default();
+        cut.spans.push(Span::styled("…", style));
+    }
+    cut
+}
+
 pub(crate) fn input_tail(text: &str, width: usize) -> String {
     let safe = safe(text);
     if Line::from(safe.as_str()).width() <= width {
@@ -963,7 +1012,12 @@ fn editor_pane(
     } else {
         0
     };
-    let width = (body.width as usize).saturating_sub(gutter).max(1);
+    // One blank column after the text keeps it off the right border and
+    // the scrollbar, as the blank before the numbers does on the left.
+    let padding = usize::from(gutter > 0);
+    let width = (body.width as usize)
+        .saturating_sub(gutter + padding)
+        .max(1);
     let height = body.height as usize;
     app.text_width = width;
     app.hits.editor_text = Rect::new(body.x + gutter as u16, body.y, width as u16, body.height);
@@ -1355,7 +1409,10 @@ fn large_pane(frame: &mut Frame<'_>, app: &mut App, editor_area: Rect, body: Rec
         .len()
         .max(3);
     let gutter = if body.width > 14 { digits + 4 } else { 0 };
-    let width = (body.width as usize).saturating_sub(gutter).max(1);
+    let padding = usize::from(gutter > 0);
+    let width = (body.width as usize)
+        .saturating_sub(gutter + padding)
+        .max(1);
     let (first, last) = view.range();
     let (top, line, left, hit) = (view.top, view.line, view.left, view.hit);
     let rows: Vec<(String, bool)> = view.screen(height).to_vec();
@@ -1539,7 +1596,9 @@ fn review_panel(
     let show_outline = (is_markdown || (is_structured && !review.outline().is_empty()))
         && review.outline_visible
         && body.width >= 92;
-    let outline_width = if show_outline { 25 } else { 0 };
+    // The 25-column outline plus a blank column on each side, so neither
+    // the content nor the panel's frame touches it.
+    let outline_width = if show_outline { 26 } else { 0 };
     // In Split view, content starts immediately on row 0 (`header_rows = 0`) so
     // both Editor and Review panes stay vertically aligned; compact metadata
     // and the clickable Close chip live cleanly on the top border (matching the
@@ -1760,16 +1819,14 @@ fn review_panel(
             } else {
                 "MARKDOWN READER"
             };
-            let live = if linked {
-                "  LIVE · READ ONLY"
-            } else {
-                "  SPLIT"
-            };
+            let live = review_live_label(linked, vi);
+            let mut reader = vec![Span::styled(reader_title, bold(theme.accent))];
+            // The live badge goes only when it fits whole.
+            if Line::from(reader_title).width() + Line::from(live).width() <= text_width as usize {
+                reader.push(Span::styled(live, text_style(theme.muted)));
+            }
             frame.render_widget(
-                Paragraph::new(Line::from(vec![
-                    Span::styled(reader_title, bold(theme.accent)),
-                    Span::styled(live, text_style(theme.muted)),
-                ])),
+                Paragraph::new(Line::from(reader)),
                 Rect::new(body.x + 1, body.y, text_width, 1),
             );
             if let Some(stats) = stats {
@@ -1923,12 +1980,22 @@ fn review_panel(
                     _ => {}
                 }
             }
-            let live = if linked {
-                "  LIVE · READ ONLY"
-            } else {
-                "  SPLIT"
-            };
-            header_spans.push(Span::styled(live, text_style(theme.muted)));
+            let live = review_live_label(linked, vi);
+            let room = body.width.saturating_sub(2) as usize;
+            // Whole parts only: the live badge, then the view pills from
+            // the right, drop when the row is narrow (no cut words).
+            if Line::from(header_spans.clone()).width() + Line::from(live).width() <= room {
+                header_spans.push(Span::styled(live, text_style(theme.muted)));
+            }
+            while Line::from(header_spans.clone()).width() > room && header_spans.len() > 1 {
+                header_spans.pop();
+                if header_spans
+                    .last()
+                    .is_some_and(|s| s.content.trim().is_empty())
+                {
+                    header_spans.pop();
+                }
+            }
             frame.render_widget(
                 Paragraph::new(Line::from(header_spans)),
                 Rect::new(body.x + 1, body.y, body.width.saturating_sub(2), 1),
@@ -1966,7 +2033,11 @@ fn review_panel(
             );
         } else {
             frame.render_widget(
-                Paragraph::new(locale.tr(hint).into_owned()).style(text_style(if review.error() {
+                Paragraph::new(clipped(
+                    &locale.tr(hint),
+                    body.width.saturating_sub(2) as usize,
+                ))
+                .style(text_style(if review.error() {
                     theme.danger
                 } else {
                     theme.muted
@@ -1994,7 +2065,7 @@ fn review_panel(
         );
     }
     if show_outline {
-        let rect = Rect::new(body.right() - 25, content.y, 25, content.height);
+        let rect = Rect::new(body.right() - 26, content.y, 25, content.height);
         let outline_title = if is_markdown {
             if locale == Locale::Vi {
                 "MỤC LỤC"
@@ -2086,34 +2157,42 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
         || message.contains("denied")
         || message.contains("outside")
         || message.contains("unsupported");
-    let message = Line::from(vec![
-        Span::styled(
-            if app.busy() { " ◌ " } else { " ● " },
-            text_style(if error { theme.danger } else { theme.accent }),
-        ),
-        Span::styled(
-            if app.recovery.failed {
-                format!("{} · ", locale.tr("Recovery warning"))
-            } else {
-                String::new()
-            },
-            text_style(theme.danger),
-        ),
-        Span::styled(safe(&locale.message(message)), text_style(theme.muted)),
-    ]);
+    let lead = Span::styled(
+        if app.busy() { " ◌ " } else { " ● " },
+        text_style(if error { theme.danger } else { theme.accent }),
+    );
+    let warning = Span::styled(
+        if app.recovery.failed {
+            format!("{} · ", locale.tr("Recovery warning"))
+        } else {
+            String::new()
+        },
+        text_style(theme.danger),
+    );
+    let body = safe(&locale.message(message));
+    let full_width = lead.width() + warning.width() + Line::from(body.as_str()).width();
     let mut message_area = areas[0];
     if !app.focus_mode {
-        let available = (message_area.width as usize).saturating_sub(message.width() + 2);
+        let available = (message_area.width as usize).saturating_sub(full_width + 3);
         let shortcuts = footer_shortcuts(app, available, theme);
         let width = shortcuts.width() as u16;
-        if !error || width as usize <= available {
+        if (!error || width as usize <= available) && width + 3 <= message_area.width {
             frame.render_widget(
                 Paragraph::new(shortcuts),
                 Rect::new(message_area.right() - width - 1, message_area.y, width, 1),
             );
-            message_area.width -= width + 2;
+            // Two blank cells between the message and the shortcuts.
+            message_area.width -= width + 3;
         }
     }
+    // A message too long for its room ends in "…" instead of running into
+    // the shortcuts.
+    let room = (message_area.width as usize).saturating_sub(lead.width() + warning.width());
+    let message = Line::from(vec![
+        lead,
+        warning,
+        Span::styled(clipped(&body, room), text_style(theme.muted)),
+    ]);
     frame.render_widget(Paragraph::new(message), message_area);
     if app.tabs[app.active].large.is_some() {
         large_status(frame, app, areas[1], theme);
@@ -2179,6 +2258,12 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
             }),
         ),
     ]);
+    // Too narrow for the save state: drop it whole (and its separator)
+    // rather than cutting it mid-word at the edge.
+    let mut line = line;
+    if line.width() > areas[1].width as usize && line.spans.len() > 2 {
+        line.spans.truncate(2);
+    }
     let full_format = format!(
         " {} · {}{} · {}{} ",
         language.label(),
@@ -2197,10 +2282,15 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
     );
     let left_width = line.width();
     let available = (areas[1].width as usize).saturating_sub(left_width + 1);
+    let short_format = format!(" {} ", language.label());
+    // The format names drop whole when even the short one would run into
+    // the caret position and save state.
     let format = if available >= Line::from(full_format.as_str()).width() {
         full_format
+    } else if available >= Line::from(short_format.as_str()).width() {
+        short_format
     } else {
-        format!(" {} ", language.label())
+        String::new()
     };
     let mut right = Line::from(vec![Span::styled(format, text_style(theme.secondary))]);
     if areas[1].width >= 100 {
@@ -2460,6 +2550,17 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
     crate::dialogs::draw(frame, app, area, theme);
 }
 
+/// The badge after a review's title: a linked review tab follows its source
+/// live and is read-only; a split view sits beside its source.
+fn review_live_label(linked: bool, vi: bool) -> &'static str {
+    match (linked, vi) {
+        (true, true) => "  TRỰC TIẾP · CHỈ ĐỌC",
+        (true, false) => "  LIVE · READ ONLY",
+        (false, true) => "  SONG SONG",
+        (false, false) => "  SPLIT",
+    }
+}
+
 /// The row above an AI prompt tab: what the prompt holds and the buttons
 /// that copy it and fill in its variables.
 fn prompt_bar(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
@@ -2553,7 +2654,7 @@ fn prompt_bar(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         },
         text_style(theme.muted),
     )];
-    let line = |extra: &[Vec<Span<'static>>]| {
+    let line = |parts: &[Vec<Span<'static>>], extra: &[Vec<Span<'static>>]| {
         let mut spans = vec![Span::styled(" AI ", bold(theme.canvas).bg(theme.accent))];
         for part in parts.iter().chain(extra) {
             spans.push(Span::styled(" · ", text_style(theme.muted)));
@@ -2563,10 +2664,24 @@ fn prompt_bar(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     };
     let mut extra: Vec<Vec<Span<'static>>> = includes.into_iter().collect();
     extra.push(chars);
-    let mut info = line(&extra);
-    while info.width() > info_area.width as usize && !extra.is_empty() {
+    // One more blank cell before the buttons, so the details never run
+    // into them; whole details drop instead of being cut mid-word.
+    let room = (info_area.width as usize).saturating_sub(1);
+    let mut info = line(&parts, &extra);
+    while info.width() > room && !extra.is_empty() {
         extra.pop();
-        info = line(&extra);
+        info = line(&parts, &extra);
+    }
+    while info.width() > room && !parts.is_empty() {
+        match parts.first_mut() {
+            Some(first) if first.len() > 1 => {
+                first.pop();
+            }
+            _ => {
+                parts.pop();
+            }
+        }
+        info = line(&parts, &extra);
     }
     frame.render_widget(
         Paragraph::new(info).style(Style::default().bg(theme.panel)),

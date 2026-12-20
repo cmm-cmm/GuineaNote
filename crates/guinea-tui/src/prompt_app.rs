@@ -73,6 +73,36 @@ pub struct PromptStats {
 /// when copying).
 const STATS_LIMIT: usize = 4 * 1024 * 1024;
 
+/// Prompts up to this size are counted on the input thread (well under a
+/// millisecond); longer ones on a worker.
+const SYNC_STATS_LIMIT: usize = 64 * 1024;
+
+/// The counts the bar above a prompt tab shows.
+fn prompt_stats_of(
+    text: &str,
+    name: &str,
+    values: &std::collections::BTreeMap<String, String>,
+) -> PromptStats {
+    let prompt = guinea_prompt::parse(text, name);
+    let missing = prompt
+        .arguments
+        .iter()
+        .filter(|a| a.required && a.default.is_none())
+        .filter(|a| values.get(&a.name).is_none_or(|v| v.is_empty()))
+        .count();
+    PromptStats {
+        variables: prompt.arguments.len(),
+        missing,
+        includes: guinea_prompt::includes(&prompt.body).len(),
+        tokens: if prompt.body.len() <= STATS_LIMIT {
+            guinea_prompt::estimate_tokens(&prompt.body)
+        } else {
+            0
+        },
+        chars: prompt.body.chars().count(),
+    }
+}
+
 pub fn group(n: usize, vi: bool) -> String {
     let digits = n.to_string();
     let mut out = String::new();
@@ -131,7 +161,9 @@ impl App {
     }
 
     /// Variables, missing values and a token estimate of the active prompt
-    /// tab, cached by revision.
+    /// tab, cached by revision. A long prompt is counted on a worker so a
+    /// keystroke never waits for a scan of the whole prompt; its last counts
+    /// stay on screen meanwhile.
     pub(crate) fn prompt_stats(&mut self) -> Option<PromptStats> {
         let index = self.active;
         if !self.is_prompt_tab(index) {
@@ -139,26 +171,56 @@ impl App {
         }
         let tab = &self.tabs[index];
         let key = (tab.id, tab.document.revision(), self.prompt_values_revision);
+        let previous = self
+            .prompt_stats_cache
+            .filter(|(cached, _)| cached.0 == tab.id)
+            .map(|(_, stats)| stats);
         if let Some((cached, stats)) = self.prompt_stats_cache
             && cached == key
         {
             return Some(stats);
         }
-        let prompt = self.prompt_of(index);
-        let chars = prompt.body.chars().count();
-        let stats = PromptStats {
-            variables: prompt.arguments.len(),
-            missing: self.missing_values(index, &prompt),
-            includes: guinea_prompt::includes(&prompt.body).len(),
-            tokens: if prompt.body.len() <= STATS_LIMIT {
-                guinea_prompt::estimate_tokens(&prompt.body)
-            } else {
-                0
-            },
-            chars,
+        let name = tab
+            .document
+            .path
+            .as_deref()
+            .map(guinea_prompt::name_from_path)
+            .unwrap_or_else(|| "prompt".into());
+        let values = self.prompt_values.get(&tab.id).cloned().unwrap_or_default();
+        if tab.document.buffer().len_bytes() <= SYNC_STATS_LIMIT {
+            let stats = prompt_stats_of(&tab.document.text(), &name, &values);
+            self.prompt_stats_cache = Some((key, stats));
+            return Some(stats);
+        }
+        // One count at a time: a burst of typing is counted once it lands.
+        if self.prompt_stats_job.is_none() {
+            let snapshot = tab.document.snapshot_buffer();
+            let (send, receive) = std::sync::mpsc::channel();
+            std::thread::Builder::new()
+                .name("guineanote-prompt-stats".into())
+                .spawn(move || {
+                    let _ = send.send(prompt_stats_of(&snapshot.text(), &name, &values));
+                })
+                .ok();
+            self.prompt_stats_job = Some((key, receive));
+        }
+        previous
+    }
+
+    /// Takes a finished background count; the next frame shows it.
+    pub(crate) fn poll_prompt_stats(&mut self) {
+        let Some((key, receive)) = &self.prompt_stats_job else {
+            return;
         };
-        self.prompt_stats_cache = Some((key, stats));
-        Some(stats)
+        match receive.try_recv() {
+            Ok(stats) => {
+                self.prompt_stats_cache = Some((*key, stats));
+                self.prompt_stats_job = None;
+                self.redraw = true;
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => self.prompt_stats_job = None,
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+        }
     }
 
     /// F2 `new-prompt`: a new prompt file in the prompt library, from the
@@ -759,6 +821,39 @@ mod tests {
         a.document_mut().path = Some(dir.path().join("ask.prompt.md"));
         a.handle(Event::Paste(text.into()));
         (a, dir)
+    }
+
+    #[test]
+    fn a_long_prompt_is_counted_on_a_worker_and_keeps_its_last_counts() {
+        let mut text = String::from("Tóm tắt {{tài_liệu}} cho {{người_đọc}}.\n");
+        text.push_str(&"một dòng tiếng Việt dài để đếm token\n".repeat(8_000));
+        let (mut a, _dir) = app_with_prompt(&text);
+        assert!(a.document().buffer().len_bytes() > SYNC_STATS_LIMIT);
+        let wait = |a: &mut App| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            loop {
+                a.poll_jobs();
+                if let Some(stats) = a.prompt_stats()
+                    && a.prompt_stats_job.is_none()
+                {
+                    return stats;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "prompt counts never came"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        };
+        let first = wait(&mut a);
+        assert_eq!(first.variables, 2);
+        // Typing asks for a new count; the old one stays on screen.
+        a.handle(Event::Paste(" {{thêm}}".into()));
+        assert_eq!(a.prompt_stats(), Some(first));
+        assert!(a.prompt_stats_job.is_some());
+        let second = wait(&mut a);
+        assert_eq!(second.variables, 3);
+        assert_eq!(second.chars, first.chars + " {{thêm}}".chars().count());
     }
 
     #[test]

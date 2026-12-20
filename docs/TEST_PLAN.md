@@ -1,5 +1,22 @@
 # Test plan and reproduction
 
+## Layout audit and UI profile — 2026-12-20
+
+`cargo test -p guinea-tui layout_audit` draws 31 screens and dialogs (editor,
+Vietnamese tabs, reviews, prompt tab, find/replace, F2, F9, F10, tab manager,
+confirmations, …) and fails when text touches a box side, a title runs into a
+corner, two boxes touch or a clipped label runs into the next one.
+`GUINEANOTE_LAYOUT_AUDIT_DIR=DIR cargo test -p guinea-tui layout_audit_dump
+-- --ignored --nocapture` writes every screen at 30×9, 44×16, 60×20, 80×24,
+120×36 and 220×50 in both languages (text, cell JSON and `touching.txt`);
+`python scripts/layout_audit_png.py DIR [filter…]` draws the JSON as PNGs.
+
+`cargo test -p guinea-tui --release ui_profile -- --ignored --nocapture`
+times one key plus its frame for tab switching with 30 tabs, Markdown/JSON/
+SQL/CSV/table reviews, split view, a 512 KiB prompt tab, find in 10 MiB, the
+large-file view and the F2/open/help dialogs (`GUINEANOTE_UI_PROFILE_CASE`,
+`GUINEANOTE_UI_PROFILE_SAMPLES`, `GUINEANOTE_UI_PROFILE_SIZE=WxH`).
+
 ## Work profile — 2026-12-13
 
 `cargo test -p guinea-tui --release work_profile -- --ignored --nocapture`

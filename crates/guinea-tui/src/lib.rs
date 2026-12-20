@@ -16,6 +16,8 @@ mod input;
 mod keyboard;
 mod keymap;
 mod large_view;
+#[cfg(test)]
+mod layout_audit;
 mod layout_worker;
 mod output;
 mod paths;
@@ -31,6 +33,8 @@ mod syntax_state;
 mod tab_manager;
 mod theme;
 mod trace;
+#[cfg(test)]
+mod ui_profile;
 mod work;
 #[cfg(test)]
 mod work_profile;

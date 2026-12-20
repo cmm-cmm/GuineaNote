@@ -3,7 +3,7 @@ use crate::{
     i18n::Locale,
     render::safe,
     theme::Theme,
-    workspace_render::{clipped, input_tail, panel},
+    workspace_render::{clipped, fit_line, input_tail, panel},
 };
 use ratatui::{
     Frame,
@@ -46,6 +46,30 @@ fn surface_toned(
     hits: &mut HitRegions,
     warning: bool,
 ) -> Rect {
+    surface_with(
+        frame,
+        area,
+        (width, height),
+        title,
+        theme,
+        hits,
+        warning,
+        true,
+    )
+}
+/// A dialog surface; `dim` fades the screen behind it (off for Settings,
+/// whose theme preview is the screen behind).
+#[allow(clippy::too_many_arguments)]
+fn surface_with(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    (width, height): (u16, u16),
+    title: &str,
+    theme: Theme,
+    hits: &mut HitRegions,
+    warning: bool,
+    dim: bool,
+) -> Rect {
     let width = area.width.saturating_sub(4).min(width);
     let height = area.height.saturating_sub(2).min(height);
     let rect = Rect::new(
@@ -54,16 +78,7 @@ fn surface_toned(
         width,
         height,
     );
-    let shadow = Rect::new(
-        rect.x + 1,
-        rect.y + 1,
-        width.min(area.right().saturating_sub(rect.x + 1)),
-        height.min(area.bottom().saturating_sub(rect.y + 1)),
-    );
-    frame.render_widget(
-        Block::default().style(Style::default().bg(theme.canvas)),
-        shadow,
-    );
+    set_apart(frame.buffer_mut(), area, rect, theme, dim);
     frame.render_widget(Clear, rect);
     // The title is a filled pill in the dialog's tone; wide dialogs also
     // name the key that closes them on the right of the top border.
@@ -92,8 +107,81 @@ fn surface_toned(
     hits.modal = rect;
     inner
 }
+/// Sets a dialog at `rect` apart from the screen behind it: everything else
+/// in `area` is dimmed onto the plain background, and a one-cell blank ring
+/// around the dialog keeps the screen's borders and text from touching the
+/// dialog's frame (they used to run into it, which read as one jumbled box).
+pub(crate) fn set_apart(
+    buffer: &mut ratatui::buffer::Buffer,
+    area: Rect,
+    rect: Rect,
+    theme: Theme,
+    dim: bool,
+) {
+    let area = area.intersection(buffer.area);
+    if dim {
+        let faded = Style::default().fg(theme.faint).bg(theme.canvas);
+        for y in area.top()..area.bottom() {
+            for x in area.left()..area.right() {
+                let cell = &mut buffer[(x, y)];
+                cell.set_style(faded);
+                cell.modifier = Modifier::empty();
+            }
+        }
+    }
+    let ring = Rect::new(
+        rect.x.saturating_sub(1).max(area.x),
+        rect.y.saturating_sub(1).max(area.y),
+        0,
+        0,
+    );
+    let right = rect.right().saturating_add(1).min(area.right());
+    let bottom = rect.bottom().saturating_add(1).min(area.bottom());
+    // Strips of the screen too thin to read (a few cells beside the ring)
+    // would show only fragments of borders and words: blank them too.
+    let left = if ring.x.saturating_sub(area.x) <= 8 {
+        area.x
+    } else {
+        ring.x
+    };
+    let right = if area.right().saturating_sub(right) <= 8 {
+        area.right()
+    } else {
+        right
+    };
+    let top = if ring.y.saturating_sub(area.y) <= 3 {
+        area.y
+    } else {
+        ring.y
+    };
+    let bottom = if area.bottom().saturating_sub(bottom) <= 3 {
+        area.bottom()
+    } else {
+        bottom
+    };
+    let ring = Rect::new(left, top, 0, 0);
+    for y in ring.y..bottom {
+        // A wide character just left of the ring would spill into it.
+        if ring.x > area.x
+            && unicode_width::UnicodeWidthStr::width(buffer[(ring.x - 1, y)].symbol()) > 1
+        {
+            buffer[(ring.x - 1, y)].set_symbol(" ");
+        }
+        for x in ring.x..right {
+            if !rect.contains(ratatui::layout::Position { x, y }) {
+                buffer[(x, y)].set_symbol(" ");
+            }
+        }
+    }
+}
 fn text(frame: &mut Frame<'_>, area: Rect, value: impl Into<Line<'static>>, style: Style) {
-    frame.render_widget(Paragraph::new(value.into()).style(style), area);
+    // One row: a line too long ends in "…" instead of stopping mid-word.
+    let line = if area.height == 1 {
+        fit_line(value.into(), area.width as usize)
+    } else {
+        value.into()
+    };
+    frame.render_widget(Paragraph::new(line).style(style), area);
 }
 /// Draws the F10 fields from `info.top`, starting `first` rows into `body`,
 /// and returns how many rows the list has (the page size for scrolling).
@@ -267,7 +355,10 @@ fn button(frame: &mut Frame<'_>, rect: Rect, label: &str, theme: Theme, primary:
         }
         None => Line::from(Span::styled(label.to_owned(), body)),
     };
-    frame.render_widget(Paragraph::new(line).style(body), rect);
+    frame.render_widget(
+        Paragraph::new(fit_line(line, rect.width as usize)).style(body),
+        rect,
+    );
 }
 
 #[derive(Clone, Copy)]
@@ -315,7 +406,12 @@ fn choice_button(
                     Span::styled(format!(" {action}"), bold(ink).bg(fill)),
                 ])
             }
-            _ => Line::from(clipped(label, width as usize)),
+            // One blank cell on each side keeps a clipped label off the
+            // button's frame.
+            _ => Line::from(clipped(
+                label,
+                if width > 4 { width - 2 } else { width } as usize,
+            )),
         };
         line.alignment(ratatui::layout::Alignment::Center)
     };
@@ -917,59 +1013,19 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     .style(fg(theme.muted))
                     .wrap(Wrap { trim: true }),
             );
-            // One button per choice, the last taking the rounding remainder.
             let count = choices.len().max(1) as u16;
             let gap = if width >= count * 12 { 2 } else { 1 };
-            let each = width.saturating_sub(gap * (count - 1)) / count;
+            let labels: Vec<_> = choices
+                .iter()
+                .map(|choice| confirm_label(*choice, action, untitled, locale))
+                .collect();
+            let widths = button_widths(&labels, width, gap, button_height >= 3);
             let mut x = body.x + 2;
             for (index, choice) in choices.iter().enumerate() {
-                let last = index + 1 == choices.len();
-                let w = if last {
-                    (body.x + 2 + width).saturating_sub(x)
-                } else {
-                    each
-                };
+                let w = widths[index];
                 let rect = Rect::new(x, buttons_y, w, button_height);
                 x += w + gap;
-                let (key, label, id) = match choice {
-                    Choice::Save => (
-                        "S",
-                        match action {
-                            Action::Quit => tr(locale, "Save all & quit", "Lưu hết & thoát"),
-                            _ if untitled => tr(locale, "Save as…", "Lưu thành…"),
-                            _ => tr(locale, "Save", "Lưu"),
-                        },
-                        "confirm-save",
-                    ),
-                    Choice::Accept => match action {
-                        Action::Close | Action::CloseTab(_) => {
-                            ("D", tr(locale, "Don't save", "Không lưu"), "confirm-accept")
-                        }
-                        Action::Quit => (
-                            "D",
-                            tr(locale, "Discard & quit", "Bỏ & thoát"),
-                            "confirm-accept",
-                        ),
-                        Action::Reload => ("Y", tr(locale, "Reload", "Tải lại"), "confirm-accept"),
-                        Action::OpenLarge { .. } => {
-                            ("Y", tr(locale, "Open anyway", "Vẫn mở"), "confirm-accept")
-                        }
-                        Action::ReopenWith(_) => {
-                            ("Y", tr(locale, "Reopen", "Mở lại"), "confirm-accept")
-                        }
-                        Action::SaveUtf8 => (
-                            "Y",
-                            tr(locale, "Save as UTF-8", "Lưu bằng UTF-8"),
-                            "confirm-accept",
-                        ),
-                    },
-                    Choice::Cancel => ("Esc", tr(locale, "Cancel", "Hủy"), "cancel"),
-                    Choice::View => (
-                        "V",
-                        tr(locale, "View read-only", "Xem chỉ đọc"),
-                        "confirm-view",
-                    ),
-                };
+                let (key, label, id) = labels[index];
                 let inner = w.saturating_sub(if button_height >= 3 { 2 } else { 0 }) as usize;
                 let full = format!("{key}  {label}");
                 let shown = if Line::from(full.as_str()).width() + 2 <= inner {
@@ -1462,7 +1518,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 text(
                     frame,
                     Rect::new(list.x, y, title_width, 1),
-                    Line::from(clipped(&title, title_width as usize)),
+                    // Two blank cells keep a clipped name off the state.
+                    Line::from(clipped(&title, title_width.saturating_sub(2) as usize)),
                     style,
                 );
                 text(
@@ -1965,22 +2022,30 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     Line::from(format!("{} · UTF-8", details.language)),
                     fg(theme.secondary),
                 );
-                let summary = format!(
-                    " {} {}    │    {} {}    │    {} ",
-                    tr(locale, "SIZE", "DUNG LƯỢNG"),
-                    crate::file_info::bytes(details.size),
-                    details.lines,
-                    tr(locale, "lines", "dòng"),
-                    if details.dirty {
-                        tr(locale, "MODIFIED", "ĐÃ SỬA")
-                    } else {
-                        tr(locale, "SAVED / UNCHANGED", "ĐÃ LƯU / CHƯA SỬA")
-                    }
-                );
+                let summary = |gap: &str| {
+                    format!(
+                        " {} {}{gap}│{gap}{} {}{gap}│{gap}{} ",
+                        tr(locale, "SIZE", "DUNG LƯỢNG"),
+                        crate::file_info::bytes(details.size),
+                        details.lines,
+                        tr(locale, "lines", "dòng"),
+                        if details.dirty {
+                            tr(locale, "MODIFIED", "ĐÃ SỬA")
+                        } else {
+                            tr(locale, "SAVED / UNCHANGED", "ĐÃ LƯU / CHƯA SỬA")
+                        }
+                    )
+                };
+                // Narrower gaps first, then "…", when the row is short.
+                let room = body.width.saturating_sub(4) as usize;
+                let mut summary = summary("    ");
+                if Line::from(summary.as_str()).width() > room {
+                    summary = summary.replace("    │    ", " │ ");
+                }
                 text(
                     frame,
                     row(body, 4, 2),
-                    Line::from(summary),
+                    fit_line(Line::from(summary), room),
                     Style::default()
                         .bg(theme.raised)
                         .fg(theme.accent)
@@ -2029,6 +2094,94 @@ struct SettingRow {
     choices: Vec<(String, &'static str, bool)>,
 }
 
+/// The key, label and action id of a confirmation button.
+fn confirm_label(
+    choice: Choice,
+    action: &Action,
+    untitled: bool,
+    locale: Locale,
+) -> (&'static str, &'static str, &'static str) {
+    match choice {
+        Choice::Save => (
+            "S",
+            match action {
+                Action::Quit => tr(locale, "Save all & quit", "Lưu hết & thoát"),
+                _ if untitled => tr(locale, "Save as…", "Lưu thành…"),
+                _ => tr(locale, "Save", "Lưu"),
+            },
+            "confirm-save",
+        ),
+        Choice::Accept => match action {
+            Action::Close | Action::CloseTab(_) => {
+                ("D", tr(locale, "Don't save", "Không lưu"), "confirm-accept")
+            }
+            Action::Quit => (
+                "D",
+                tr(locale, "Discard & quit", "Bỏ & thoát"),
+                "confirm-accept",
+            ),
+            Action::Reload => ("Y", tr(locale, "Reload", "Tải lại"), "confirm-accept"),
+            Action::OpenLarge { .. } => {
+                ("Y", tr(locale, "Open anyway", "Vẫn mở"), "confirm-accept")
+            }
+            Action::ReopenWith(_) => ("Y", tr(locale, "Reopen", "Mở lại"), "confirm-accept"),
+            Action::SaveUtf8 => (
+                "Y",
+                tr(locale, "Save as UTF-8", "Lưu bằng UTF-8"),
+                "confirm-accept",
+            ),
+        },
+        Choice::Cancel => ("Esc", tr(locale, "Cancel", "Hủy"), "cancel"),
+        Choice::View => (
+            "V",
+            tr(locale, "View read-only", "Xem chỉ đọc"),
+            "confirm-view",
+        ),
+    }
+}
+
+/// Widths of a row of confirmation buttons in `width` cells: each as wide as
+/// its "key  label" text plus padding when they all fit, else as wide as its
+/// label alone, else equal shares. Spare cells go evenly to every button, so
+/// labels never touch their frame or the next button.
+fn button_widths(labels: &[(&str, &str, &str)], width: u16, gap: u16, framed: bool) -> Vec<u16> {
+    let count = labels.len().max(1) as u16;
+    let room = width.saturating_sub(gap * (count - 1));
+    let frame = if framed { 2 } else { 0 };
+    let natural = |with_key: bool| -> Vec<u16> {
+        labels
+            .iter()
+            .map(|(key, label, _)| {
+                let text = if with_key {
+                    format!("{key}  {label}")
+                } else {
+                    (*label).to_string()
+                };
+                // Two blank cells around "key  label", one around a label.
+                Line::from(text.as_str()).width() as u16 + if with_key { 4 } else { 2 } + frame
+            })
+            .collect()
+    };
+    for with_key in [true, false] {
+        let wanted = natural(with_key);
+        let total: u16 = wanted.iter().sum();
+        if total <= room {
+            let spare = room - total;
+            let each = spare / count;
+            let mut widths: Vec<u16> = wanted.iter().map(|w| w + each).collect();
+            if let Some(last) = widths.last_mut() {
+                *last += spare - each * count;
+            }
+            return widths;
+        }
+    }
+    let each = room / count;
+    let mut widths = vec![each; count as usize];
+    if let Some(last) = widths.last_mut() {
+        *last += room - each * count;
+    }
+    widths
+}
 fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 7] {
     use crate::theme::ThemeName;
     let on_off = |on: bool, on_id, off_id| {
@@ -2291,14 +2444,15 @@ fn settings_dialog(
     theme: Theme,
     hits: &mut HitRegions,
 ) {
-    let body = surface(
+    let body = surface_with(
         frame,
         area,
-        92,
-        20,
+        (92, 20),
         tr(locale, "SETTINGS · F9", "THIẾT LẬP · F9"),
         theme,
         hits,
+        false,
+        false,
     );
     let rows = setting_rows(form, locale);
     let full = body.width >= 56 && body.height >= 18;
