@@ -27,6 +27,7 @@ mod diagnostic;
 mod diagram;
 pub mod grid;
 pub mod grid_view;
+mod json_pretty;
 mod log;
 mod markdown;
 mod media;

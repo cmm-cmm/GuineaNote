@@ -321,6 +321,13 @@ pub(super) fn json(
         return Ok(None);
     }
 
+    if view == DataView::Primary
+        && let Some(formatted) = super::json_pretty::format(text)
+    {
+        formatted_json(writer, text, formatted, theme);
+        return Ok(None);
+    }
+
     let value: serde_json::Value =
         guinea_service::analysis::parse_json(text).map_err(|e| format!("JSON: {e}"))?;
     let mut metrics = JsonMetrics {
@@ -439,6 +446,113 @@ pub(super) fn json(
 
     code(writer, &pretty, Language::Json, theme);
     Ok(None)
+}
+
+/// The formatted view from [`super::json_pretty`]: same card, outline and
+/// highlighted text as the `Value` path, without building the tree.
+fn formatted_json(
+    writer: &mut Writer,
+    source: &str,
+    formatted: super::json_pretty::Formatted,
+    theme: Theme,
+) {
+    use super::json_pretty::Root;
+    let locale = writer.locale;
+    let count = |n: usize, en: &str, vi: &str, kind_en: &str, kind_vi: &str| {
+        format!(
+            "{} ({n} {})",
+            label(locale, kind_en, kind_vi),
+            label(locale, en, vi)
+        )
+    };
+    let kind = match formatted.root {
+        Root::Null => "null".to_string(),
+        Root::Bool => label(locale, "Boolean", "Logic").into(),
+        Root::Number => label(locale, "Number", "Số").into(),
+        Root::String => label(locale, "String", "Chuỗi").into(),
+        Root::Array(n) => count(n, "items", "phần tử", "Array", "Mảng"),
+        Root::Object(n) => count(n, "keys", "khóa", "Object", "Đối tượng"),
+    };
+    let summary = format!(
+        "{kind} · {} {} · {} {}",
+        formatted.nodes,
+        label(locale, "nodes", "nút"),
+        label(locale, "depth", "độ sâu"),
+        formatted.depth
+    );
+    let badge = if locale == Locale::Vi {
+        "JSON · bản xem có định dạng"
+    } else {
+        "JSON · formatted view"
+    };
+    summary_card(writer, badge, &summary, theme.accent, theme);
+    let start_row = writer.lines.len();
+    let pretty = &formatted.text;
+    match formatted.root {
+        Root::Object(_) => {
+            for (index, line) in pretty.lines().enumerate() {
+                if writer.outline.len() >= MAX_OUTLINE {
+                    break;
+                }
+                // Top-level keys: two spaces, then the quoted key.
+                if let Some(rest) = line.strip_prefix("  \"")
+                    && let Some(key) = serde_json::from_str::<String>(
+                        &line[2..2 + 1 + key_end(rest).unwrap_or(rest.len())],
+                    )
+                    .ok()
+                {
+                    writer.outline.push(OutlineEntry {
+                        level: 1,
+                        title: clipped(&safe(&key), 120),
+                        row: start_row + index,
+                        column: None,
+                    });
+                }
+            }
+        }
+        Root::Array(_) => {
+            let mut item = 0usize;
+            for (index, raw) in pretty.lines().enumerate() {
+                if writer.outline.len() >= MAX_OUTLINE || item >= formatted.labels.len() {
+                    break;
+                }
+                if raw.starts_with("  ")
+                    && !raw.starts_with("   ")
+                    && !raw.starts_with("  }")
+                    && !raw.starts_with("  ]")
+                {
+                    let preview = formatted.labels[item]
+                        .clone()
+                        .and_then(|range| serde_json::from_str::<Value>(&source[range]).ok())
+                        .map(|v| format!("[{item}] {}", json_cell_text(Some(&v))))
+                        .unwrap_or_else(|| format!("[{item}]"));
+                    writer.outline.push(OutlineEntry {
+                        level: 1,
+                        title: clipped(&safe(&preview), 120),
+                        row: start_row + index,
+                        column: None,
+                    });
+                    item += 1;
+                }
+            }
+        }
+        _ => {}
+    }
+    code(writer, pretty, Language::Json, theme);
+}
+
+/// Byte length of a JSON string's body up to its closing quote.
+fn key_end(rest: &str) -> Option<usize> {
+    let bytes = rest.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 2,
+            b'"' => return Some(i + 1),
+            _ => i += 1,
+        }
+    }
+    None
 }
 
 fn view_label_json(view: DataView, locale: Locale) -> &'static str {

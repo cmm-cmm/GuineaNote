@@ -92,7 +92,8 @@ struct Lexed<'a> {
 
 fn lex(text: &str) -> Lexed<'_> {
     let bytes = text.as_bytes();
-    let mut tokens = Vec::new();
+    // About one token per five bytes of SQL: one allocation, not a dozen.
+    let mut tokens = Vec::with_capacity(bytes.len() / 5 + 16);
     let mut unterminated = None;
     let mut i = 0;
     let mut line = 0;
@@ -400,8 +401,9 @@ fn next_code(tokens: &[Token<'_>], i: usize) -> Option<usize> {
 }
 
 fn kind_of(tokens: &[Token<'_>]) -> String {
-    let code: Vec<&Token> = tokens.iter().filter(|t| !t.comment()).collect();
-    let Some(first) = code.first() else {
+    // Only the first words are looked at: no list of every token.
+    let mut code = tokens.iter().filter(|t| !t.comment());
+    let Some(first) = code.next() else {
         return String::new();
     };
     if first.kind == Kind::Meta {
@@ -414,7 +416,7 @@ fn kind_of(tokens: &[Token<'_>]) -> String {
             // The statement after the CTEs: the first DML word at depth 0
             // that follows a `)` closing a CTE body.
             let mut depth = 0;
-            for t in &code[1..] {
+            for t in code {
                 if t.punct("(") {
                     depth += 1;
                 } else if t.punct(")") {
@@ -447,10 +449,9 @@ fn kind_of(tokens: &[Token<'_>]) -> String {
                 "NONCLUSTERED",
                 "RECURSIVE",
             ];
-            let object = code[1..]
-                .iter()
+            let object = code
                 .find(|t| t.kind == Kind::Word && !t.is_any(SKIP) && !t.text.contains('='))
-                .map(|t| upper(t))
+                .map(upper)
                 .unwrap_or_default();
             if object.is_empty() {
                 head

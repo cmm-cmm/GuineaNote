@@ -4,6 +4,41 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 Release targets: Windows x64 and Linux x64 (static musl). macOS is not
 released.
 
+## [Unreleased]
+
+### Fixed
+- Confirmation buttons that do not fit side by side go one per row, so
+  "Lưu hết & thoát" and "Bỏ & thoát" show whole at 44 columns; a key and
+  label no longer touch the button's right edge.
+- The word completion list stays beside the text: it no longer covers the
+  line numbers, and a blank column separates it from the text behind.
+- Find results use the dialog's width (wide screens showed only about 30
+  characters after the match); narrow screens keep the match in view and
+  mark cut text with "…".
+- Find options drop their Alt keys before an option name is cut.
+- Input dialogs are named for what they do (Lọc dòng, Chạy lệnh, Đi tới
+  dòng, Tìm trong file, Lưu thành…) instead of "Mở / Tìm / Lưu", are
+  shorter, and cut their hint with "…".
+- Dialog titles drop a trailing "· key" part whole instead of showing half
+  a key name.
+- Vietnamese screens: review tabs read "Xem · …", the review options dialog
+  "CHẾ ĐỘ XEM", and the large-file find prompt is translated.
+- The data grid of a .csv/.tsv file opened with "Xem dạng bảng" stays CSV /
+  TSV, and separators are named in words ("dấu tách ;") instead of a bare
+  symbol or English word.
+
+### Performance
+- The formatted JSON view no longer builds a value tree: the text is
+  checked and re-indented in one pass (4 MiB: about 125 ms → 51 ms) with the
+  same output as before.
+- SQL review allocates less per statement (4 MiB: about 90 ms → 77 ms).
+
+### Tests
+- The layout audit covers 47 screens (16 new: large-file view and find,
+  word completion, quit with several unsaved tabs, row filter, send rows,
+  insert into prompt, go to section, encoding, word wrap, status errors…)
+  and waits for search results before checking.
+
 ## [0.2.1] — 2026-12-20
 
 ### Fixed
