@@ -25,7 +25,7 @@ def main():
                 session.resize(38, 148)
                 session.wait("Đã mở")
                 session.send("\x1b[19~")
-                session.wait("CHẾ ĐỘ REVIEW · F8")
+                session.wait("CHẾ ĐỘ XEM · F8")
                 session.send("1")
                 session.wait("XEM TRƯỚC · F8")
                 session.read(0.35)

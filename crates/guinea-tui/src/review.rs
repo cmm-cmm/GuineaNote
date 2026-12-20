@@ -1070,8 +1070,9 @@ fn render_content(
     match language {
         _ if delimited => {
             let (format, delim) = match language {
-                Language::Tsv if !table.as_table => ("TSV", grid::Delim::Tab),
-                Language::Csv if !table.as_table => ("CSV", grid::sniff(text, grid::CSV_DELIMS)),
+                // A .csv / .tsv file stays CSV / TSV in the data grid too.
+                Language::Tsv => ("TSV", grid::Delim::Tab),
+                Language::Csv => ("CSV", grid::sniff(text, grid::CSV_DELIMS)),
                 _ => ("Text", grid::sniff(text, grid::TEXT_DELIMS)),
             };
             let built = grid::delimited(text, format, delim, table.header)?;

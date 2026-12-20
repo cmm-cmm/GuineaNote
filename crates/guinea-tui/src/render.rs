@@ -733,7 +733,7 @@ mod tests {
                     continue;
                 }
                 if size.1 >= 14 {
-                    assert!(text.contains("CSV ;"), "{locale:?} {size:?}:\n{text}");
+                    assert!(text.contains("CSV · "), "{locale:?} {size:?}:\n{text}");
                     assert!(text.contains("name"), "{locale:?} {size:?}:\n{text}");
                     assert!(text.contains("An Ngu"), "{locale:?} {size:?}:\n{text}");
                 }

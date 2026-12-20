@@ -163,14 +163,21 @@ impl Delim {
         }
     }
 
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Comma => ",",
-            Self::Semicolon => ";",
-            Self::Tab => "Tab",
-            Self::Pipe => "|",
-            Self::Aligned => "aligned",
-            Self::Whitespace => "spaces",
+    /// The separator in words, for the grid's summary line.
+    pub fn name(self, vi: bool) -> &'static str {
+        match (self, vi) {
+            (Self::Comma, false) => "separator ,",
+            (Self::Comma, true) => "dấu tách ,",
+            (Self::Semicolon, false) => "separator ;",
+            (Self::Semicolon, true) => "dấu tách ;",
+            (Self::Tab, false) => "separator Tab",
+            (Self::Tab, true) => "dấu tách Tab",
+            (Self::Pipe, false) => "separator |",
+            (Self::Pipe, true) => "dấu tách |",
+            (Self::Aligned, false) => "aligned columns",
+            (Self::Aligned, true) => "cột thẳng hàng",
+            (Self::Whitespace, false) => "separated by spaces",
+            (Self::Whitespace, true) => "tách bằng khoảng trắng",
         }
     }
 }

@@ -88,7 +88,7 @@ fn surface_with(
     let mut block = panel("", theme, true)
         .border_style(fg(if warning { theme.warm } else { theme.secondary }))
         .title(Line::styled(
-            format!(" {} ", clipped(title, room)),
+            format!(" {} ", dialog_title(title, room)),
             bold(theme.canvas).bg(tone),
         ));
     if esc {
@@ -107,6 +107,19 @@ fn surface_with(
     hits.modal = rect;
     inner
 }
+/// A dialog title cut to `room` cells: trailing " · key" parts go whole
+/// before the name itself is cut, so a key name is never shown half.
+fn dialog_title(title: &str, room: usize) -> String {
+    let mut title = title;
+    while Line::from(title).width() > room {
+        match title.rfind(" · ") {
+            Some(cut) => title = &title[..cut],
+            None => break,
+        }
+    }
+    clipped(title, room)
+}
+
 /// Sets a dialog at `rect` apart from the screen behind it: everything else
 /// in `area` is dimmed onto the plain background, and a one-cell blank ring
 /// around the dialog keeps the screen's borders and text from touching the
@@ -399,7 +412,8 @@ fn choice_button(
     let label_line = |width: u16| {
         let line = match key_split(label) {
             Some((key, action))
-                if width as usize >= Line::from(key).width() + Line::from(action).width() + 4 =>
+                // " key " and " action" with one blank before the frame.
+                if width as usize >= Line::from(key).width() + Line::from(action).width() + 5 =>
             {
                 Line::from(vec![
                     Span::styled(format!(" {key} "), cap),
@@ -494,7 +508,19 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 // Same left margin as the other panel rows.
                 let line = row(body, 0, 1);
                 let mut x = line.x;
+                // The keys are in the hint row too: drop them before any
+                // option name is cut.
+                let with_keys: usize = toggles
+                    .iter()
+                    .map(|(_, label, _)| Line::from(*label).width() + 7)
+                    .sum();
+                let keys = with_keys <= line.width as usize + 3;
                 for (on, label, action) in toggles {
+                    let label = if keys {
+                        label
+                    } else {
+                        label.split(" · ").next().unwrap_or(label)
+                    };
                     let label = format!("{} {label}", if on { "[x]" } else { "[ ]" });
                     let width = (Line::from(label.as_str()).width() as u16)
                         .min(line.right().saturating_sub(x));
@@ -723,11 +749,23 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     } else {
                         base.fg(theme.warm).add_modifier(Modifier::BOLD)
                     };
-                    spans.push(Span::raw(safe(&preview[..at.start])));
-                    spans.push(Span::styled(safe(&preview[at.clone()]), mark));
-                    spans.push(Span::raw(safe(&preview[at.end..])));
+                    // Room after "› 12345  ": the match stays in view with
+                    // some text before it; cut ends show "…".
+                    let room = (list.width as usize).saturating_sub(9);
+                    let (before, matched, after) = fit_preview(
+                        &preview[..at.start],
+                        &preview[at.clone()],
+                        &preview[at.end..],
+                        room,
+                    );
+                    spans.push(Span::raw(before));
+                    spans.push(Span::styled(matched, mark));
+                    spans.push(Span::raw(after));
                 } else {
-                    spans.push(Span::raw(safe(preview)));
+                    spans.push(Span::raw(clipped(
+                        &safe(preview),
+                        (list.width as usize).saturating_sub(9),
+                    )));
                 }
                 text(
                     frame,
@@ -954,22 +992,42 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 .min(72)
                 .saturating_sub(6)
                 .max(1);
+            let labels: Vec<_> = choices
+                .iter()
+                .map(|choice| confirm_label(*choice, action, untitled, locale))
+                .collect();
+            let count = choices.len().max(1) as u16;
+            // Buttons whose labels do not fit side by side go one per row,
+            // so every label stays whole.
+            let stacked = |width: u16| {
+                let gap = if width >= count * 12 { 2 } else { 1 };
+                !buttons_fit(&labels, width, gap, true) && !buttons_fit(&labels, width, gap, false)
+            };
+            let estimate = area.width.saturating_sub(4).min(72).saturating_sub(6);
             let wanted = 2 // borders
                 + 1 // top padding
                 + 2 // question and the gap below it
                 + u16::from(!detail.is_empty())
                 + (Line::from(explain).width() as u16).div_ceil(text_width)
                 + 1 // gap above the buttons
-                + 3 // buttons
+                + if stacked(estimate) { count } else { 3 } // buttons
                 + 1; // key hints
             let body = surface_toned(frame, area, 72, wanted, title, theme, hits, true);
+            let width = body.width.saturating_sub(4);
+            let stack = stacked(width) && body.height >= count + 2;
             // Bottom up: key hints, buttons, then the text in what is left,
             // so the text can never run under the buttons.
             let footer = u16::from(body.height >= 9);
-            let button_height = if body.height >= 7 { 3 } else { 1 };
-            let buttons_y = body.bottom().saturating_sub(footer + button_height);
+            let button_height = if stack {
+                1
+            } else if body.height >= 7 {
+                3
+            } else {
+                1
+            };
+            let button_rows = if stack { count } else { button_height };
+            let buttons_y = body.bottom().saturating_sub(footer + button_rows);
             let text_end = buttons_y.saturating_sub(u16::from(body.height >= 9));
-            let width = body.width.saturating_sub(4);
             // A top padding row only when the dialog got its full height.
             let mut y = body.y + u16::from(body.height + 2 >= wanted);
             let line = |frame: &mut Frame<'_>, y: &mut u16, rows: u16, content: Paragraph<'_>| {
@@ -1013,22 +1071,27 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     .style(fg(theme.muted))
                     .wrap(Wrap { trim: true }),
             );
-            let count = choices.len().max(1) as u16;
             let gap = if width >= count * 12 { 2 } else { 1 };
-            let labels: Vec<_> = choices
-                .iter()
-                .map(|choice| confirm_label(*choice, action, untitled, locale))
-                .collect();
-            let widths = button_widths(&labels, width, gap, button_height >= 3);
+            let widths = if stack {
+                vec![width; count as usize]
+            } else {
+                button_widths(&labels, width, gap, button_height >= 3)
+            };
             let mut x = body.x + 2;
             for (index, choice) in choices.iter().enumerate() {
                 let w = widths[index];
-                let rect = Rect::new(x, buttons_y, w, button_height);
-                x += w + gap;
+                let rect = if stack {
+                    Rect::new(x, buttons_y + index as u16, w, 1)
+                } else {
+                    let rect = Rect::new(x, buttons_y, w, button_height);
+                    x += w + gap;
+                    rect
+                };
                 let (key, label, id) = labels[index];
                 let inner = w.saturating_sub(if button_height >= 3 { 2 } else { 0 }) as usize;
                 let full = format!("{key}  {label}");
-                let shown = if Line::from(full.as_str()).width() + 2 <= inner {
+                // Same room as `button_widths`: two blanks round "key  label".
+                let shown = if Line::from(full.as_str()).width() + 4 <= inner {
                     full
                 } else {
                     label.to_string()
@@ -1079,12 +1142,13 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
         }
         Some(Modal::Input { kind, value }) => {
             let command = matches!(kind, crate::app::InputKind::Command);
+            let (en, vi) = kind.title();
             let body = surface(
                 frame,
                 area,
                 88,
-                if command { 24 } else { 16 },
-                tr(locale, "OPEN / SEARCH / SAVE", "MỞ / TÌM / LƯU"),
+                if command { 24 } else { 12 },
+                tr(locale, en, vi),
                 theme,
                 hits,
             );
@@ -1193,14 +1257,18 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     hits.commands.push((rect, command.id));
                 }
             } else if body.height >= 10 {
+                let hint = row(body, 5, 1);
                 text(
                     frame,
-                    row(body, 5, 2),
-                    Line::from(tr(
-                        locale,
-                        "Enter to submit · Esc to keep working",
-                        "Enter để thực hiện · Esc để tiếp tục làm việc",
-                    )),
+                    hint,
+                    fit_line(
+                        Line::from(tr(
+                            locale,
+                            "Enter to submit · Esc to keep working",
+                            "Enter để thực hiện · Esc để tiếp tục làm việc",
+                        )),
+                        hint.width as usize,
+                    ),
                     fg(theme.muted),
                 );
             }
@@ -1639,7 +1707,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 area,
                 90,
                 if can_close { 20 } else { 18 },
-                tr(locale, "REVIEW OPTIONS · F8", "CHẾ ĐỘ REVIEW · F8"),
+                tr(locale, "REVIEW OPTIONS · F8", "CHẾ ĐỘ XEM · F8"),
                 theme,
                 hits,
             );
@@ -2144,6 +2212,46 @@ fn confirm_label(
 /// its "key  label" text plus padding when they all fit, else as wide as its
 /// label alone, else equal shares. Spare cells go evenly to every button, so
 /// labels never touch their frame or the next button.
+/// A result row's text before the match, the match and the text after it,
+/// cut to `room` cells: the start is cut ("…") when the match would not
+/// show, and the end is cut with "…".
+fn fit_preview(before: &str, matched: &str, after: &str, room: usize) -> (String, String, String) {
+    use unicode_segmentation::UnicodeSegmentation;
+    let width = |s: &str| Line::from(s).width();
+    let matched = clipped(&safe(matched), room.saturating_sub(2).max(1));
+    let mut before = safe(before);
+    // Keep up to a third of the row before the match.
+    let keep = (room.saturating_sub(width(&matched)) / 3).max(4);
+    if width(&before) + width(&matched) + 4 > room && width(&before) > keep {
+        let mut cells = 0;
+        let mut start = before.len();
+        for (index, grapheme) in before.grapheme_indices(true).rev() {
+            let size = width(grapheme);
+            if cells + size + 1 > keep {
+                break;
+            }
+            cells += size;
+            start = index;
+        }
+        before = format!("…{}", &before[start..]);
+    }
+    let left = room.saturating_sub(width(&before) + width(&matched));
+    let after = clipped(&safe(after), left);
+    (before, matched, after)
+}
+
+/// Whether the labels fit side by side, without their keys, in `width`.
+fn buttons_fit(labels: &[(&str, &str, &str)], width: u16, gap: u16, framed: bool) -> bool {
+    let count = labels.len().max(1) as u16;
+    let room = width.saturating_sub(gap * (count - 1));
+    let frame = if framed { 2 } else { 0 };
+    let total: u16 = labels
+        .iter()
+        .map(|(_, label, _)| Line::from(*label).width() as u16 + 2 + frame)
+        .sum();
+    total <= room
+}
+
 fn button_widths(labels: &[(&str, &str, &str)], width: u16, gap: u16, framed: bool) -> Vec<u16> {
     let count = labels.len().max(1) as u16;
     let room = width.saturating_sub(gap * (count - 1));

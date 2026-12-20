@@ -25,6 +25,11 @@ impl Drop for Worker {
     }
 }
 
+/// Characters of context kept before and after a match in a result row.
+/// The dialog cuts the row to its width, so wide screens show more of it.
+const PREVIEW_BEFORE: usize = 40;
+const PREVIEW_AFTER: usize = 160;
+
 pub struct Found {
     pub range: Range<usize>,
     pub line: usize,
@@ -634,7 +639,7 @@ fn scan(
                 .chars()
                 .rev()
                 .take_while(|c| !line_break(c))
-                .take(24)
+                .take(PREVIEW_BEFORE)
                 .collect::<Vec<_>>()
                 .into_iter()
                 .rev()
@@ -642,7 +647,7 @@ fn scan(
             let after = text[byte + matched.len()..]
                 .chars()
                 .take_while(|c| !line_break(c))
-                .take(32)
+                .take(PREVIEW_AFTER)
                 .collect::<String>();
             let before = before.replace(['\r', '\n', '\t'], " ");
             let shown = matched

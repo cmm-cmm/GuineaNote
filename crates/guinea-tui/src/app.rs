@@ -242,6 +242,18 @@ pub enum InputKind {
 }
 
 impl InputKind {
+    /// The dialog title, English and Vietnamese.
+    pub fn title(&self) -> (&'static str, &'static str) {
+        match self {
+            Self::Open => ("OPEN A PATH", "MỞ THEO ĐƯỜNG DẪN"),
+            Self::SaveAs | Self::SaveAsThenClose(_) => ("SAVE AS", "LƯU THÀNH"),
+            Self::Command => ("RUN A COMMAND · F2", "CHẠY LỆNH · F2"),
+            Self::GoToLine => ("GO TO LINE · Ctrl+G", "ĐI TỚI DÒNG · Ctrl+G"),
+            Self::ReviewFilter => ("FILTER ROWS · /", "LỌC DÒNG · /"),
+            Self::LargeFind => ("FIND IN FILE · Ctrl+F", "TÌM TRONG FILE · Ctrl+F"),
+        }
+    }
+
     pub fn label(&self) -> &str {
         match self {
             Self::Open => "File path to open",

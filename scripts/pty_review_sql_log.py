@@ -109,7 +109,7 @@ def log_review(root):
         ui.resize(44, 130)
         ui.wait("Đã mở")
         ui.send(F8)
-        ui.wait("CHẾ ĐỘ REVIEW", timeout=10)
+        ui.wait("CHẾ ĐỘ XEM", timeout=10)
         ui.send("2")
         ui.wait("XEM LOG", timeout=20)
         ui.wait("Log · 7 dòng")

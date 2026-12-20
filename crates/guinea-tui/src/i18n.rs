@@ -375,6 +375,9 @@ impl Locale {
             "Arrows Cell · s Sort · / Filter · Enter Row · c Copy · h Header · v View · Esc Source" => {
                 "Mũi tên Ô · s Sắp xếp · / Lọc · Enter Dòng · c Chép · h Tiêu đề · v Kiểu xem · Esc Nguồn"
             }
+            "Find in the whole file (lowercase ignores case for A to Z)" => {
+                "Tìm trong cả file (chữ thường thì không phân biệt hoa thường A tới Z)"
+            }
             "Filter rows: text · column:text · column>10 (empty clears)" => {
                 "Lọc dòng: chữ · cột:chữ · cột>10 (để trống để xóa lọc)"
             }

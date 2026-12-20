@@ -47,8 +47,14 @@ fn line(frame: &mut Frame<'_>, x: u16, y: u16, width: u16, content: Line<'static
 fn summary(review: &Review, grid: &Grid, locale: Locale, theme: Theme) -> Line<'static> {
     let mut spans = Vec::new();
     let format = match (grid.delimiter, grid.format.as_str()) {
-        (Some(d), "CSV") if d != grid::Delim::Comma => format!("CSV {}", d.label()),
-        (Some(d), "Text") => format!("{} {}", tr(locale, "Text", "Văn bản"), d.label()),
+        (Some(d), "CSV") if d != grid::Delim::Comma => {
+            format!("CSV · {}", d.name(locale == Locale::Vi))
+        }
+        (Some(d), "Text") => format!(
+            "{} · {}",
+            tr(locale, "Text", "Văn bản"),
+            d.name(locale == Locale::Vi)
+        ),
         _ => grid.format.clone(),
     };
     spans.push(Span::styled(format, bold(theme.accent)));

@@ -38,7 +38,9 @@ fn settle(app: &mut App, terminal: &mut Terminal<TestBackend>) {
         terminal.draw(|f| crate::render::draw(f, app)).unwrap();
         app.poll_jobs();
         let review_busy = app.tabs.get(app.active).is_some_and(|t| t.review.busy());
-        if !app.busy() && app.queued.is_empty() && !review_busy {
+        let search_busy = matches!(&app.modal, Some(crate::app::Modal::Search(s)) if s.busy());
+        let large_busy = app.large_busy();
+        if !app.busy() && app.queued.is_empty() && !review_busy && !search_busy && !large_busy {
             terminal.draw(|f| crate::render::draw(f, app)).unwrap();
             app.poll_jobs();
             terminal.draw(|f| crate::render::draw(f, app)).unwrap();
@@ -99,6 +101,23 @@ impl Fixtures {
         write(
             "log.txt",
             &"2026-12-19T10:00:00Z INFO server started on :8080\n".repeat(40),
+        );
+        let mut big = String::new();
+        for i in 0..5000 {
+            big.push_str(&format!(
+                "2026-12-20T04:{:02}:{:02}Z WARN yêu cầu {i} tới /api/đơn-hàng mất {} ms · 漢字\n",
+                (i / 60) % 60,
+                i % 60,
+                i % 997
+            ));
+        }
+        write("nhật-ký-lớn.log", &big);
+        write(
+            "dòng-dài.txt",
+            &format!(
+                "{}\nDòng thứ hai ngắn.\n",
+                "Một câu tiếng Việt có dấu rất dài để kiểm tra tự xuống dòng và chữ rộng 漢字かな. ".repeat(12)
+            ),
         );
         Self { _dir: dir, root }
     }
@@ -319,6 +338,141 @@ pub(crate) const SCENES: &[Scene] = &[
         setup: |a, _, t| cmd(a, t, "compare-tabs"),
     },
     Scene {
+        name: "go-to-section",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| cmd(a, t, "go-to-section"),
+    },
+    Scene {
+        name: "prompt-insert",
+        files: &["ghi-chú.md", "dữ-liệu.csv"],
+        setup: |a, _, t| {
+            cmd(a, t, "new-prompt");
+            cmd(a, t, "prompt-insert");
+        },
+    },
+    Scene {
+        name: "send-rows",
+        files: &["dữ-liệu.csv"],
+        setup: |a, _, t| {
+            cmd(a, t, "new-prompt");
+            a.active = 0;
+            cmd(a, t, "review-table");
+            a.handle(key(KeyCode::Char('p'), KeyModifiers::NONE));
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "review-filter",
+        files: &["dữ-liệu.csv"],
+        setup: |a, _, t| {
+            cmd(a, t, "review-tab");
+            a.handle(key(KeyCode::Char('/'), KeyModifiers::NONE));
+            type_text(a, "thành_phố:Hồ");
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "review-filtered",
+        files: &["dữ-liệu.csv"],
+        setup: |a, _, t| {
+            cmd(a, t, "review-tab");
+            a.handle(key(KeyCode::Char('/'), KeyModifiers::NONE));
+            type_text(a, "số_tiền>40000\n");
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "command-input",
+        files: &["main.rs"],
+        setup: |a, _, t| {
+            cmd(a, t, "commands");
+            type_text(a, "sort");
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "large-view",
+        files: &[],
+        setup: |a, f, t| {
+            a.open_large_view(f.path("nhật-ký-lớn.log"), None);
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "large-find",
+        files: &[],
+        setup: |a, f, t| {
+            a.open_large_view(f.path("nhật-ký-lớn.log"), None);
+            settle(a, t);
+            a.handle(key(KeyCode::Char('f'), KeyModifiers::CONTROL));
+            type_text(a, "đơn-hàng");
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "complete-word",
+        files: &["main.rs"],
+        setup: |a, _, t| {
+            a.handle(key(KeyCode::End, KeyModifiers::CONTROL));
+            type_text(a, "\nhàm");
+            cmd(a, t, "complete-word");
+        },
+    },
+    Scene {
+        name: "quit-unsaved-many",
+        files: &["main.rs", "ghi-chú.md"],
+        setup: |a, _, t| {
+            type_text(a, "x");
+            a.active = 0;
+            type_text(a, "y");
+            cmd(a, t, "quit");
+        },
+    },
+    Scene {
+        name: "encoding-reopen",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            cmd(a, t, "encoding");
+            a.handle(key(KeyCode::Tab, KeyModifiers::NONE));
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "word-wrap",
+        files: &["dòng-dài.txt"],
+        setup: |a, _, t| cmd(a, t, "word-wrap"),
+    },
+    Scene {
+        name: "find-no-match",
+        files: &["main.rs"],
+        setup: |a, _, t| {
+            cmd(a, t, "find");
+            type_text(a, "không có chữ này đâu");
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "mark-bookmarks",
+        files: &["main.rs"],
+        setup: |a, _, t| {
+            cmd(a, t, "bookmark-toggle");
+            cmd(a, t, "find");
+            type_text(a, "value");
+            settle(a, t);
+            cmd(a, t, "mark-all");
+            a.handle(key(KeyCode::Esc, KeyModifiers::NONE));
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "status-error",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            a.message = "Không thể lưu /một/đường/dẫn/rất/dài/tới/thư-mục/không-tồn-tại/ghi-chú.md: Permission denied (os error 13)".into();
+            settle(a, t);
+        },
+    },
+    Scene {
         name: "unsaved-close",
         files: &["main.rs"],
         setup: |a, _, t| {
@@ -439,6 +593,16 @@ pub(crate) fn touching(buffer: &Buffer) -> Vec<(u16, u16, &'static str)> {
                 && is_word(sym(x + 1, y))
             {
                 found.push((x, y, "clipped text into text"));
+            }
+            // Two labels with their own backgrounds side by side: a
+            // letter of one touches a letter of the next.
+            if x + 1 < area.width
+                && is_word(s)
+                && is_word(sym(x + 1, y))
+                && buffer[(x, y)].bg != buffer[(x + 1, y)].bg
+                && std::env::var_os("GUINEANOTE_LAYOUT_AUDIT_STYLES").is_some()
+            {
+                found.push((x, y, "labels touching"));
             }
             if matches!(s, "┐" | "╮") && x > 0 && is_word(sym(x - 1, y)) {
                 found.push((x, y, "title into corner"));

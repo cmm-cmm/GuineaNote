@@ -346,7 +346,12 @@ fn tab_label(tab: &crate::app::Tab, welcome: bool, locale: Locale) -> String {
         let title = tab.title(locale);
         if tab.review_source.is_some() {
             format!(
-                "Review · {}",
+                "{} · {}",
+                if locale == Locale::Vi {
+                    "Xem"
+                } else {
+                    "Review"
+                },
                 title.strip_suffix(" [Review]").unwrap_or(&title)
             )
         } else {
@@ -583,6 +588,20 @@ fn completion_popup(
         caret.1 - height as u16
     };
     let area = Rect::new(x, y, width, height as u16);
+    // A blank column on each side keeps the text behind off the frame.
+    for side in [
+        x.checked_sub(1).filter(|&l| l + 1 >= bounds.x),
+        Some(area.right()),
+    ] {
+        if let Some(column) = side.filter(|&c| c < bounds.right()) {
+            let strip = Rect::new(column, y, 1, height as u16);
+            frame.render_widget(ratatui::widgets::Clear, strip);
+            frame.render_widget(
+                Paragraph::new("").style(Style::default().bg(theme.panel)),
+                strip,
+            );
+        }
+    }
     frame.render_widget(ratatui::widgets::Clear, area);
     let mut block = Block::default()
         .borders(Borders::ALL)
@@ -2545,7 +2564,17 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
     editor(frame, app, workspace, theme, header_height > 1);
     status(frame, app, &areas[3..], theme);
     if let Some(caret) = app.hits.caret {
-        completion_popup(frame, app.completion.as_ref(), locale, caret, area, theme);
+        // Beside the text, never over the line numbers or the side frame;
+        // short editors still lend it the rows above and below.
+        let text = app.hits.editor_text;
+        let bounds = if text.width >= 12 && text.contains(caret.into()) {
+            // One column in, so the blank margin left of the list is
+            // still text area, not the line-number separator.
+            Rect::new(text.x + 1, area.y, text.width - 1, area.height)
+        } else {
+            area
+        };
+        completion_popup(frame, app.completion.as_ref(), locale, caret, bounds, theme);
     }
     crate::dialogs::draw(frame, app, area, theme);
 }
