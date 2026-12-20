@@ -4,7 +4,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 Release targets: Windows x64 and Linux x64 (static musl). macOS is not
 released.
 
-## [Unreleased]
+## [0.2.2] — 2026-12-20
 
 ### Fixed
 - A confirmation button's key and label ("Esc  Hủy") no longer touch the
@@ -713,6 +713,7 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.2.2]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.2.2
 [0.2.1]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.2.1
 [0.2.0]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.2.0
 [0.1.11]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.1.11

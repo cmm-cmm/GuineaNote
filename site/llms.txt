@@ -1,14 +1,14 @@
 # Guinea Note
 
-> Guinea Note is a free, open-source (MIT) terminal editor, written in Rust, for reading content and raw data and for writing AI prompts. It has AI prompt tabs (`*.prompt.md`) with variables, a token estimate and one-key copy, `guinea --mcp` to serve the prompts to AI apps over MCP, a data grid that sends filtered rows into a prompt as Markdown, CSV or JSON, and a read-only view for files of any size. It keeps the Notepad++ keys (tabs, regex Find/Replace, line tools, session restore) with no modes to learn, and it is not meant for programming (no language servers or code outlines). Saves keep the encoding, BOM and LF/CRLF/mixed newlines exactly as they were. The command is `guinea`. Current version: 0.2.1 (2026-12-19) for Windows x64 and Linux x64. Made by Konex Forge.
+> Guinea Note is a free, open-source (MIT) terminal editor, written in Rust, for reading content and raw data and for writing AI prompts. It has AI prompt tabs (`*.prompt.md`) with variables, a token estimate and one-key copy, `guinea --mcp` to serve the prompts to AI apps over MCP, a data grid that sends filtered rows into a prompt as Markdown, CSV or JSON, and a read-only view for files of any size. It keeps the Notepad++ keys (tabs, regex Find/Replace, line tools, session restore) with no modes to learn, and it is not meant for programming (no language servers or code outlines). Saves keep the encoding, BOM and LF/CRLF/mixed newlines exactly as they were. The command is `guinea`. Current version: 0.2.2 (2026-12-20) for Windows x64 and Linux x64. Made by Konex Forge.
 
 Key facts:
 
 - Platforms: Windows x64 (Windows Terminal, conhost; verified on Windows 11) and Linux x64 (static musl binary; Debian 11/12, Ubuntu 22.04, Alpine 3.20). macOS is not released. ARM64, SSH and tmux are not verified yet.
-- npm serves 0.2.1 for Windows x64 and Linux x64. With Node.js 18+, run `npx guinea-note notes.md` or `npm install -g guinea-note`.
-- Install on Windows without Node.js: download `guinea-0.2.1-x86_64-pc-windows-msvc.zip` from GitHub Releases, check it against the release's SHA256SUMS, unpack it and add the folder to PATH. Portable; no administrator rights or Visual C++ runtime needed.
-- Install on Linux: `guinea-0.2.1-x86_64-unknown-linux-musl.tar.gz` from GitHub Releases, check with `sha256sum --ignore-missing -c SHA256SUMS`, copy `guinea` to `~/.local/bin`.
-- Developers: `cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.2.1 --locked guineanote` (Rust 1.98+). End users never need Rust.
+- npm serves 0.2.2 for Windows x64 and Linux x64. With Node.js 18+, run `npx guinea-note notes.md` or `npm install -g guinea-note`.
+- Install on Windows without Node.js: download `guinea-0.2.2-x86_64-pc-windows-msvc.zip` from GitHub Releases, check it against the release's SHA256SUMS, unpack it and add the folder to PATH. Portable; no administrator rights or Visual C++ runtime needed.
+- Install on Linux: `guinea-0.2.2-x86_64-unknown-linux-musl.tar.gz` from GitHub Releases, check with `sha256sum --ignore-missing -c SHA256SUMS`, copy `guinea` to `~/.local/bin`.
+- Developers: `cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.2.2 --locked guineanote` (Rust 1.98+). End users never need Rust.
 - Not modal: Ctrl+S save, Ctrl+F / Ctrl+H Find/Replace, Ctrl+Z undo, Ctrl+Q quit, F2 lists every action with its key, F1 keyboard guide.
 - Interface languages: English and Vietnamese (`guinea --language vi`, or F9 Settings).
 - View: Alt+Z or F9 Settings toggles word wrap. Ctrl+Up / Ctrl+Down and Alt+PageUp / Alt+PageDown scroll the view and leave the caret in place.
@@ -27,12 +27,12 @@ Key facts:
 - [Keyboard shortcuts](https://github.com/cmm-cmm/GuineaNote/blob/main/docs/KEYBOARD_SHORTCUTS.md): the complete keymap with terminal conflicts and alternatives
 - [AI prompts and MCP](https://github.com/cmm-cmm/GuineaNote/blob/main/docs/PROMPTS.md): prompt tabs, prompt syntax, the prompt library and MCP setup for each AI app (Vietnamese)
 - [File safety](https://github.com/cmm-cmm/GuineaNote/blob/main/docs/FILE_SAFETY.md): encodings, newlines, atomic saves, conflicts and recovery
-- [Release notes 0.2.1](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.2.1): changes, download and SHA-256
+- [Release notes 0.2.2](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.2.2): changes, download and SHA-256
 
 ## Download
 
-- [Guinea Note 0.2.1 for Windows x64 (zip)](https://github.com/cmm-cmm/GuineaNote/releases/download/v0.2.1/guinea-0.2.1-x86_64-pc-windows-msvc.zip)
-- [Guinea Note 0.2.1 for Linux x64 (tar.gz)](https://github.com/cmm-cmm/GuineaNote/releases/download/v0.2.1/guinea-0.2.1-x86_64-unknown-linux-musl.tar.gz)
+- [Guinea Note 0.2.2 for Windows x64 (zip)](https://github.com/cmm-cmm/GuineaNote/releases/download/v0.2.2/guinea-0.2.2-x86_64-pc-windows-msvc.zip)
+- [Guinea Note 0.2.2 for Linux x64 (tar.gz)](https://github.com/cmm-cmm/GuineaNote/releases/download/v0.2.2/guinea-0.2.2-x86_64-unknown-linux-musl.tar.gz)
 - [npm package guinea-note](https://www.npmjs.com/package/guinea-note)
 - [All releases](https://github.com/cmm-cmm/GuineaNote/releases)
 
