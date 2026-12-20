@@ -992,42 +992,22 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 .min(72)
                 .saturating_sub(6)
                 .max(1);
-            let labels: Vec<_> = choices
-                .iter()
-                .map(|choice| confirm_label(*choice, action, untitled, locale))
-                .collect();
-            let count = choices.len().max(1) as u16;
-            // Buttons whose labels do not fit side by side go one per row,
-            // so every label stays whole.
-            let stacked = |width: u16| {
-                let gap = if width >= count * 12 { 2 } else { 1 };
-                !buttons_fit(&labels, width, gap, true) && !buttons_fit(&labels, width, gap, false)
-            };
-            let estimate = area.width.saturating_sub(4).min(72).saturating_sub(6);
             let wanted = 2 // borders
                 + 1 // top padding
                 + 2 // question and the gap below it
                 + u16::from(!detail.is_empty())
                 + (Line::from(explain).width() as u16).div_ceil(text_width)
                 + 1 // gap above the buttons
-                + if stacked(estimate) { count } else { 3 } // buttons
+                + 3 // buttons
                 + 1; // key hints
             let body = surface_toned(frame, area, 72, wanted, title, theme, hits, true);
-            let width = body.width.saturating_sub(4);
-            let stack = stacked(width) && body.height >= count + 2;
             // Bottom up: key hints, buttons, then the text in what is left,
             // so the text can never run under the buttons.
             let footer = u16::from(body.height >= 9);
-            let button_height = if stack {
-                1
-            } else if body.height >= 7 {
-                3
-            } else {
-                1
-            };
-            let button_rows = if stack { count } else { button_height };
-            let buttons_y = body.bottom().saturating_sub(footer + button_rows);
+            let button_height = if body.height >= 7 { 3 } else { 1 };
+            let buttons_y = body.bottom().saturating_sub(footer + button_height);
             let text_end = buttons_y.saturating_sub(u16::from(body.height >= 9));
+            let width = body.width.saturating_sub(4);
             // A top padding row only when the dialog got its full height.
             let mut y = body.y + u16::from(body.height + 2 >= wanted);
             let line = |frame: &mut Frame<'_>, y: &mut u16, rows: u16, content: Paragraph<'_>| {
@@ -1071,27 +1051,22 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     .style(fg(theme.muted))
                     .wrap(Wrap { trim: true }),
             );
+            let count = choices.len().max(1) as u16;
             let gap = if width >= count * 12 { 2 } else { 1 };
-            let widths = if stack {
-                vec![width; count as usize]
-            } else {
-                button_widths(&labels, width, gap, button_height >= 3)
-            };
+            let labels: Vec<_> = choices
+                .iter()
+                .map(|choice| confirm_label(*choice, action, untitled, locale))
+                .collect();
+            let widths = button_widths(&labels, width, gap, button_height >= 3);
             let mut x = body.x + 2;
             for (index, choice) in choices.iter().enumerate() {
                 let w = widths[index];
-                let rect = if stack {
-                    Rect::new(x, buttons_y + index as u16, w, 1)
-                } else {
-                    let rect = Rect::new(x, buttons_y, w, button_height);
-                    x += w + gap;
-                    rect
-                };
+                let rect = Rect::new(x, buttons_y, w, button_height);
+                x += w + gap;
                 let (key, label, id) = labels[index];
                 let inner = w.saturating_sub(if button_height >= 3 { 2 } else { 0 }) as usize;
                 let full = format!("{key}  {label}");
-                // Same room as `button_widths`: two blanks round "key  label".
-                let shown = if Line::from(full.as_str()).width() + 4 <= inner {
+                let shown = if Line::from(full.as_str()).width() + 2 <= inner {
                     full
                 } else {
                     label.to_string()
@@ -2238,18 +2213,6 @@ fn fit_preview(before: &str, matched: &str, after: &str, room: usize) -> (String
     let left = room.saturating_sub(width(&before) + width(&matched));
     let after = clipped(&safe(after), left);
     (before, matched, after)
-}
-
-/// Whether the labels fit side by side, without their keys, in `width`.
-fn buttons_fit(labels: &[(&str, &str, &str)], width: u16, gap: u16, framed: bool) -> bool {
-    let count = labels.len().max(1) as u16;
-    let room = width.saturating_sub(gap * (count - 1));
-    let frame = if framed { 2 } else { 0 };
-    let total: u16 = labels
-        .iter()
-        .map(|(_, label, _)| Line::from(*label).width() as u16 + 2 + frame)
-        .sum();
-    total <= room
 }
 
 fn button_widths(labels: &[(&str, &str, &str)], width: u16, gap: u16, framed: bool) -> Vec<u16> {

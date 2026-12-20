@@ -7,9 +7,8 @@ released.
 ## [Unreleased]
 
 ### Fixed
-- Confirmation buttons that do not fit side by side go one per row, so
-  "Lưu hết & thoát" and "Bỏ & thoát" show whole at 44 columns; a key and
-  label no longer touch the button's right edge.
+- A confirmation button's key and label ("Esc  Hủy") no longer touch the
+  button's right edge on a narrow screen.
 - The word completion list stays beside the text: it no longer covers the
   line numbers, and a blank column separates it from the text behind.
 - Find results use the dialog's width (wide screens showed only about 30
