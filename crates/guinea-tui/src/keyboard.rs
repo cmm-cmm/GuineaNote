@@ -266,16 +266,36 @@ pub fn help_lines(text: &str, width: usize) -> Vec<String> {
     let width = width.max(1);
     let mut lines = Vec::new();
     for source in text.lines() {
+        // Word wrap: a row breaks at the last space that fits; only a word
+        // longer than the row is split between graphemes.
         let mut line = String::new();
         let mut cells = 0;
+        let mut break_at: Option<(usize, usize)> = None; // (byte, cells) after the space
         for grapheme in source.graphemes(true) {
             let count = Line::from(grapheme).width();
             if cells + count > width && !line.is_empty() {
-                lines.push(std::mem::take(&mut line));
-                cells = 0;
+                match break_at.filter(|&(at, _)| at < line.len()) {
+                    Some((at, used)) if grapheme != " " => {
+                        let rest = line.split_off(at);
+                        lines.push(line.trim_end().to_string());
+                        line = rest;
+                        cells -= used;
+                    }
+                    _ => {
+                        lines.push(std::mem::take(&mut line).trim_end().to_string());
+                        cells = 0;
+                    }
+                }
+                break_at = None;
+                if grapheme == " " && line.is_empty() {
+                    continue;
+                }
             }
             line.push_str(grapheme);
             cells += count;
+            if grapheme == " " {
+                break_at = Some((line.len(), cells));
+            }
         }
         lines.push(line);
     }
@@ -285,6 +305,26 @@ pub fn help_lines(text: &str, width: usize) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn help_lines_wrap_between_words() {
+        let lines = help_lines(
+            "F1 Trợ giúp · Esc đóng hộp thoại · F2 danh sách thao tác",
+            30,
+        );
+        assert_eq!(
+            lines,
+            [
+                "F1 Trợ giúp · Esc đóng hộp",
+                "thoại · F2 danh sách thao tác"
+            ]
+        );
+        for line in &lines {
+            assert!(Line::from(line.as_str()).width() <= 30);
+        }
+        // A word longer than the row still splits.
+        assert_eq!(help_lines("abcdefgh ij", 4), ["abcd", "efgh", "ij"]);
+        assert_eq!(help_lines("a\n\nb", 10), ["a", "", "b"]);
+    }
     #[test]
     fn reverse_tab_and_alternative_keys_do_not_depend_on_shift_encoding() {
         assert_eq!(
@@ -325,7 +365,10 @@ mod tests {
         let text = "e\u{301} 👩‍💻 界 Việt ".repeat(8);
         for width in [22, 30, 76] {
             let lines = help_lines(&text, width);
-            assert_eq!(lines.concat(), text);
+            // Every word survives whole; rows break only between words.
+            let words: Vec<&str> = text.split_whitespace().collect();
+            let joined = lines.join(" ");
+            assert_eq!(joined.split_whitespace().collect::<Vec<_>>(), words);
             assert!(
                 lines
                     .iter()

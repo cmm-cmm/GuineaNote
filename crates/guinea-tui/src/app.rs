@@ -484,6 +484,8 @@ pub struct App {
     pub prompt_values: std::collections::HashMap<u64, std::collections::BTreeMap<String, String>>,
     pub prompt_values_revision: u64,
     pub prompt_stats_cache: Option<((u64, u64, u64), PromptStats)>,
+    /// A long prompt's counts being made on a worker, for this cache key.
+    pub(crate) prompt_stats_job: Option<((u64, u64, u64), std::sync::mpsc::Receiver<PromptStats>)>,
     pub agent: Option<guinea_service::ipc::Bridge>,
     agent_leases: std::collections::HashMap<u64, agent::LeaseState>,
     pub tabs: Vec<Tab>,
@@ -566,7 +568,7 @@ pub struct App {
     previous_doc: Option<u64>,
     pending: Option<Receiver<Completed>>,
     worker: Option<thread::JoinHandle<()>>,
-    queued: VecDeque<PathBuf>,
+    pub(crate) queued: VecDeque<PathBuf>,
     /// Positions and active tab still to apply from the previous session.
     pub session: Option<crate::session::Restore>,
     /// A session file is written on exit (`session = true` and a place for
@@ -631,6 +633,7 @@ impl App {
             prompt_values: std::collections::HashMap::new(),
             prompt_values_revision: 0,
             prompt_stats_cache: None,
+            prompt_stats_job: None,
             agent: None,
             agent_leases: std::collections::HashMap::new(),
             tabs: vec![Tab::new(document)],
@@ -724,6 +727,7 @@ impl App {
             || self.completion.as_ref().is_some_and(|p| p.job.is_some())
             || self.compare_job.is_some()
             || self.large_busy()
+            || self.prompt_stats_job.is_some()
             || self.tabs[self.active]
                 .review
                 .needs_poll(self.document(), self.config.language)
@@ -986,6 +990,7 @@ impl App {
         self.poll_completion();
         self.poll_compare();
         self.poll_large();
+        self.poll_prompt_stats();
         self.note_active();
         if self.layout.poll(&self.tabs) {
             self.redraw = true;

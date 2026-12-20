@@ -96,8 +96,10 @@ def main():
             ui.send("beta")
             ui.wait("1 matching")
             p=click(ui,"beta.json","SAVED")
-            action(ui,"mouse:double-switch-tab",p+p,"Tabs 1/2")
-            assert "OPEN TABS" not in "\n".join(ui.screen.display)
+            # The whole frame, not only its first rows: the header is drawn
+            # before the rows that held the closed tab manager.
+            action(ui,"mouse:double-switch-tab",p+p,
+                   lambda s:"Tabs 1/2" in s and "OPEN TABS" not in s)
             ui.send("\x14draft\x13")
             ui.wait("Save to NEW path")
             saved=root/"saved.txt"

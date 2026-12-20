@@ -4,6 +4,31 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 Release targets: Windows x64 and Linux x64 (static musl). macOS is not
 released.
 
+## [Unreleased]
+
+### Fixed
+- Dialogs no longer run into the screen behind them: the screen is faded,
+  a blank cell surrounds every dialog's frame, and thin strips of borders
+  and words beside a large dialog are cleared (Settings keeps the screen in
+  colour, since it previews the theme there).
+- Editor text keeps a blank column before the right border and scrollbar.
+- A long status message ends in "…" two cells before the F1/F2 hints; the
+  save state and file format drop whole on a narrow status bar instead of
+  being cut mid-word.
+- Confirmation buttons size to their labels ("Không lưu" no longer shows as
+  "Không l…" at 44 columns), and clipped labels keep a blank inside the
+  button.
+- Tab manager names, the AI prompt bar, review headers ("TRỰC TIẾP · CHỈ
+  ĐỌC" is now translated), the F10 summary and one-row dialog text drop or
+  clip whole words with "…" instead of touching the next label.
+- The Markdown/JSON outline panel no longer touches the review's frame.
+- Help wraps between words.
+
+### Performance
+- Typing in a long AI prompt tab no longer recounts the whole prompt on the
+  keystroke: prompts over 64 KiB are counted on a worker (3.5 ms → 0.35 ms
+  per key at 512 KiB).
+
 ## [0.2.0] — 2026-12-19
 
 Guinea Note is for reading content and raw data and for writing AI prompts,
