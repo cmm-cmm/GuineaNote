@@ -230,7 +230,7 @@ fn push_yaml_tree(
 }
 
 fn heading(writer: &mut Writer, en: &str, vi: &str, theme: Theme) {
-    writer.push(
+    writer.push_words(
         if writer.locale == Locale::Vi { vi } else { en },
         Style::default()
             .fg(theme.accent)
@@ -897,7 +897,7 @@ pub(super) fn config(
         );
         writer.push(&field.key, Style::default().fg(theme.key));
         writer.push(" = ", Style::default().fg(theme.muted));
-        writer.push(
+        writer.push_words(
             &field.value,
             Style::default().fg(scalar_colour(&field.value, theme)),
         );

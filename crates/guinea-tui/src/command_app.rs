@@ -394,9 +394,19 @@ impl App {
             "paste" => self.paste(),
             "commands" => self.prompt(InputKind::Command),
             "outline" => {
-                let review = &mut self.tabs[self.active].review;
-                review.outline_visible = !review.outline_visible;
-                review.outline_focus = false;
+                // The last frame's review is too narrow for the panel: say so
+                // instead of toggling something unseen.
+                if self.hits.outline_room == Some(false) {
+                    self.message = self
+                        .config
+                        .language
+                        .tr("Contents need a review 94 columns wide; widen the window")
+                        .into_owned();
+                } else {
+                    let review = &mut self.tabs[self.active].review;
+                    review.outline_visible = !review.outline_visible;
+                    review.outline_focus = false;
+                }
             }
             "duplicate" => self.edit(Document::duplicate),
             "move-line-up" => self.edit(|d| d.move_lines(false)),

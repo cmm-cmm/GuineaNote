@@ -862,6 +862,40 @@ impl Writer {
             rest = &rest[end..];
         }
     }
+    /// Pushes prose: a word (up to and with a space, `/` or `\\`) that
+    /// would cross the right edge starts the next row instead of being cut
+    /// ("nguyên vă|n"); only a word wider than a row is still split.
+    fn push_words(&mut self, text: &str, style: Style) {
+        let mut start = 0;
+        for (at, ch) in text.char_indices() {
+            if self.full() {
+                return;
+            }
+            if matches!(ch, ' ' | '/' | '\\' | '\n') {
+                let end = at + ch.len_utf8();
+                self.push_word(&text[start..end], style);
+                start = end;
+            }
+        }
+        if start < text.len() {
+            self.push_word(&text[start..], style);
+        }
+    }
+    fn push_word(&mut self, word: &str, style: Style) {
+        use unicode_width::UnicodeWidthStr;
+        let body = word.trim_end_matches(' ');
+        let cells = body.trim_end_matches('\n').width();
+        if self.cell > 0 && self.cell + cells > self.width && cells <= self.width {
+            self.newline();
+        }
+        self.push(body, style);
+        // A space that would hang past the edge is dropped rather than
+        // starting the next row; the next word then wraps.
+        let spaces = word.len() - body.len();
+        if spaces > 0 && self.cell + spaces <= self.width {
+            self.push(&word[body.len()..], style);
+        }
+    }
     /// Pushes printable ASCII exactly as `push_clusters` would, one row at a
     /// time; returns false once the display budget is spent.
     fn push_ascii(&mut self, mut run: &str, style: Style) -> bool {
@@ -1278,6 +1312,57 @@ fn cell(text: &str, width: usize) -> String {
 mod tests {
     use super::*;
     use guinea_core::TextBuffer;
+
+    fn rows(writer: Writer) -> Vec<String> {
+        writer
+            .finish()
+            .iter()
+            .map(|line| line.spans.iter().map(|s| s.content.as_ref()).collect())
+            .collect()
+    }
+
+    #[test]
+    fn formatted_toml_keeps_the_order_of_the_file() {
+        let text = "[package]\nname = \"demo\"\n\n[dependencies]\nserde = \"1\"\n\n[[bin]]\nname = \"a\"\n";
+        let lines = render(
+            text,
+            Language::Toml,
+            None,
+            80,
+            Theme::new(false),
+            Locale::En,
+        )
+        .unwrap();
+        let rows: Vec<String> = lines
+            .iter()
+            .map(|line| line.spans.iter().map(|s| s.content.as_ref()).collect())
+            .collect();
+        let at = |needle: &str| rows.iter().position(|r| r.trim() == needle).unwrap();
+        assert!(at("[package]") < at("[dependencies]"), "{rows:?}");
+        assert!(at("[dependencies]") < at("[[bin]]"), "{rows:?}");
+    }
+
+    #[test]
+    fn prose_wraps_between_words_and_after_slashes() {
+        let mut writer = Writer::new(20, Locale::Vi);
+        writer.push_words("ENV · 5 trường · giá trị nguyên văn", Style::default());
+        writer.newline();
+        writer.push("API_URL = ", Style::default());
+        writer.push_words("https://example.com/api", Style::default());
+        writer.newline();
+        writer.push_words("x".repeat(25).as_str(), Style::default());
+        assert_eq!(
+            rows(writer),
+            [
+                "ENV · 5 trường · giá",
+                "trị nguyên văn",
+                "API_URL = https://",
+                "example.com/api",
+                "xxxxxxxxxxxxxxxxxxxx",
+                "xxxxx",
+            ]
+        );
+    }
 
     /// The ASCII fast path must leave the writer exactly as pushing one
     /// grapheme at a time does, including at wraps and the display budget.

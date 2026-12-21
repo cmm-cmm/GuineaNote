@@ -305,6 +305,9 @@ impl Locale {
             "Reloaded" => "Đã tải lại",
             "Cancelled" => "Đã hủy",
             "Document is read-only" | "document is read-only" => "Tài liệu chỉ cho phép đọc",
+            "Contents need a review 94 columns wide; widen the window" => {
+                "Mục lục cần vùng xem rộng 94 cột; hãy nới rộng cửa sổ"
+            }
             "Not a prompt tab (*.prompt.md) · F2 new-prompt starts one" => {
                 "Không phải tab prompt (*.prompt.md) · F2 new-prompt để tạo"
             }

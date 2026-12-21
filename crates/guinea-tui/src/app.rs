@@ -151,6 +151,9 @@ pub struct HitRegions {
     /// Where the editor caret was drawn (for the completion popup).
     pub caret: Option<(u16, u16)>,
     pub review: Rect,
+    /// Whether the last review drawn had room for the contents panel
+    /// (None: no review on screen).
+    pub outline_room: Option<bool>,
     pub modal_actions: Vec<(Rect, &'static str)>,
     pub modal: Rect,
     pub outline: Rect,
@@ -4462,6 +4465,28 @@ mod tests {
         terminal.draw(|f| crate::render::draw(f, &mut a)).unwrap();
         let screen = format!("{:?}", terminal.backend().buffer());
         assert!(screen.contains("UTF-16 LE"));
+    }
+
+    #[test]
+    fn contents_on_a_narrow_review_explain_instead_of_toggling_unseen() {
+        let mut a = App::new(Vec::new(), false, Config::default());
+        a.document_mut().path = Some("guide.md".into());
+        a.handle(Event::Paste("# A\n\n## B\n".into()));
+        a.command("review-tab");
+        drain_jobs(&mut a);
+        let draw = |a: &mut App, width| {
+            let mut terminal =
+                ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, 24)).unwrap();
+            terminal.draw(|f| crate::render::draw(f, a)).unwrap();
+        };
+        draw(&mut a, 80);
+        let before = a.tabs[a.active].review.outline_visible;
+        a.command("outline");
+        assert_eq!(a.tabs[a.active].review.outline_visible, before);
+        assert!(a.message.starts_with("Contents need"), "{}", a.message);
+        draw(&mut a, 120);
+        a.command("outline");
+        assert_eq!(a.tabs[a.active].review.outline_visible, !before);
     }
 
     #[test]

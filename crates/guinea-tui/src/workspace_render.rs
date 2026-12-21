@@ -18,6 +18,10 @@ use crate::{
     theme::Theme,
 };
 
+/// The narrowest review body that has room for the contents panel beside
+/// the content.
+const OUTLINE_MIN_BODY: u16 = 92;
+
 fn text_style(color: ratatui::style::Color) -> Style {
     Style::default().fg(color)
 }
@@ -925,6 +929,7 @@ fn editor(
         app.hits.hscroll = Rect::default();
         app.hits.caret = None;
         app.hits.review = Rect::default();
+        app.hits.outline_room = None;
         app.hits.outline = Rect::default();
         app.hits.grid = None;
         app.hits.other_pane = other_area;
@@ -1614,7 +1619,7 @@ fn review_panel(
     let review = &mut app.tabs[app.active].review;
     let show_outline = (is_markdown || (is_structured && !review.outline().is_empty()))
         && review.outline_visible
-        && body.width >= 92;
+        && body.width >= OUTLINE_MIN_BODY;
     // The 25-column outline plus a blank column on each side, so neither
     // the content nor the panel's frame touches it.
     let outline_width = if show_outline { 26 } else { 0 };
@@ -1647,6 +1652,7 @@ fn review_panel(
         body.height.saturating_sub(header_rows),
     );
     app.hits.review = content;
+    app.hits.outline_room = Some(body.width >= OUTLINE_MIN_BODY);
     if reading {
         app.page_height = content.height.max(1) as usize;
     }

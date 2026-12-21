@@ -62,6 +62,10 @@ released.
 - Save As starts from the current path; Ctrl+W in a dialog's input removes
   the last path part (or word).
 - F1 help no longer leaves one word ("F9") alone on a row.
+- Review: formatted TOML keeps the file's order of tables and keys (it was
+  sorted, so `[package]` came last); ENV/INI fields and review headings wrap
+  between words and after `/` instead of mid-word; Alt+M on a review too
+  narrow for the contents panel says so instead of toggling it unseen.
 - Settings (F9) shows whole theme choices with ‹ › for the rest instead of
   a cut "Cu…" chip at 80 columns; the chosen one always shows.
 - A comparison tab's status reads "Comparison" instead of "New buffer";
