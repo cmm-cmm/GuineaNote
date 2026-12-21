@@ -703,6 +703,10 @@ mod tests {
                 };
                 assert!(screen.contains(wrap), "{size:?}");
                 assert!(
+                    !screen.contains("Cu…") && !screen.contains("Tù…"),
+                    "{size:?}: a theme choice cut mid-word: {screen}"
+                );
+                assert!(
                     !screen.contains("Text only") && !screen.contains("Chỉ chữ"),
                     "{size:?}: Settings has no font or icon option"
                 );

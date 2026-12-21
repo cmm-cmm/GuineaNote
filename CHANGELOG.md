@@ -48,6 +48,8 @@ released.
 - A status message about one tab ("Reviewing as a table…") no longer
   stays on screen after switching to another tab, and an empty message
   line no longer shows a lone "●".
+- Settings (F9) shows whole theme choices with ‹ › for the rest instead of
+  a cut "Cu…" chip at 80 columns; the chosen one always shows.
 - A comparison tab's status reads "Comparison" instead of "New buffer";
   the grid's header rule ends with "┤" after the last column.
 

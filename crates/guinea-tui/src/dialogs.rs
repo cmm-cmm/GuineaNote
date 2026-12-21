@@ -2621,13 +2621,54 @@ fn settings_dialog(
                 }),
             );
             let mut x = body.x + 2 + label_width + 1;
-            for (label, action, chosen) in &setting.choices {
-                // The chosen value carries a dot as well as its color.
-                let shown = if *chosen {
-                    format!(" ● {label} ")
-                } else {
-                    format!(" {label} ")
+            // The chosen value carries a dot as well as its color.
+            let chips: Vec<String> = setting
+                .choices
+                .iter()
+                .map(|(label, _, chosen)| {
+                    if *chosen {
+                        format!(" ● {label} ")
+                    } else {
+                        format!(" {label} ")
+                    }
+                })
+                .collect();
+            let widths: Vec<usize> = chips
+                .iter()
+                .map(|c| Line::from(c.as_str()).width() + 1)
+                .collect();
+            let room = body.right().saturating_sub(x + 1) as usize;
+            // Whole chips only: when they do not all fit, a window that
+            // holds the chosen one, with ‹ › for the choices left out
+            // (a cut "Cu…" chip read as a broken word).
+            let (first, last) = if widths.iter().sum::<usize>() <= room {
+                (0, chips.len())
+            } else {
+                let chosen = setting.choices.iter().position(|c| c.2).unwrap_or(0);
+                let fits = |a: usize, b: usize| {
+                    widths[a..b].iter().sum::<usize>()
+                        + if a > 0 { 2 } else { 0 }
+                        + if b < chips.len() { 2 } else { 0 }
+                        <= room
                 };
+                let mut first = 0;
+                while first < chosen && !fits(first, chosen + 1) {
+                    first += 1;
+                }
+                let mut last = chosen + 1;
+                while last < chips.len() && fits(first, last + 1) {
+                    last += 1;
+                }
+                (first, last)
+            };
+            let marker = fg(theme.muted).bg(if focused { theme.raised } else { theme.panel });
+            if first > 0 && room >= 2 {
+                text(frame, Rect::new(x, y, 1, 1), Line::from("‹"), marker);
+                x += 2;
+            }
+            for ((_, action, chosen), shown) in
+                setting.choices.iter().zip(chips).take(last).skip(first)
+            {
                 let w = (Line::from(shown.as_str()).width() as u16)
                     .min(body.right().saturating_sub(x + 1));
                 if w == 0 {
@@ -2646,6 +2687,9 @@ fn settings_dialog(
                 text(frame, rect, Line::from(shown), style);
                 hits.modal_actions.push((rect, action));
                 x += w + 1;
+            }
+            if last < setting.choices.len() && x < body.right().saturating_sub(1) {
+                text(frame, Rect::new(x, y, 1, 1), Line::from("›"), marker);
             }
             y += 1;
             if index == 0 {
