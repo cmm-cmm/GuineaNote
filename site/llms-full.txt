@@ -105,6 +105,7 @@ Inside the editor F1 shows the keyboard guide, F2 lists every action with its ke
 | F9 / F10 | Settings (language, word wrap) / File details |
 | Alt+Z | Word wrap on or off |
 | Ctrl+Up / Ctrl+Down, Alt+PageUp / Alt+PageDown | Scroll rows / scroll sideways; the caret stays |
+| Alt+Shift+P / Alt+Shift+T | New AI prompt (blank or from a template) / insert a template into the prompt |
 | Alt+Shift+C / Alt+Shift+V / Alt+Shift+I | Copy prompt / fill prompt variables / insert another tab into the prompt |
 | p (data grid) | Send the rows shown to a prompt as Markdown, CSV or JSON |
 | Ctrl+R | Go to a heading or section |
@@ -117,9 +118,9 @@ The mouse is optional: click tabs, buttons and text, drag or Shift-click to sele
 
 - Prompt tabs: any `*.prompt.md` file (Markdown with an optional front matter: `description`, `arguments` with `name`, `description`, `default`, `required`) opens with a prompt bar showing its `{{variables}}` and which are empty, an estimated token count, included files and its length, plus Copy prompt and Variables buttons.
 - Alt+Shift+C (F2 `copy-prompt`) copies the finished prompt: empty variables are asked for first, defaults fill the rest, and `{{file:path}}` includes a text file from the prompt's folder (secrets such as `.env` are never included). The copy goes to the system clipboard, or through the terminal (OSC 52) over SSH or when the system clipboard fails.
-- Alt+Shift+V fills in the variables, Alt+Shift+I inserts another tab's selection or text in a labelled fence, F2 `new-prompt` creates a prompt from a template in the prompt library (`prompts/` beside the preferences; `GUINEANOTE_PROMPTS` changes it).
+- Alt+Shift+V fills in the variables, Alt+Shift+I inserts another tab's selection or text in a labelled fence, Alt+Shift+P (F2 `new-prompt`, or + Prompt in the tab bar) creates a prompt in the prompt library (`prompts/` beside the preferences; `GUINEANOTE_PROMPTS` changes it), blank or from a template: Structured, Code review, Summary, Rewrite or translate, or your own `*.prompt.md` files in the library's `templates/` folder. Alt+Shift+T (F2 `prompt-template`) inserts a template's sections into the open prompt.
 - `guinea --mcp [--root DIR]`: a read-only MCP server on stdio. Prompts of the library and the working folder (4 levels deep) are offered as MCP prompts with their variables as arguments, as `guinea-prompt://NAME` resources (text/markdown), and as the `list_prompts` / `get_prompt` tools for clients that only call tools. Protocol versions 2024-11-05 to 2025-11-25.
-- Setup: Claude Code `claude mcp add --scope user guinea-note -- guinea --mcp`; Codex `codex mcp add guinea-note -- guinea --mcp`; Gemini CLI `gemini mcp add --scope user guinea-note guinea --mcp`; opencode `"mcp": {"guinea-note": {"type": "local", "command": ["guinea", "--mcp"]}}`; Claude Desktop, Antigravity, Cursor and Windsurf `"mcpServers": {"guinea-note": {"command": "guinea", "args": ["--mcp"]}}`; VS Code `.vscode/mcp.json` `"servers": {"guinea-note": {"type": "stdio", "command": "guinea", "args": ["--mcp"]}}`. With npm, use `npx -y guinea-note --mcp`. Checked with the MCP Inspector, opencode and Gemini CLI.
+- Setup: Claude Code `claude mcp add --scope user guinea-note -- guinea --mcp`; Codex `codex mcp add guinea-note -- guinea --mcp`; Antigravity CLI and app `agy mcp add guinea-note -- guinea --mcp` (one config file for both); opencode `"mcp": {"guinea-note": {"type": "local", "command": ["guinea", "--mcp"]}}`; Claude Desktop, Cursor and Windsurf `"mcpServers": {"guinea-note": {"command": "guinea", "args": ["--mcp"]}}`; VS Code `.vscode/mcp.json` `"servers": {"guinea-note": {"type": "stdio", "command": "guinea", "args": ["--mcp"]}}`. Settings (F9) › M in the editor shows and copies the line for each app. On Windows with the npm install, npm puts only `guinea.cmd` on PATH, which Claude Code and Codex cannot start directly: use the full path to `guinea.exe` (the line F9 › M gives) or `cmd /c guinea --mcp`. Checked with the MCP Inspector and opencode.
 
 ## Data and large files
 
@@ -172,7 +173,7 @@ Off unless the editor starts with `--agent`; `--agent-write` allows edits and sa
 
 **Does it change my file's encoding or line endings?** No. UTF-8, UTF-16 and legacy code pages are saved back in their own encoding, with the BOM and LF/CRLF/mixed newlines kept; untouched bytes are saved exactly as they were.
 
-**Which AI apps can use my prompts?** Any app that speaks MCP over stdio: run `guinea --mcp` as an MCP server for Claude Code, Codex, Gemini CLI, opencode, Claude Desktop, Antigravity, Cursor or VS Code. Without MCP, Alt+Shift+C copies the finished prompt.
+**Which AI apps can use my prompts?** Any app that speaks MCP over stdio: run `guinea --mcp` as an MCP server for Claude Code, Codex, Antigravity (CLI and app), opencode, Claude Desktop, Cursor or VS Code. Without MCP, Alt+Shift+C copies the finished prompt.
 
 **Can it open very large files?** Yes. Above the 10 MiB warning, View read-only reads only the lines on screen, so multi-GB logs open at once in about 10 MB of memory; Ctrl+F searches the whole file.
 

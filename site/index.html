@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guinea Note — read data and write AI prompts in the terminal</title>
-<meta name="description" content="Guinea Note is a free, open-source terminal editor for reading content and raw data and for writing AI prompts: prompt tabs with variables and one-key copy, an MCP server for Claude, Codex, Gemini and opencode, a data grid that sends rows to a prompt, and multi-GB files opened read-only.">
+<meta name="description" content="Guinea Note is a free, open-source terminal editor for reading content and raw data and for writing AI prompts: prompt tabs with templates, variables and one-key copy, an MCP server for Claude, Codex, Antigravity and opencode, a data grid that sends rows to a prompt, and multi-GB files opened read-only.">
 <link rel="canonical" href="https://guineanote.konexforge.com/">
 <link rel="alternate" hreflang="en" href="https://guineanote.konexforge.com/">
 <link rel="alternate" hreflang="vi" href="https://guineanote.konexforge.com/vi/">
@@ -87,8 +87,9 @@
         "https://guineanote.konexforge.com/images/tabs-vietnamese.webp"
       ],
       "featureList": [
+        "New AI prompt in one key (Alt+Shift+P): blank or from a template (Structured, Code review, Summary, Rewrite or translate, or your own); Alt+Shift+T inserts a template",
         "AI prompt tabs for *.prompt.md files: {{variables}} with defaults, {{file:...}} includes, token estimate, one-key Copy prompt (system clipboard or OSC 52 over SSH)",
-        "guinea --mcp: a read-only MCP server giving AI apps (Claude Code, Claude Desktop, Codex, Gemini CLI, opencode, Antigravity, Cursor, VS Code) the prompt library as MCP prompts, resources and tools",
+        "guinea --mcp: a read-only MCP server giving AI apps (Claude Code, Claude Desktop, Codex, Antigravity CLI and app, opencode, Cursor, VS Code) the prompt library as MCP prompts, resources and tools; Settings (F9) › M shows and copies the line for each app",
         "Data grid for CSV/TSV, logs and JSON/XML/YAML/TOML records with sort, filter and column statistics; p sends the rows shown to a prompt as Markdown, CSV or JSON",
         "Read-only view of files of any size: only the lines on screen are read, background line index and whole-file search",
         "Readable previews for Markdown, JSON, CSV/TSV, XML, TOML, YAML, INI/ENV, SQL, logs and Jupyter notebooks",
@@ -130,7 +131,7 @@
         { "@type": "Question", "name": "What is Guinea Note?",
           "acceptedAnswer": { "@type": "Answer", "text": "Guinea Note is a free, open-source terminal editor, written in Rust, for reading content and raw data and for writing AI prompts. It has prompt tabs with variables and one-key copy, an MCP server that gives your prompts to AI apps, a data grid for CSV, logs and JSON records, and a read-only view for files of any size. It keeps the Notepad++ keys, with no modes to learn. The command is guinea." } },
         { "@type": "Question", "name": "Which AI apps can use my prompts?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Any app that speaks MCP over stdio. Run guinea --mcp as an MCP server: Claude Code (claude mcp add --scope user guinea-note -- guinea --mcp), Codex (codex mcp add guinea-note -- guinea --mcp), Gemini CLI, opencode, Claude Desktop, Antigravity, Cursor and VS Code. Prompts arrive as MCP prompts with their variables as arguments, as resources, and as list_prompts and get_prompt tools for apps that only call tools. Without MCP, Alt+Shift+C copies the finished prompt to paste anywhere." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "Any app that speaks MCP over stdio. Run guinea --mcp as an MCP server: Claude Code (claude mcp add --scope user guinea-note -- guinea --mcp), Codex (codex mcp add guinea-note -- guinea --mcp), Antigravity CLI and app (agy mcp add guinea-note -- guinea --mcp), opencode, Claude Desktop, Cursor and VS Code; Settings (F9) › M shows and copies the line for each. Prompts arrive as MCP prompts with their variables as arguments, as resources, and as list_prompts and get_prompt tools for apps that only call tools. Without MCP, Alt+Shift+C copies the finished prompt to paste anywhere." } },
         { "@type": "Question", "name": "Can Guinea Note open very large files?",
           "acceptedAnswer": { "@type": "Answer", "text": "Yes. Above the large-file warning (10 MiB by default) Guinea Note offers View read-only: only the lines on screen are read from disk while a line index builds in the background, so a multi-GB log opens at once and memory stays around 10 MB. Ctrl+F searches the whole file, Ctrl+G goes to a line and Ctrl+C copies the selected lines." } },
         { "@type": "Question", "name": "How do I install Guinea Note on Windows?",
@@ -381,7 +382,7 @@
       <div class="step"><div class="n">01</div><h3>Open a file</h3><p>A missing path is created when you save. Several files open as tabs, and <code>guinea</code> alone reopens your last session.</p>
         <div class="cmd"><pre><span class="p">$ </span>guinea notes.md</pre></div></div>
       <div class="step"><div class="n">02</div><h3>Look at the data</h3><p><kbd>F8</kbd> shows Markdown, JSON, CSV, logs and SQL in a readable form; CSV and records open in a data grid with sort (<kbd>s</kbd>), filter (<kbd>/</kbd>) and <kbd>p</kbd> to send the rows into a prompt.</p></div>
-      <div class="step"><div class="n">03</div><h3>Write the prompt</h3><p>Any <code>*.prompt.md</code> file is a prompt tab. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> copies the finished prompt; <kbd>F2</kbd> lists every other action with its key.</p>
+      <div class="step"><div class="n">03</div><h3>Write the prompt</h3><p><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> starts a prompt, blank or from a template; any <code>*.prompt.md</code> file is a prompt tab. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> copies the finished prompt; <kbd>F2</kbd> lists every other action with its key.</p>
         <div class="cmd"><pre><span class="p">$ </span>guinea weekly-report.prompt.md</pre></div></div>
     </div>
   </div>
@@ -419,9 +420,10 @@
       <p>A prompt is a Markdown file whose name ends in <code>.prompt.md</code>. Guinea Note shows what it still needs, copies it finished, and hands your prompt library to AI apps over MCP.</p>
     </div>
     <div class="steps">
-      <div class="step"><div class="n">01</div><h3>Write with variables</h3><p><code>{{reader}}</code> marks a value to fill in and <code>{{file:orders.csv}}</code> pulls in a data file. The bar above the prompt counts the empty variables and estimates the tokens. <kbd>F2</kbd> <code>new-prompt</code> starts one from a template.</p></div>
-      <div class="step"><div class="n">02</div><h3>Copy it finished</h3><p><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> asks for any empty variable, then copies the whole prompt: to the system clipboard, or through the terminal (OSC 52) over SSH. Paste it into any chat.</p></div>
-      <div class="step"><div class="n">03</div><h3>Serve it over MCP</h3><p><code>guinea --mcp</code> gives AI apps your prompts as MCP prompts, resources and tools. Save the file and the AI sees the new version.</p>
+      <div class="step"><div class="n">01</div><h3>Start blank or from a template</h3><p><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, or <strong>+ Prompt</strong> in the tab bar, asks first: a blank page, or a template to fill in (Structured, Code review, Summary, Rewrite or translate). Your own templates go in <code>templates/</code> in the prompt library; <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> inserts one into the prompt you are writing.</p></div>
+      <div class="step"><div class="n">02</div><h3>Write with variables</h3><p><code>{{reader}}</code> marks a value to fill in and <code>{{file:orders.csv}}</code> pulls in a data file. The bar above the prompt counts the empty variables and estimates the tokens.</p></div>
+      <div class="step"><div class="n">03</div><h3>Copy it finished</h3><p><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> asks for any empty variable, then copies the whole prompt: to the system clipboard, or through the terminal (OSC 52) over SSH. Paste it into any chat.</p></div>
+      <div class="step"><div class="n">04</div><h3>Serve it over MCP</h3><p><code>guinea --mcp</code> gives AI apps your prompts as MCP prompts, resources and tools. Save the file and the AI sees the new version. Settings (<kbd>F9</kbd>) › <kbd>M</kbd> shows the exact line for your app and copies it.</p>
         <div class="cmd"><pre><span class="p">$ </span>claude mcp add --scope user guinea-note -- guinea --mcp</pre></div></div>
     </div>
     <div class="table-wrap" style="margin-top: 28px">
@@ -430,14 +432,14 @@
         <tbody>
           <tr><td data-label="AI app"><span>Claude Code</span></td><td data-label="Add Guinea Note"><span><code>claude mcp add --scope user guinea-note -- guinea --mcp</code></span></td></tr>
           <tr><td data-label="AI app"><span>Codex</span></td><td data-label="Add Guinea Note"><span><code>codex mcp add guinea-note -- guinea --mcp</code></span></td></tr>
-          <tr><td data-label="AI app"><span>Gemini CLI</span></td><td data-label="Add Guinea Note"><span><code>gemini mcp add --scope user guinea-note guinea --mcp</code></span></td></tr>
+          <tr><td data-label="AI app"><span>Antigravity CLI and app</span></td><td data-label="Add Guinea Note"><span><code>agy mcp add guinea-note -- guinea --mcp</code> (one config for both)</span></td></tr>
           <tr><td data-label="AI app"><span>opencode</span></td><td data-label="Add Guinea Note"><span><code>"mcp": {"guinea-note": {"type": "local", "command": ["guinea", "--mcp"]}}</code> in <code>opencode.json</code></span></td></tr>
-          <tr><td data-label="AI app"><span>Claude Desktop, Antigravity, Cursor, Windsurf</span></td><td data-label="Add Guinea Note"><span><code>"mcpServers": {"guinea-note": {"command": "guinea", "args": ["--mcp"]}}</code></span></td></tr>
+          <tr><td data-label="AI app"><span>Claude Desktop, Cursor, Windsurf</span></td><td data-label="Add Guinea Note"><span><code>"mcpServers": {"guinea-note": {"command": "guinea", "args": ["--mcp"]}}</code></span></td></tr>
           <tr><td data-label="AI app"><span>VS Code (GitHub Copilot)</span></td><td data-label="Add Guinea Note"><span><code>"servers": {"guinea-note": {"type": "stdio", "command": "guinea", "args": ["--mcp"]}}</code> in <code>.vscode/mcp.json</code></span></td></tr>
         </tbody>
       </table>
     </div>
-    <p class="note" style="margin-top: 18px; color: var(--muted)">Checked with the MCP Inspector, opencode and Gemini CLI. With npm, use <code>npx -y guinea-note --mcp</code>. Every client, the prompt syntax and the prompt library folder: <a href="https://github.com/cmm-cmm/GuineaNote/blob/main/docs/PROMPTS.md">PROMPTS.md</a>.</p>
+    <p class="note" style="margin-top: 18px; color: var(--muted)">Checked with the MCP Inspector and opencode. <strong>Windows with npm:</strong> npm puts only <code>guinea.cmd</code> on PATH, which Claude Code, Codex and other apps that start programs directly cannot run; copy the line from Settings (<kbd>F9</kbd>) › <kbd>M</kbd>, which names the real <code>guinea.exe</code>, or use <code>cmd /c guinea --mcp</code>. Every client, the prompt syntax and the prompt library folder: <a href="https://github.com/cmm-cmm/GuineaNote/blob/main/docs/PROMPTS.md">PROMPTS.md</a>.</p>
   </div>
 </section>
 
@@ -450,9 +452,9 @@
     </div>
     <div class="bento">
       <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"/></svg></div>
-        <h3>AI prompt tabs</h3><p>Every <code>*.prompt.md</code> opens with a prompt bar: its <code>{{variables}}</code> and which are empty, a token estimate, included files and a Copy prompt button. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> drops another tab's text in as a labelled block.</p></div>
+        <h3>AI prompt tabs</h3><p><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> starts one, blank or from a template. Every <code>*.prompt.md</code> opens with a prompt bar: its <code>{{variables}}</code> and which are empty, a token estimate, included files and a Copy prompt button. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> drops another tab's text in as a labelled block.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7V3M16 7V3M6 7h12v4a6 6 0 0 1-12 0zM12 17v4"/></svg></div>
-        <h3>MCP for every AI app</h3><p><code>guinea --mcp</code> serves your prompt library read-only to Claude, Codex, Gemini, opencode, Antigravity, Cursor and VS Code.</p></div>
+        <h3>MCP for every AI app</h3><p><code>guinea --mcp</code> serves your prompt library read-only to Claude, Codex, Antigravity, opencode, Cursor and VS Code; <kbd>F9</kbd> › <kbd>M</kbd> copies the setup line.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 10h18M3 15h18M9 5v14M15 5v14"/></svg></div>
         <h3>Data grid to prompt</h3><p>CSV/TSV, logs and JSON/XML/YAML/TOML records in a grid with sort, filter and column statistics; <code>p</code> sends the rows shown to a prompt as Markdown, CSV or JSON.</p></div>
       <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 15h7M9 18h4"/></svg></div>
@@ -493,6 +495,8 @@
       <div class="key"><span>Find / Replace</span><span class="k"><kbd>Ctrl</kbd><kbd>F</kbd><i>/</i><kbd>Ctrl</kbd><kbd>H</kbd></span></div>
       <div class="key"><span>Next match</span><span class="k"><kbd>F3</kbd></span></div>
       <div class="key"><span>Go to line</span><span class="k"><kbd>Ctrl</kbd><kbd>G</kbd></span></div>
+      <div class="key"><span>New AI prompt</span><span class="k"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>P</kbd></span></div>
+      <div class="key"><span>Insert a prompt template</span><span class="k"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>T</kbd></span></div>
       <div class="key"><span>Copy prompt</span><span class="k"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>C</kbd></span></div>
       <div class="key"><span>Fill prompt variables</span><span class="k"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>V</kbd></span></div>
       <div class="key"><span>Tab manager</span><span class="k"><kbd>F12</kbd></span></div>
@@ -541,7 +545,7 @@
       <details open><summary>What is Guinea Note?</summary>
         <p>Guinea Note is a free, open-source terminal editor, written in Rust, for reading content and raw data and for writing AI prompts. It has prompt tabs with variables and one-key copy, an MCP server that gives your prompts to AI apps, a data grid for CSV, logs and JSON records, and a read-only view for files of any size. It keeps the Notepad++ keys, with no modes to learn. The command is <code>guinea</code>.</p></details>
       <details><summary>Which AI apps can use my prompts?</summary>
-        <p>Any app that speaks MCP over stdio. Run <code>guinea --mcp</code> as an MCP server: Claude Code (<code>claude mcp add --scope user guinea-note -- guinea --mcp</code>), Codex (<code>codex mcp add guinea-note -- guinea --mcp</code>), Gemini CLI, opencode, Claude Desktop, Antigravity, Cursor and VS Code (<a href="#ai">setup</a>). Prompts arrive as MCP prompts with their variables as arguments, as resources, and as <code>list_prompts</code> and <code>get_prompt</code> tools for apps that only call tools. Without MCP, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> copies the finished prompt to paste anywhere.</p></details>
+        <p>Any app that speaks MCP over stdio. Run <code>guinea --mcp</code> as an MCP server: Claude Code (<code>claude mcp add --scope user guinea-note -- guinea --mcp</code>), Codex (<code>codex mcp add guinea-note -- guinea --mcp</code>), Antigravity CLI and app (<code>agy mcp add guinea-note -- guinea --mcp</code>), opencode, Claude Desktop, Cursor and VS Code (<a href="#ai">setup</a>); Settings (<kbd>F9</kbd>) › <kbd>M</kbd> shows and copies the line for each. Prompts arrive as MCP prompts with their variables as arguments, as resources, and as <code>list_prompts</code> and <code>get_prompt</code> tools for apps that only call tools. Without MCP, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> copies the finished prompt to paste anywhere.</p></details>
       <details><summary>Can Guinea Note open very large files?</summary>
         <p>Yes. Above the large-file warning (10 MiB by default) Guinea Note offers <b>View read-only</b>: only the lines on screen are read from disk while a line index builds in the background, so a multi-GB log opens at once and memory stays around 10 MB. Ctrl+F searches the whole file, Ctrl+G goes to a line and Ctrl+C copies the selected lines.</p></details>
       <details><summary>How do I install Guinea Note on Windows?</summary>

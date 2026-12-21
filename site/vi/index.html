@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guinea Note — xem dữ liệu và viết prompt AI ngay trong terminal</title>
-<meta name="description" content="Guinea Note là trình soạn thảo miễn phí, mã nguồn mở cho terminal để xem nội dung, dữ liệu thô và viết prompt cho AI: tab prompt có biến và chép bằng một phím, MCP cho Claude, Codex, Gemini, opencode, bảng dữ liệu gửi dòng vào prompt, và mở file nhiều GB ở chế độ chỉ đọc.">
+<meta name="description" content="Guinea Note là trình soạn thảo miễn phí, mã nguồn mở cho terminal để xem nội dung, dữ liệu thô và viết prompt cho AI: tab prompt có mẫu, biến và chép bằng một phím, MCP cho Claude, Codex, Antigravity, opencode, bảng dữ liệu gửi dòng vào prompt, và mở file nhiều GB ở chế độ chỉ đọc.">
 <link rel="canonical" href="https://guineanote.konexforge.com/vi/">
 <link rel="alternate" hreflang="en" href="https://guineanote.konexforge.com/">
 <link rel="alternate" hreflang="vi" href="https://guineanote.konexforge.com/vi/">
@@ -99,7 +99,7 @@
         { "@type": "Question", "name": "Guinea Note là gì?",
           "acceptedAnswer": { "@type": "Answer", "text": "Guinea Note là trình soạn thảo miễn phí, mã nguồn mở cho terminal, viết bằng Rust, để xem nội dung, dữ liệu thô và viết prompt cho AI. Có tab prompt với biến và chép bằng một phím, MCP server đưa prompt cho ứng dụng AI, bảng dữ liệu cho CSV, log và bản ghi JSON, và chế độ xem chỉ đọc cho file mọi kích thước. Bộ phím giống Notepad++, không có mode phải học. Lệnh chạy là guinea." } },
         { "@type": "Question", "name": "Ứng dụng AI nào dùng được prompt của tôi?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Mọi ứng dụng nói được MCP qua stdio. Chạy guinea --mcp làm MCP server: Claude Code (claude mcp add --scope user guinea-note -- guinea --mcp), Codex (codex mcp add guinea-note -- guinea --mcp), Gemini CLI, opencode, Claude Desktop, Antigravity, Cursor và VS Code. Prompt hiện thành MCP prompt với biến là tham số, thành resource, và thành tool list_prompts, get_prompt cho ứng dụng chỉ gọi tool. Không dùng MCP thì Alt+Shift+C chép prompt hoàn chỉnh để dán vào bất kỳ đâu." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "Mọi ứng dụng nói được MCP qua stdio. Chạy guinea --mcp làm MCP server: Claude Code (claude mcp add --scope user guinea-note -- guinea --mcp), Codex (codex mcp add guinea-note -- guinea --mcp), Antigravity CLI và ứng dụng (agy mcp add guinea-note -- guinea --mcp), opencode, Claude Desktop, Cursor và VS Code; Thiết lập (F9) › M hiện và chép sẵn dòng cho từng ứng dụng. Prompt hiện thành MCP prompt với biến là tham số, thành resource, và thành tool list_prompts, get_prompt cho ứng dụng chỉ gọi tool. Không dùng MCP thì Alt+Shift+C chép prompt hoàn chỉnh để dán vào bất kỳ đâu." } },
         { "@type": "Question", "name": "Guinea Note mở được file rất lớn không?",
           "acceptedAnswer": { "@type": "Answer", "text": "Được. Với file vượt ngưỡng cảnh báo (mặc định 10 MiB), Guinea Note có lựa chọn Xem chỉ đọc: chỉ các dòng trên màn hình được đọc từ đĩa, chỉ mục dòng dựng ở luồng nền, nên log nhiều GB mở ngay và bộ nhớ chỉ khoảng 10 MB. Ctrl+F tìm trong cả file, Ctrl+G tới dòng, Ctrl+C chép các dòng đã chọn." } },
         { "@type": "Question", "name": "Cài Guinea Note trên Windows thế nào?",
@@ -350,7 +350,7 @@
       <div class="step"><div class="n">01</div><h3>Mở file</h3><p>Đường dẫn chưa tồn tại sẽ được tạo khi lưu. Nhiều file mở thành nhiều tab, và gõ <code>guinea</code> không kèm gì sẽ mở lại phiên trước.</p>
         <div class="cmd"><pre><span class="p">$ </span>guinea notes.md</pre></div></div>
       <div class="step"><div class="n">02</div><h3>Xem dữ liệu</h3><p><kbd>F8</kbd> hiện Markdown, JSON, CSV, log và SQL ở dạng dễ đọc; CSV và bản ghi mở thành bảng dữ liệu, có sắp xếp (<kbd>s</kbd>), lọc (<kbd>/</kbd>) và <kbd>p</kbd> để gửi các dòng vào prompt.</p></div>
-      <div class="step"><div class="n">03</div><h3>Viết prompt</h3><p>Mọi file <code>*.prompt.md</code> là một tab prompt. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> chép prompt hoàn chỉnh; <kbd>F2</kbd> liệt kê mọi thao tác khác kèm phím tắt.</p>
+      <div class="step"><div class="n">03</div><h3>Viết prompt</h3><p><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> tạo prompt, trống hoặc từ mẫu; mọi file <code>*.prompt.md</code> là một tab prompt. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> chép prompt hoàn chỉnh; <kbd>F2</kbd> liệt kê mọi thao tác khác kèm phím tắt.</p>
         <div class="cmd"><pre><span class="p">$ </span>guinea bao-cao-tuan.prompt.md</pre></div></div>
     </div>
   </div>
@@ -388,9 +388,10 @@
       <p>Prompt là một file Markdown có tên kết thúc bằng <code>.prompt.md</code>. Guinea Note cho biết prompt còn thiếu gì, chép nó ở dạng hoàn chỉnh, và đưa thư viện prompt của bạn cho ứng dụng AI qua MCP.</p>
     </div>
     <div class="steps">
-      <div class="step"><div class="n">01</div><h3>Viết với biến</h3><p><code>{{nguoi_doc}}</code> đánh dấu giá trị cần điền và <code>{{file:orders.csv}}</code> chèn một file dữ liệu. Hàng phía trên prompt đếm biến còn trống và ước tính số token. <kbd>F2</kbd> <code>new-prompt</code> tạo prompt từ mẫu.</p></div>
-      <div class="step"><div class="n">02</div><h3>Chép bản hoàn chỉnh</h3><p><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> hỏi các biến còn trống, rồi chép cả prompt: vào bộ nhớ tạm của hệ thống, hoặc qua terminal (OSC 52) khi làm việc qua SSH. Dán vào bất kỳ khung chat nào.</p></div>
-      <div class="step"><div class="n">03</div><h3>Đưa qua MCP</h3><p><code>guinea --mcp</code> đưa prompt của bạn cho ứng dụng AI dưới dạng MCP prompt, resource và tool. Lưu file là AI thấy ngay bản mới.</p>
+      <div class="step"><div class="n">01</div><h3>Bắt đầu trống hoặc từ mẫu</h3><p><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, hoặc nút <strong>+ Prompt</strong> trên thanh thẻ, hỏi trước: trang trống, hay một mẫu để điền tiếp (Có cấu trúc, Review code, Tóm tắt, Viết lại hoặc dịch). Mẫu riêng của bạn đặt trong <code>templates/</code> của thư viện prompt; <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> chèn mẫu vào prompt đang viết.</p></div>
+      <div class="step"><div class="n">02</div><h3>Viết với biến</h3><p><code>{{nguoi_doc}}</code> đánh dấu giá trị cần điền và <code>{{file:orders.csv}}</code> chèn một file dữ liệu. Hàng phía trên prompt đếm biến còn trống và ước tính số token.</p></div>
+      <div class="step"><div class="n">03</div><h3>Chép bản hoàn chỉnh</h3><p><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> hỏi các biến còn trống, rồi chép cả prompt: vào bộ nhớ tạm của hệ thống, hoặc qua terminal (OSC 52) khi làm việc qua SSH. Dán vào bất kỳ khung chat nào.</p></div>
+      <div class="step"><div class="n">04</div><h3>Đưa qua MCP</h3><p><code>guinea --mcp</code> đưa prompt của bạn cho ứng dụng AI dưới dạng MCP prompt, resource và tool. Lưu file là AI thấy ngay bản mới. Thiết lập (<kbd>F9</kbd>) › <kbd>M</kbd> hiện đúng dòng cho ứng dụng của bạn và chép sẵn.</p>
         <div class="cmd"><pre><span class="p">$ </span>claude mcp add --scope user guinea-note -- guinea --mcp</pre></div></div>
     </div>
     <div class="table-wrap" style="margin-top: 28px">
@@ -399,14 +400,14 @@
         <tbody>
           <tr><td data-label="Ứng dụng AI"><span>Claude Code</span></td><td data-label="Thêm Guinea Note"><span><code>claude mcp add --scope user guinea-note -- guinea --mcp</code></span></td></tr>
           <tr><td data-label="Ứng dụng AI"><span>Codex</span></td><td data-label="Thêm Guinea Note"><span><code>codex mcp add guinea-note -- guinea --mcp</code></span></td></tr>
-          <tr><td data-label="Ứng dụng AI"><span>Gemini CLI</span></td><td data-label="Thêm Guinea Note"><span><code>gemini mcp add --scope user guinea-note guinea --mcp</code></span></td></tr>
+          <tr><td data-label="Ứng dụng AI"><span>Antigravity CLI và ứng dụng</span></td><td data-label="Thêm Guinea Note"><span><code>agy mcp add guinea-note -- guinea --mcp</code> (một cấu hình cho cả hai)</span></td></tr>
           <tr><td data-label="Ứng dụng AI"><span>opencode</span></td><td data-label="Thêm Guinea Note"><span><code>"mcp": {"guinea-note": {"type": "local", "command": ["guinea", "--mcp"]}}</code> trong <code>opencode.json</code></span></td></tr>
-          <tr><td data-label="Ứng dụng AI"><span>Claude Desktop, Antigravity, Cursor, Windsurf</span></td><td data-label="Thêm Guinea Note"><span><code>"mcpServers": {"guinea-note": {"command": "guinea", "args": ["--mcp"]}}</code></span></td></tr>
+          <tr><td data-label="Ứng dụng AI"><span>Claude Desktop, Cursor, Windsurf</span></td><td data-label="Thêm Guinea Note"><span><code>"mcpServers": {"guinea-note": {"command": "guinea", "args": ["--mcp"]}}</code></span></td></tr>
           <tr><td data-label="Ứng dụng AI"><span>VS Code (GitHub Copilot)</span></td><td data-label="Thêm Guinea Note"><span><code>"servers": {"guinea-note": {"type": "stdio", "command": "guinea", "args": ["--mcp"]}}</code> trong <code>.vscode/mcp.json</code></span></td></tr>
         </tbody>
       </table>
     </div>
-    <p class="note" style="margin-top: 18px; color: var(--muted)">Đã kiểm tra với MCP Inspector, opencode và Gemini CLI. Cài bằng npm thì dùng <code>npx -y guinea-note --mcp</code>. Cấu hình từng ứng dụng, cú pháp prompt và thư mục thư viện prompt: <a href="https://github.com/cmm-cmm/GuineaNote/blob/main/docs/PROMPTS.md">PROMPTS.md</a>.</p>
+    <p class="note" style="margin-top: 18px; color: var(--muted)">Đã kiểm tra với MCP Inspector và opencode. <strong>Windows, cài bằng npm:</strong> npm chỉ đặt <code>guinea.cmd</code> lên PATH, mà Claude Code, Codex và các ứng dụng khởi chạy chương trình trực tiếp không chạy được; hãy chép dòng trong Thiết lập (<kbd>F9</kbd>) › <kbd>M</kbd> (ghi đường dẫn tới <code>guinea.exe</code> thật), hoặc dùng <code>cmd /c guinea --mcp</code>. Cấu hình từng ứng dụng, cú pháp prompt và thư mục thư viện prompt: <a href="https://github.com/cmm-cmm/GuineaNote/blob/main/docs/PROMPTS.md">PROMPTS.md</a>.</p>
   </div>
 </section>
 
@@ -419,9 +420,9 @@
     </div>
     <div class="bento">
       <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"/></svg></div>
-        <h3>Tab prompt AI</h3><p>Mọi file <code>*.prompt.md</code> mở ra với hàng prompt: các <code>{{biến}}</code> và biến nào còn trống, số token ước tính, file được chèn và nút Chép prompt. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> chèn nội dung của tab khác thành một khối có nhãn.</p></div>
+        <h3>Tab prompt AI</h3><p><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> tạo prompt, trống hoặc từ mẫu. Mọi file <code>*.prompt.md</code> mở ra với hàng prompt: các <code>{{biến}}</code> và biến nào còn trống, số token ước tính, file được chèn và nút Chép prompt. <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> chèn nội dung của tab khác thành một khối có nhãn.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7V3M16 7V3M6 7h12v4a6 6 0 0 1-12 0zM12 17v4"/></svg></div>
-        <h3>MCP cho mọi ứng dụng AI</h3><p><code>guinea --mcp</code> đưa thư viện prompt (chỉ đọc) cho Claude, Codex, Gemini, opencode, Antigravity, Cursor và VS Code.</p></div>
+        <h3>MCP cho mọi ứng dụng AI</h3><p><code>guinea --mcp</code> đưa thư viện prompt (chỉ đọc) cho Claude, Codex, Antigravity, opencode, Cursor và VS Code; <kbd>F9</kbd> › <kbd>M</kbd> chép sẵn dòng cài đặt.</p></div>
       <div class="tile"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 10h18M3 15h18M9 5v14M15 5v14"/></svg></div>
         <h3>Bảng dữ liệu vào prompt</h3><p>CSV/TSV, log và bản ghi JSON/XML/YAML/TOML thành bảng có sắp xếp, lọc và thống kê cột; <code>p</code> gửi các dòng đang hiện vào prompt dạng Markdown, CSV hoặc JSON.</p></div>
       <div class="tile wide"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 15h7M9 18h4"/></svg></div>
@@ -462,6 +463,8 @@
       <div class="key"><span>Tìm / Thay thế</span><span class="k"><kbd>Ctrl</kbd><kbd>F</kbd><i>/</i><kbd>Ctrl</kbd><kbd>H</kbd></span></div>
       <div class="key"><span>Kết quả tiếp theo</span><span class="k"><kbd>F3</kbd></span></div>
       <div class="key"><span>Đến dòng</span><span class="k"><kbd>Ctrl</kbd><kbd>G</kbd></span></div>
+      <div class="key"><span>Prompt AI mới</span><span class="k"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>P</kbd></span></div>
+      <div class="key"><span>Chèn mẫu prompt</span><span class="k"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>T</kbd></span></div>
       <div class="key"><span>Chép prompt</span><span class="k"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>C</kbd></span></div>
       <div class="key"><span>Điền biến của prompt</span><span class="k"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>V</kbd></span></div>
       <div class="key"><span>Quản lý tab</span><span class="k"><kbd>F12</kbd></span></div>
@@ -510,7 +513,7 @@
       <details open><summary>Guinea Note là gì?</summary>
         <p>Guinea Note là trình soạn thảo miễn phí, mã nguồn mở cho terminal, viết bằng Rust, để xem nội dung, dữ liệu thô và viết prompt cho AI. Có tab prompt với biến và chép bằng một phím, MCP server đưa prompt cho ứng dụng AI, bảng dữ liệu cho CSV, log và bản ghi JSON, và chế độ xem chỉ đọc cho file mọi kích thước. Bộ phím giống Notepad++, không có mode phải học. Lệnh chạy là <code>guinea</code>.</p></details>
       <details><summary>Ứng dụng AI nào dùng được prompt của tôi?</summary>
-        <p>Mọi ứng dụng nói được MCP qua stdio. Chạy <code>guinea --mcp</code> làm MCP server: Claude Code (<code>claude mcp add --scope user guinea-note -- guinea --mcp</code>), Codex (<code>codex mcp add guinea-note -- guinea --mcp</code>), Gemini CLI, opencode, Claude Desktop, Antigravity, Cursor và VS Code (<a href="#ai">cách cài</a>). Prompt hiện thành MCP prompt với biến là tham số, thành resource, và thành tool <code>list_prompts</code>, <code>get_prompt</code> cho ứng dụng chỉ gọi tool. Không dùng MCP thì <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> chép prompt hoàn chỉnh để dán vào bất kỳ đâu.</p></details>
+        <p>Mọi ứng dụng nói được MCP qua stdio. Chạy <code>guinea --mcp</code> làm MCP server: Claude Code (<code>claude mcp add --scope user guinea-note -- guinea --mcp</code>), Codex (<code>codex mcp add guinea-note -- guinea --mcp</code>), Antigravity CLI và ứng dụng (<code>agy mcp add guinea-note -- guinea --mcp</code>), opencode, Claude Desktop, Cursor và VS Code (<a href="#ai">cách cài</a>); Thiết lập (<kbd>F9</kbd>) › <kbd>M</kbd> hiện và chép sẵn dòng cho từng ứng dụng. Prompt hiện thành MCP prompt với biến là tham số, thành resource, và thành tool <code>list_prompts</code>, <code>get_prompt</code> cho ứng dụng chỉ gọi tool. Không dùng MCP thì <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> chép prompt hoàn chỉnh để dán vào bất kỳ đâu.</p></details>
       <details><summary>Guinea Note mở được file rất lớn không?</summary>
         <p>Được. Với file vượt ngưỡng cảnh báo (mặc định 10 MiB), Guinea Note có lựa chọn <b>Xem chỉ đọc</b>: chỉ các dòng trên màn hình được đọc từ đĩa, chỉ mục dòng dựng ở luồng nền, nên log nhiều GB mở ngay và bộ nhớ chỉ khoảng 10 MB. Ctrl+F tìm trong cả file, Ctrl+G tới dòng, Ctrl+C chép các dòng đã chọn.</p></details>
       <details><summary>Cài Guinea Note trên Windows thế nào?</summary>
