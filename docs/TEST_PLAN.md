@@ -1,5 +1,23 @@
 # Test plan and reproduction
 
+## Windows suite after the 19/12 features — 2026-12-21
+
+Eight steps added on Linux on 19/12 had not run on Windows and failed
+there. Four were app bugs, fixed with unit tests: Ctrl+\ (split) was
+dropped by the Windows key reader; a saved `keybindings.toml` / `theme.toml`
+did not apply because the saved path is `\\?\C:\…`; a hot-exit tab could
+not be saved ("destination already exists", same path form); SQL Format of
+a CRLF file kept the `\r` of `--` comments (`\r\r\n` on disk). Four were
+probe issues: `pty_large_view.py` imported psutil before `pty_smoke` set
+`sys.path`; `pty_typeahead.py` read the file while the save replaced it
+(Windows refuses that read); `pty_find_files.py` checked the folder field
+before its frame arrived; `pty_review_table.py` expected labels renamed in
+0.2.2. `pty_find_files.py` reports about 4–8 s for the first search of
+2,000 freshly written files on Windows: Microsoft Defender scans each file
+on first read (a plain Python read of the same new tree takes 3.8 s, then
+74 ms); repeated searches take about 0.24 s. It is a background job; keys
+stay at p95 ≤ 24 ms.
+
 ## Prompt includes and network paths — 2026-12-21
 
 `python -X utf8 scripts/pty_prompt_network.py [BINARY]` (after a release

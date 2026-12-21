@@ -39,15 +39,13 @@ def watch(ui, *texts):
 
 def saved(ui, path, expected):
     ui.send(CTRL_S)
-    deadline = time.monotonic() + 20
-    while path.read_bytes() != expected:
-        if time.monotonic() > deadline:
-            data = path.read_bytes()
-            raise AssertionError(f"saved {len(data)} bytes, head {data[:80]!r}")
-        ui.read(.05)
-    # The disk commit precedes the editor's save receipt; Quit is accepted
-    # only once the editor owns it (as in pty_recovery.py).
-    ui.wait("● Saved")
+    # The disk commit precedes the editor's save receipt, so the file is read
+    # only after it: on Windows, reading while the save replaces the file is
+    # refused (access denied) and could make the replace itself fail. Quit is
+    # accepted only once the editor owns the receipt (as in pty_recovery.py).
+    ui.wait("● Saved", timeout=20)
+    data = path.read_bytes()
+    assert data == expected, f"saved {len(data)} bytes, head {data[:80]!r}"
 
 
 def quit(ui):

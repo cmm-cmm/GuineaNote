@@ -14,8 +14,8 @@ import statistics
 import tempfile
 import time
 
+from pty_smoke import ROOT, Session  # adds target/pty-tools to sys.path
 import psutil
-from pty_smoke import ROOT, Session
 
 BINARY = ROOT / "target/release" / ("guinea.exe" if os.name == "nt" else "guinea")
 CTRL_Q, CTRL_N, CTRL_V, CTRL_C, CTRL_F, CTRL_G, CTRL_W = "\x11", "\x0e", "\x16", "\x03", "\x06", "\x07", "\x17"

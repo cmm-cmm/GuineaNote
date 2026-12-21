@@ -134,7 +134,8 @@ def find_in_files(root):
         ui.resize(36, 130)
         ui.wait("Opened")
         timed(ui, "open form", CTRL_F3, "FIND IN FILES")
-        assert str(work / "src") in screen(ui) or "src" in screen(ui)
+        # The folder field may arrive in a later frame than the title.
+        ui.wait("src")
         # Point the folder at the project root (Tab, Ctrl+U, type).
         typed = ""
         for ch in "needle":
