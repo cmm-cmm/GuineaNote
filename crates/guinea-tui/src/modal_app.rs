@@ -325,6 +325,18 @@ impl App {
                     KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                         value.clear()
                     }
+                    // Ctrl+W: a path's last part (names may hold spaces),
+                    // else the last word.
+                    KeyCode::Char('w') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                        let separators: &[char] = if value.contains(['\\', '/']) {
+                            &['\\', '/']
+                        } else {
+                            &[' ']
+                        };
+                        let kept = value.trim_end_matches(separators).len();
+                        let cut = value[..kept].rfind(separators).map_or(0, |at| at + 1);
+                        value.truncate(cut);
+                    }
                     KeyCode::Char(ch)
                         if !key
                             .modifiers

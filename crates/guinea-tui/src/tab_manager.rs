@@ -51,7 +51,7 @@ impl TabManager {
                     readonly: tab.document.readonly,
                     ai: tab.ai_action.is_some(),
                     ai_action: tab.ai_action.clone(),
-                    format: crate::app::document_language(&tab.document).label(),
+                    format: crate::app::document_kind(&tab.document),
                     bytes: tab.document.buffer().len_bytes(),
                     lines: tab.document.buffer().len_lines(),
                 }

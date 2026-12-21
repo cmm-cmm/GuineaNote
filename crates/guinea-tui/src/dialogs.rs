@@ -229,10 +229,9 @@ fn file_info_fields(
         (label_width, label_width + 4, inner - label_width - 2)
     };
     let value_rows = |field: &crate::file_info::Field| {
-        (Line::from(safe(&field.value))
-            .width()
-            .div_ceil(value_width as usize)
-            .clamp(1, 4)) as u16
+        wrap_value(&safe(&field.value), value_width as usize)
+            .len()
+            .clamp(1, 4) as u16
     };
     let field_rows = |field| value_rows(field) + u16::from(stacked);
     let needed: u16 = details.fields.iter().skip(info.top).map(field_rows).sum();
@@ -259,15 +258,58 @@ fn file_info_fields(
             }
         }
         let height = value_rows(field).min(end - y);
+        let lines: Vec<Line> = wrap_value(&safe(&field.value), value_width as usize)
+            .into_iter()
+            .map(Line::from)
+            .collect();
         frame.render_widget(
-            Paragraph::new(safe(&field.value))
-                .style(fg(theme.text))
-                .wrap(Wrap { trim: false }),
+            Paragraph::new(lines).style(fg(theme.text)),
             Rect::new(body.x + value_x, y, value_width, height),
         );
         y += height + gap;
     }
     rows.max(1) as usize
+}
+
+/// A value broken into rows of `width` cells: after a space or a path
+/// separator (`\\`, `/`), so a path breaks between folder names instead of
+/// mid-name; only a part longer than a row splits between graphemes.
+fn wrap_value(value: &str, width: usize) -> Vec<String> {
+    use unicode_segmentation::UnicodeSegmentation;
+    let width = width.max(1);
+    let mut parts: Vec<String> = Vec::new();
+    let mut part = String::new();
+    for grapheme in value.graphemes(true) {
+        part.push_str(grapheme);
+        if matches!(grapheme, " " | "\\" | "/") {
+            parts.push(std::mem::take(&mut part));
+        }
+    }
+    if !part.is_empty() {
+        parts.push(part);
+    }
+    let cells = |text: &str| Line::from(text).width();
+    let mut rows: Vec<String> = Vec::new();
+    let mut row = String::new();
+    for part in parts {
+        if !row.is_empty() && cells(&row) + cells(&part) > width {
+            rows.push(std::mem::take(&mut row).trim_end().to_string());
+        }
+        if cells(&part) > width {
+            for grapheme in part.graphemes(true) {
+                if cells(&row) + cells(grapheme) > width && !row.is_empty() {
+                    rows.push(std::mem::take(&mut row));
+                }
+                row.push_str(grapheme);
+            }
+        } else {
+            row.push_str(&part);
+        }
+    }
+    if !row.is_empty() || rows.is_empty() {
+        rows.push(row.trim_end().to_string());
+    }
+    rows
 }
 
 fn row(area: Rect, offset: u16, height: u16) -> Rect {
@@ -1237,11 +1279,25 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     frame,
                     hint,
                     fit_line(
-                        Line::from(tr(
-                            locale,
-                            "Enter to submit · Esc to keep working",
-                            "Enter để thực hiện · Esc để tiếp tục làm việc",
-                        )),
+                        Line::from(
+                            if matches!(
+                                kind,
+                                crate::app::InputKind::SaveAs
+                                    | crate::app::InputKind::SaveAsThenClose(_)
+                            ) {
+                                tr(
+                                    locale,
+                                    "Enter Save · Ctrl+W last part · Ctrl+U clear · Esc keep working",
+                                    "Enter Lưu · Ctrl+W xóa phần cuối · Ctrl+U xóa hết · Esc tiếp tục",
+                                )
+                            } else {
+                                tr(
+                                    locale,
+                                    "Enter to submit · Esc to keep working",
+                                    "Enter để thực hiện · Esc để tiếp tục làm việc",
+                                )
+                            },
+                        ),
                         hint.width as usize,
                     ),
                     fg(theme.muted),
@@ -1945,7 +2001,10 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 } else if entry.symlink {
                     tr(locale, "Link", "Liên kết")
                 } else {
-                    guinea_syntax::Language::detect(Some(&entry.path)).label()
+                    crate::app::kind_label(
+                        Some(&entry.path),
+                        guinea_syntax::Language::detect(Some(&entry.path)),
+                    )
                 };
                 if show_kind_column {
                     text(
@@ -2062,7 +2121,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 text(
                     frame,
                     row(body, 2, 1),
-                    Line::from(format!("{} · UTF-8", details.language)),
+                    Line::from(format!("{} · {}", details.language, details.encoding)),
                     fg(theme.secondary),
                 );
                 let summary = |gap: &str| {
@@ -3338,5 +3397,32 @@ mod no_matches_tests {
         assert_eq!(no_matches(Locale::En, "Nguyễn", regex), "No matches");
         assert_eq!(no_matches(Locale::En, "1234 ->", exact), "No matches");
         assert_eq!(no_matches(Locale::Vi, "12", exact), "Không có kết quả");
+    }
+}
+
+#[cfg(test)]
+mod wrap_value_tests {
+    use super::wrap_value;
+
+    #[test]
+    fn paths_break_between_folder_names() {
+        let path = r"C:\Users\minhpham\AppData\Local\Temp\gn-tour-xb1n4qds\notes.md";
+        let rows = wrap_value(path, 48);
+        assert_eq!(
+            rows,
+            [
+                r"C:\Users\minhpham\AppData\Local\Temp\",
+                r"gn-tour-xb1n4qds\notes.md"
+            ]
+        );
+        assert_eq!(rows.concat(), path);
+        assert_eq!(
+            wrap_value("/home/an/tài liệu/ghi chú.md", 12),
+            ["/home/an/", "tài liệu/", "ghi chú.md"]
+        );
+        // A name longer than the row still splits; short values stay whole.
+        assert_eq!(wrap_value("abcdefgh", 3), ["abc", "def", "gh"]);
+        assert_eq!(wrap_value("UTF-8", 20), ["UTF-8"]);
+        assert_eq!(wrap_value("", 20), [""]);
     }
 }

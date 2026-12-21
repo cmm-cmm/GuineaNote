@@ -18,9 +18,16 @@ token ước tính, số file chèn và số ký tự, kèm hai nút **Chép pro
 | Điền các `{{biến}}` | **Alt+Shift+V** | `prompt-variables` |
 | Chèn vùng chọn (hoặc cả nội dung) của tab khác | **Alt+Shift+I** | `prompt-insert` |
 
+Các lệnh chép, điền biến và chèn tab chỉ chạy trong tab prompt; ở file khác
+dòng thông báo nhắc dùng `new-prompt`. Chèn tab khác tối đa 4 MiB (chọn một
+phần nếu tab lớn hơn); khối chèn được rào bằng dấu ``` dài hơn mọi chuỗi ```
+có sẵn trong nội dung.
+
 Chép prompt khi còn biến trống thì hộp điền biến mở trước; Enter điền xong là
 chép luôn. Giá trị đã điền được nhớ cho tab đó tới khi đóng Guinea Note. Sau
-khi chép, dòng thông báo nói prompt đã vào đâu và dài bao nhiêu token.
+khi chép, dòng thông báo nói prompt đã vào đâu và dài bao nhiêu token; file
+chèn không được (không tìm thấy, ngoài thư mục, file bí mật …) được nêu tên và
+lý do, và trong nội dung chép chỗ đó là `[đường/dẫn: lý do]`.
 
 Chép đi đâu: bộ nhớ tạm của hệ thống khi chạy trên máy; qua SSH thì đi qua
 terminal bằng OSC 52 (Windows Terminal, iTerm2, kitty, WezTerm, tmux có
@@ -35,7 +42,9 @@ bảng Markdown, CSV hoặc JSON (←→ đổi dạng), kèm một dòng ghi ng
 số cột và bộ lọc.
 
 Số token là **ước tính** (chữ ASCII khoảng 4 ký tự một token, chữ có dấu
-khoảng 2, chữ Hán một ký tự một token); mỗi mô hình đếm khác nhau.
+khoảng 2, chữ Hán một ký tự một token); mỗi mô hình đếm khác nhau. Hàng
+trên tab chỉ đếm chữ của chính prompt ("+1 file chèn" là phần cộng thêm);
+số khi chép đã gồm giá trị biến và file chèn.
 
 ## Cú pháp file prompt
 

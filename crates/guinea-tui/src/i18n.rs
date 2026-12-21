@@ -305,6 +305,9 @@ impl Locale {
             "Reloaded" => "Đã tải lại",
             "Cancelled" => "Đã hủy",
             "Document is read-only" | "document is read-only" => "Tài liệu chỉ cho phép đọc",
+            "Not a prompt tab (*.prompt.md) · F2 new-prompt starts one" => {
+                "Không phải tab prompt (*.prompt.md) · F2 new-prompt để tạo"
+            }
             "Copied to internal clipboard" => "Đã sao chép vào bộ nhớ tạm của ứng dụng",
             "Copied to clipboard" => "Đã sao chép vào bộ nhớ tạm",
             "Copied through the terminal (OSC 52)" => "Đã sao chép qua terminal (OSC 52)",

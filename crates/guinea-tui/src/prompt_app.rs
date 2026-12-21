@@ -103,6 +103,37 @@ fn prompt_stats_of(
     }
 }
 
+/// The longest run of backticks in `text`.
+fn longest_backticks(text: &str) -> usize {
+    let (mut longest, mut run) = (0, 0);
+    for byte in text.bytes() {
+        run = if byte == b'`' { run + 1 } else { 0 };
+        longest = longest.max(run);
+    }
+    longest
+}
+
+/// Why an include was left out, in the user's language.
+fn include_reason(reason: &str, vi: bool) -> String {
+    if !vi {
+        return reason.to_string();
+    }
+    match reason {
+        "file not found" => "không tìm thấy",
+        "outside the allowed folders" => "ngoài thư mục được phép",
+        "sensitive file, not included" => "file bí mật",
+        "network or device path, not read" => "đường dẫn mạng hoặc thiết bị",
+        "link to a network or device path, not read" => "liên kết tới đường dẫn mạng",
+        "not a file" => "không phải file",
+        "binary file" => "file nhị phân",
+        "not UTF-8 text" => "không phải văn bản UTF-8",
+        "include limit reached" => "vượt giới hạn 4 MiB",
+        "larger than 4 MiB" => "lớn hơn 4 MiB",
+        other => other,
+    }
+    .to_string()
+}
+
 pub fn group(n: usize, vi: bool) -> String {
     let digits = n.to_string();
     let mut out = String::new();
@@ -355,28 +386,37 @@ impl App {
                 }
             }
         };
-        let failed = rendered.failed_includes.len();
+        // The first file left out is named with its reason, so the user
+        // need not search the copied text for the "[path: reason]" mark.
+        let failed = match rendered.failed_includes.as_slice() {
+            [] => String::new(),
+            [(path, reason), rest @ ..] => {
+                let reason = include_reason(reason, vi);
+                let more = if rest.is_empty() {
+                    String::new()
+                } else if vi {
+                    format!(" và {} file khác", rest.len())
+                } else {
+                    format!(" and {} more", rest.len())
+                };
+                if vi {
+                    format!(" · không chèn {path} ({reason}){more}")
+                } else {
+                    format!(" · not included: {path} ({reason}){more}")
+                }
+            }
+        };
         self.message = if vi {
             format!(
-                "Đã chép prompt vào {how}: ≈{} token, {} ký tự{}",
+                "Đã chép prompt vào {how}: ≈{} token, {} ký tự{failed}",
                 group(tokens, true),
                 group(chars, true),
-                if failed > 0 {
-                    format!(" · {failed} file không chèn được")
-                } else {
-                    String::new()
-                }
             )
         } else {
             format!(
-                "Prompt copied to {how}: ≈{} tokens, {} characters{}",
+                "Prompt copied to {how}: ≈{} tokens, {} characters{failed}",
                 group(tokens, false),
                 group(chars, false),
-                if failed > 0 {
-                    format!(" · {failed} file(s) not included")
-                } else {
-                    String::new()
-                }
             )
         };
         self.redraw = true;
@@ -471,8 +511,11 @@ impl App {
             }
             KeyCode::Down | KeyCode::Tab => vars.selected = (vars.selected + 1) % count.max(1),
             KeyCode::Backspace => {
-                if let Some(row) = vars.rows.get_mut(vars.selected) {
-                    row.value.pop();
+                // A whole grapheme ("é" typed as e + accent) at a time.
+                if let Some(row) = vars.rows.get_mut(vars.selected)
+                    && let Some((at, _)) = row.value.grapheme_indices(true).next_back()
+                {
+                    row.value.truncate(at);
                 }
             }
             KeyCode::Char('u') if ctrl => {
@@ -572,6 +615,24 @@ impl App {
         let Some(source) = self.tabs.iter().find(|t| t.id == source) else {
             return;
         };
+        let size = if selection {
+            source.document.selected_text().len()
+        } else {
+            source.document.buffer().len_bytes()
+        };
+        // The same cap as included files: a whole large file in a prompt
+        // would also be copied (and pasted) whole.
+        if size > guinea_prompt::INCLUDE_LIMIT {
+            self.message = if self.config.language == Locale::Vi {
+                "Tab quá lớn để chèn vào prompt (tối đa 4 MiB); chọn một phần rồi Alt+Shift+I"
+                    .into()
+            } else {
+                "That tab is too large for a prompt (4 MiB at most); select a part, then Alt+Shift+I"
+                    .into()
+            };
+            self.redraw = true;
+            return;
+        }
         let mut text = if selection {
             source.document.selected_text()
         } else {
@@ -591,13 +652,7 @@ impl App {
             text.push('\n');
         }
         // A fence longer than any backtick run inside the text.
-        let mut longest = 0;
-        let mut run = 0;
-        for c in text.chars() {
-            run = if c == '`' { run + 1 } else { 0 };
-            longest = longest.max(run);
-        }
-        let fence = "`".repeat(longest.max(2) + 1);
+        let fence = "`".repeat(longest_backticks(&text).max(2) + 1);
         let block = format!("\n{title}:\n{fence}{fence_lang}\n{text}{fence}\n");
         if let Some(index) = self.tabs.iter().position(|t| t.id == insert.target) {
             self.active = index;
@@ -772,8 +827,16 @@ impl App {
                 format!(" (first {} rows only)", group(SEND_ROWS, false))
             });
         }
+        let mut data = data;
+        if !data.ends_with('\n') {
+            data.push('\n');
+        }
         let mut block = match send.format.fence() {
-            Some(fence) => format!("\n{label}:\n```{fence}\n{data}```\n"),
+            Some(lang) => {
+                // Longer than any backtick run in the cells.
+                let fence = "`".repeat(longest_backticks(&data).max(2) + 1);
+                format!("\n{label}:\n{fence}{lang}\n{data}{fence}\n")
+            }
             None => format!("\n{label}:\n\n{data}"),
         };
         match target {
@@ -909,6 +972,83 @@ mod tests {
             let screen = format!("{:?}", terminal.backend().buffer());
             assert!(screen.contains("› doanh thu"), "{width}x{height}: {screen}");
         }
+    }
+
+    #[test]
+    fn prompt_commands_work_only_in_prompt_tabs() {
+        let mut a = App::new(Vec::new(), false, Config::default());
+        a.document_mut().path = Some("page.html".into());
+        a.handle(Event::Paste("<p>{{title}}</p>".into()));
+        for command in ["copy-prompt", "prompt-variables", "prompt-insert"] {
+            a.message.clear();
+            a.command(command);
+            assert!(a.modal.is_none(), "{command}");
+            assert!(
+                a.message.starts_with("Not a prompt tab"),
+                "{command}: {}",
+                a.message
+            );
+        }
+        assert_eq!(a.clipboard.internal_text(), "");
+    }
+
+    #[test]
+    fn copy_names_the_include_it_left_out_and_why() {
+        let (mut a, dir) = app_with_prompt("Data:\n{{file:missing.csv}}\n{{file:.env}}");
+        std::fs::write(dir.path().join(".env"), "KEY=1").unwrap();
+        a.command("copy-prompt");
+        assert!(
+            a.message
+                .contains("not included: missing.csv (file not found) and 1 more"),
+            "{}",
+            a.message
+        );
+        a.config.language = Locale::Vi;
+        a.command("copy-prompt");
+        assert!(
+            a.message
+                .contains("không chèn missing.csv (không tìm thấy) và 1 file khác"),
+            "{}",
+            a.message
+        );
+    }
+
+    #[test]
+    fn backspace_in_a_variable_removes_a_whole_grapheme() {
+        let (mut a, _dir) = app_with_prompt("Viết cho {{nguoi_doc}}.");
+        a.command("prompt-variables");
+        a.handle(Event::Paste("Le\u{301}".into()));
+        a.handle(key(KeyCode::Backspace));
+        let Some(Modal::PromptVars(vars)) = &a.modal else {
+            panic!("variables dialog");
+        };
+        assert_eq!(vars.rows[0].value, "L");
+    }
+
+    #[test]
+    fn inserted_text_gets_a_fence_longer_than_its_backticks_and_a_size_cap() {
+        assert_eq!(longest_backticks("a ``` b ```` c"), 4);
+        let (mut a, _dir) = app_with_prompt("Review:\n");
+        a.command("new");
+        a.handle(Event::Paste("code ```` here".into()));
+        a.active = 0;
+        a.command("prompt-insert");
+        a.handle(key(KeyCode::Enter));
+        let text = a.document().text();
+        assert!(
+            text.contains("\n`````\ncode ```` here\n`````\n"),
+            "{text:?}"
+        );
+        // A tab over 4 MiB is refused whole.
+        a.command("new");
+        a.handle(Event::Paste("x".repeat(guinea_prompt::INCLUDE_LIMIT + 1)));
+        a.active = 0;
+        let before = a.document().text();
+        a.command("prompt-insert");
+        a.handle(key(KeyCode::End));
+        a.handle(key(KeyCode::Enter));
+        assert_eq!(a.document().text(), before);
+        assert!(a.message.contains("too large"), "{}", a.message);
     }
 
     #[test]

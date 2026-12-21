@@ -48,6 +48,20 @@ released.
 - A status message about one tab ("Reviewing as a table…") no longer
   stays on screen after switching to another tab, and an empty message
   line no longer shows a lone "●".
+- Prompt tabs: Copy prompt, Variables and Insert tab work only in a
+  `*.prompt.md` tab (elsewhere Copy prompt read `{{…}}` in templates as
+  variables and copied the file); after a copy, the first include left out
+  is named with its reason (translated in Vietnamese); Insert tab refuses a
+  tab over 4 MiB and fences data-grid rows with a fence longer than any
+  backticks in the cells; Backspace in a variable removes a whole
+  character; the bar reads "+1 included file" (the estimate counts the
+  prompt's own text).
+- Prompt files are shown as "Prompt" (Open file, tab list, F10, frame and
+  status bar), not "Markdown"; F10's header names the real encoding
+  instead of always "UTF-8", and paths wrap between folder names.
+- Save As starts from the current path; Ctrl+W in a dialog's input removes
+  the last path part (or word).
+- F1 help no longer leaves one word ("F9") alone on a row.
 - Settings (F9) shows whole theme choices with ‹ › for the rest instead of
   a cut "Cu…" chip at 80 columns; the chosen one always shows.
 - A comparison tab's status reads "Comparison" instead of "New buffer";

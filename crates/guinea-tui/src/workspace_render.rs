@@ -710,7 +710,7 @@ fn border_info(frame: &mut Frame<'_>, app: &App, area: Rect, title: &str, theme:
         format!(
             " {} · {} · {} ",
             locale.tr(mode),
-            crate::app::document_language(&tab.document).label(),
+            crate::app::document_kind(&tab.document),
             crate::file_info::bytes(tab.document.buffer().len_bytes())
         )
     };
@@ -2254,6 +2254,13 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
         " EDIT "
     };
     let language = crate::app::document_language(document);
+    let kind = crate::app::kind_label(
+        document
+            .path
+            .as_deref()
+            .or(document.recovery_source.as_deref()),
+        language,
+    );
     let badge = Span::styled(
         locale.tr(mode).into_owned(),
         Style::default()
@@ -2304,7 +2311,7 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
     }
     let full_format = format!(
         " {} · {}{} · {}{} ",
-        language.label(),
+        kind,
         document.encoding.label(),
         if document.bom && document.encoding == guinea_core::TextEncoding::Utf8 {
             "+BOM"
@@ -2320,7 +2327,7 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
     );
     let left_width = line.width();
     let available = (areas[1].width as usize).saturating_sub(left_width + 1);
-    let short_format = format!(" {} ", language.label());
+    let short_format = format!(" {kind} ");
     // The format names drop whole when even the short one would run into
     // the caret position and save state.
     let format = if available >= Line::from(full_format.as_str()).width() {
@@ -2686,10 +2693,13 @@ fn prompt_bar(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     )]);
     let includes = (stats.includes > 0).then(|| {
         vec![Span::styled(
+            // The estimate counts the prompt's own text; included files
+            // are read, and counted, when it is copied.
+            // ("≈31 token · +1 file chèn": the files add to the estimate.)
             if vi {
-                format!("{} file chèn", stats.includes)
+                format!("+{} file chèn", stats.includes)
             } else {
-                format!("{} file(s) included", stats.includes)
+                format!("+{} included file(s)", stats.includes)
             },
             text_style(theme.text),
         )]

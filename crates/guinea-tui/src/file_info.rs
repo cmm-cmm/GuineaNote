@@ -1,4 +1,4 @@
-use crate::{app::document_language, i18n::Locale};
+use crate::i18n::Locale;
 use guinea_core::{Document, TextBuffer};
 use std::{
     sync::mpsc::{self, Receiver},
@@ -14,6 +14,9 @@ pub struct Field {
 pub struct Details {
     pub name: String,
     pub language: &'static str,
+    /// The document's encoding as shown ("UTF-8", "UTF-8 + BOM",
+    /// "Windows-1258"…); the header said "UTF-8" for every file.
+    pub encoding: String,
     pub size: usize,
     pub lines: usize,
     pub dirty: bool,
@@ -216,7 +219,11 @@ fn inspect(document: &Document, locale: Locale, history: guinea_core::HistorySta
                 }
                 .into()
             }),
-        language: document_language(document).label(),
+        language: crate::app::document_kind(document),
+        encoding: match document.encoding {
+            guinea_core::TextEncoding::Utf8 if document.bom => "UTF-8 + BOM".into(),
+            encoding => encoding.label().into(),
+        },
         size: document.buffer().len_bytes(),
         lines: document.buffer().len_lines(),
         dirty: document.is_dirty(),

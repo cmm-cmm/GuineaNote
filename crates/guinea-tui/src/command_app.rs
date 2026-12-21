@@ -118,6 +118,16 @@ impl App {
         if tab.document.readonly && (EDITS.contains(&command) || LINE_OPS.contains(&command)) {
             return Some("Document is read-only");
         }
+        // Prompt commands work in a prompt tab (`*.prompt.md`); elsewhere
+        // Copy prompt read any `{{…}}` (templates, format strings) as
+        // variables and copied the file as a prompt.
+        if matches!(
+            command,
+            "copy-prompt" | "prompt-variables" | "prompt-insert"
+        ) && !self.is_prompt_tab(self.active)
+        {
+            return Some("Not a prompt tab (*.prompt.md) · F2 new-prompt starts one");
+        }
         None
     }
 
@@ -281,7 +291,21 @@ impl App {
                 ))));
             }
             "open-path" => self.prompt(InputKind::Open),
-            "save-as" => self.prompt(InputKind::SaveAs),
+            "save-as" => {
+                // Starts from the current path, ready to change the name
+                // (Ctrl+W removes the last part, Ctrl+U the whole path).
+                let current = self
+                    .document()
+                    .path
+                    .as_deref()
+                    .map(|p| crate::paths::display(p).to_string_lossy().into_owned());
+                self.prompt(InputKind::SaveAs);
+                if let (Some(current), Some(Modal::Input { value, .. })) =
+                    (current, self.modal.as_mut())
+                {
+                    *value = current;
+                }
+            }
             "save" => {
                 if let Some(path) = self.document().path.clone() {
                     self.start_save(path);

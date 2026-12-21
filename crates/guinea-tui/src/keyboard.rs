@@ -264,8 +264,9 @@ UTF-8, UTF-16 và bảng mã cũ (F2 Mã hóa) · dữ liệu trong RAM · khôi
 
 pub fn help_lines(text: &str, width: usize) -> Vec<String> {
     let width = width.max(1);
-    let mut lines = Vec::new();
+    let mut lines: Vec<String> = Vec::new();
     for source in text.lines() {
+        let first_row = lines.len();
         // Word wrap: a row breaks at the last space that fits; only a word
         // longer than the row is split between graphemes.
         let mut line = String::new();
@@ -298,6 +299,24 @@ pub fn help_lines(text: &str, width: usize) -> Vec<String> {
             }
         }
         lines.push(line);
+        // No lone last word ("F9" on a row of its own): the word before it
+        // moves down too when both fit.
+        let rows = lines.len() - first_row;
+        if rows >= 2 && !lines[lines.len() - 1].trim().contains(' ') {
+            let last = lines[lines.len() - 1].trim().to_string();
+            let previous = &lines[lines.len() - 2];
+            if let Some((head, word)) = previous.trim_end().rsplit_once(' ')
+                && !head.trim().is_empty()
+            {
+                let joined = format!("{word} {last}");
+                if Line::from(joined.as_str()).width() <= width {
+                    let head = head.trim_end().to_string();
+                    let n = lines.len();
+                    lines[n - 2] = head;
+                    lines[n - 1] = joined;
+                }
+            }
+        }
     }
     lines
 }
@@ -321,6 +340,18 @@ mod tests {
         for line in &lines {
             assert!(Line::from(line.as_str()).width() <= 30);
         }
+        // No lone last word on a row of its own.
+        let lines = help_lines(
+            "Ở thẻ cuối, thẻ sau giữ nguyên trừ khi bật chuyển thẻ vòng tròn trong F9",
+            70,
+        );
+        assert_eq!(
+            lines,
+            [
+                "Ở thẻ cuối, thẻ sau giữ nguyên trừ khi bật chuyển thẻ vòng tròn",
+                "trong F9"
+            ]
+        );
         // A word longer than the row still splits.
         assert_eq!(help_lines("abcdefgh ij", 4), ["abcd", "efgh", "ij"]);
         assert_eq!(help_lines("a\n\nb", 10), ["a", "", "b"]);

@@ -57,6 +57,31 @@ pub(crate) fn pairs_quotes(language: guinea_syntax::Language) -> bool {
     )
 }
 
+/// The kind of file shown to the user (Open file, tab list, F10, status
+/// bar). A `*.prompt.md` file is a Prompt, the editor's own prompt tab,
+/// though its text is highlighted as Markdown.
+pub(crate) fn kind_label(
+    path: Option<&std::path::Path>,
+    language: guinea_syntax::Language,
+) -> &'static str {
+    if path.is_some_and(guinea_prompt::is_prompt_path) {
+        "Prompt"
+    } else {
+        language.label()
+    }
+}
+
+/// [`kind_label`] for an open document.
+pub(crate) fn document_kind(document: &Document) -> &'static str {
+    kind_label(
+        document
+            .path
+            .as_deref()
+            .or(document.recovery_source.as_deref()),
+        document_language(document),
+    )
+}
+
 pub(crate) fn document_language(document: &Document) -> guinea_syntax::Language {
     let detected = guinea_syntax::Language::detect(
         document
@@ -3334,6 +3359,69 @@ mod tests {
 
     fn app() -> App {
         App::new(vec![], false, Config::default())
+    }
+
+    #[test]
+    fn save_as_starts_from_the_current_path_and_ctrl_w_removes_its_last_part() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ghi chú.md");
+        std::fs::write(&path, "x").unwrap();
+        let mut a = App::new(vec![path.clone()], false, Config::default());
+        drain_jobs(&mut a);
+        a.command("save-as");
+        let shown = crate::paths::display(&a.document().path.clone().unwrap())
+            .to_string_lossy()
+            .into_owned();
+        let value = |a: &App| match &a.modal {
+            Some(Modal::Input {
+                kind: InputKind::SaveAs,
+                value,
+            }) => value.clone(),
+            _ => panic!("Save As dialog expected"),
+        };
+        assert_eq!(value(&a), shown);
+        assert!(!shown.starts_with(r"\\?\"), "{shown}");
+        let ctrl_w = Event::Key(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::CONTROL));
+        a.handle(ctrl_w.clone());
+        assert!(
+            value(&a).ends_with(std::path::MAIN_SEPARATOR),
+            "{}",
+            value(&a)
+        );
+        assert!(!value(&a).contains("ghi"), "{}", value(&a));
+        assert_eq!(
+            a.tabs.len(),
+            1,
+            "Ctrl+W in the dialog does not close the tab"
+        );
+        a.handle(Event::Paste("bản sao.md".into()));
+        a.handle(key(KeyCode::Enter));
+        drain_jobs(&mut a);
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("bản sao.md")).unwrap(),
+            "x"
+        );
+        // An untitled tab starts empty.
+        a.command("new");
+        a.command("save-as");
+        assert_eq!(value(&a), "");
+    }
+
+    #[test]
+    fn prompt_files_are_shown_as_prompts_not_markdown() {
+        use std::path::Path;
+        let markdown = guinea_syntax::Language::detect(Some(Path::new("a.prompt.md")));
+        assert_eq!(
+            kind_label(Some(Path::new("review.prompt.md")), markdown),
+            "Prompt"
+        );
+        assert_eq!(
+            kind_label(Some(Path::new("notes.md")), markdown),
+            "Markdown"
+        );
+        let mut document = Document::from_text("x");
+        document.path = Some("tóm tắt.PROMPT.md".into());
+        assert_eq!(document_kind(&document), "Prompt");
     }
 
     #[test]
