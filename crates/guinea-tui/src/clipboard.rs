@@ -25,6 +25,18 @@ pub enum Mode {
 }
 
 impl Mode {
+    pub const ALL: [Self; 4] = [Self::Auto, Self::System, Self::Osc52, Self::Internal];
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Internal => "internal",
+            Self::System => "system",
+            Self::Osc52 => "osc52",
+        }
+    }
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|m| m.key() == key)
+    }
     pub fn from_env() -> Option<Self> {
         match std::env::var("GUINEANOTE_CLIPBOARD").ok()?.as_str() {
             "auto" => Some(Self::Auto),

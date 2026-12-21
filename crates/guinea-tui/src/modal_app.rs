@@ -8,6 +8,7 @@ impl App {
             Modal::Search(search) => self.search_key(search, key),
             Modal::FindFiles(form) => self.find_files_key(form, key),
             Modal::PromptVars(vars) => self.prompt_vars_key(vars, key),
+            Modal::AiQuick(quick) => self.quick_action_key(quick, key),
             Modal::PromptInsert(insert) => self.prompt_insert_key(insert, key),
             Modal::SendRows(send) => self.send_rows_key(send, key),
             Modal::PromptTemplates(list) => self.prompt_templates_key(list, key),
@@ -139,40 +140,104 @@ impl App {
             }
             Modal::Settings(mut form) => {
                 let mut open = true;
+                let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+                let alt = key.modifiers.contains(KeyModifiers::ALT);
+                if let Some(mut text) = form.editing.take() {
+                    // Typing a server address (A on the Server row).
+                    match key.code {
+                        KeyCode::Esc => {}
+                        KeyCode::Enter => match guinea_llm::Endpoint::parse(&text) {
+                            Ok(endpoint) => {
+                                form.ai.endpoint = endpoint.to_string();
+                                form.ai_note = None;
+                                form.probing = true;
+                                self.start_ai_probe();
+                            }
+                            Err(error) => {
+                                form.ai_note = Some((
+                                    error.describe(self.config.language == Locale::Vi),
+                                    false,
+                                ));
+                                form.editing = Some(text);
+                            }
+                        },
+                        KeyCode::Backspace => {
+                            text.pop();
+                            form.editing = Some(text);
+                        }
+                        KeyCode::Char('u') if ctrl => form.editing = Some(String::new()),
+                        KeyCode::Char(ch) if !ctrl && !alt => {
+                            if text.len() < 256 {
+                                text.push(ch);
+                            }
+                            form.editing = Some(text);
+                        }
+                        _ => form.editing = Some(text),
+                    }
+                    self.modal = Some(Modal::Settings(form));
+                    self.redraw = true;
+                    return;
+                }
+                let ai_row = SettingsForm::section_of(form.focus) == 3;
                 match key.code {
                     KeyCode::Esc | KeyCode::F(9) => {
                         open = false;
                         self.message = "Cancelled".into();
                     }
-                    // Up/Down (or Tab) choose a row, Left/Right or Space
-                    // change it; Enter applies them all at once.
-                    KeyCode::Down | KeyCode::Tab => {
-                        form.focus = (form.focus + 1) % SettingsForm::ROWS
-                    }
-                    KeyCode::Up | KeyCode::BackTab => {
+                    // Up/Down choose a row, Tab or PageUp/PageDown a
+                    // section, Left/Right or Space change it; Enter applies
+                    // them all at once.
+                    KeyCode::Down => form.focus = (form.focus + 1) % SettingsForm::ROWS,
+                    KeyCode::Up => {
                         form.focus = (form.focus + SettingsForm::ROWS - 1) % SettingsForm::ROWS
                     }
+                    KeyCode::Tab | KeyCode::PageDown => form.next_section(true),
+                    KeyCode::BackTab | KeyCode::PageUp => form.next_section(false),
                     KeyCode::Home => form.focus = 0,
                     KeyCode::End => form.focus = SettingsForm::ROWS - 1,
                     KeyCode::Left => form.change(false),
+                    KeyCode::Right | KeyCode::Char(' ') if form.focus == SettingsForm::MCP => {
+                        self.open_mcp_setup(Some(form));
+                        return;
+                    }
                     KeyCode::Right | KeyCode::Char(' ') => form.change(true),
-                    KeyCode::Char('v' | 'V') => {
+                    KeyCode::Char('v' | 'V') if !ai_row => {
                         (form.language, form.focus) = (Locale::Vi, SettingsForm::LANGUAGE)
                     }
-                    KeyCode::Char('e' | 'E') => {
+                    KeyCode::Char('e' | 'E') if !ai_row => {
                         (form.language, form.focus) = (Locale::En, SettingsForm::LANGUAGE)
                     }
-                    KeyCode::Char('d' | 'D') => form = form.defaults(),
+                    KeyCode::Char('d' | 'D') => form.reset(),
                     KeyCode::Char('m' | 'M') => {
                         self.open_mcp_setup(Some(form));
                         return;
                     }
-                    KeyCode::Char(digit @ '1'..='7') => {
-                        form.focus = digit as u8 - b'1';
+                    KeyCode::Char('r' | 'R') if ai_row => {
+                        form.probing = true;
+                        form.ai_note = None;
+                        self.start_ai_probe();
+                    }
+                    KeyCode::Char('t' | 'T') if ai_row => {
+                        form.ai_note = Some((
+                            self.config
+                                .language
+                                .tr("Asking the model for a short answer…")
+                                .into_owned(),
+                            true,
+                        ));
+                        let ai = form.ai.clone();
+                        self.start_ai_test(&ai);
+                    }
+                    KeyCode::Char('a' | 'A') if ai_row => {
+                        form.focus = SettingsForm::AI_SERVER;
+                        form.editing = Some(form.ai.endpoint.clone());
+                    }
+                    KeyCode::Char(digit @ '1'..='6') => {
+                        form.go_section((digit as u8 - b'1') as usize);
                     }
                     KeyCode::Enter => {
                         open = false;
-                        self.apply_settings(form);
+                        self.apply_settings(form.clone());
                     }
                     _ => {}
                 }

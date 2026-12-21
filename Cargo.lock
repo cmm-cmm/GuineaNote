@@ -893,6 +893,7 @@ dependencies = [
  "foldhash",
  "guinea-core",
  "guinea-io",
+ "guinea-llm",
  "guinea-prompt",
  "guinea-service",
  "guinea-syntax",

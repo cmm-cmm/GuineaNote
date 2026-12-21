@@ -205,7 +205,20 @@ impl App {
                 let step = self.half_width();
                 self.scroll_columns(step);
             }
-            "settings" => self.modal = Some(Modal::Settings(SettingsForm::of(&self.config))),
+            "settings" => self.open_settings(None),
+            "ai-settings" => self.open_settings(Some(SettingsForm::AI_ENABLED)),
+            "ai-run" => self.ai_run(),
+            "ai-cancel" => {
+                if self.ai_job.is_some() {
+                    self.cancel_ai()
+                } else {
+                    self.message = self
+                        .config
+                        .language
+                        .tr("No AI answer is running")
+                        .into_owned();
+                }
+            }
             "tabs" => {
                 let mut manager = TabManager::new(&self.tabs, self.active, self.config.language);
                 // Open on the tab used before this one, so Ctrl+P, Enter

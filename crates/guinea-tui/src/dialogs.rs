@@ -1728,7 +1728,10 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
             );
         }
         Some(Modal::Settings(form)) => {
-            settings_dialog(frame, *form, area, locale, theme, hits);
+            settings_dialog(frame, form, area, locale, theme, hits);
+        }
+        Some(Modal::AiQuick(quick)) => {
+            quick_actions_dialog(frame, quick, area, locale, theme, hits);
         }
         Some(Modal::Encoding(form)) => {
             let current = (
@@ -2194,14 +2197,6 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
 /// Find in Files: query, folder and filters, with the same option toggles as
 /// Find / Replace. Every field and toggle is clickable; Tab moves between
 /// them and Enter searches from any field.
-/// One Settings row: label, help line, and its choices as
-/// `(text, mouse action, chosen)`.
-struct SettingRow {
-    label: &'static str,
-    help: &'static str,
-    choices: Vec<(String, &'static str, bool)>,
-}
-
 /// The key, label and action id of a confirmation button.
 fn confirm_label(
     choice: Choice,
@@ -2318,101 +2313,6 @@ fn button_widths(labels: &[(&str, &str, &str)], width: u16, gap: u16, framed: bo
     }
     widths
 }
-fn setting_rows(form: crate::app::SettingsForm, locale: Locale) -> [SettingRow; 7] {
-    use crate::theme::ThemeName;
-    let on_off = |on: bool, on_id, off_id| {
-        vec![
-            (tr(locale, "Off", "Tắt").to_string(), off_id, !on),
-            (tr(locale, "On", "Bật").to_string(), on_id, on),
-        ]
-    };
-    [
-        SettingRow {
-            label: tr(locale, "Color theme", "Chủ đề màu"),
-            help: tr(
-                locale,
-                "Colors for the whole editor, previewed now · F2 edit-theme sets Custom.",
-                "Màu cho cả chương trình, đang xem trước · F2 edit-theme để chỉnh Tùy chỉnh.",
-            ),
-            choices: ThemeName::ALL
-                .into_iter()
-                .map(|name| {
-                    let (en, vi) = name.label();
-                    let action = match name {
-                        ThemeName::Navy => "settings-theme-navy",
-                        ThemeName::Graphite => "settings-theme-graphite",
-                        ThemeName::Light => "settings-theme-light",
-                        ThemeName::Contrast => "settings-theme-contrast",
-                        ThemeName::Custom => "settings-theme-custom",
-                    };
-                    (tr(locale, en, vi).to_string(), action, name == form.theme)
-                })
-                .collect(),
-        },
-        SettingRow {
-            label: tr(locale, "Word wrap", "Tự xuống dòng"),
-            help: tr(
-                locale,
-                "Long lines continue on the next row instead of scrolling sideways.",
-                "Dòng dài tiếp tục ở hàng dưới thay vì cuộn ngang.",
-            ),
-            choices: on_off(form.wrap, "settings-wrap-on", "settings-wrap-off"),
-        },
-        SettingRow {
-            label: tr(locale, "Change margin", "Lề thay đổi"),
-            help: tr(
-                locale,
-                "Marks saved and unsaved changed lines in the margin.",
-                "Đánh dấu ở lề các dòng đã sửa, đã lưu và chưa lưu.",
-            ),
-            choices: on_off(form.history, "settings-history-on", "settings-history-off"),
-        },
-        SettingRow {
-            label: tr(locale, "Auto-close brackets", "Tự đóng ngoặc"),
-            help: tr(
-                locale,
-                "Adds ) ] } and code quotes as you type; Backspace removes an empty pair.",
-                "Tự thêm ) ] } và dấu nháy trong code; Backspace xóa cặp rỗng.",
-            ),
-            choices: on_off(form.auto_pair, "settings-pair-on", "settings-pair-off"),
-        },
-        SettingRow {
-            label: tr(locale, "Wrap tab switching", "Chuyển thẻ vòng tròn"),
-            help: tr(
-                locale,
-                "Next tab on the last tab goes to the first, and back (F6 / F7).",
-                "Thẻ kế tiếp ở thẻ cuối quay về thẻ đầu, và ngược lại (F6 / F7).",
-            ),
-            choices: on_off(form.tab_wrap, "settings-tabwrap-on", "settings-tabwrap-off"),
-        },
-        SettingRow {
-            label: tr(locale, "Keep unsaved tabs", "Giữ thẻ chưa lưu"),
-            help: tr(
-                locale,
-                "Quit without asking; unsaved tabs reopen next time as they were.",
-                "Thoát không hỏi lưu; lần mở sau các thẻ chưa lưu vẫn còn nguyên.",
-            ),
-            choices: on_off(form.hot_exit, "settings-hotexit-on", "settings-hotexit-off"),
-        },
-        SettingRow {
-            label: tr(locale, "Display language", "Ngôn ngữ hiển thị"),
-            help: tr(
-                locale,
-                "Menus, dialogs and messages.",
-                "Menu, hộp thoại và thông báo.",
-            ),
-            choices: vec![
-                ("English".into(), "settings-en", form.language == Locale::En),
-                (
-                    "Tiếng Việt".into(),
-                    "settings-vi",
-                    form.language == Locale::Vi,
-                ),
-            ],
-        },
-    ]
-}
-
 /// What each encoding is used for, in the interface language.
 fn encoding_note(encoding: guinea_core::TextEncoding, bom: bool, locale: Locale) -> &'static str {
     use guinea_core::TextEncoding as E;
@@ -2570,43 +2470,150 @@ fn encoding_dialog(
     );
 }
 
-/// F9 Settings: grouped rows with segmented choices, a live theme
-/// preview and Apply / Defaults / Cancel. Small screens get one line per option that cycles on click.
+/// One row of choice chips from `x` to `right`, whole chips only: when they
+/// do not all fit, a window that holds the chosen one, with ‹ › for the
+/// choices left out (a cut "Cu…" chip read as a broken word).
+#[allow(clippy::too_many_arguments)]
+fn chip_row(
+    frame: &mut Frame<'_>,
+    mut x: u16,
+    y: u16,
+    right: u16,
+    choices: &[(String, &'static str, bool)],
+    focused: bool,
+    theme: Theme,
+    hits: &mut HitRegions,
+) -> u16 {
+    let chips: Vec<String> = choices
+        .iter()
+        .map(|(label, _, chosen)| {
+            if *chosen {
+                format!(" ● {label} ")
+            } else {
+                format!(" {label} ")
+            }
+        })
+        .collect();
+    let widths: Vec<usize> = chips
+        .iter()
+        .map(|c| Line::from(c.as_str()).width() + 1)
+        .collect();
+    let room = right.saturating_sub(x) as usize;
+    let (first, last) = if widths.iter().sum::<usize>() <= room {
+        (0, chips.len())
+    } else {
+        let chosen = choices.iter().position(|c| c.2).unwrap_or(0);
+        let fits = |a: usize, b: usize| {
+            widths[a..b].iter().sum::<usize>()
+                + if a > 0 { 2 } else { 0 }
+                + if b < chips.len() { 2 } else { 0 }
+                <= room
+        };
+        let mut first = 0;
+        while first < chosen && !fits(first, chosen + 1) {
+            first += 1;
+        }
+        let mut last = chosen + 1;
+        while last < chips.len() && fits(first, last + 1) {
+            last += 1;
+        }
+        (first, last)
+    };
+    let back = if focused { theme.raised } else { theme.panel };
+    let marker = fg(theme.muted).bg(back);
+    if first > 0 && room >= 2 {
+        text(frame, Rect::new(x, y, 1, 1), Line::from("‹"), marker);
+        x += 2;
+    }
+    for ((_, action, chosen), shown) in choices.iter().zip(chips).take(last).skip(first) {
+        let w = (Line::from(shown.as_str()).width() as u16).min(right.saturating_sub(x));
+        if w == 0 {
+            break;
+        }
+        let rect = Rect::new(x, y, w, 1);
+        let style = if *chosen {
+            bold(theme.canvas).bg(if focused {
+                theme.accent
+            } else {
+                theme.secondary
+            })
+        } else {
+            fg(theme.text).bg(theme.raised)
+        };
+        text(frame, rect, Line::from(shown), style);
+        hits.modal_actions.push((rect, action));
+        x += w + 1;
+    }
+    if last < choices.len() && x < right {
+        text(frame, Rect::new(x, y, 1, 1), Line::from("›"), marker);
+        x += 2;
+    }
+    x
+}
+
+/// F9 Settings: sections on the left (Appearance, Editor, Files & session,
+/// Local AI, AI apps, About), the focused section's options on the right,
+/// a live theme preview and Apply / Defaults / Cancel. Small screens get
+/// one line per option of the section, cycling on click.
 fn settings_dialog(
     frame: &mut Frame<'_>,
-    form: crate::app::SettingsForm,
+    form: &crate::app::SettingsForm,
     area: Rect,
     locale: Locale,
     theme: Theme,
     hits: &mut HitRegions,
 ) {
+    use crate::settings_form::{ROW_ACTIONS, SECTION_ACTIONS};
+    type F = crate::app::SettingsForm;
     let body = surface_with(
         frame,
         area,
-        (92, 23),
+        (104, 22),
         tr(locale, "SETTINGS · F9", "THIẾT LẬP · F9"),
         theme,
         hits,
         false,
         false,
     );
-    let rows = setting_rows(form, locale);
-    let full = body.width >= 56 && body.height >= 18;
+    let names = F::section_names(locale);
+    let section = form.section();
+    let (start, end) = F::SECTIONS[section];
+    let full = body.width >= 64 && body.height >= 18;
     let width = body.width.saturating_sub(4);
     if !full {
-        for (index, setting) in rows.iter().enumerate() {
-            if index as u16 + 2 > body.height {
-                break;
-            }
-            let focused = form.focus as usize == index;
-            let value = setting
-                .choices
-                .iter()
-                .find(|(_, _, chosen)| *chosen)
-                .map_or("", |(text, _, _)| text.as_str());
+        // Section switcher, then one line per row of the section.
+        let head = row(body, 0, 1);
+        let label = format!("‹ {}/{} {} ›", section + 1, names.len(), names[section]);
+        button(
+            frame,
+            head,
+            &clipped(&label, head.width as usize),
+            theme,
+            false,
+        );
+        hits.modal_actions
+            .push((head, SECTION_ACTIONS[(section + 1) % SECTION_ACTIONS.len()]));
+        let rows: Vec<u8> = (start..end).collect();
+        let room = body.height.saturating_sub(3) as usize;
+        let first = rows
+            .iter()
+            .position(|r| *r == form.focus)
+            .unwrap_or(0)
+            .saturating_sub(room.saturating_sub(1));
+        for (offset, &index) in rows.iter().skip(first).take(room).enumerate() {
+            let focused = form.focus == index;
+            let value = match index {
+                F::MCP => "M ›".to_string(),
+                F::ABOUT => format!("v{}", form.info.version),
+                _ => form
+                    .choices(index, locale)
+                    .into_iter()
+                    .find(|(_, _, chosen)| *chosen)
+                    .map_or_else(|| "—".to_string(), |(text, _, _)| text),
+            };
             let marker = if focused { "›" } else { " " };
-            let rect = row(body, index as u16, 1);
-            let label = format!("{marker} {}: {value}", setting.label);
+            let rect = row(body, 1 + offset as u16, 1);
+            let label = format!("{marker} {}: {value}", F::row_text(index, locale).label);
             button(
                 frame,
                 rect,
@@ -2614,33 +2621,7 @@ fn settings_dialog(
                 theme,
                 focused,
             );
-            const ROW_ACTIONS: [&str; 7] = [
-                "settings-row-0",
-                "settings-row-1",
-                "settings-row-2",
-                "settings-row-3",
-                "settings-row-4",
-                "settings-row-5",
-                "settings-row-6",
-            ];
-            hits.modal_actions.push((rect, ROW_ACTIONS[index]));
-        }
-        let mcp = rows.len() as u16;
-        if mcp + 2 < body.height {
-            let rect = row(body, mcp, 1);
-            let label = tr(
-                locale,
-                "  Connect AI apps (MCP): M",
-                "  Kết nối ứng dụng AI (MCP): M",
-            );
-            button(
-                frame,
-                rect,
-                &clipped(label, rect.width as usize),
-                theme,
-                false,
-            );
-            hits.modal_actions.push((rect, "settings-mcp"));
+            hits.modal_actions.push((rect, ROW_ACTIONS[index as usize]));
         }
         let footer = row(body, body.height.saturating_sub(1), 1);
         let each = (footer.width.saturating_sub(1) / 2).min(18);
@@ -2653,217 +2634,400 @@ fn settings_dialog(
         return;
     }
 
-    let label_width = 22u16.min(width / 3);
-    let mut y = body.y + 1;
-    // A blank row between groups when there is room for it (not at 80×24).
-    let spacious = body.height >= 21;
-    let section = |frame: &mut Frame<'_>, y: u16, name: &str| {
-        let title = format!("{name} ");
-        let rule = (width as usize).saturating_sub(Line::from(title.as_str()).width());
-        text(
-            frame,
-            Rect::new(body.x + 2, y, width, 1),
-            Line::from(vec![
-                Span::styled(title, bold(theme.secondary)),
-                Span::styled("─".repeat(rule), fg(theme.line)),
-            ]),
-            Style::default(),
-        );
-    };
-    let groups: [(&str, &[usize]); 3] = [
-        (tr(locale, "APPEARANCE", "GIAO DIỆN"), &[0]),
-        (tr(locale, "EDITOR", "TRÌNH SOẠN THẢO"), &[1, 2, 3, 4, 5]),
-        (tr(locale, "LANGUAGE", "NGÔN NGỮ"), &[6]),
-    ];
-    for (name, members) in groups {
-        section(frame, y, name);
-        y += 1;
-        for &index in members {
-            let setting = &rows[index];
-            let focused = form.focus as usize == index;
-            let line = Rect::new(body.x + 1, y, width + 2, 1);
-            if focused {
-                frame.render_widget(
-                    Block::default().style(Style::default().bg(theme.raised)),
-                    line,
-                );
-            }
-            text(
-                frame,
-                Rect::new(body.x + 1, y, 1, 1),
-                Line::from(if focused { "▌" } else { " " }),
-                fg(theme.accent).bg(if focused { theme.raised } else { theme.panel }),
-            );
-            text(
-                frame,
-                Rect::new(body.x + 2, y, label_width, 1),
-                Line::from(clipped(setting.label, label_width as usize)),
-                bold(if focused { theme.accent } else { theme.text }).bg(if focused {
-                    theme.raised
-                } else {
-                    theme.panel
-                }),
-            );
-            let mut x = body.x + 2 + label_width + 1;
-            // The chosen value carries a dot as well as its color.
-            let chips: Vec<String> = setting
-                .choices
-                .iter()
-                .map(|(label, _, chosen)| {
-                    if *chosen {
-                        format!(" ● {label} ")
-                    } else {
-                        format!(" {label} ")
-                    }
-                })
-                .collect();
-            let widths: Vec<usize> = chips
-                .iter()
-                .map(|c| Line::from(c.as_str()).width() + 1)
-                .collect();
-            let room = body.right().saturating_sub(x + 1) as usize;
-            // Whole chips only: when they do not all fit, a window that
-            // holds the chosen one, with ‹ › for the choices left out
-            // (a cut "Cu…" chip read as a broken word).
-            let (first, last) = if widths.iter().sum::<usize>() <= room {
-                (0, chips.len())
-            } else {
-                let chosen = setting.choices.iter().position(|c| c.2).unwrap_or(0);
-                let fits = |a: usize, b: usize| {
-                    widths[a..b].iter().sum::<usize>()
-                        + if a > 0 { 2 } else { 0 }
-                        + if b < chips.len() { 2 } else { 0 }
-                        <= room
-                };
-                let mut first = 0;
-                while first < chosen && !fits(first, chosen + 1) {
-                    first += 1;
-                }
-                let mut last = chosen + 1;
-                while last < chips.len() && fits(first, last + 1) {
-                    last += 1;
-                }
-                (first, last)
-            };
-            let marker = fg(theme.muted).bg(if focused { theme.raised } else { theme.panel });
-            if first > 0 && room >= 2 {
-                text(frame, Rect::new(x, y, 1, 1), Line::from("‹"), marker);
-                x += 2;
-            }
-            for ((_, action, chosen), shown) in
-                setting.choices.iter().zip(chips).take(last).skip(first)
-            {
-                let w = (Line::from(shown.as_str()).width() as u16)
-                    .min(body.right().saturating_sub(x + 1));
-                if w == 0 {
-                    break;
-                }
-                let rect = Rect::new(x, y, w, 1);
-                let style = if *chosen {
-                    bold(theme.canvas).bg(if focused {
-                        theme.accent
-                    } else {
-                        theme.secondary
-                    })
-                } else {
-                    fg(theme.text).bg(theme.raised)
-                };
-                text(frame, rect, Line::from(shown), style);
-                hits.modal_actions.push((rect, action));
-                x += w + 1;
-            }
-            if last < setting.choices.len() && x < body.right().saturating_sub(1) {
-                text(frame, Rect::new(x, y, 1, 1), Line::from("›"), marker);
-            }
-            y += 1;
-            if index == 0 {
-                // Live preview of the palette being chosen.
-                let swatches = [
-                    theme.accent,
-                    theme.secondary,
-                    theme.warm,
-                    theme.keyword,
-                    theme.key,
-                    theme.text,
-                    theme.muted,
-                ];
-                let mut spans = vec![Span::styled(
-                    clipped(tr(locale, "Preview", "Xem trước"), label_width as usize),
-                    fg(theme.muted),
-                )];
-                spans.push(Span::raw(" ".repeat(
-                    (label_width as usize + 1).saturating_sub(spans[0].width()),
-                )));
-                for color in swatches {
-                    spans.push(Span::styled("██", fg(color)));
-                    spans.push(Span::raw(" "));
-                }
-                text(
-                    frame,
-                    Rect::new(body.x + 2, y, width, 1),
-                    Line::from(spans),
-                    Style::default(),
-                );
-                y += 1;
-            }
+    // Left: the sections.
+    let side = 22u16.min(body.width / 4);
+    for (index, name) in names.iter().enumerate() {
+        let y = body.y + 1 + index as u16 * 2;
+        if y + 1 >= body.bottom().saturating_sub(4) {
+            break;
         }
-        y += u16::from(spacious);
-    }
-    // AI apps: how to connect them to the prompt library (its own dialog).
-    if y + 1 < body.bottom().saturating_sub(4) {
-        section(frame, y, tr(locale, "AI · MCP", "AI · MCP"));
-        y += 1;
-        text(
-            frame,
-            Rect::new(body.x + 2, y, label_width, 1),
-            Line::from(clipped(
-                tr(locale, "Connect AI apps", "Kết nối ứng dụng AI"),
-                label_width as usize,
-            )),
-            bold(theme.text),
-        );
-        let x = body.x + 2 + label_width + 1;
-        let chip = tr(locale, " M  Show setup › ", " M  Xem cách kết nối › ");
-        let w = (Line::from(chip).width() as u16).min(body.right().saturating_sub(x + 1));
-        let rect = Rect::new(x, y, w, 1);
+        let rect = Rect::new(body.x + 1, y, side, 1);
+        let chosen = index == section;
+        let style = if chosen {
+            bold(theme.canvas).bg(theme.accent)
+        } else {
+            fg(theme.text).bg(theme.panel)
+        };
+        frame.render_widget(Block::default().style(style), rect);
         text(
             frame,
             rect,
-            Line::from(chip),
-            fg(theme.accent).bg(theme.raised),
+            Line::from(clipped(&format!(" {} {name}", index + 1), side as usize)),
+            style,
         );
-        hits.modal_actions.push((rect, "settings-mcp"));
-        let rest = body.right().saturating_sub(rect.right() + 3);
+        hits.modal_actions.push((rect, SECTION_ACTIONS[index]));
+    }
+    let rule_x = body.x + side + 2;
+    for y in body.y..body.bottom().saturating_sub(4) {
         text(
             frame,
-            Rect::new(rect.right() + 2, y, rest, 1),
-            Line::from(clipped("guinea --mcp", rest as usize)),
-            fg(theme.muted),
+            Rect::new(rule_x, y, 1, 1),
+            Line::from("│"),
+            fg(theme.line),
         );
     }
-    // Help for the focused row, the keys, then the buttons.
-    let bottom = body.bottom();
-    let focused = &rows[(form.focus as usize).min(rows.len() - 1)];
+
+    // Right: the section's options.
+    let x0 = rule_x + 2;
+    let right = body.right().saturating_sub(2);
+    let pane = right.saturating_sub(x0);
+    let label_width = 22u16.min(pane * 2 / 5);
+    let mut y = body.y + 1;
+    let title = format!("{} ", names[section].to_uppercase());
+    let rule = (pane as usize).saturating_sub(Line::from(title.as_str()).width());
     text(
         frame,
-        Rect::new(body.x + 2, bottom.saturating_sub(4), width, 1),
-        Line::from(clipped(focused.help, width as usize)),
+        Rect::new(x0, y, pane, 1),
+        Line::from(vec![
+            Span::styled(title, bold(theme.secondary)),
+            Span::styled("─".repeat(rule), fg(theme.line)),
+        ]),
+        Style::default(),
+    );
+    y += 2;
+    let vi = locale == Locale::Vi;
+    let bottom = body.bottom().saturating_sub(5);
+    let info_line = |frame: &mut Frame<'_>, y: u16, label: &str, value: &str| {
+        text(
+            frame,
+            Rect::new(x0, y, label_width, 1),
+            Line::from(clipped(label, label_width as usize)),
+            fg(theme.muted),
+        );
+        let room = right.saturating_sub(x0 + label_width + 1);
+        text(
+            frame,
+            Rect::new(x0 + label_width + 1, y, room, 1),
+            Line::from(clipped(value, room as usize)),
+            fg(theme.text),
+        );
+    };
+    for index in start..end {
+        if y >= bottom {
+            break;
+        }
+        let focused = form.focus == index;
+        let line = Rect::new(x0.saturating_sub(1), y, pane + 2, 1);
+        let back = if focused { theme.raised } else { theme.panel };
+        if focused {
+            frame.render_widget(Block::default().style(Style::default().bg(back)), line);
+        }
+        text(
+            frame,
+            Rect::new(x0.saturating_sub(1), y, 1, 1),
+            Line::from(if focused { "▌" } else { " " }),
+            fg(theme.accent).bg(back),
+        );
+        let texts = F::row_text(index, locale);
+        text(
+            frame,
+            Rect::new(x0, y, label_width, 1),
+            Line::from(clipped(texts.label, label_width as usize)),
+            bold(if focused { theme.accent } else { theme.text }).bg(back),
+        );
+        let cx = x0 + label_width + 1;
+        let mut after = cx;
+        match index {
+            F::MCP => {
+                let chip = tr(
+                    locale,
+                    " M  Show how to connect › ",
+                    " M  Xem cách kết nối › ",
+                );
+                let w = (Line::from(chip).width() as u16).min(right.saturating_sub(cx));
+                let rect = Rect::new(cx, y, w, 1);
+                text(
+                    frame,
+                    rect,
+                    Line::from(chip),
+                    fg(theme.accent).bg(theme.raised),
+                );
+                hits.modal_actions.push((rect, "settings-mcp"));
+            }
+            F::ABOUT => {
+                info_line(
+                    frame,
+                    y,
+                    texts.label,
+                    &format!("Guinea Note {}", form.info.version),
+                );
+            }
+            F::AI_SERVER if form.editing.is_some() => {
+                let value = form.editing.as_deref().unwrap_or("");
+                let room = right.saturating_sub(cx) as usize;
+                let shown = input_tail(&format!("{value}▏"), room.saturating_sub(2));
+                text(
+                    frame,
+                    Rect::new(cx, y, room as u16, 1),
+                    Line::from(format!(" {shown} ")),
+                    fg(theme.text).bg(theme.canvas),
+                );
+            }
+            F::AI_MODEL if form.models().is_empty() => {
+                let note = if form.probing {
+                    tr(locale, "looking for models…", "đang tìm model…")
+                } else {
+                    tr(
+                        locale,
+                        "none found: start the server and load a model, then R",
+                        "chưa thấy: mở server và nạp model rồi bấm R",
+                    )
+                };
+                text(
+                    frame,
+                    Rect::new(cx, y, right.saturating_sub(cx), 1),
+                    Line::from(clipped(note, right.saturating_sub(cx) as usize)),
+                    fg(theme.muted).bg(back),
+                );
+            }
+            _ => {
+                let choices = form.choices(index, locale);
+                after = chip_row(frame, cx, y, right, &choices, focused, theme, hits);
+            }
+        }
+        // Why a value may not apply at once.
+        let tag = if form.locked(index) {
+            Some(tr(
+                locale,
+                "· set in config file",
+                "· đặt trong file cấu hình",
+            ))
+        } else if F::next_start(index) {
+            Some(tr(locale, "· next start", "· khi mở lại"))
+        } else {
+            None
+        };
+        if let Some(tag) = tag {
+            let room = right.saturating_sub(after);
+            if room as usize > Line::from(tag).width() {
+                text(
+                    frame,
+                    Rect::new(after, y, room, 1),
+                    Line::from(tag),
+                    fg(theme.faint).bg(back),
+                );
+            }
+        }
+        y += 1;
+        if index == F::THEME && y < bottom {
+            // Live preview of the palette being chosen.
+            let swatches = [
+                theme.accent,
+                theme.secondary,
+                theme.warm,
+                theme.keyword,
+                theme.key,
+                theme.text,
+                theme.muted,
+            ];
+            let mut spans = vec![Span::styled(
+                clipped(tr(locale, "Preview", "Xem trước"), label_width as usize),
+                fg(theme.muted),
+            )];
+            spans.push(Span::raw(" ".repeat(
+                (label_width as usize + 1).saturating_sub(spans[0].width()),
+            )));
+            for color in swatches {
+                spans.push(Span::styled("██", fg(color)));
+                spans.push(Span::raw(" "));
+            }
+            text(
+                frame,
+                Rect::new(x0, y, pane, 1),
+                Line::from(spans),
+                Style::default(),
+            );
+            y += 1;
+        }
+    }
+    y += 1;
+    match section {
+        3 if y < bottom => {
+            // Local AI: the probe or test result, then its keys.
+            let (note, ok) = match (&form.ai_note, form.probing) {
+                (_, true) => (
+                    tr(
+                        locale,
+                        "Looking for AI servers on this computer…",
+                        "Đang dò server AI trên máy này…",
+                    )
+                    .to_string(),
+                    true,
+                ),
+                (Some((note, ok)), false) => (note.clone(), *ok),
+                (None, false) => (
+                    tr(
+                        locale,
+                        "Only this computer (127.0.0.1) is ever called; nothing leaves it.",
+                        "Chỉ gọi tới chính máy này (127.0.0.1); dữ liệu không rời máy.",
+                    )
+                    .to_string(),
+                    true,
+                ),
+            };
+            text(
+                frame,
+                Rect::new(x0, y, pane, 1),
+                Line::from(clipped(&note, pane as usize)),
+                fg(if ok { theme.secondary } else { theme.warm }),
+            );
+            y += 2;
+            if y < bottom {
+                let mut x = x0;
+                let keys: [(&str, &'static str); 3] = if form.editing.is_some() {
+                    [
+                        (
+                            tr(locale, "Enter Save address", "Enter Lưu địa chỉ"),
+                            "settings-ai-edit",
+                        ),
+                        (tr(locale, "Esc Back", "Esc Quay lại"), "settings-ai-edit"),
+                        ("", "settings-ai-edit"),
+                    ]
+                } else {
+                    [
+                        (
+                            tr(locale, "R Search again", "R Dò lại"),
+                            "settings-ai-probe",
+                        ),
+                        (tr(locale, "T Send a test", "T Gửi thử"), "settings-ai-test"),
+                        (
+                            tr(locale, "A Type an address", "A Nhập địa chỉ"),
+                            "settings-ai-edit",
+                        ),
+                    ]
+                };
+                for (label, action) in keys {
+                    if label.is_empty() {
+                        continue;
+                    }
+                    let w = (Line::from(label).width() as u16 + 4).min(right.saturating_sub(x));
+                    if w < 4 {
+                        break;
+                    }
+                    let rect = Rect::new(x, y, w, 1);
+                    button(frame, rect, label, theme, false);
+                    if form.editing.is_none() {
+                        hits.modal_actions.push((rect, action));
+                    }
+                    x += w + 2;
+                }
+            }
+        }
+        4 => {
+            let lines = [
+                (
+                    tr(locale, "Server command", "Lệnh máy chủ"),
+                    format!("{} --mcp", form.info.mcp_program),
+                ),
+                (
+                    tr(locale, "Prompt library", "Thư viện prompt"),
+                    match &form.info.prompt_library {
+                        Some(path) if vi => format!("{path} ({} prompt)", form.info.prompts),
+                        Some(path) => format!("{path} ({} prompts)", form.info.prompts),
+                        None => tr(
+                            locale,
+                            "(no settings folder)",
+                            "(không có thư mục thiết lập)",
+                        )
+                        .to_string(),
+                    },
+                ),
+                (
+                    tr(locale, "Apps", "Ứng dụng"),
+                    "Claude Code, Codex, Antigravity CLI, opencode, Claude Desktop, Cursor…".into(),
+                ),
+                (
+                    tr(locale, "Access", "Quyền"),
+                    tr(
+                        locale,
+                        "read-only: apps read prompts, never change files",
+                        "chỉ đọc: ứng dụng đọc prompt, không sửa file",
+                    )
+                    .to_string(),
+                ),
+            ];
+            for (label, value) in lines {
+                if y >= bottom {
+                    break;
+                }
+                info_line(frame, y, label, &value);
+                y += 1;
+            }
+        }
+        5 => {
+            let folder = form.info.preferences.as_deref().map(|p| {
+                std::path::Path::new(p)
+                    .parent()
+                    .map(crate::paths::text)
+                    .unwrap_or_else(|| p.to_string())
+            });
+            let none = tr(locale, "(none)", "(không có)").to_string();
+            let lines = [
+                (
+                    tr(locale, "Settings folder", "Thư mục thiết lập"),
+                    folder.clone().unwrap_or_else(|| none.clone()),
+                ),
+                (
+                    tr(locale, "Files there", "Các file trong đó"),
+                    "preferences.toml · view.toml · ai.toml".to_string(),
+                ),
+                (
+                    tr(locale, "Config file", "File cấu hình"),
+                    form.info.config_file.clone().unwrap_or_else(|| {
+                        tr(locale, "none (--config FILE)", "không dùng (--config FILE)").to_string()
+                    }),
+                ),
+                (
+                    tr(locale, "Prompt library", "Thư viện prompt"),
+                    form.info.prompt_library.clone().unwrap_or(none),
+                ),
+            ];
+            for (label, value) in lines {
+                if y >= bottom {
+                    break;
+                }
+                info_line(frame, y, label, &value);
+                y += 1;
+            }
+        }
+        _ => {}
+    }
+    // Help for the focused row, the keys, then the buttons.
+    let foot = body.bottom();
+    let texts = F::row_text(form.focus, locale);
+    let help = if form.locked(form.focus) {
+        format!(
+            "{} {}",
+            texts.help,
+            tr(
+                locale,
+                "The config file sets this; it wins at the next start.",
+                "File cấu hình đặt mục này; lần mở sau file cấu hình được ưu tiên.",
+            )
+        )
+    } else {
+        texts.help.to_string()
+    };
+    text(
+        frame,
+        Rect::new(body.x + 2, foot.saturating_sub(4), width, 1),
+        Line::from(clipped(&help, width as usize)),
         fg(theme.secondary),
     );
     text(
         frame,
-        Rect::new(body.x + 2, bottom.saturating_sub(3), width, 1),
+        Rect::new(body.x + 2, foot.saturating_sub(3), width, 1),
         Line::from(clipped(
             tr(
                 locale,
-                "↑↓ Row · ← → / Space Change · 1–7 Jump · D Defaults · M MCP",
-                "↑↓ Chọn dòng · ← → / Space Đổi · 1–7 Nhảy · D Mặc định · M MCP",
+                "↑↓ Row · Tab / 1–6 Section · ← → / Space Change · D Defaults · M MCP",
+                "↑↓ Dòng · Tab / 1–6 Mục · ← → / Space Đổi · D Mặc định · M MCP",
             ),
             width as usize,
         )),
         fg(theme.faint),
     );
-    let y = bottom.saturating_sub(2);
+    let y = foot.saturating_sub(2);
     let mut x = body.x + 2;
     for (label, action, primary) in [
         (
@@ -2887,6 +3051,117 @@ fn settings_dialog(
         hits.modal_actions.push((rect, action));
         x += w + 2;
     }
+}
+
+/// Alt+Shift+R on a tab that is not a prompt: what the local AI should do
+/// with the selection (or the whole file).
+fn quick_actions_dialog(
+    frame: &mut Frame<'_>,
+    quick: &crate::app::local_ai::QuickActions,
+    area: Rect,
+    locale: Locale,
+    theme: Theme,
+    hits: &mut HitRegions,
+) {
+    use crate::app::local_ai::{QUICK_ACTIONS, QuickActions};
+    let vi = locale == Locale::Vi;
+    let body = surface(
+        frame,
+        area,
+        64,
+        QuickActions::ROWS as u16 + 8,
+        tr(locale, "LOCAL AI · Alt+Shift+R", "AI LOCAL · Alt+Shift+R"),
+        theme,
+        hits,
+    );
+    let width = body.width.saturating_sub(4);
+    let what = if quick.selection > 0 {
+        if vi {
+            format!("Gửi vùng chọn ({} ký tự) tới AI local để:", quick.selection)
+        } else {
+            format!(
+                "Send the selection ({} characters) to the local AI to:",
+                quick.selection
+            )
+        }
+    } else {
+        tr(
+            locale,
+            "Send this file to the local AI to:",
+            "Gửi file này tới AI local để:",
+        )
+        .to_string()
+    };
+    let mut y = 0u16;
+    if body.height >= 9 {
+        text(
+            frame,
+            row(body, 0, 1),
+            Line::from(clipped(&what, width as usize)),
+            bold(theme.text),
+        );
+        y = 2;
+    }
+    for (index, action) in QUICK_ACTIONS.iter().enumerate() {
+        if y + 1 >= body.height {
+            break;
+        }
+        let rect = row(body, y, 1);
+        let focused = index == quick.selected;
+        let mut label = format!("{}  {}", index + 1, QuickActions::label(index, vi));
+        if index == QuickActions::CUSTOM && (focused || !quick.custom.is_empty()) {
+            let room = (rect.width as usize).saturating_sub(Line::from(label.as_str()).width() + 4);
+            let typed = input_tail(
+                &format!("{}{}", quick.custom, if focused { "▏" } else { "" }),
+                room,
+            );
+            label = format!("{label}: {typed}");
+        }
+        let style = if focused {
+            bold(theme.canvas).bg(theme.accent)
+        } else {
+            fg(theme.text).bg(theme.panel)
+        };
+        frame.render_widget(Block::default().style(style), rect);
+        text(
+            frame,
+            rect,
+            Line::from(clipped(&format!(" {label}"), rect.width as usize)),
+            style,
+        );
+        hits.modal_actions.push((rect, action));
+        y += 1;
+    }
+    if body.height < 6 {
+        return;
+    }
+    let y = body.bottom().saturating_sub(2);
+    let label = tr(locale, "Enter Send", "Enter Gửi");
+    let w = (Line::from(label).width() as u16 + 4).min(width);
+    let rect = Rect::new(body.x + 2, y, w, 1);
+    button(frame, rect, label, theme, true);
+    hits.modal_actions.push((rect, "aiquick-run"));
+    let cancel = tr(locale, "Esc Cancel", "Esc Hủy");
+    let cw =
+        (Line::from(cancel).width() as u16 + 4).min(body.right().saturating_sub(rect.right() + 3));
+    if cw >= 4 {
+        let c = Rect::new(rect.right() + 2, y, cw, 1);
+        button(frame, c, cancel, theme, false);
+        hits.modal_actions.push((c, "cancel"));
+    }
+    text(
+        frame,
+        Rect::new(body.x + 2, body.bottom().saturating_sub(1), width, 1),
+        Line::from(clipped(
+            tr(
+                locale,
+                "↑↓ Choose · 1–6 Pick · the answer opens in a new tab",
+                "↑↓ Chọn · 1–6 Chọn nhanh · câu trả lời mở trong tab mới",
+            ),
+            width as usize,
+        )),
+        fg(theme.faint),
+    );
 }
 
 fn find_files_dialog(

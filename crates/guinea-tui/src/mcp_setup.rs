@@ -101,7 +101,7 @@ impl crate::app::App {
     }
 }
 
-fn count_prompts(folder: &Path) -> usize {
+pub(crate) fn count_prompts(folder: &Path) -> usize {
     std::fs::read_dir(folder).map_or(0, |entries| {
         entries
             .filter_map(Result::ok)
@@ -116,7 +116,7 @@ fn count_prompts(folder: &Path) -> usize {
 /// Windows only a `guinea.exe` counts: the npm install puts a `guinea.cmd`
 /// on PATH, which Claude Code, Codex and other apps that start programs
 /// directly cannot run ("file not found"), so they get the real program.
-fn program() -> String {
+pub(crate) fn program() -> String {
     let Ok(me) = std::env::current_exe() else {
         return "guinea".into();
     };
@@ -229,8 +229,13 @@ mod app_tests {
         a.config.language = Locale::Vi;
         a.preferences.path = Some(dir.path().join("preferences.toml"));
         a.handle(key(KeyCode::F(9)));
+        a.handle(key(KeyCode::Char('5')));
         let settings = screen(&mut a, 100, 30);
-        assert!(settings.contains("AI · MCP"), "{settings}");
+        assert!(settings.contains("Kết nối MCP"), "{settings}");
+        assert!(
+            settings.contains("guinea --mcp") || settings.contains("--mcp"),
+            "{settings}"
+        );
         assert!(settings.contains("Xem cách kết nối"), "{settings}");
         a.handle(key(KeyCode::Char('m')));
         assert!(matches!(a.modal, Some(Modal::McpSetup(_))));

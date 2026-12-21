@@ -30,6 +30,55 @@ pub struct ViewPrefs {
     pub hot_exit: Option<bool>,
     /// Auto-close brackets and quotes; written only when turned off.
     pub auto_pair: Option<bool>,
+    /// The rest of F9 Settings (since 0.3.0): written only when changed
+    /// there, so a config file or the defaults otherwise decide.
+    pub syntax: Option<bool>,
+    pub mouse: Option<bool>,
+    pub tab_width: Option<usize>,
+    pub recovery: Option<bool>,
+    pub session: Option<bool>,
+    pub large_file_warning_bytes: Option<u64>,
+    #[serde(default, deserialize_with = "lenient_clipboard")]
+    pub clipboard: Option<crate::clipboard::Mode>,
+}
+
+/// An unknown clipboard mode reads as unset, like an unknown theme.
+fn lenient_clipboard<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<crate::clipboard::Mode>, D::Error> {
+    let value: Option<String> = Option::deserialize(deserializer)?;
+    Ok(value.and_then(|v| crate::clipboard::Mode::from_key(&v)))
+}
+
+/// `ai.toml` next to the preferences file: the local AI server choices
+/// made in F9 Settings › AI local.
+pub fn ai_path(preferences: &Path) -> PathBuf {
+    preferences.with_file_name("ai.toml")
+}
+
+/// Saved local AI choices; a missing or unreadable file means none.
+pub fn load_ai() -> Option<crate::config::AiConfig> {
+    path()
+        .and_then(|path| std::fs::read_to_string(ai_path(&path)).ok())
+        .and_then(|text| toml::from_str(&text).ok())
+}
+
+fn ai_file(ai: &crate::config::AiConfig) -> String {
+    let quote = |s: &str| toml::Value::String(s.to_string()).to_string();
+    let mut text = format!(
+        "enabled = {}\nendpoint = {}\nmodel = {}\nshow_thinking = {}\n",
+        ai.enabled,
+        quote(&ai.endpoint),
+        quote(&ai.model),
+        ai.show_thinking
+    );
+    if let Some(t) = ai.temperature {
+        text.push_str(&format!("temperature = {t}\n"));
+    }
+    if ai.max_tokens > 0 {
+        text.push_str(&format!("max_tokens = {}\n", ai.max_tokens));
+    }
+    text
 }
 
 pub fn path() -> Option<PathBuf> {
@@ -97,6 +146,25 @@ fn view_file(view: ViewPrefs) -> String {
     if let Some(pair) = view.auto_pair {
         text.push_str(&format!("auto_pair = {pair}\n"));
     }
+    for (key, value) in [
+        ("syntax", view.syntax),
+        ("mouse", view.mouse),
+        ("recovery", view.recovery),
+        ("session", view.session),
+    ] {
+        if let Some(value) = value {
+            text.push_str(&format!("{key} = {value}\n"));
+        }
+    }
+    if let Some(width) = view.tab_width {
+        text.push_str(&format!("tab_width = {width}\n"));
+    }
+    if let Some(bytes) = view.large_file_warning_bytes {
+        text.push_str(&format!("large_file_warning_bytes = {bytes}\n"));
+    }
+    if let Some(mode) = view.clipboard {
+        text.push_str(&format!("clipboard = \"{}\"\n", mode.key()));
+    }
     text
 }
 
@@ -143,6 +211,11 @@ impl Preferences {
     pub fn request_view(&mut self, view: ViewPrefs) {
         if let Some(path) = self.path.as_deref().map(view_path) {
             self.enqueue(path, view_file(view), false);
+        }
+    }
+    pub fn request_ai(&mut self, ai: &crate::config::AiConfig) {
+        if let Some(path) = self.path.as_deref().map(ai_path) {
+            self.enqueue(path, ai_file(ai), false);
         }
     }
     /// A finished write: `Ok(true)` should be announced, `Ok(false)` not.
@@ -238,6 +311,7 @@ mod tests {
             tab_wrap: None,
             hot_exit: None,
             auto_pair: None,
+            ..ViewPrefs::default()
         });
         state.request_view(ViewPrefs {
             wrap: Some(true),
@@ -246,6 +320,7 @@ mod tests {
             tab_wrap: Some(true),
             hot_exit: Some(false),
             auto_pair: Some(false),
+            ..ViewPrefs::default()
         });
         drain(&mut state);
         // The language file keeps the format older releases accept.
@@ -264,6 +339,7 @@ mod tests {
                 tab_wrap: Some(true),
                 hot_exit: Some(false),
                 auto_pair: Some(false),
+                ..ViewPrefs::default()
             }
         );
         assert_eq!(
@@ -287,7 +363,36 @@ mod tests {
                 tab_wrap: None,
                 hot_exit: None,
                 auto_pair: None,
+                ..ViewPrefs::default()
             }
+        );
+        // The options added with the new Settings window, and ai.toml.
+        let more = ViewPrefs {
+            syntax: Some(false),
+            mouse: Some(false),
+            tab_width: Some(2),
+            recovery: Some(false),
+            session: Some(false),
+            large_file_warning_bytes: Some(5 * 1024 * 1024),
+            clipboard: Some(crate::clipboard::Mode::Osc52),
+            ..ViewPrefs::default()
+        };
+        assert_eq!(toml::from_str::<ViewPrefs>(&view_file(more)).unwrap(), more);
+        assert_eq!(
+            toml::from_str::<ViewPrefs>("clipboard = \"carrier-pigeon\"").unwrap(),
+            ViewPrefs::default()
+        );
+        let ai = crate::config::AiConfig {
+            enabled: true,
+            endpoint: "http://127.0.0.1:11434/v1".into(),
+            model: "qwen2.5:0.5b \"q4\"".into(),
+            temperature: None,
+            max_tokens: 512,
+            show_thinking: true,
+        };
+        assert_eq!(
+            toml::from_str::<crate::config::AiConfig>(&ai_file(&ai)).unwrap(),
+            ai
         );
         // A damaged view file is ignored rather than fatal.
         assert!(toml::from_str::<ViewPrefs>("wrap = 'maybe'").is_err());

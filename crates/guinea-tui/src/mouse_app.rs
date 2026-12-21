@@ -1,6 +1,113 @@
 //! Mouse input: tree/tab/toolbar hits, caret placement and dialog clicks.
 use super::*;
 
+/// F9 Settings clicks handled by `settings_click` (Apply and MCP have
+/// their own arms).
+const SETTINGS_CLICKS: [&str; 92] = [
+    "settings-section-0",
+    "settings-section-1",
+    "settings-section-2",
+    "settings-section-3",
+    "settings-section-4",
+    "settings-section-5",
+    "settings-row-0",
+    "settings-row-1",
+    "settings-row-2",
+    "settings-row-3",
+    "settings-row-4",
+    "settings-row-5",
+    "settings-row-6",
+    "settings-row-7",
+    "settings-row-8",
+    "settings-row-9",
+    "settings-row-10",
+    "settings-row-11",
+    "settings-row-12",
+    "settings-row-13",
+    "settings-row-14",
+    "settings-row-15",
+    "settings-row-16",
+    "settings-row-17",
+    "settings-row-18",
+    "settings-row-19",
+    "settings-theme-navy",
+    "settings-theme-graphite",
+    "settings-theme-light",
+    "settings-theme-contrast",
+    "settings-theme-custom",
+    "settings-en",
+    "settings-vi",
+    "settings-syntax-on",
+    "settings-syntax-off",
+    "settings-mouse-on",
+    "settings-mouse-off",
+    "settings-wrap-on",
+    "settings-wrap-off",
+    "settings-history-on",
+    "settings-history-off",
+    "settings-pair-on",
+    "settings-pair-off",
+    "settings-tabwrap-on",
+    "settings-tabwrap-off",
+    "settings-hotexit-on",
+    "settings-hotexit-off",
+    "settings-recovery-on",
+    "settings-recovery-off",
+    "settings-session-on",
+    "settings-session-off",
+    "settings-ai-on",
+    "settings-ai-off",
+    "settings-thinking-on",
+    "settings-thinking-off",
+    "settings-tabwidth-2",
+    "settings-tabwidth-4",
+    "settings-tabwidth-8",
+    "settings-tabwidth-other",
+    "settings-large-0",
+    "settings-large-1",
+    "settings-large-2",
+    "settings-large-3",
+    "settings-large-other",
+    "settings-clip-auto",
+    "settings-clip-system",
+    "settings-clip-osc52",
+    "settings-clip-internal",
+    "settings-server-0",
+    "settings-server-1",
+    "settings-server-2",
+    "settings-server-3",
+    "settings-server-4",
+    "settings-server-5",
+    "settings-server-6",
+    "settings-model-0",
+    "settings-model-1",
+    "settings-model-2",
+    "settings-model-3",
+    "settings-model-4",
+    "settings-model-5",
+    "settings-model-6",
+    "settings-model-7",
+    "settings-model-8",
+    "settings-model-9",
+    "settings-model-10",
+    "settings-model-11",
+    "settings-model-12",
+    "settings-ai-probe",
+    "settings-ai-test",
+    "settings-ai-edit",
+    "settings-defaults",
+];
+/// Local AI quick-action clicks.
+const QUICK_CLICKS: [&str; 7] = [
+    "aiquick-0",
+    "aiquick-1",
+    "aiquick-2",
+    "aiquick-3",
+    "aiquick-4",
+    "aiquick-5",
+    "aiquick-run",
+];
+
 const SELECTION_SCROLL_INTERVAL: Duration = Duration::from_millis(50);
 const SELECTION_SCROLL_CELLS: usize = 4;
 
@@ -525,83 +632,8 @@ impl App {
                     self.modal = None;
                     self.message = "Cancelled".into();
                 }
-                "settings-vi"
-                | "settings-en"
-                | "settings-wrap-on"
-                | "settings-wrap-off"
-                | "settings-history-on"
-                | "settings-history-off"
-                | "settings-tabwrap-on"
-                | "settings-tabwrap-off"
-                | "settings-hotexit-on"
-                | "settings-hotexit-off"
-                | "settings-pair-on"
-                | "settings-pair-off"
-                | "settings-defaults"
-                | "settings-row-0"
-                | "settings-row-1"
-                | "settings-row-2"
-                | "settings-row-3"
-                | "settings-row-4"
-                | "settings-row-5"
-                | "settings-row-6"
-                | "settings-theme-navy"
-                | "settings-theme-graphite"
-                | "settings-theme-light"
-                | "settings-theme-contrast"
-                | "settings-theme-custom" => {
-                    let name = action;
-                    if let Some(Modal::Settings(form)) = &mut self.modal {
-                        match name {
-                            "settings-vi" => {
-                                (form.language, form.focus) = (Locale::Vi, SettingsForm::LANGUAGE)
-                            }
-                            "settings-en" => {
-                                (form.language, form.focus) = (Locale::En, SettingsForm::LANGUAGE)
-                            }
-                            "settings-wrap-on" | "settings-wrap-off" => {
-                                form.wrap = name == "settings-wrap-on";
-                                form.focus = SettingsForm::WRAP;
-                            }
-                            "settings-history-on" | "settings-history-off" => {
-                                form.history = name == "settings-history-on";
-                                form.focus = SettingsForm::HISTORY;
-                            }
-                            "settings-tabwrap-on" | "settings-tabwrap-off" => {
-                                form.tab_wrap = name == "settings-tabwrap-on";
-                                form.focus = SettingsForm::TAB_WRAP;
-                            }
-                            "settings-pair-on" | "settings-pair-off" => {
-                                form.auto_pair = name == "settings-pair-on";
-                                form.focus = SettingsForm::AUTO_PAIR;
-                            }
-                            "settings-hotexit-on" | "settings-hotexit-off" => {
-                                form.hot_exit = name == "settings-hotexit-on";
-                                form.focus = SettingsForm::HOT_EXIT;
-                            }
-                            "settings-defaults" => *form = form.defaults(),
-                            // A compact row cycles its option.
-                            row if row.starts_with("settings-row-") => {
-                                if let Some(index) = row
-                                    .strip_prefix("settings-row-")
-                                    .and_then(|n| n.parse::<u8>().ok())
-                                {
-                                    form.focus = index.min(SettingsForm::ROWS - 1);
-                                    form.change(true);
-                                }
-                            }
-                            theme => {
-                                if let Some(chosen) =
-                                    crate::theme::ThemeName::ALL.into_iter().find(|t| {
-                                        theme.strip_prefix("settings-theme-") == Some(t.key())
-                                    })
-                                {
-                                    (form.theme, form.focus) = (chosen, SettingsForm::THEME);
-                                }
-                            }
-                        }
-                    }
-                }
+                name if SETTINGS_CLICKS.contains(&name) => self.settings_click(name),
+                name if QUICK_CLICKS.contains(&name) => self.quick_click(name),
                 "settings-mcp" => {
                     if let Some(Modal::Settings(form)) = self.modal.take() {
                         self.open_mcp_setup(Some(form));
@@ -624,7 +656,11 @@ impl App {
                 }
                 "settings-apply" => {
                     if let Some(Modal::Settings(form)) = self.modal.take() {
-                        self.apply_settings(form);
+                        if form.editing.is_some() {
+                            self.modal = Some(Modal::Settings(form));
+                        } else {
+                            self.apply_settings(form);
+                        }
                     }
                 }
                 "encoding-reopen" | "encoding-save" => {
