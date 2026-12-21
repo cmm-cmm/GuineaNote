@@ -139,3 +139,11 @@ Refetched RustSec on 2026-11-10, commit
 **advisories ok, bans ok, licenses ok, sources ok**. The same seven existing
 duplicate-version groups remain warnings under the unchanged policy.
 Project code still forbids unsafe Rust; target OS wrappers are dependencies.
+
+## Local AI client (0.3.0)
+
+The new `guinea-llm` crate depends only on `serde_json` (already in the
+workspace). Its HTTP/1.1 client is written on `std::net::TcpStream`, so no
+HTTP or TLS crate was added. Measured 21/12/2026 for comparison: `ureq` 3
+without TLS would add about 0.4 MB to a release binary, and with rustls
+about 3.9 MB plus `ring`/`aws-lc-rs` (CMake on Windows).

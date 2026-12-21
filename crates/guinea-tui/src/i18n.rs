@@ -218,6 +218,31 @@ impl Locale {
             "WORKSPACE" => "KHÔNG GIAN",
             "Settings saved" => "Đã lưu thiết lập",
             "Saving settings…" => "Đang lưu thiết lập…",
+            "Turn Local AI on, choose a server and a model, then Enter" => {
+                "Bật AI local, chọn server và model rồi bấm Enter"
+            }
+            "Local AI is off; turn it on in Settings" => "AI local đang tắt; bật trong Thiết lập",
+            "The prompt is empty; write it first" => "Prompt đang trống; viết prompt trước",
+            "Nothing to send: this tab is empty" => "Không có gì để gửi: tab này trống",
+            "Type an instruction first" => "Gõ chỉ dẫn trước",
+            "This file is over 256 KiB; select the part to send" => {
+                "File này lớn hơn 256 KiB; chọn phần cần gửi"
+            }
+            "The selection is over 256 KiB; select less" => {
+                "Vùng chọn lớn hơn 256 KiB; chọn ít hơn"
+            }
+            "The prompt is over 4 MiB; send less text" => {
+                "Prompt lớn hơn 4 MiB; gửi ít nội dung hơn"
+            }
+            "Cancelling the AI answer…" => "Đang hủy câu trả lời AI…",
+            "Asking the model for a short answer…" => "Đang hỏi model một câu ngắn…",
+            "The local AI is still answering; Esc cancels" => {
+                "AI local vẫn đang trả lời; Esc để hủy"
+            }
+            "No AI answer is running" => "Không có câu trả lời AI nào đang chạy",
+            "Settings saved; some take effect when Guinea Note opens again" => {
+                "Đã lưu thiết lập; vài mục có hiệu lực khi mở lại Guinea Note"
+            }
             "Saving settings… Esc cancels exit" => "Đang lưu thiết lập… Esc hủy thoát",
             "Settings applied for this session" => "Đã áp dụng thiết lập cho phiên này",
             "Review tab is read-only; return to source to edit or save" => {

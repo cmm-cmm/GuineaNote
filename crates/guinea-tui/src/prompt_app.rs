@@ -16,6 +16,8 @@ pub struct PromptVars {
     pub selected: usize,
     /// Copy the prompt when the dialog is confirmed.
     pub copy: bool,
+    /// Send the prompt to the local AI server when confirmed.
+    pub send_ai: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -213,7 +215,7 @@ impl App {
         })
     }
 
-    fn prompt_of(&self, index: usize) -> guinea_prompt::Prompt {
+    pub(super) fn prompt_of(&self, index: usize) -> guinea_prompt::Prompt {
         let document = &self.tabs[index].document;
         let name = document
             .path
@@ -223,7 +225,7 @@ impl App {
         guinea_prompt::parse(&document.text(), &name)
     }
 
-    fn missing_values(&self, index: usize, prompt: &guinea_prompt::Prompt) -> usize {
+    pub(super) fn missing_values(&self, index: usize, prompt: &guinea_prompt::Prompt) -> usize {
         let values = self.prompt_values.get(&self.tabs[index].id);
         prompt
             .arguments
@@ -474,6 +476,35 @@ impl App {
         self.redraw = true;
     }
 
+    /// The finished prompt text of tab `index`: variables filled in and
+    /// included files read, under the same rules for Copy and for sending
+    /// to a local AI server.
+    pub(super) fn finished_prompt(
+        &self,
+        index: usize,
+        prompt: &guinea_prompt::Prompt,
+    ) -> guinea_prompt::Rendered {
+        let tab = &self.tabs[index];
+        let values = self.prompt_values.get(&tab.id).cloned().unwrap_or_default();
+        let path = tab.document.path.clone();
+        let mut roots: Vec<PathBuf> = Vec::new();
+        if let Some(folder) = path.as_deref().and_then(Path::parent) {
+            roots.push(folder.to_path_buf());
+        }
+        roots.extend(self.prompt_library());
+        // The working folder only for a prompt that is not saved yet: for a
+        // saved one it could be the home folder, and a prompt from a cloned
+        // repository could then pull in `~/.kube/config` and the like.
+        if path.is_none()
+            && let Ok(cwd) = std::env::current_dir()
+        {
+            roots.push(cwd);
+        }
+        guinea_prompt::render(prompt, &values, |include| {
+            guinea_prompt::read_include(path.as_deref(), include, &roots)
+        })
+    }
+
     /// Alt+Shift+C: copy the finished prompt (variables filled in, included
     /// files read) for pasting into an AI chat. Missing values open the
     /// variables dialog first.
@@ -493,25 +524,7 @@ impl App {
             self.open_prompt_vars(true);
             return;
         }
-        let tab = &self.tabs[index];
-        let values = self.prompt_values.get(&tab.id).cloned().unwrap_or_default();
-        let path = tab.document.path.clone();
-        let mut roots: Vec<PathBuf> = Vec::new();
-        if let Some(folder) = path.as_deref().and_then(Path::parent) {
-            roots.push(folder.to_path_buf());
-        }
-        roots.extend(self.prompt_library());
-        // The working folder only for a prompt that is not saved yet: for a
-        // saved one it could be the home folder, and a prompt from a cloned
-        // repository could then pull in `~/.kube/config` and the like.
-        if path.is_none()
-            && let Ok(cwd) = std::env::current_dir()
-        {
-            roots.push(cwd);
-        }
-        let rendered = guinea_prompt::render(&prompt, &values, |include| {
-            guinea_prompt::read_include(path.as_deref(), include, &roots)
-        });
+        let rendered = self.finished_prompt(index, &prompt);
         let tokens = guinea_prompt::estimate_tokens(&rendered.text);
         let chars = rendered.text.chars().count();
         let how = match self.clipboard.copy_out(rendered.text) {
@@ -617,6 +630,7 @@ impl App {
             rows,
             selected,
             copy,
+            send_ai: false,
         })));
         self.redraw = true;
     }
@@ -641,7 +655,10 @@ impl App {
             KeyCode::Enter => {
                 self.store_vars(&vars);
                 let copy = vars.copy || key.modifiers.contains(KeyModifiers::ALT);
-                if copy && self.tabs.get(self.active).is_some_and(|t| t.id == vars.tab) {
+                let here = self.tabs.get(self.active).is_some_and(|t| t.id == vars.tab);
+                if vars.send_ai && here {
+                    self.send_prompt_to_ai();
+                } else if copy && here {
                     self.copy_prompt();
                 } else {
                     self.message = if self.config.language == Locale::Vi {

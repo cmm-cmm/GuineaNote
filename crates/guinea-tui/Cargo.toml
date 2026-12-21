@@ -10,6 +10,7 @@ guinea-core.workspace = true
 guinea-io.workspace = true
 guinea-syntax.workspace = true
 guinea-prompt.workspace = true
+guinea-llm.workspace = true
 guinea-service.workspace = true
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 crossterm = "0.29"

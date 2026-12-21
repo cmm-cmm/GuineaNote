@@ -143,6 +143,15 @@ review views while other tabs stay editable. Recovery provenance is retained
 separately from save destinations, including across repeated crashes; Agent tab
 listing and snapshots enforce workspace/secret policy on that provenance.
 
+Local AI (0.3.0): `guinea-llm` is a std-only HTTP/1.1 client (no async
+runtime, no TLS) for OpenAI-compatible `/chat/completions` with SSE, limited
+to loopback addresses parsed without DNS. The TUI runs one answer at a time
+on a thread (`local_ai::Job`), reads updates over a channel in `poll_jobs`,
+appends them to a read-only answer tab once per poll and, when the answer
+ends, replaces the tab's document with one undo step of the full text
+(an unsaved draft). Reads wait at most 50 ms, so a cancel flag set by Esc,
+Alt+Shift+R or closing the tab stops the stream within that time.
+
 The directory explorer and folder workspaces were removed on 12/11/2026
 (folder arguments are rejected before the terminal starts; the Ctrl+O file
 picker remains). Find in Files (12/12/2026) runs one worker job

@@ -43,3 +43,15 @@ session = true
 hot_exit = true
 # NO_COLOR is honored by default. Set explicitly to override it.
 # no_color = true
+
+# Local AI (Alt+Shift+R): a server on this computer only (LM Studio 1234,
+# Ollama 11434, llama.cpp 8080). Off by default; F9 Settings › Local AI
+# finds servers and models and saves them in ai.toml; this table wins.
+# Only http:// to 127.0.0.1, ::1 or localhost is accepted.
+# [ai]
+# enabled = true
+# endpoint = "http://127.0.0.1:1234/v1"
+# model = ""            # empty: the server's first model
+# temperature = 0.2     # leave out for the server's default
+# max_tokens = 1024     # leave out (or 0) for the server's default
+# show_thinking = false

@@ -26,6 +26,8 @@ mod complete_ui;
 mod find_files_ui;
 #[path = "large_app.rs"]
 mod large_ui;
+#[path = "local_ai.rs"]
+pub(crate) mod local_ai;
 #[path = "modal_app.rs"]
 mod modal_ui;
 #[path = "mouse_app.rs"]
@@ -210,6 +212,8 @@ pub struct Tab {
     pub block: Option<(guinea_core::BlockPoint, guinea_core::BlockPoint)>,
     /// A file too large to load, shown read-only from disk.
     pub large: Option<Box<crate::large_view::LargeView>>,
+    /// The answer of a local AI server shown by this tab.
+    pub local_ai: Option<Box<local_ai::AnswerTab>>,
 }
 
 impl Tab {
@@ -235,6 +239,7 @@ impl Tab {
             compare: None,
             block: None,
             large: None,
+            local_ai: None,
         }
     }
     pub fn title(&self, locale: Locale) -> String {
@@ -343,76 +348,7 @@ enum ModalClick {
     Symbol(usize),
 }
 
-/// The F9 Settings choices before Apply. Rows, in screen order: theme,
-/// word wrap, change history, language.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SettingsForm {
-    pub theme: crate::theme::ThemeName,
-    pub wrap: bool,
-    pub history: bool,
-    pub tab_wrap: bool,
-    pub hot_exit: bool,
-    pub auto_pair: bool,
-    pub language: Locale,
-    /// Focused row, `0..SettingsForm::ROWS`.
-    pub focus: u8,
-}
-
-impl SettingsForm {
-    pub const ROWS: u8 = 7;
-    pub const THEME: u8 = 0;
-    pub const WRAP: u8 = 1;
-    pub const HISTORY: u8 = 2;
-    pub const AUTO_PAIR: u8 = 3;
-    pub const TAB_WRAP: u8 = 4;
-    pub const HOT_EXIT: u8 = 5;
-    pub const LANGUAGE: u8 = 6;
-
-    pub fn of(config: &crate::config::Config) -> Self {
-        Self {
-            theme: config.theme,
-            wrap: config.wrap,
-            history: config.change_history,
-            tab_wrap: config.tab_wrap,
-            hot_exit: config.hot_exit,
-            auto_pair: config.auto_pair,
-            language: config.language,
-            focus: 0,
-        }
-    }
-
-    /// The built-in defaults (language stays: it is not a view option).
-    pub fn defaults(self) -> Self {
-        Self {
-            theme: crate::theme::ThemeName::Navy,
-            wrap: false,
-            history: true,
-            tab_wrap: false,
-            hot_exit: true,
-            auto_pair: true,
-            ..self
-        }
-    }
-
-    /// Moves the focused option one step; `forward` is Right / Space.
-    pub fn change(&mut self, forward: bool) {
-        match self.focus {
-            Self::THEME => {
-                self.theme = if forward {
-                    self.theme.next()
-                } else {
-                    self.theme.previous()
-                }
-            }
-            Self::WRAP => self.wrap = !self.wrap,
-            Self::HISTORY => self.history = !self.history,
-            Self::TAB_WRAP => self.tab_wrap = !self.tab_wrap,
-            Self::HOT_EXIT => self.hot_exit = !self.hot_exit,
-            Self::AUTO_PAIR => self.auto_pair = !self.auto_pair,
-            _ => self.language = self.language.toggle(),
-        }
-    }
-}
+pub use crate::settings_form::SettingsForm;
 
 pub enum Modal {
     Input {
@@ -445,6 +381,9 @@ pub enum Modal {
     Symbols(Box<crate::symbols::Picker>),
     /// The variables of an AI prompt tab (Alt+Shift+V).
     PromptVars(Box<PromptVars>),
+    /// Alt+Shift+R on a tab that is not a prompt: a quick action for the
+    /// local AI server.
+    AiQuick(Box<local_ai::QuickActions>),
     /// Insert another tab's text into a prompt (Alt+Shift+I).
     PromptInsert(Box<PromptInsert>),
     /// Send the data grid's rows to a prompt (`p` in the grid).
@@ -521,6 +460,28 @@ pub(crate) struct EditorClick {
     document: u64,
 }
 
+/// Settings applied when Guinea Note starts next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NextLaunch {
+    pub mouse: bool,
+    pub recovery: bool,
+    pub session: bool,
+    pub tab_width: usize,
+    pub clipboard: crate::clipboard::Mode,
+}
+
+impl NextLaunch {
+    pub fn of(config: &Config) -> Self {
+        Self {
+            mouse: config.mouse,
+            recovery: config.recovery,
+            session: config.session,
+            tab_width: config.tab_width,
+            clipboard: config.clipboard,
+        }
+    }
+}
+
 pub struct App {
     /// Two tabs side by side, when split.
     pub split: Option<SplitPanes>,
@@ -558,6 +519,13 @@ pub struct App {
     pub root: PathBuf,
     pub hits: HitRegions,
     pub preferences: Preferences,
+    /// F9 choices that take effect at the next start (mouse capture,
+    /// recovery, session, clipboard, tab width), as chosen.
+    pub next_launch: NextLaunch,
+    /// A local AI answer streaming into a tab.
+    pub(crate) ai_job: Option<local_ai::Job>,
+    /// F9 › AI local: a server probe or test call running.
+    pub(crate) ai_settings_job: Option<local_ai::SettingsJob>,
     pub recovery: crate::recovery::Recovery,
     pub palette_index: usize,
     pub help_scroll: usize,
@@ -672,7 +640,11 @@ impl App {
         let mut document = Document::default();
         document.readonly = readonly;
         let clipboard = crate::clipboard::Clipboard::new(config.clipboard);
+        let next_launch = NextLaunch::of(&config);
         Self {
+            next_launch,
+            ai_job: None,
+            ai_settings_job: None,
             split: None,
             prompt_values: std::collections::HashMap::new(),
             prompt_values_revision: 0,
@@ -772,6 +744,8 @@ impl App {
             || self.compare_job.is_some()
             || self.large_busy()
             || self.prompt_stats_job.is_some()
+            || self.ai_job.is_some()
+            || self.ai_settings_job.is_some()
             || self.tabs[self.active]
                 .review
                 .needs_poll(self.document(), self.config.language)
@@ -827,6 +801,14 @@ impl App {
     }
 
     fn edit(&mut self, command: impl FnOnce(&mut Document) -> Result<(), guinea_core::EditError>) {
+        if self.ai_streaming_here() {
+            self.message = self
+                .config
+                .language
+                .tr("The local AI is still answering; Esc cancels")
+                .into_owned();
+            return;
+        }
         if self.tabs[self.active].ai_action.is_some() {
             self.message = "AI is working in this tab; read-only until it finishes".into();
             return;
@@ -1035,6 +1017,7 @@ impl App {
         self.poll_compare();
         self.poll_large();
         self.poll_prompt_stats();
+        self.poll_local_ai();
         self.note_active();
         if self.layout.poll(&self.tabs) {
             self.redraw = true;
@@ -1541,6 +1524,14 @@ impl App {
             self.after_save = None;
             self.message = "Cancelled".into();
             self.redraw = true;
+            return;
+        }
+        if self.modal.is_none()
+            && self.ai_streaming_here()
+            && matches!(&event, Event::Key(key) if key.code == KeyCode::Esc
+                && key.kind != KeyEventKind::Release && key.modifiers.is_empty())
+        {
+            self.cancel_ai();
             return;
         }
         if self.input_paused() {
@@ -2557,6 +2548,13 @@ impl App {
             self.message = "AI is working in this tab; read-only until it finishes".into();
             return;
         }
+        if self
+            .ai_job
+            .as_ref()
+            .is_some_and(|job| job.answers(self.tabs[index].id))
+        {
+            self.cancel_ai();
+        }
         if self.saving {
             let tab = &self.tabs[index];
             self.queue_after_save(AfterSave::Close(
@@ -2657,6 +2655,19 @@ impl App {
             self.active = self.tabs.len() - 1;
         }
     }
+    /// F9: Settings with the current values; a probe for local AI servers
+    /// starts at once (three loopback ports, under half a second).
+    pub(crate) fn open_settings(&mut self, focus: Option<u8>) {
+        let mut form = SettingsForm::of(self);
+        if let Some(focus) = focus {
+            form.focus = focus;
+        }
+        form.probing = true;
+        self.start_ai_probe();
+        self.modal = Some(Modal::Settings(form));
+        self.redraw = true;
+    }
+
     fn apply_settings(&mut self, form: SettingsForm) {
         let SettingsForm {
             language,
@@ -2666,20 +2677,46 @@ impl App {
             tab_wrap,
             hot_exit,
             auto_pair,
+            syntax,
+            large_file,
+            ai,
             ..
-        } = form;
+        } = form.clone();
         self.config.language = language;
         self.preferences.request(language);
+        let next = NextLaunch {
+            mouse: form.mouse,
+            recovery: form.recovery,
+            session: form.session,
+            tab_width: form.tab_width,
+            clipboard: form.clipboard,
+        };
+        let restart = next != NextLaunch::of(&self.config);
         let view_changed = theme != self.config.theme
             || history != self.config.change_history
             || tab_wrap != self.config.tab_wrap
             || hot_exit != self.config.hot_exit
-            || auto_pair != self.config.auto_pair;
+            || auto_pair != self.config.auto_pair
+            || syntax != self.config.syntax
+            || large_file != self.config.large_file_warning_bytes
+            || next != self.next_launch;
         self.config.theme = theme;
         self.config.change_history = history;
         self.config.tab_wrap = tab_wrap;
         self.config.hot_exit = hot_exit;
         self.config.auto_pair = auto_pair;
+        if syntax != self.config.syntax {
+            self.config.syntax = syntax;
+            for tab in &mut self.tabs {
+                tab.syntax = Default::default();
+            }
+        }
+        self.config.large_file_warning_bytes = large_file;
+        self.next_launch = next;
+        if ai != self.config.ai {
+            self.config.ai = ai;
+            self.preferences.request_ai(&self.config.ai);
+        }
         // Toggling wrap resets scroll state and remembers the choice (and
         // the other view options with it).
         if wrap != self.config.wrap {
@@ -2687,10 +2724,12 @@ impl App {
         } else if view_changed {
             self.save_view();
         }
-        self.message = if self.preferences.path.is_some() {
-            "Saving settings…"
-        } else {
+        self.message = if self.preferences.path.is_none() {
             "Settings applied for this session"
+        } else if restart {
+            "Settings saved; some take effect when Guinea Note opens again"
+        } else {
+            "Saving settings…"
         }
         .into();
     }

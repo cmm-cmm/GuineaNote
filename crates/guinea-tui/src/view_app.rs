@@ -1,6 +1,8 @@
 //! Word wrap and scrolling the editor without moving the caret.
 use super::*;
 
+const DEFAULT_LARGE_FILE: u64 = 10 * 1024 * 1024;
+
 impl App {
     /// Remember view options for the next run (`view.toml`).
     pub(super) fn save_view(&mut self) {
@@ -13,6 +15,16 @@ impl App {
                 tab_wrap: self.config.tab_wrap.then_some(true),
                 hot_exit: (!self.config.hot_exit).then_some(false),
                 auto_pair: (!self.config.auto_pair).then_some(false),
+                syntax: (!self.config.syntax).then_some(false),
+                large_file_warning_bytes: (self.config.large_file_warning_bytes
+                    != DEFAULT_LARGE_FILE)
+                    .then_some(self.config.large_file_warning_bytes),
+                mouse: (!self.next_launch.mouse).then_some(false),
+                recovery: (!self.next_launch.recovery).then_some(false),
+                session: (!self.next_launch.session).then_some(false),
+                tab_width: (self.next_launch.tab_width != 4).then_some(self.next_launch.tab_width),
+                clipboard: (self.next_launch.clipboard != crate::clipboard::Mode::Auto)
+                    .then_some(self.next_launch.clipboard),
             });
     }
 
@@ -624,11 +636,12 @@ mod tests {
         use crate::app::SettingsForm;
         let mut app = app_with("text", Config::default());
         app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
-        // Down to word wrap, Space changes it; Esc keeps everything.
-        app.handle(key(KeyCode::Down, KeyModifiers::NONE));
+        // Tab to the Editor section (word wrap first), Space changes it;
+        // Esc keeps everything.
+        app.handle(key(KeyCode::Tab, KeyModifiers::NONE));
         app.handle(key(KeyCode::Char(' '), KeyModifiers::NONE));
         assert!(matches!(
-            app.modal,
+            &app.modal,
             Some(Modal::Settings(SettingsForm {
                 wrap: true,
                 focus: SettingsForm::WRAP,
@@ -644,7 +657,8 @@ mod tests {
         app.handle(key(KeyCode::Right, KeyModifiers::NONE));
         app.handle(key(KeyCode::Down, KeyModifiers::NONE));
         app.handle(key(KeyCode::Right, KeyModifiers::NONE));
-        app.handle(key(KeyCode::End, KeyModifiers::NONE));
+        app.handle(key(KeyCode::Char('1'), KeyModifiers::NONE));
+        app.handle(key(KeyCode::Down, KeyModifiers::NONE));
         app.handle(key(KeyCode::Right, KeyModifiers::NONE));
         app.handle(key(KeyCode::Enter, KeyModifiers::NONE));
         assert!(app.modal.is_none());
@@ -652,10 +666,10 @@ mod tests {
         assert!(!app.config.change_history);
         assert_eq!(app.config.language, Locale::Vi);
         // The dialog opens with the current values; D restores defaults
-        // (except the language) and 7 jumps to the language row.
+        // (except the language) and 2 jumps to the Editor section.
         app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
         assert!(matches!(
-            app.modal,
+            &app.modal,
             Some(Modal::Settings(SettingsForm {
                 language: Locale::Vi,
                 wrap: true,
@@ -665,17 +679,18 @@ mod tests {
                 auto_pair: true,
                 theme: crate::theme::ThemeName::Navy,
                 focus: 0,
+                ..
             }))
         ));
         app.handle(key(KeyCode::Char('d'), KeyModifiers::NONE));
-        app.handle(key(KeyCode::Char('7'), KeyModifiers::NONE));
+        app.handle(key(KeyCode::Char('2'), KeyModifiers::NONE));
         assert!(matches!(
-            app.modal,
+            &app.modal,
             Some(Modal::Settings(SettingsForm {
                 language: Locale::Vi,
                 wrap: false,
                 history: true,
-                focus: SettingsForm::LANGUAGE,
+                focus: SettingsForm::WRAP,
                 ..
             }))
         ));
@@ -695,6 +710,8 @@ mod tests {
                 );
                 let mut terminal = Terminal::new(TestBackend::new(size.0, size.1)).unwrap();
                 app.command("settings");
+                // Word wrap is in the Editor section (2).
+                app.handle(key(KeyCode::Char('2'), KeyModifiers::NONE));
                 let screen = draw(&mut app, &mut terminal);
                 let wrap = if locale == Locale::En {
                     "Word wrap"
@@ -714,16 +731,16 @@ mod tests {
                 let full = actions.iter().any(|(_, a)| *a == "settings-wrap-on");
                 let names: &[&str] = if full {
                     &[
-                        "settings-vi",
-                        "settings-en",
                         "settings-wrap-on",
                         "settings-history-off",
                         "settings-tabwrap-on",
-                        "settings-theme-light",
+                        "settings-tabwidth-8",
                         "settings-defaults",
+                        "settings-section-0",
+                        "settings-section-3",
                     ]
                 } else {
-                    &["settings-row-0", "settings-row-1", "settings-row-3"]
+                    &["settings-row-4", "settings-row-5", "settings-section-2"]
                 };
                 for name in names.iter().chain(&["settings-apply", "cancel"]) {
                     let (rect, _) = actions
@@ -745,7 +762,7 @@ mod tests {
                 app.handle(click(find(if full {
                     "settings-wrap-on"
                 } else {
-                    "settings-row-1"
+                    "settings-row-4"
                 })));
                 draw(&mut app, &mut terminal);
                 let apply = app
@@ -763,7 +780,7 @@ mod tests {
                 app.command("settings");
                 draw(&mut app, &mut terminal);
                 let target = if full {
-                    "settings-theme-light"
+                    "settings-theme-graphite"
                 } else {
                     "settings-row-0"
                 };
@@ -775,11 +792,7 @@ mod tests {
                     .unwrap_or_else(|| panic!("{size:?}: no theme option"))
                     .0;
                 app.handle(click(rect));
-                let expected = if full {
-                    crate::theme::ThemeName::Light
-                } else {
-                    crate::theme::ThemeName::Graphite
-                };
+                let expected = crate::theme::ThemeName::Graphite;
                 assert!(
                     matches!(app.modal, Some(Modal::Settings(SettingsForm { theme, focus: 0, .. })) if theme == expected),
                     "{size:?}"
@@ -842,7 +855,8 @@ mod tests {
         app.handle(key(KeyCode::F(9), KeyModifiers::NONE));
         app.handle(key(KeyCode::Right, KeyModifiers::NONE));
         app.handle(key(KeyCode::Right, KeyModifiers::NONE));
-        app.handle(key(KeyCode::Char('3'), KeyModifiers::NONE));
+        app.handle(key(KeyCode::Char('2'), KeyModifiers::NONE));
+        app.handle(key(KeyCode::Down, KeyModifiers::NONE));
         app.handle(key(KeyCode::Char(' '), KeyModifiers::NONE));
         app.handle(key(KeyCode::Enter, KeyModifiers::NONE));
         assert_eq!(app.config.theme, ThemeName::Navy);

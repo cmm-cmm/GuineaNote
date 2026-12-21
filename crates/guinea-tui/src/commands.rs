@@ -534,6 +534,27 @@ pub const COMMANDS: &[Command] = &[
         [key(Char('c'), ALT.union(SHIFT), "Alt+Shift+C")]
     ),
     command!(
+        "ai-run",
+        "Send this prompt (or a quick action on the selection) to the local AI; again cancels",
+        "Gửi prompt này (hoặc thao tác nhanh trên vùng chọn) tới AI local; bấm lại để hủy",
+        Editor,
+        [key(Char('r'), ALT.union(SHIFT), "Alt+Shift+R")]
+    ),
+    command!(
+        "ai-cancel",
+        "Stop the local AI answer",
+        "Dừng câu trả lời của AI local",
+        Global,
+        []
+    ),
+    command!(
+        "ai-settings",
+        "Local AI server and model (F9 Settings › Local AI)",
+        "Server và model AI local (F9 Thiết lập › AI local)",
+        Global,
+        []
+    ),
+    command!(
         "prompt-variables",
         "Fill in the {{variables}} of this prompt",
         "Điền các {{biến}} của prompt này",

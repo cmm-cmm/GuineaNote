@@ -116,6 +116,12 @@ Alt+Shift+P (`new-prompt`) lưu prompt vào thư mục `prompts/` cạnh file th
 Biến môi trường `GUINEANOTE_PROMPTS` đổi thư mục này. File `*.prompt.md` để
 ở bất kỳ đâu trong dự án cũng dùng được.
 
+## Gửi tới AI local
+
+Alt+Shift+R (F2 `ai-run`) gửi prompt hoàn chỉnh tới server AI chạy trên
+chính máy này (LM Studio, Ollama, llama.cpp) và đổ câu trả lời vào một tab
+mới. Tắt sẵn; bật trong F9 › AI local. Chi tiết: [LOCAL_AI.md](LOCAL_AI.md).
+
 ## MCP: để ứng dụng AI đọc prompt
 
 `guinea --mcp` chạy một MCP server qua stdio, chỉ đọc. Nó đưa ra các prompt

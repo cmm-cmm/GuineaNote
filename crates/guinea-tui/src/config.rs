@@ -1,5 +1,37 @@
 use serde::Deserialize;
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+/// `[ai]`: the local AI server (F9 Settings › AI local). Off by default;
+/// only loopback `http://` addresses are ever called.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AiConfig {
+    pub enabled: bool,
+    pub endpoint: String,
+    pub model: String,
+    /// None: the server's default.
+    pub temperature: Option<f32>,
+    /// 0: the server's default.
+    pub max_tokens: u32,
+    /// Show reasoning models' thinking above the answer.
+    pub show_thinking: bool,
+}
+
+impl Default for AiConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            endpoint: "http://127.0.0.1:1234/v1".into(),
+            model: String::new(),
+            temperature: None,
+            max_tokens: 0,
+            show_thinking: false,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -42,6 +74,15 @@ pub struct Config {
     /// Accepted so configs from releases with Page Map still load.
     #[serde(rename = "page_map")]
     pub _page_map: Option<bool>,
+    /// Local AI server (`[ai]` table).
+    pub ai: AiConfig,
+    /// Keys the `--config` file sets: they win over F9 Settings at the next
+    /// start, so Settings marks them.
+    #[serde(skip)]
+    pub explicit: Vec<String>,
+    /// The `--config` file, if one was given.
+    #[serde(skip)]
+    pub source: Option<PathBuf>,
 }
 
 impl Default for Config {
@@ -71,62 +112,64 @@ impl Default for Config {
             hot_exit: std::env::var_os("GUINEANOTE_HOT_EXIT").is_none_or(|value| value != "0"),
             auto_pair: true,
             _page_map: None,
+            ai: AiConfig::default(),
+            explicit: Vec::new(),
+            source: None,
         }
     }
 }
 
 impl Config {
     pub fn load(path: Option<&Path>) -> Result<Self, Box<dyn std::error::Error>> {
-        let config: Self = match path {
+        let (mut config, explicit): (Self, Vec<String>) = match path {
             Some(path) => {
                 let value: toml::Value = toml::from_str(&fs::read_to_string(path)?)?;
-                let explicit_language = value.get("language").is_some();
-                let explicit_wrap = value.get("wrap").is_some();
-                let explicit_theme = value.get("theme").is_some();
-                let explicit_history = value.get("change_history").is_some();
-                let explicit_tab_wrap = value.get("tab_wrap").is_some();
-                let explicit_hot_exit = value.get("hot_exit").is_some();
-                let explicit_auto_pair = value.get("auto_pair").is_some();
+                let explicit = value
+                    .as_table()
+                    .map(|t| t.keys().cloned().collect())
+                    .unwrap_or_default();
                 let mut config: Self = value.try_into()?;
-                if !explicit_language && let Some(language) = crate::preferences::load()? {
-                    config.language = language;
-                }
-                let view = crate::preferences::load_view();
-                if !explicit_wrap && let Some(wrap) = view.wrap {
-                    config.wrap = wrap;
-                }
-                if !explicit_theme && let Some(theme) = view.theme {
-                    config.theme = theme;
-                }
-                if !explicit_history && let Some(history) = view.change_history {
-                    config.change_history = history;
-                }
-                if !explicit_tab_wrap && let Some(wrap) = view.tab_wrap {
-                    config.tab_wrap = wrap;
-                }
-                if !explicit_hot_exit && let Some(keep) = view.hot_exit {
-                    config.hot_exit = keep;
-                }
-                if !explicit_auto_pair && let Some(pair) = view.auto_pair {
-                    config.auto_pair = pair;
-                }
-                config
+                config.source = Some(path.to_path_buf());
+                (config, explicit)
             }
-            None => {
-                let mut config = Self::default();
-                if let Some(language) = crate::preferences::load()? {
-                    config.language = language;
-                }
-                let view = crate::preferences::load_view();
-                config.wrap = view.wrap.unwrap_or(config.wrap);
-                config.theme = view.theme.unwrap_or(config.theme);
-                config.change_history = view.change_history.unwrap_or(config.change_history);
-                config.tab_wrap = view.tab_wrap.unwrap_or(config.tab_wrap);
-                config.hot_exit = view.hot_exit.unwrap_or(config.hot_exit);
-                config.auto_pair = view.auto_pair.unwrap_or(config.auto_pair);
-                config
-            }
+            None => (Self::default(), Vec::new()),
         };
+        let set = |key: &str| explicit.iter().any(|k| k == key);
+        if !set("language")
+            && let Some(language) = crate::preferences::load()?
+        {
+            config.language = language;
+        }
+        // Remembered F9 choices, unless the config file sets the key.
+        let view = crate::preferences::load_view();
+        macro_rules! remembered {
+            ($($key:literal => $field:ident <- $view:ident),* $(,)?) => {
+                $(if !set($key) && let Some(value) = view.$view {
+                    config.$field = value;
+                })*
+            };
+        }
+        remembered!(
+            "wrap" => wrap <- wrap,
+            "theme" => theme <- theme,
+            "change_history" => change_history <- change_history,
+            "tab_wrap" => tab_wrap <- tab_wrap,
+            "hot_exit" => hot_exit <- hot_exit,
+            "auto_pair" => auto_pair <- auto_pair,
+            "syntax" => syntax <- syntax,
+            "mouse" => mouse <- mouse,
+            "tab_width" => tab_width <- tab_width,
+            "recovery" => recovery <- recovery,
+            "session" => session <- session,
+            "large_file_warning_bytes" => large_file_warning_bytes <- large_file_warning_bytes,
+            "clipboard" => clipboard <- clipboard,
+        );
+        if !set("ai")
+            && let Some(ai) = crate::preferences::load_ai()
+        {
+            config.ai = ai;
+        }
+        config.explicit = explicit;
         if !(1..=16).contains(&config.tab_width) {
             return Err("tab_width must be between 1 and 16".into());
         }
