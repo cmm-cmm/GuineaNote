@@ -804,7 +804,7 @@ dependencies = [
 
 [[package]]
 name = "guinea-agent"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "clap",
  "guinea-prompt",
@@ -816,7 +816,7 @@ dependencies = [
 
 [[package]]
 name = "guinea-core"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "proptest",
  "regex",
@@ -828,7 +828,7 @@ dependencies = [
 
 [[package]]
 name = "guinea-io"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "encoding_rs",
  "guinea-core",
@@ -847,11 +847,11 @@ dependencies = [
 
 [[package]]
 name = "guinea-prompt"
-version = "0.2.2"
+version = "0.2.3"
 
 [[package]]
 name = "guinea-service"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "csv",
  "guinea-core",
@@ -873,11 +873,11 @@ dependencies = [
 
 [[package]]
 name = "guinea-syntax"
-version = "0.2.2"
+version = "0.2.3"
 
 [[package]]
 name = "guinea-tui"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "clipboard-win",
  "crossterm",
@@ -908,7 +908,7 @@ dependencies = [
 
 [[package]]
 name = "guineanote"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "clap",
  "guinea-agent",
