@@ -59,16 +59,13 @@ impl Conn {
             return Err(Error::Cancelled);
         }
         let stream =
+            // On loopback a closed port is refused at once on Linux, but
+            // Windows retries for about two seconds and then times out:
+            // either way nothing is listening there.
             TcpStream::connect_timeout(&endpoint.socket(), connect).map_err(|e| {
-                match e.kind() {
-                    ErrorKind::TimedOut | ErrorKind::WouldBlock => Error::Timeout {
-                        stage: Stage::Connect,
-                        seconds: connect.as_secs().max(1),
-                    },
-                    _ => Error::Unreachable {
-                        endpoint: endpoint.to_string(),
-                        detail: e.to_string(),
-                    },
+                Error::Unreachable {
+                    endpoint: endpoint.to_string(),
+                    detail: e.to_string(),
                 }
             })?;
         stream.set_nodelay(true).ok();
