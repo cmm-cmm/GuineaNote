@@ -255,6 +255,7 @@ impl Locale {
             " REVIEW " => " XEM ",
             "  ● MODIFIED" => "  ● ĐÃ SỬA",
             "  New buffer" => "  File mới",
+            "  Comparison" => "  Kết quả so sánh",
             "  ● Saved" => "  ● Đã lưu",
             "KEYBOARD GUIDE" => "HƯỚNG DẪN PHÍM TẮT",
             "UNSAVED CHANGES / CONFIRM" => "THAY ĐỔI CHƯA LƯU / XÁC NHẬN",

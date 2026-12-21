@@ -1631,6 +1631,15 @@ fn review_panel(
     } else {
         2
     };
+    // A short pane keeps its rows for the content: the title and key hints
+    // go first (the frame and status bar still name the view). At 40×12 a
+    // data grid showed its hints and not one row.
+    let header_rows =
+        if reading && body.height < header_rows + 6 && review.ready() && !review.error() {
+            0
+        } else {
+            header_rows
+        };
     let content = Rect::new(
         body.x + 1,
         body.y + header_rows,
@@ -1814,7 +1823,7 @@ fn review_panel(
                 Rect::new(start, area.y, w, 1),
             );
         }
-    } else {
+    } else if header_rows > 0 {
         let hint = if !review.ready() {
             "Rendering review… source remains editable in split view"
         } else if review.error() {
@@ -2177,7 +2186,14 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
         || message.contains("outside")
         || message.contains("unsupported");
     let lead = Span::styled(
-        if app.busy() { " ◌ " } else { " ● " },
+        if app.busy() {
+            " ◌ "
+        } else if message.is_empty() && !app.recovery.failed {
+            // No message: no lone bullet.
+            "   "
+        } else {
+            " ● "
+        },
         text_style(if error { theme.danger } else { theme.accent }),
     );
     let warning = Span::styled(
@@ -2264,6 +2280,9 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
             locale
                 .tr(if document.is_dirty() {
                     "  ● MODIFIED"
+                } else if app.tabs[app.active].compare.is_some() {
+                    // A comparison is generated text, not a new file.
+                    "  Comparison"
                 } else if document.path.is_none() {
                     "  New buffer"
                 } else {

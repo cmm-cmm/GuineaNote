@@ -896,6 +896,22 @@ mod tests {
     }
 
     #[test]
+    fn the_variables_dialog_keeps_its_input_on_a_small_screen() {
+        use ratatui::{Terminal, backend::TestBackend};
+        let (mut a, _dir) = app_with_prompt("Summarize {{topic}} for {{reader}}.");
+        a.command("prompt-variables");
+        a.handle(Event::Paste("doanh thu".into()));
+        for (width, height) in [(30, 9), (40, 12), (80, 24)] {
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal
+                .draw(|f| crate::workspace_render::draw(f, &mut a))
+                .unwrap();
+            let screen = format!("{:?}", terminal.backend().buffer());
+            assert!(screen.contains("› doanh thu"), "{width}x{height}: {screen}");
+        }
+    }
+
+    #[test]
     fn new_prompt_opens_the_template_in_the_library() {
         let dir = tempfile::tempdir().unwrap();
         let mut a = App::new(Vec::new(), false, Config::default());

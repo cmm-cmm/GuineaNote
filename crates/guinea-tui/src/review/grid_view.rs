@@ -248,7 +248,7 @@ pub fn draw(
     theme: Theme,
     locale: Locale,
 ) -> Option<GridHit> {
-    if area.width < 8 || area.height < 3 {
+    if area.width < 8 || area.height < 2 {
         return None;
     }
     let (grid_area, panel) = if review.detail {
@@ -297,18 +297,23 @@ fn draw_table(
     let grid = review.cached.as_ref().and_then(|c| c.grid.clone())?;
     let width = area.width as usize;
     let type_row = area.height >= 10;
-    let header_rows = 3 + u16::from(type_row);
+    // Under four rows (a 30×9 screen) only the column names and rows show:
+    // no summary line and no rule.
+    let compact = area.height < 4;
+    let header_rows = if compact { 1 } else { 3 + u16::from(type_row) };
     let page = area.height.saturating_sub(header_rows).max(1) as usize;
     review.grid_page = page;
     review.clamp_cursor();
 
-    line(
-        frame,
-        area.x,
-        area.y,
-        area.width,
-        clip(summary(review, &grid, locale, theme), width),
-    );
+    if !compact {
+        line(
+            frame,
+            area.x,
+            area.y,
+            area.width,
+            clip(summary(review, &grid, locale, theme), width),
+        );
+    }
     let rows = review.view_rows();
     let digits = grid.rows().max(1).to_string().len().max(3);
     let gutter = digits + 3;
@@ -359,12 +364,18 @@ fn draw_table(
         ));
         types.push(Span::styled("│", fg(theme.line)));
         rule.push_str(&"─".repeat(w + 2));
-        rule.push('┼');
+        // The table's last column closes the rule; a column cut by the
+        // width keeps the crossing (more columns to the right).
+        rule.push(if col + 1 == grid.columns.len() {
+            '┤'
+        } else {
+            '┼'
+        });
         hit_columns.push((x, (w + 3) as u16, col));
         x += (w + 3) as u16;
     }
     let raised = Style::default().bg(theme.raised);
-    let mut y = area.y + 1;
+    let mut y = area.y + u16::from(!compact);
     let header_rect = Rect::new(area.x, y, area.width, 1);
     line(
         frame,
@@ -384,14 +395,16 @@ fn draw_table(
         );
         y += 1;
     }
-    line(
-        frame,
-        area.x,
-        y,
-        area.width,
-        clip(Line::styled(rule, fg(theme.line)), width),
-    );
-    y += 1;
+    if !compact {
+        line(
+            frame,
+            area.x,
+            y,
+            area.width,
+            clip(Line::styled(rule, fg(theme.line)), width),
+        );
+        y += 1;
+    }
     let rows_rect = Rect::new(area.x, y, area.width, page as u16);
 
     if rows == 0 {

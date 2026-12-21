@@ -2960,13 +2960,22 @@ fn prompt_vars_dialog(
         (_, 0) => format!("{} variable(s) · all filled in", vars.rows.len()),
         (_, n) => format!("{} variable(s) · {n} still empty", vars.rows.len()),
     };
-    text(
-        frame,
-        row(body, 0, 1),
-        Line::from(summary),
-        bold(theme.accent),
-    );
-    let list = row(body, 2, body.height.saturating_sub(4));
+    // A short screen keeps the fields: without the summary and the footer
+    // (Tab / Enter / Esc still work), the chosen variable's value row shows.
+    let compact = body.height < 6;
+    if !compact {
+        text(
+            frame,
+            row(body, 0, 1),
+            Line::from(summary),
+            bold(theme.accent),
+        );
+    }
+    let list = if compact {
+        row(body, 0, body.height)
+    } else {
+        row(body, 2, body.height.saturating_sub(4))
+    };
     let per_page = (list.height / 2).max(1) as usize;
     let top = vars.selected.saturating_sub(per_page - 1);
     for (offset, (index, item)) in vars
@@ -3040,12 +3049,14 @@ fn prompt_vars_dialog(
             "Tab/↑↓ chuyển · Enter lưu · Alt+Shift+C lưu và chép · Esc đóng",
         )
     };
-    text(
-        frame,
-        row(body, body.height.saturating_sub(1), 1),
-        Line::from(footer),
-        fg(theme.muted),
-    );
+    if !compact {
+        text(
+            frame,
+            row(body, body.height.saturating_sub(1), 1),
+            Line::from(footer),
+            fg(theme.muted),
+        );
+    }
 }
 
 fn prompt_insert_dialog(

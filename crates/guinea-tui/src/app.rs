@@ -1524,7 +1524,19 @@ impl App {
                 return;
             }
         }
+        // A message about the tab left behind ("Reviewing as a table…")
+        // does not follow to the next one; a message the switch itself
+        // set stays.
+        let tab = self.tabs.get(self.active).map(|t| t.id);
+        let message = self.message.clone();
         self.handle_now(event);
+        if self.tabs.get(self.active).map(|t| t.id) != tab
+            && self.message == message
+            && self.modal.is_none()
+        {
+            self.message.clear();
+            self.redraw = true;
+        }
         self.refresh_completion();
         self.note_active();
     }
@@ -3322,6 +3334,21 @@ mod tests {
 
     fn app() -> App {
         App::new(vec![], false, Config::default())
+    }
+
+    #[test]
+    fn a_message_about_one_tab_does_not_follow_to_the_next() {
+        let mut a = app();
+        a.command("new");
+        assert_eq!(a.tabs.len(), 2);
+        a.message = "Reviewing as a table".into();
+        a.handle(Event::Key(KeyEvent::new(KeyCode::F(6), KeyModifiers::NONE)));
+        assert_eq!(a.active, 0);
+        assert!(a.message.is_empty(), "{}", a.message);
+        // A message the switch itself gives stays.
+        a.handle(Event::Key(KeyEvent::new(KeyCode::F(6), KeyModifiers::NONE)));
+        assert_eq!(a.active, 0);
+        assert!(a.message.starts_with("First tab"), "{}", a.message);
     }
 
     fn drain_jobs(a: &mut App) {
@@ -5152,6 +5179,27 @@ mod tests {
             }
             assert!(std::time::Instant::now() < deadline, "grid did not settle");
             std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    #[test]
+    fn a_short_review_pane_shows_grid_rows_instead_of_its_hints() {
+        use ratatui::{Terminal, backend::TestBackend};
+        for (width, height) in [(40, 12), (30, 9)] {
+            let mut a = app();
+            a.tabs[0].document.path = Some("people.csv".into());
+            a.tabs[0]
+                .document
+                .insert("name,city\nAn,Hà Nội\nBình,Huế\n")
+                .unwrap();
+            a.command("review-tab");
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            settle_grid(&mut a, &mut terminal);
+            let screen = format!("{:?}", terminal.backend().buffer());
+            assert!(screen.contains("An"), "{width}x{height}: {screen}");
+            if height >= 12 {
+                assert!(screen.contains("Hà Nội"), "{width}x{height}: {screen}");
+            }
         }
     }
 

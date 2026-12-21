@@ -41,6 +41,15 @@ released.
   of being refused with "destination already exists".
 - Formatting SQL in a CRLF file no longer doubles the line break after a
   `--` comment (it was saved as `\r\r\n`, a blank line on reopen).
+- Small screens: a data grid in a short pane shows its rows (at 40×12 it
+  showed only its title and key hints; at 30×9 the column names and rows
+  now fit), and the prompt variables dialog keeps the value field in view
+  at 30×9.
+- A status message about one tab ("Reviewing as a table…") no longer
+  stays on screen after switching to another tab, and an empty message
+  line no longer shows a lone "●".
+- A comparison tab's status reads "Comparison" instead of "New buffer";
+  the grid's header rule ends with "┤" after the last column.
 
 ## [0.2.2] — 2026-12-20
 
