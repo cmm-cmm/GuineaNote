@@ -10,6 +10,32 @@ impl App {
             Modal::PromptVars(vars) => self.prompt_vars_key(vars, key),
             Modal::PromptInsert(insert) => self.prompt_insert_key(insert, key),
             Modal::SendRows(send) => self.send_rows_key(send, key),
+            Modal::PromptTemplates(list) => self.prompt_templates_key(list, key),
+            Modal::McpSetup(mut setup) => {
+                let count = crate::mcp_setup::CLIENTS.len();
+                match key.code {
+                    KeyCode::Esc | KeyCode::F(9) => {
+                        if let Some(form) = setup.settings {
+                            self.modal = Some(Modal::Settings(form));
+                        }
+                        self.redraw = true;
+                        return;
+                    }
+                    KeyCode::Right | KeyCode::Tab | KeyCode::Down => {
+                        setup.client = (setup.client + 1) % count
+                    }
+                    KeyCode::Left | KeyCode::BackTab | KeyCode::Up => {
+                        setup.client = (setup.client + count - 1) % count
+                    }
+                    KeyCode::Char(digit @ '1'..='5') => {
+                        setup.client = digit as usize - '1' as usize
+                    }
+                    KeyCode::Enter | KeyCode::Char('c' | 'C') => self.copy_mcp_snippet(&setup),
+                    _ => {}
+                }
+                self.modal = Some(Modal::McpSetup(setup));
+                self.redraw = true;
+            }
             Modal::Symbols(mut picker) => {
                 let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
                 match key.code {
@@ -137,6 +163,10 @@ impl App {
                         (form.language, form.focus) = (Locale::En, SettingsForm::LANGUAGE)
                     }
                     KeyCode::Char('d' | 'D') => form = form.defaults(),
+                    KeyCode::Char('m' | 'M') => {
+                        self.open_mcp_setup(Some(form));
+                        return;
+                    }
                     KeyCode::Char(digit @ '1'..='7') => {
                         form.focus = digit as u8 - b'1';
                     }

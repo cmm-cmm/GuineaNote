@@ -602,6 +602,26 @@ impl App {
                         }
                     }
                 }
+                "settings-mcp" => {
+                    if let Some(Modal::Settings(form)) = self.modal.take() {
+                        self.open_mcp_setup(Some(form));
+                    }
+                }
+                "mcp-copy" => {
+                    if let Some(Modal::McpSetup(setup)) = &self.modal {
+                        let setup = setup.clone();
+                        self.copy_mcp_snippet(&setup);
+                    }
+                }
+                client if client.starts_with("mcp-client-") => {
+                    if let Some(Modal::McpSetup(setup)) = &mut self.modal
+                        && let Some(n) = client
+                            .strip_prefix("mcp-client-")
+                            .and_then(|n| n.parse::<usize>().ok())
+                    {
+                        setup.client = n.min(crate::mcp_setup::CLIENTS.len() - 1);
+                    }
+                }
                 "settings-apply" => {
                     if let Some(Modal::Settings(form)) = self.modal.take() {
                         self.apply_settings(form);

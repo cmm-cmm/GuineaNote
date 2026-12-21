@@ -123,10 +123,10 @@ impl App {
         // variables and copied the file as a prompt.
         if matches!(
             command,
-            "copy-prompt" | "prompt-variables" | "prompt-insert"
+            "copy-prompt" | "prompt-variables" | "prompt-insert" | "prompt-template"
         ) && !self.is_prompt_tab(self.active)
         {
-            return Some("Not a prompt tab (*.prompt.md) · F2 new-prompt starts one");
+            return Some("Not a prompt tab (*.prompt.md) · Alt+Shift+P starts one");
         }
         None
     }
@@ -501,6 +501,8 @@ impl App {
             }
             "go-to-section" => self.open_symbols(),
             "new-prompt" => self.new_prompt(),
+            "prompt-template" => self.insert_prompt_template(),
+            "mcp-setup" => self.open_mcp_setup(None),
             "copy-prompt" => self.copy_prompt(),
             "prompt-variables" => self.open_prompt_vars(false),
             "prompt-insert" => self.open_prompt_insert(),

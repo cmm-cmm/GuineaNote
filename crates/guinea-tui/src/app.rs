@@ -33,7 +33,7 @@ mod mouse_ui;
 #[path = "prompt_app.rs"]
 mod prompt_ui;
 pub use prompt_ui::{
-    PromptInsert, PromptStats, PromptVars, SendRows, group as group_digits, plural,
+    PromptInsert, PromptStats, PromptTemplates, PromptVars, SendRows, group as group_digits, plural,
 };
 #[path = "search_app.rs"]
 mod search_ui;
@@ -449,6 +449,10 @@ pub enum Modal {
     PromptInsert(Box<PromptInsert>),
     /// Send the data grid's rows to a prompt (`p` in the grid).
     SendRows(Box<SendRows>),
+    /// How a new prompt starts, or a template to insert (Alt+Shift+P / T).
+    PromptTemplates(Box<PromptTemplates>),
+    /// How to connect AI apps to `guinea --mcp` (F9 › M, F2 `mcp-setup`).
+    McpSetup(Box<crate::mcp_setup::McpSetup>),
 }
 
 /// The encodings the Encoding dialog lists, with UTF-8 BOM as its own row.

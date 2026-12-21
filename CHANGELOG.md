@@ -26,13 +26,30 @@ released.
 
 ### Changed
 
-- The welcome tab is redesigned: the Guinea Note mascot (a pixel guinea pig
-  beside a terminal, in half blocks and the brand colours; 256- and
-  16-colour terminals get matching colours, NO_COLOR shows the name in
-  letters) beside the name, version and four start buttons (Open a file,
-  New document, New AI prompt, Recent files), and a Highlights list of the
-  main features with their keys from your keymap. Short or narrow screens
-  drop the highlights, then the picture.
+- The welcome tab is redesigned: the Guinea Note logo (a terminal icon and
+  the "GuineaNote" wordmark in pixel letters, in the brand colours; 256-
+  and 16-colour terminals get matching colours, NO_COLOR shows the name in
+  plain letters), the version and four start buttons (New AI prompt, Open a
+  file, New document, Recent files), and a Highlights list of the main
+  features with their keys from your keymap. Short or narrow screens drop
+  the highlights, then the icon.
+- New prompts start blank. Alt+Shift+P (also the **+ Prompt** button in the
+  tab bar and on the welcome tab) asks first: a blank page or one of the
+  built-in templates (Structured, Code review, Summary, Rewrite or
+  translate), plus your own `*.prompt.md` files in `templates/` inside the
+  prompt library. Alt+Shift+T inserts a template's sections into the
+  prompt tab you are writing. A blank prompt opened on an empty start
+  replaces the welcome tab.
+
+### Added
+- Settings (F9) has an **AI · MCP** section, and **M** (or F2 `mcp-setup`)
+  shows how to connect AI apps: the server command (the full path when
+  `guinea` is not the one on PATH), the prompt library and how many prompts
+  it holds, and the line or config for Claude Code, Codex, Antigravity CLI,
+  opencode or any app that reads `mcpServers` JSON; Enter copies it. On
+  Windows the line names the real `guinea.exe` when the npm install put only
+  `guinea.cmd` on PATH, which Claude Code, Codex and other apps that start
+  programs directly cannot run ("file not found").
 
 ### Fixed
 - The editor's prompt library follows `GUINEANOTE_PROMPTS` like

@@ -59,10 +59,11 @@ install guide and copy buttons.
   Alt+Shift+C copies the finished prompt (it asks for empty variables
   first, and `{{file:data.csv}}` pulls in a file) for pasting into any AI
   chat, also over SSH through OSC 52; Alt+Shift+I inserts another tab's text;
-  F2 `new-prompt` starts one from a template in the prompt library.
-  `guinea --mcp` serves the prompts to AI apps over MCP: Claude Code, Claude
-  Desktop, Codex, opencode, Antigravity, Gemini CLI, Cursor and others
-  ([setup](docs/PROMPTS.md)).
+  Alt+Shift+P (or **+ Prompt** in the tab bar) starts one, blank or from a
+  template, in the prompt library. `guinea --mcp` serves the prompts to AI
+  apps over MCP: Claude Code, Claude Desktop, Codex, Antigravity (CLI and
+  app), opencode, Cursor and others; Settings (F9) › **M** shows the line to
+  copy for each ([setup](docs/PROMPTS.md)).
 - **Tabs like Notepad++.** A one-row tab bar, a tab manager (F12 / Ctrl+P) to
   filter, switch, save, close and compare tabs (it opens on the tab you used
   before, so Ctrl+P, Enter goes back), Alt+1 … Alt+9 to jump to a tab, and
@@ -499,11 +500,14 @@ tools. For example:
 ```sh
 claude mcp add --scope user guinea-note -- guinea --mcp     # Claude Code
 codex mcp add guinea-note -- guinea --mcp                   # Codex
-gemini mcp add --scope user guinea-note guinea --mcp        # Gemini CLI
+agy mcp add guinea-note -- guinea --mcp                     # Antigravity CLI and app
 ```
 
-Settings for Claude Desktop, opencode, Antigravity, Cursor and VS Code are in
-[docs/PROMPTS.md](docs/PROMPTS.md).
+Settings (F9) › **M** shows the exact line or config for each app and copies
+it. On Windows with the npm install use that line: npm puts only
+`guinea.cmd` on PATH, which Claude Code, Codex and other apps that start
+programs directly cannot run, so the line names the real `guinea.exe`. Settings for Claude
+Desktop, opencode, Cursor and VS Code are in [docs/PROMPTS.md](docs/PROMPTS.md).
 
 ## Agent access (CLI and MCP)
 

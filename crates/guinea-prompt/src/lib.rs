@@ -736,9 +736,103 @@ pub fn template(vietnamese: bool) -> &'static str {
     }
 }
 
+/// A built-in starting point for a new prompt.
+#[derive(Debug, Clone, Copy)]
+pub struct Template {
+    pub title: &'static str,
+    pub description: &'static str,
+    pub body: &'static str,
+}
+
+/// The built-in templates, in the user's language. The first is the
+/// structured one [`template`] returns.
+pub fn templates(vietnamese: bool) -> [Template; 4] {
+    if vietnamese {
+        [
+            Template {
+                title: "Có cấu trúc",
+                description: "Vai trò, bối cảnh, nhiệm vụ, định dạng, ví dụ",
+                body: template(true),
+            },
+            Template {
+                title: "Review code",
+                description: "Tìm lỗi, rủi ro và đề xuất sửa cho một đoạn code",
+                body: "---\nname: review-code\ndescription: Review một đoạn code\n---\n\
+# Nhiệm vụ\nReview đoạn code {{ngon_ngu}} dưới đây. Chỉ ra lỗi, rủi ro bảo mật \
+và chỗ khó đọc; với mỗi điểm, nêu dòng, lý do và cách sửa.\n\n\
+# Code\n```\n\n```\n\n\
+# Định dạng kết quả\n- Mức độ (cao/trung bình/thấp) · dòng · vấn đề · cách sửa\n",
+            },
+            Template {
+                title: "Tóm tắt",
+                description: "Tóm tắt một tài liệu cho một người đọc cụ thể",
+                body: "---\nname: tom-tat\ndescription: Tóm tắt tài liệu\narguments:\n  - name: do_dai\n    default: 5 gạch đầu dòng\n---\n\
+# Nhiệm vụ\nTóm tắt tài liệu dưới đây cho {{nguoi_doc}}, dài {{do_dai}}. \
+Giữ số liệu và kết luận chính; không thêm thông tin ngoài tài liệu.\n\n\
+# Tài liệu\n\n",
+            },
+            Template {
+                title: "Viết lại hoặc dịch",
+                description: "Viết lại văn bản theo giọng văn, hoặc dịch sang ngôn ngữ khác",
+                body: "---\nname: viet-lai\ndescription: Viết lại hoặc dịch văn bản\narguments:\n  - name: giong_van\n    default: rõ ràng, thân thiện\n---\n\
+# Nhiệm vụ\nViết lại văn bản dưới đây bằng {{ngon_ngu}}, giọng văn {{giong_van}}. \
+Giữ nguyên ý, tên riêng và định dạng Markdown.\n\n\
+# Văn bản\n\n",
+            },
+        ]
+    } else {
+        [
+            Template {
+                title: "Structured",
+                description: "Role, context, task, output format, examples",
+                body: template(false),
+            },
+            Template {
+                title: "Code review",
+                description: "Find bugs, risks and fixes in a piece of code",
+                body: "---\nname: code-review\ndescription: Review a piece of code\n---\n\
+# Task\nReview the {{language}} code below. Point out bugs, security risks and \
+hard-to-read parts; for each, give the line, the reason and a fix.\n\n\
+# Code\n```\n\n```\n\n\
+# Output format\n- Severity (high/medium/low) · line · issue · fix\n",
+            },
+            Template {
+                title: "Summary",
+                description: "Summarize a document for a given reader",
+                body: "---\nname: summary\ndescription: Summarize a document\narguments:\n  - name: length\n    default: 5 bullet points\n---\n\
+# Task\nSummarize the document below for {{reader}} in {{length}}. Keep the key \
+figures and conclusions; add nothing that is not in the document.\n\n\
+# Document\n\n",
+            },
+            Template {
+                title: "Rewrite or translate",
+                description: "Rewrite text in a tone, or translate it",
+                body: "---\nname: rewrite\ndescription: Rewrite or translate text\narguments:\n  - name: tone\n    default: clear and friendly\n---\n\
+# Task\nRewrite the text below in {{language}}, in a {{tone}} tone. Keep the \
+meaning, names and Markdown formatting.\n\n\
+# Text\n\n",
+            },
+        ]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn built_in_templates_parse_with_their_variables() {
+        for vi in [true, false] {
+            for t in templates(vi) {
+                let p = parse(t.body, "x");
+                assert!(!p.arguments.is_empty(), "{}", t.title);
+                assert!(t.body.ends_with('\n'), "{}", t.title);
+            }
+        }
+        let summary = parse(templates(false)[2].body, "x");
+        let names: Vec<_> = summary.arguments.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["length", "reader"]);
+    }
 
     #[test]
     fn front_matter_and_variables() {

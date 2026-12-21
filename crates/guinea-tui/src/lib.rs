@@ -19,6 +19,7 @@ mod large_view;
 #[cfg(test)]
 mod layout_audit;
 mod layout_worker;
+mod mcp_setup;
 mod output;
 mod paths;
 mod preferences;

@@ -1,7 +1,8 @@
-//! The welcome tab of an empty start: the Guinea Note mascot (a pixel guinea
-//! pig beside a terminal, drawn with half blocks), the ways to begin and the
-//! features worth knowing. Narrow or short screens drop the highlights, then
-//! the mascot; NO_COLOR shows the name in letters instead of the picture.
+//! The welcome tab of an empty start: the Guinea Note logo (a terminal icon
+//! and the "GuineaNote" wordmark in pixel letters, as in the brand's
+//! horizontal logo), the ways to begin and the features worth knowing.
+//! Short or narrow screens drop the highlights, then the icon, then the
+//! pixel letters; NO_COLOR shows the name in plain letters.
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
@@ -12,32 +13,104 @@ use ratatui::{
 
 use crate::{app::App, i18n::Locale, theme::Theme};
 
-/// The mascot, two pixels per terminal row (`▀` with foreground = top pixel
-/// and background = bottom pixel), so its pixels are square. `.` is see-
-/// through; the letters name [`pixel`] colours.
-const ART: [&str; 17] = [
-    "........oo..oo........L...",
-    ".......oBPooBPo......LLL..",
-    "......oBBBBBBBBo......L...",
-    ".....oBBBBBBBBBBo.........",
-    "....oBBBBBBBBBBBCo......L.",
-    "...oBBBBBBBBBKWBCCo.......",
-    "...obBBBBBBBBKKCCCCo......",
-    "..obBBBBBBBBBBCCCCCPo.....",
-    "..obbBBBBCBBBCCCCCCo......",
-    "..ocbBBBCCCCCCCCCoo.......",
-    ".oCCbBCCCCCCGGGGGGGGGGGGG.",
-    ".oCCCCCCCCCCGDDDDDDDDDDDG.",
-    ".oCCCCCCCCCCGDDDDDDDDDDDG.",
-    ".ocCCCCCCCCcGDDDDDDDDDDDG.",
-    "..occCCCCcccGDDDDDDDDDDDG.",
-    "...ooPPoooPPGGGGGGGGGGGGG.",
-    "..........................",
+/// Pixel letters, 7 pixels tall; `#` is ink. Two pixels make one terminal
+/// row (`▀`/`▄`/`█`), so the letters are 4 rows tall.
+const LETTERS: [(char, [&str; 7]); 9] = [
+    (
+        'G',
+        [
+            ".####.", "##..##", "##....", "##.###", "##..##", "##..##", ".####.",
+        ],
+    ),
+    (
+        'u',
+        [
+            "......", "......", "##..##", "##..##", "##..##", "##..##", ".#####",
+        ],
+    ),
+    ('i', ["##", "..", "##", "##", "##", "##", "##"]),
+    (
+        'n',
+        [
+            "......", "......", "#####.", "##..##", "##..##", "##..##", "##..##",
+        ],
+    ),
+    (
+        'e',
+        [
+            "......", "......", ".####.", "##..##", "######", "##....", ".####.",
+        ],
+    ),
+    (
+        'a',
+        [
+            "......", "......", ".####.", "....##", ".#####", "##..##", ".#####",
+        ],
+    ),
+    (
+        'N',
+        [
+            "##...##", "###..##", "####.##", "##.####", "##..###", "##...##", "##...##",
+        ],
+    ),
+    (
+        'o',
+        [
+            "......", "......", ".####.", "##..##", "##..##", "##..##", ".####.",
+        ],
+    ),
+    (
+        't',
+        [
+            ".##..", ".##..", "#####", ".##..", ".##..", ".##..", "..###",
+        ],
+    ),
 ];
-const ART_WIDTH: u16 = 26;
-const ART_ROWS: u16 = 9;
-/// The prompt drawn as text on the terminal's screen: (row, column, glyph).
-const SCREEN_TEXT: [(u16, u16, &str); 2] = [(6, 14, ">"), (6, 15, "_")];
+const LOGO_ROWS: u16 = 4;
+
+/// "Guinea" in the text colour, "Note" in brand green, one blank pixel
+/// between letters: (pixel rows, which pixels are "Note").
+fn wordmark() -> Vec<Vec<Option<bool>>> {
+    let mut rows = vec![Vec::new(); 8];
+    for (word, green) in [("Guinea", false), ("Note", true)] {
+        for (index, ch) in word.chars().enumerate() {
+            let glyph = LETTERS
+                .iter()
+                .find(|(c, _)| *c == ch)
+                .map(|(_, g)| g)
+                .expect("letter drawn");
+            let width = glyph[0].len();
+            for (y, row) in rows.iter_mut().enumerate() {
+                if word == "Note" && index == 0 || index > 0 {
+                    row.push(None);
+                }
+                match glyph.get(y) {
+                    Some(line) => row.extend(line.bytes().map(|b| (b == b'#').then_some(green))),
+                    None => row.extend(std::iter::repeat_n(None, width)),
+                }
+            }
+        }
+    }
+    rows
+}
+
+fn wordmark_width() -> u16 {
+    wordmark()[0].len() as u16
+}
+
+/// The terminal icon: a green frame, a dark screen and `>_`.
+const ICON: [&str; 8] = [
+    "GGGGGGGGG",
+    "GDDDDDDDG",
+    "GDDDDDDDG",
+    "GDDDDDDDG",
+    "GDDDDDDDG",
+    "GDDDDDDDG",
+    "GGGGGGGGG",
+    ".........",
+];
+const ICON_WIDTH: u16 = 9;
+const ICON_TEXT: [(u16, u16, &str); 2] = [(1, 2, ">"), (1, 3, "_")];
 
 /// How colours reach the terminal: 24-bit, the 256-colour cube, or the 16
 /// ANSI names (which the ANSI pass keeps as they are).
@@ -48,25 +121,21 @@ enum Depth {
     Ansi,
 }
 
-/// The brand palette (icon/brand/README.md).
-fn pixel(code: u8, depth: Depth) -> Option<Color> {
-    let (rgb, ansi) = match code {
-        b'o' | b'K' | b'D' => ((11, 19, 32), Color::Black),
-        b'B' => ((201, 122, 69), Color::Yellow),
-        b'b' => ((150, 82, 45), Color::Red),
-        b'C' => ((255, 247, 230), Color::White),
-        b'c' => ((232, 206, 186), Color::Gray),
-        b'P' => ((255, 158, 158), Color::LightRed),
-        b'W' => ((255, 255, 255), Color::White),
-        b'G' => ((34, 197, 94), Color::Green),
-        b'L' => ((134, 239, 172), Color::LightGreen),
-        _ => return None,
-    };
-    Some(match depth {
+/// A brand colour (icon/brand/README.md) at the terminal's colour depth.
+fn brand(rgb: (u8, u8, u8), ansi: Color, depth: Depth) -> Color {
+    match depth {
         Depth::Rgb => Color::Rgb(rgb.0, rgb.1, rgb.2),
         Depth::Cube => Color::Indexed(cube(rgb)),
         Depth::Ansi => ansi,
-    })
+    }
+}
+
+fn green(depth: Depth) -> Color {
+    brand((34, 197, 94), Color::Green, depth)
+}
+
+fn screen_colour(depth: Depth) -> Color {
+    brand((11, 19, 32), Color::Black, depth)
 }
 
 /// The nearest entry of the xterm 6×6×6 colour cube.
@@ -79,23 +148,21 @@ fn cube((r, g, b): (u8, u8, u8)) -> u8 {
     16 + 36 * level(r) + 6 * level(g) + level(b)
 }
 
-fn mascot(frame: &mut Frame<'_>, x: u16, y: u16, depth: Depth) {
+/// Paints pixel rows two at a time; `None` pixels keep the panel behind.
+fn paint(frame: &mut Frame<'_>, x: u16, y: u16, pixels: &[Vec<Option<Color>>]) {
     let buffer = frame.buffer_mut();
     let area = buffer.area;
-    for row in 0..ART_ROWS {
-        let top = ART[2 * row as usize].as_bytes();
-        let bottom = ART
-            .get(2 * row as usize + 1)
-            .map_or(&b""[..], |r| r.as_bytes());
-        for col in 0..ART_WIDTH {
-            let (cx, cy) = (x + col, y + row);
+    for row in 0..pixels.len().div_ceil(2) {
+        let top = &pixels[2 * row];
+        let bottom = pixels.get(2 * row + 1);
+        for (col, up) in top.iter().enumerate() {
+            let (cx, cy) = (x + col as u16, y + row as u16);
             if cx >= area.right() || cy >= area.bottom() {
                 continue;
             }
-            let up = top.get(col as usize).and_then(|&c| pixel(c, depth));
-            let down = bottom.get(col as usize).and_then(|&c| pixel(c, depth));
+            let down = bottom.and_then(|b| b.get(col)).copied().flatten();
             let cell = &mut buffer[(cx, cy)];
-            match (up, down) {
+            match (*up, down) {
                 (None, None) => {}
                 (Some(up), None) => {
                     cell.set_symbol("▀").set_fg(up);
@@ -112,27 +179,55 @@ fn mascot(frame: &mut Frame<'_>, x: u16, y: u16, depth: Depth) {
             }
         }
     }
-    let (Some(green), Some(screen)) = (pixel(b'G', depth), pixel(b'D', depth)) else {
-        return;
-    };
-    for (row, col, glyph) in SCREEN_TEXT {
-        let (cx, cy) = (x + col, y + row);
-        if cx < area.right() && cy < area.bottom() {
-            buffer[(cx, cy)].set_symbol(glyph).set_style(
-                Style::default()
-                    .fg(green)
-                    .bg(screen)
-                    .add_modifier(Modifier::BOLD),
-            );
+}
+
+/// The logo at (x, y): the icon (when `icon`) and the wordmark.
+fn logo(frame: &mut Frame<'_>, x: u16, y: u16, icon: bool, ink: Color, depth: Depth) {
+    let mut left = x;
+    if icon {
+        let pixels: Vec<Vec<Option<Color>>> = ICON
+            .iter()
+            .map(|row| {
+                row.bytes()
+                    .map(|b| match b {
+                        b'G' => Some(green(depth)),
+                        b'D' => Some(screen_colour(depth)),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .collect();
+        paint(frame, x, y, &pixels);
+        let area = frame.buffer_mut().area;
+        for (row, col, glyph) in ICON_TEXT {
+            let (cx, cy) = (x + col, y + row);
+            if cx < area.right() && cy < area.bottom() {
+                frame.buffer_mut()[(cx, cy)].set_symbol(glyph).set_style(
+                    Style::default()
+                        .fg(brand((134, 239, 172), Color::LightGreen, depth))
+                        .bg(screen_colour(depth))
+                        .add_modifier(Modifier::BOLD),
+                );
+            }
         }
+        left += ICON_WIDTH + 2;
     }
+    let pixels: Vec<Vec<Option<Color>>> = wordmark()
+        .into_iter()
+        .map(|row| {
+            row.into_iter()
+                .map(|p| p.map(|note| if note { green(depth) } else { ink }))
+                .collect()
+        })
+        .collect();
+    paint(frame, left, y, &pixels);
 }
 
 /// (command, English, Vietnamese): the ways to begin, also clickable.
 const START: [(&str, &str, &str); 4] = [
+    ("new-prompt", "New AI prompt", "Prompt AI mới"),
     ("open", "Open a file", "Mở một file"),
     ("new", "New document", "Tài liệu mới"),
-    ("new-prompt", "New AI prompt", "Prompt AI mới"),
     ("open-recent", "Recent files", "File gần đây"),
 ];
 
@@ -142,8 +237,8 @@ const HIGHLIGHTS: [(&str, &str, &str, &str, &str); 6] = [
         "copy-prompt",
         "AI prompts",
         "Prompt AI",
-        "fill {{variables}}, include files, copy",
-        "điền {{biến}}, chèn file, chép một phím",
+        "templates, {{variables}}, one-key copy",
+        "mẫu, {{biến}}, chèn file, chép một phím",
     ),
     (
         "preview",
@@ -194,6 +289,8 @@ fn width(text: &str) -> u16 {
     Line::from(text).width() as u16
 }
 
+const BUTTON: u16 = 36;
+
 pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     let vi = app.config.language == Locale::Vi;
     let depth = if app.config.ansi_colors {
@@ -203,19 +300,19 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Them
     } else {
         Depth::Rgb
     };
-    let picture = !app.config.no_color;
     let text = Style::default().fg(theme.text);
     let muted = Style::default().fg(theme.muted);
     let accent = Style::default().fg(theme.accent);
     let title = accent.add_modifier(Modifier::BOLD);
-    let version = concat!("v", env!("CARGO_PKG_VERSION"));
-    let tagline = if vi {
-        "Soạn thảo nhanh, gọn ngay trong terminal"
-    } else {
-        "A fast, focused editor for your terminal"
-    };
-    // The start buttons: label left, key right.
-    const BUTTON: u16 = 36;
+    let tagline = format!(
+        "{} · v{}",
+        if vi {
+            "Soạn thảo nhanh, gọn ngay trong terminal"
+        } else {
+            "A fast, focused editor for your terminal"
+        },
+        env!("CARGO_PKG_VERSION")
+    );
     let buttons: Vec<(&'static str, String, String)> = START
         .iter()
         .map(|&(id, en, vi_label)| {
@@ -232,14 +329,14 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Them
                   (id, label, key): &(&'static str, String, String)| {
         let room = rect.width as usize;
         let key_width = width(key) as usize;
-        let label_room = room.saturating_sub(key_width + 4);
-        let label = crate::workspace_render::clipped(label, label_room);
-        let gap = room.saturating_sub(width(&label) as usize + key_width + 3);
+        let label = crate::workspace_render::clipped(label, room.saturating_sub(key_width + 5));
+        let gap = room.saturating_sub(width(&label) as usize + key_width + 4);
+        let prompt = *id == "new-prompt";
         let line = Line::from(vec![
             Span::styled(" ▸ ", accent),
-            Span::styled(label, text),
+            Span::styled(label, if prompt { title } else { text }),
             Span::raw(" ".repeat(gap)),
-            Span::styled(key.clone(), accent),
+            Span::styled(format!("{key} "), accent),
         ]);
         frame.render_widget(
             Paragraph::new(line).style(Style::default().bg(theme.raised)),
@@ -248,44 +345,66 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Them
         app.hits.actions.push((rect, id));
     };
 
-    // Mascot beside the name and the start buttons.
-    let hero_width = ART_WIDTH + 3 + BUTTON;
-    if picture && area.width >= hero_width + 2 && area.height >= ART_ROWS {
-        let rest = area.height - ART_ROWS;
-        let gap = u16::from(rest >= 8);
-        let shown = if rest >= 3 {
-            (rest - 1 - gap).min(HIGHLIGHTS.len() as u16)
+    let word = wordmark_width();
+    // Two blank columns at least on each side of the logo.
+    let pixels = !app.config.no_color && area.width >= word + 4 && area.height >= 9;
+    let icon = pixels && area.width >= word + ICON_WIDTH + 2 + 4;
+    if pixels {
+        // Logo, tagline, start buttons (two by two when wide), highlights.
+        let two_columns = area.width >= 2 * BUTTON + 2 + 2;
+        let button_rows = if two_columns { 2 } else { 4 };
+        let core = LOGO_ROWS + 1 + 1 + button_rows;
+        let rest = area.height.saturating_sub(core);
+        let gap = u16::from(rest >= 9);
+        let shown = if rest >= 4 {
+            (rest - 2 - 2 * gap).min(HIGHLIGHTS.len() as u16)
         } else {
             0
         };
-        let list_width = area.width.saturating_sub(4).min(84).max(hero_width);
-        let block_width = list_width.max(hero_width).min(area.width);
-        let height = ART_ROWS + if shown > 0 { gap + 1 + shown } else { 0 };
-        let top = area.y + (area.height - height) / 2;
-        let left = area.x + (area.width - block_width) / 2;
-        let hero_left = left + (block_width - hero_width) / 2;
-        mascot(frame, hero_left, top, depth);
-        let x = hero_left + ART_WIDTH + 3;
-        frame.render_widget(
-            Paragraph::new(Line::from(vec![
-                Span::styled("GUINEA NOTE", title),
-                Span::styled(format!("  {version}"), muted),
-            ])),
-            Rect::new(x, top + 1, BUTTON, 1),
+        let height = core + if shown > 0 { 1 + gap + 1 + shown } else { 0 } + gap;
+        let mut y = area.y + area.height.saturating_sub(height) / 2;
+        let logo_width = word + if icon { ICON_WIDTH + 2 } else { 0 };
+        logo(
+            frame,
+            area.x + (area.width - logo_width) / 2,
+            y,
+            icon,
+            theme.text,
+            depth,
         );
+        y += LOGO_ROWS + gap;
         frame.render_widget(
-            Paragraph::new(crate::workspace_render::clipped(tagline, BUTTON as usize)).style(muted),
-            Rect::new(x, top + 2, BUTTON, 1),
+            Paragraph::new(crate::workspace_render::clipped(
+                &tagline,
+                area.width.saturating_sub(2) as usize,
+            ))
+            .style(muted)
+            .alignment(Alignment::Center),
+            Rect::new(area.x + 1, y, area.width.saturating_sub(2), 1),
         );
+        y += 2;
+        let block = if two_columns { 2 * BUTTON + 2 } else { BUTTON };
+        let left = area.x + (area.width - block.min(area.width)) / 2;
         for (index, item) in buttons.iter().enumerate() {
-            let rect = Rect::new(x, top + 4 + index as u16, BUTTON, 1);
-            if rect.bottom() > top + ART_ROWS {
-                break;
+            let (col, row) = if two_columns {
+                (index as u16 % 2, index as u16 / 2)
+            } else {
+                (0, index as u16)
+            };
+            let rect = Rect::new(
+                left + col * (BUTTON + 2),
+                y + row,
+                BUTTON.min(area.width),
+                1,
+            );
+            if rect.bottom() <= area.bottom() {
+                button(frame, app, rect, item);
             }
-            button(frame, app, rect, item);
         }
+        y += button_rows + 1 + gap;
         if shown > 0 {
-            let y = top + ART_ROWS + gap;
+            let list_width = area.width.saturating_sub(4).min(84);
+            let list_left = area.x + (area.width - list_width) / 2;
             let heading = if vi { "NỔI BẬT" } else { "HIGHLIGHTS" };
             let rule = "─".repeat(list_width.saturating_sub(width(heading) + 1) as usize);
             frame.render_widget(
@@ -293,7 +412,7 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Them
                     Span::styled(heading, title),
                     Span::styled(format!(" {rule}"), Style::default().fg(theme.faint)),
                 ])),
-                Rect::new(left, y, list_width, 1),
+                Rect::new(list_left, y, list_width, 1),
             );
             let name_width = HIGHLIGHTS
                 .iter()
@@ -304,7 +423,10 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Them
             for (index, &(id, en, vi_name, en_detail, vi_detail)) in
                 HIGHLIGHTS.iter().take(shown as usize).enumerate()
             {
-                let row = Rect::new(left, y + 1 + index as u16, list_width, 1);
+                let row = Rect::new(list_left, y + 1 + index as u16, list_width, 1);
+                if row.bottom() > area.bottom() {
+                    break;
+                }
                 let key = if id.is_empty() {
                     String::new()
                 } else {
@@ -336,28 +458,28 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Them
         return;
     }
 
-    // Letters only: the name, the tagline and the start buttons.
-    if area.height >= 9 && area.width >= 34 {
+    // Plain letters: the name, the tagline and the start buttons.
+    if area.height >= 7 && area.width >= 30 {
         let block = area.width.min(BUTTON + 4);
         let x = area.x + (area.width - block) / 2;
-        let rows = 3 + buttons.len() as u16;
+        let rows = (3 + buttons.len() as u16).min(area.height);
         let top = area.y + area.height.saturating_sub(rows) / 2;
         frame.render_widget(
             Paragraph::new(Line::from(vec![
-                Span::styled("GUINEA NOTE", title),
-                Span::styled(format!("  {version}"), muted),
+                Span::styled("Guinea", text.add_modifier(Modifier::BOLD)),
+                Span::styled("Note", title),
             ]))
             .alignment(Alignment::Center),
             Rect::new(area.x, top, area.width, 1),
         );
         frame.render_widget(
             Paragraph::new(crate::workspace_render::clipped(
-                tagline,
-                area.width as usize,
+                &tagline,
+                area.width.saturating_sub(2) as usize,
             ))
             .style(muted)
             .alignment(Alignment::Center),
-            Rect::new(area.x, top + 1, area.width, 1),
+            Rect::new(area.x + 1, top + 1, area.width.saturating_sub(2), 1),
         );
         for (index, item) in buttons.iter().enumerate() {
             let rect = Rect::new(x + 2, top + 3 + index as u16, block - 4, 1);
@@ -404,22 +526,21 @@ mod tests {
     }
 
     #[test]
-    fn art_rows_are_one_width_and_use_known_colours() {
-        for row in ART {
-            assert_eq!(row.len(), ART_WIDTH as usize, "{row}");
-            for code in row.bytes().filter(|&c| c != b'.') {
-                assert!(pixel(code, Depth::Rgb).is_some(), "{}", code as char);
-            }
+    fn letters_are_seven_pixels_and_the_wordmark_fits_80_columns() {
+        for (ch, glyph) in LETTERS {
+            assert!(glyph.iter().all(|r| r.len() == glyph[0].len()), "{ch}");
         }
-        assert_eq!(ART.len(), (2 * ART_ROWS - 1) as usize);
+        assert!(ICON.iter().all(|r| r.len() == ICON_WIDTH as usize));
+        // Icon, gap and wordmark inside the 76 columns of an 80-column panel.
+        assert!(wordmark_width() + 4 <= 76);
         assert_eq!(cube((34, 197, 94)), 41);
     }
 
     #[test]
-    fn welcome_shows_the_mascot_the_start_buttons_and_highlights() {
-        for (language, name, heading, prompt) in [
-            (Locale::Vi, "GUINEA NOTE", "NỔI BẬT", "Prompt AI mới"),
-            (Locale::En, "GUINEA NOTE", "HIGHLIGHTS", "New AI prompt"),
+    fn welcome_shows_the_logo_the_start_buttons_and_highlights() {
+        for (language, heading, prompt) in [
+            (Locale::Vi, "NỔI BẬT", "Prompt AI mới"),
+            (Locale::En, "HIGHLIGHTS", "New AI prompt"),
         ] {
             let config = Config {
                 language,
@@ -427,10 +548,21 @@ mod tests {
                 ..Config::default()
             };
             let (text, app) = screen(config, 80, 24);
-            assert!(text.contains(name), "{text}");
             assert!(text.contains(heading), "{text}");
             assert!(text.contains(prompt), "{text}");
-            assert!(text.contains('▀') && text.contains(">_"), "{text}");
+            assert!(text.contains("Alt+Shift+P"), "{text}");
+            // 80 columns hold the wordmark; the icon needs a wider panel.
+            assert!(text.contains('▀') && !text.contains(">_"), "{text}");
+            let (wide, _) = screen(
+                Config {
+                    language,
+                    no_color: false,
+                    ..Config::default()
+                },
+                120,
+                30,
+            );
+            assert!(wide.contains('▀') && wide.contains(">_"), "{wide}");
             let commands: Vec<&str> = app.hits.actions.iter().map(|a| a.1).collect();
             for id in ["open", "new", "new-prompt", "open-recent"] {
                 assert!(commands.contains(&id), "{commands:?}");
@@ -445,17 +577,17 @@ mod tests {
             ..Config::default()
         };
         let (text, _) = screen(plain, 80, 24);
-        assert!(
-            !text.contains('▀') && text.contains("GUINEA NOTE"),
-            "{text}"
-        );
+        assert!(!text.contains('▀') && text.contains("GuineaNote"), "{text}");
         for (width, height) in [(30, 9), (44, 16), (60, 20), (120, 36), (220, 50)] {
             let config = Config {
                 no_color: false,
                 ..Config::default()
             };
             let (text, _) = screen(config, width, height);
-            assert!(text.contains("GUINEA NOTE"), "{width}x{height}\n{text}");
+            assert!(
+                text.contains('▀') || text.contains("GuineaNote") || text.contains("GUINEA NOTE"),
+                "{width}x{height}\n{text}"
+            );
         }
     }
 }

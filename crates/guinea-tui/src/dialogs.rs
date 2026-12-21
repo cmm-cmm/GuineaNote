@@ -1499,6 +1499,12 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
         Some(Modal::PromptInsert(insert)) => {
             prompt_insert_dialog(frame, insert, area, theme, locale, hits);
         }
+        Some(Modal::McpSetup(setup)) => {
+            mcp_setup_dialog(frame, setup, area, theme, locale, hits);
+        }
+        Some(Modal::PromptTemplates(list)) => {
+            prompt_templates_dialog(frame, list, area, theme, locale, hits);
+        }
         Some(Modal::SendRows(send)) => {
             send_rows_dialog(frame, send, area, theme, locale, hits);
         }
@@ -2577,7 +2583,7 @@ fn settings_dialog(
     let body = surface_with(
         frame,
         area,
-        (92, 20),
+        (92, 23),
         tr(locale, "SETTINGS · F9", "THIẾT LẬP · F9"),
         theme,
         hits,
@@ -2619,6 +2625,23 @@ fn settings_dialog(
             ];
             hits.modal_actions.push((rect, ROW_ACTIONS[index]));
         }
+        let mcp = rows.len() as u16;
+        if mcp + 2 < body.height {
+            let rect = row(body, mcp, 1);
+            let label = tr(
+                locale,
+                "  Connect AI apps (MCP): M",
+                "  Kết nối ứng dụng AI (MCP): M",
+            );
+            button(
+                frame,
+                rect,
+                &clipped(label, rect.width as usize),
+                theme,
+                false,
+            );
+            hits.modal_actions.push((rect, "settings-mcp"));
+        }
         let footer = row(body, body.height.saturating_sub(1), 1);
         let each = (footer.width.saturating_sub(1) / 2).min(18);
         let apply = Rect::new(footer.x, footer.y, each, 1);
@@ -2632,6 +2655,8 @@ fn settings_dialog(
 
     let label_width = 22u16.min(width / 3);
     let mut y = body.y + 1;
+    // A blank row between groups when there is room for it (not at 80×24).
+    let spacious = body.height >= 21;
     let section = |frame: &mut Frame<'_>, y: u16, name: &str| {
         let title = format!("{name} ");
         let rule = (width as usize).saturating_sub(Line::from(title.as_str()).width());
@@ -2782,7 +2807,39 @@ fn settings_dialog(
                 y += 1;
             }
         }
+        y += u16::from(spacious);
+    }
+    // AI apps: how to connect them to the prompt library (its own dialog).
+    if y + 1 < body.bottom().saturating_sub(4) {
+        section(frame, y, tr(locale, "AI · MCP", "AI · MCP"));
         y += 1;
+        text(
+            frame,
+            Rect::new(body.x + 2, y, label_width, 1),
+            Line::from(clipped(
+                tr(locale, "Connect AI apps", "Kết nối ứng dụng AI"),
+                label_width as usize,
+            )),
+            bold(theme.text),
+        );
+        let x = body.x + 2 + label_width + 1;
+        let chip = tr(locale, " M  Show setup › ", " M  Xem cách kết nối › ");
+        let w = (Line::from(chip).width() as u16).min(body.right().saturating_sub(x + 1));
+        let rect = Rect::new(x, y, w, 1);
+        text(
+            frame,
+            rect,
+            Line::from(chip),
+            fg(theme.accent).bg(theme.raised),
+        );
+        hits.modal_actions.push((rect, "settings-mcp"));
+        let rest = body.right().saturating_sub(rect.right() + 3);
+        text(
+            frame,
+            Rect::new(rect.right() + 2, y, rest, 1),
+            Line::from(clipped("guinea --mcp", rest as usize)),
+            fg(theme.muted),
+        );
     }
     // Help for the focused row, the keys, then the buttons.
     let bottom = body.bottom();
@@ -2799,8 +2856,8 @@ fn settings_dialog(
         Line::from(clipped(
             tr(
                 locale,
-                "↑↓ Row · ← → / Space Change · 1–7 Jump · D Defaults",
-                "↑↓ Chọn dòng · ← → / Space Đổi · 1–7 Nhảy · D Mặc định",
+                "↑↓ Row · ← → / Space Change · 1–7 Jump · D Defaults · M MCP",
+                "↑↓ Chọn dòng · ← → / Space Đổi · 1–7 Nhảy · D Mặc định · M MCP",
             ),
             width as usize,
         )),
@@ -3244,6 +3301,325 @@ fn prompt_insert_dialog(
             locale,
             "↑↓ choose · Enter insert · Esc close",
             "↑↓ chọn · Enter chèn · Esc đóng",
+        )),
+        fg(theme.muted),
+    );
+}
+
+fn mcp_setup_dialog(
+    frame: &mut Frame<'_>,
+    setup: &crate::mcp_setup::McpSetup,
+    area: Rect,
+    theme: Theme,
+    locale: Locale,
+    hits: &mut HitRegions,
+) {
+    use crate::mcp_setup::CLIENTS;
+    let vi = locale == Locale::Vi;
+    let snippet = setup.snippet();
+    // The whole line or config shows, wrapped: it is what gets copied.
+    let wrap = |width: usize| -> Vec<String> {
+        snippet
+            .lines()
+            .flat_map(|line| {
+                let chars: Vec<char> = line.chars().collect();
+                if chars.is_empty() {
+                    return vec![String::new()];
+                }
+                chars
+                    .chunks(width.max(10))
+                    .map(|c| c.iter().collect::<String>())
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    };
+    // Rows for the height: a narrower guess than the dialog will have.
+    let snippet_rows = wrap(area.width.min(86).saturating_sub(14) as usize).len() as u16;
+    let body = surface(
+        frame,
+        area,
+        86,
+        13 + snippet_rows,
+        tr(locale, "CONNECT AI APPS · MCP", "KẾT NỐI ỨNG DỤNG AI · MCP"),
+        theme,
+        hits,
+    );
+    let width = body.width.saturating_sub(2) as usize;
+    let mut y = 0u16;
+    let line = |frame: &mut Frame<'_>, y: &mut u16, content: Line<'static>| {
+        if *y < body.height {
+            text(frame, row(body, *y, 1), content, Style::default());
+        }
+        *y += 1;
+    };
+    line(
+        frame,
+        &mut y,
+        Line::styled(
+            clipped(
+                tr(
+                    locale,
+                    "AI apps read your prompt library over MCP (read only).",
+                    "Ứng dụng AI đọc thư viện prompt qua MCP (chỉ đọc).",
+                ),
+                width,
+            ),
+            fg(theme.muted),
+        ),
+    );
+    y += 1;
+    let label_width = 16usize;
+    let field = |name: &str, value: String| {
+        let name = clipped(name, label_width - 1);
+        let pad = label_width.saturating_sub(Line::from(name.as_str()).width());
+        Line::from(vec![
+            Span::styled(format!("{name}{}", " ".repeat(pad)), fg(theme.muted)),
+            Span::styled(
+                clipped(&value, width.saturating_sub(label_width)),
+                bold(theme.text),
+            ),
+        ])
+    };
+    let server = format!(
+        "{} --mcp",
+        if setup.program.contains(' ') {
+            format!("\"{}\"", setup.program)
+        } else {
+            setup.program.clone()
+        }
+    );
+    line(
+        frame,
+        &mut y,
+        field(tr(locale, "Server command", "Lệnh máy chủ"), server),
+    );
+    let library = setup.library.as_deref().map_or_else(
+        || {
+            tr(
+                locale,
+                "(no settings folder)",
+                "(không có thư mục thiết lập)",
+            )
+            .to_string()
+        },
+        |folder| {
+            format!(
+                "{} · {} prompt{}",
+                crate::paths::display(folder).to_string_lossy(),
+                crate::app::group_digits(setup.prompts, vi),
+                if vi || setup.prompts == 1 { "" } else { "s" }
+            )
+        },
+    );
+    line(
+        frame,
+        &mut y,
+        field(tr(locale, "Prompt library", "Thư viện"), library),
+    );
+    line(
+        frame,
+        &mut y,
+        field(
+            tr(locale, "Project folder", "Thư mục dự án"),
+            tr(
+                locale,
+                "the AI app's working folder, or --root FOLDER",
+                "thư mục làm việc của ứng dụng AI, hoặc --root THƯ_MỤC",
+            )
+            .to_string(),
+        ),
+    );
+    y += 1;
+    // The client chips, then the snippet in a raised block.
+    if y < body.height {
+        let chips_row = row(body, y, 1);
+        let mut x = chips_row.x;
+        for (index, client) in CLIENTS.iter().enumerate() {
+            let chosen = index == setup.client;
+            let label = format!(" {} {client} ", index + 1);
+            let w = (Line::from(label.as_str()).width() as u16)
+                .min(chips_row.right().saturating_sub(x));
+            if w < 4 {
+                break;
+            }
+            let rect = Rect::new(x, chips_row.y, w, 1);
+            text(
+                frame,
+                rect,
+                Line::from(clipped(&label, w as usize)),
+                if chosen {
+                    bold(theme.canvas).bg(theme.accent)
+                } else {
+                    fg(theme.text).bg(theme.raised)
+                },
+            );
+            const ACTIONS: [&str; 5] = [
+                "mcp-client-0",
+                "mcp-client-1",
+                "mcp-client-2",
+                "mcp-client-3",
+                "mcp-client-4",
+            ];
+            hits.modal_actions.push((rect, ACTIONS[index]));
+            x += w + 1;
+        }
+    }
+    y += 2;
+    let wrapped = wrap(row(body, 0, 1).width.saturating_sub(1) as usize);
+    for snippet_line in &wrapped {
+        if y >= body.height.saturating_sub(3) {
+            break;
+        }
+        let rect = row(body, y, 1);
+        text(
+            frame,
+            rect,
+            Line::from(clipped(&format!(" {snippet_line}"), rect.width as usize)),
+            fg(theme.accent).bg(theme.raised),
+        );
+        y += 1;
+    }
+    let note = row(body, body.height.saturating_sub(3), 1);
+    text(
+        frame,
+        note,
+        Line::from(clipped(setup.note(vi), width)),
+        fg(theme.secondary),
+    );
+    let footer = row(body, body.height.saturating_sub(1), 1);
+    let copy = tr(locale, "Enter Copy", "Enter Chép");
+    let w = Line::from(copy).width() as u16 + 4;
+    let rect = Rect::new(footer.x, footer.y, w.min(footer.width), 1);
+    button(frame, rect, copy, theme, true);
+    hits.modal_actions.push((rect, "mcp-copy"));
+    let keys = tr(
+        locale,
+        "← → / 1–5 app · Esc back",
+        "← → / 1–5 ứng dụng · Esc quay lại",
+    );
+    text(
+        frame,
+        Rect::new(
+            rect.right() + 2,
+            footer.y,
+            footer.width.saturating_sub(w + 2),
+            1,
+        ),
+        Line::from(clipped(keys, footer.width.saturating_sub(w + 2) as usize)),
+        fg(theme.muted),
+    );
+}
+
+fn prompt_templates_dialog(
+    frame: &mut Frame<'_>,
+    list: &crate::app::PromptTemplates,
+    area: Rect,
+    theme: Theme,
+    locale: Locale,
+    hits: &mut HitRegions,
+) {
+    let rows = list.rows.len().clamp(3, 12) as u16;
+    let body = surface(
+        frame,
+        area,
+        78,
+        7 + rows,
+        if list.into.is_none() {
+            tr(
+                locale,
+                "NEW AI PROMPT · Alt+Shift+P",
+                "PROMPT AI MỚI · Alt+Shift+P",
+            )
+        } else {
+            tr(
+                locale,
+                "INSERT A TEMPLATE · Alt+Shift+T",
+                "CHÈN MẪU · Alt+Shift+T",
+            )
+        },
+        theme,
+        hits,
+    );
+    text(
+        frame,
+        row(body, 0, 1),
+        Line::from(if list.into.is_none() {
+            tr(
+                locale,
+                "Start blank, or from a template you then fill in",
+                "Bắt đầu từ trang trống, hoặc từ một mẫu để điền tiếp",
+            )
+        } else {
+            tr(
+                locale,
+                "The template's sections go in at the caret",
+                "Các mục của mẫu được chèn tại con trỏ",
+            )
+        }),
+        fg(theme.muted),
+    );
+    let list_area = row(body, 2, body.height.saturating_sub(5));
+    let visible = list_area.height.max(1) as usize;
+    let top = list.selected.saturating_sub(visible - 1);
+    let width = list_area.width as usize;
+    let title_width = list
+        .rows
+        .iter()
+        .map(|r| Line::from(r.title.as_str()).width())
+        .max()
+        .unwrap_or(0)
+        .min(width / 2)
+        + 2;
+    for (offset, (index, item)) in list
+        .rows
+        .iter()
+        .enumerate()
+        .skip(top)
+        .take(visible)
+        .enumerate()
+    {
+        let chosen = index == list.selected;
+        let number = if index < 9 {
+            format!(" {} ", index + 1)
+        } else {
+            "   ".into()
+        };
+        let title = clipped(&item.title, title_width.saturating_sub(1));
+        let pad = title_width.saturating_sub(Line::from(title.as_str()).width());
+        let rest = width.saturating_sub(3 + title_width);
+        let rect = Rect::new(list_area.x, list_area.y + offset as u16, list_area.width, 1);
+        let bg = if chosen { theme.raised } else { theme.panel };
+        text(
+            frame,
+            rect,
+            Line::from(vec![
+                Span::styled(number, fg(theme.accent).bg(bg)),
+                Span::styled(
+                    format!("{title}{}", " ".repeat(pad)),
+                    bold(if chosen { theme.accent } else { theme.text }).bg(bg),
+                ),
+                Span::styled(clipped(&item.description, rest), fg(theme.muted).bg(bg)),
+            ]),
+            Style::default().bg(bg),
+        );
+    }
+    if let Some(folder) = &list.folder {
+        let shown = crate::paths::display(folder).to_string_lossy().into_owned();
+        let label = format!("{} {shown}", tr(locale, "Your templates:", "Mẫu của bạn:"));
+        text(
+            frame,
+            row(body, body.height.saturating_sub(2), 1),
+            Line::from(clipped(&label, body.width.saturating_sub(2) as usize)),
+            fg(theme.faint),
+        );
+    }
+    text(
+        frame,
+        row(body, body.height.saturating_sub(1), 1),
+        Line::from(tr(
+            locale,
+            "↑↓ / 1–9 choose · Enter use · Esc close",
+            "↑↓ / 1–9 chọn · Enter dùng · Esc đóng",
         )),
         fg(theme.muted),
     );

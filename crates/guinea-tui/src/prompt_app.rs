@@ -35,6 +35,52 @@ pub struct PromptInsert {
     pub selected: usize,
 }
 
+/// Choose how a prompt starts: blank, a built-in template or one of yours
+/// (`templates/*.prompt.md` in the prompt library).
+#[derive(Debug, Clone)]
+pub struct PromptTemplates {
+    /// None: a new prompt tab; Some(tab): insert at that tab's caret.
+    pub into: Option<u64>,
+    pub rows: Vec<TemplateRow>,
+    pub selected: usize,
+    /// Where your own templates live.
+    pub folder: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone)]
+pub struct TemplateRow {
+    pub title: String,
+    pub description: String,
+    pub body: String,
+}
+
+/// Your templates: up to 40 `*.prompt.md` files of at most 256 KiB, by name.
+fn user_templates(folder: &Path) -> Vec<TemplateRow> {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut paths: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| guinea_prompt::is_prompt_path(p))
+        .collect();
+    paths.sort();
+    paths
+        .into_iter()
+        .filter(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() <= 256 * 1024))
+        .filter_map(|p| {
+            let body = std::fs::read_to_string(&p).ok()?;
+            let prompt = guinea_prompt::parse(&body, &guinea_prompt::name_from_path(&p));
+            Some(TemplateRow {
+                title: prompt.name,
+                description: prompt.description.unwrap_or_default(),
+                body,
+            })
+        })
+        .take(40)
+        .collect()
+}
+
 /// Send the rows the data grid shows (filtered and sorted) to a prompt
 /// (`p` in the grid).
 #[derive(Debug, Clone)]
@@ -256,7 +302,7 @@ impl App {
 
     /// The prompt library: `GUINEANOTE_PROMPTS`, else `prompts` beside the
     /// preferences (the folder `guinea --mcp` reads).
-    fn prompt_library(&self) -> Option<PathBuf> {
+    pub(crate) fn prompt_library(&self) -> Option<PathBuf> {
         std::env::var_os("GUINEANOTE_PROMPTS")
             .filter(|dir| !dir.is_empty())
             .map(PathBuf::from)
@@ -269,9 +315,104 @@ impl App {
             })
     }
 
-    /// F2 `new-prompt`: a new prompt file in the prompt library, from the
-    /// template, ready to edit.
+    /// Alt+Shift+P (F2 `new-prompt`): choose how a new prompt starts, blank
+    /// (the default) or from a template.
     pub(super) fn new_prompt(&mut self) {
+        self.open_prompt_templates(None);
+    }
+
+    /// Alt+Shift+T in a prompt tab: put a template in at the caret.
+    pub(super) fn insert_prompt_template(&mut self) {
+        let id = self.tabs[self.active].id;
+        self.open_prompt_templates(Some(id));
+    }
+
+    fn open_prompt_templates(&mut self, into: Option<u64>) {
+        let vi = self.config.language == Locale::Vi;
+        let mut rows = Vec::new();
+        if into.is_none() {
+            rows.push(TemplateRow {
+                title: if vi { "Trống" } else { "Blank" }.into(),
+                description: if vi {
+                    "Một trang trắng: tự viết prompt của bạn"
+                } else {
+                    "An empty page: write your own prompt"
+                }
+                .into(),
+                body: String::new(),
+            });
+        }
+        rows.extend(guinea_prompt::templates(vi).iter().map(|t| TemplateRow {
+            title: t.title.into(),
+            description: t.description.into(),
+            body: t.body.into(),
+        }));
+        let folder = self.prompt_library().map(|l| l.join("templates"));
+        if let Some(folder) = &folder {
+            rows.extend(user_templates(folder));
+        }
+        self.modal = Some(Modal::PromptTemplates(Box::new(PromptTemplates {
+            into,
+            rows,
+            selected: 0,
+            folder,
+        })));
+        self.redraw = true;
+    }
+
+    pub(super) fn prompt_templates_key(&mut self, mut list: Box<PromptTemplates>, key: KeyEvent) {
+        let count = list.rows.len().max(1);
+        match key.code {
+            KeyCode::Esc => return,
+            KeyCode::Up | KeyCode::BackTab => list.selected = (list.selected + count - 1) % count,
+            KeyCode::Down | KeyCode::Tab => list.selected = (list.selected + 1) % count,
+            KeyCode::Home => list.selected = 0,
+            KeyCode::End => list.selected = count - 1,
+            KeyCode::Char(c @ '1'..='9') if (c as usize - '1' as usize) < list.rows.len() => {
+                list.selected = c as usize - '1' as usize;
+                self.use_prompt_template(&list);
+                return;
+            }
+            KeyCode::Enter => {
+                self.use_prompt_template(&list);
+                return;
+            }
+            _ => {}
+        }
+        self.modal = Some(Modal::PromptTemplates(list));
+        self.redraw = true;
+    }
+
+    fn use_prompt_template(&mut self, list: &PromptTemplates) {
+        let Some(row) = list.rows.get(list.selected) else {
+            return;
+        };
+        let body = row.body.clone();
+        match list.into {
+            None => self.create_prompt(&body),
+            Some(id) => {
+                let Some(index) = self.tabs.iter().position(|t| t.id == id) else {
+                    return;
+                };
+                self.active = index;
+                // Front matter belongs at the top: into a prompt that already
+                // has text, only the template's sections go in.
+                let text = if self.document().buffer().len_chars() == 0 {
+                    body
+                } else {
+                    let name = guinea_prompt::parse(&body, "prompt");
+                    name.body.clone()
+                };
+                self.insert_text(&text);
+                self.tabs[self.active].follow_cursor = true;
+                self.redraw = true;
+            }
+        }
+    }
+
+    /// A new, unsaved prompt tab in the prompt library holding `body`
+    /// (empty for a blank prompt).
+    pub(super) fn create_prompt(&mut self, body: &str) {
         let vi = self.config.language == Locale::Vi;
         let Some(folder) = self.prompt_library() else {
             self.message = self
@@ -296,28 +437,39 @@ impl App {
             .unwrap_or_else(|| folder.join(format!("prompt{}", guinea_prompt::SUFFIX)));
         let mut document = Document::default();
         document.path = Some(path);
-        let template = guinea_prompt::template(vi);
-        if document.insert(template).is_err() {
+        if !body.is_empty() && document.insert(body).is_err() {
             return;
         }
         // The caret starts on the first section's text.
-        let start = template
+        let start = body
             .find("\n# ")
             .and_then(|heading| {
-                template[heading + 1..]
+                body[heading + 1..]
                     .find('\n')
                     .map(|end| heading + 1 + end + 1)
             })
-            .map_or(0, |byte| template[..byte].chars().count());
+            .map_or(0, |byte| body[..byte].chars().count());
         let _ = document.select(start, start);
         let mut tab = Tab::new(document);
         tab.follow_cursor = true;
-        self.tabs.push(tab);
-        self.active = self.tabs.len() - 1;
-        self.message = if vi {
-            "Prompt mới trong thư viện prompt. Ctrl+S lưu · Alt+Shift+C chép prompt".into()
+        // The empty welcome tab gives way to the prompt.
+        if self.welcome() {
+            self.tabs[self.active] = tab;
         } else {
-            "New prompt in the prompt library. Ctrl+S saves · Alt+Shift+C copies the prompt".into()
+            self.tabs.push(tab);
+            self.active = self.tabs.len() - 1;
+        }
+        self.message = match (body.is_empty(), vi) {
+            (true, true) => {
+                "Prompt trống. Alt+Shift+T chèn mẫu · {{tên}} tạo biến · Ctrl+S lưu".into()
+            }
+            (true, false) => {
+                "Blank prompt. Alt+Shift+T inserts a template · {{name}} makes a variable".into()
+            }
+            (false, true) => "Prompt mới từ mẫu. Ctrl+S lưu · Alt+Shift+C chép prompt".into(),
+            (false, false) => {
+                "New prompt from a template. Ctrl+S saves · Alt+Shift+C copies the prompt".into()
+            }
         };
         self.redraw = true;
     }
@@ -846,12 +998,11 @@ impl App {
                 }
             }
             _ => {
-                self.new_prompt();
+                self.create_prompt("");
                 if !self.is_prompt_tab(self.active) {
                     return;
                 }
-                // A new prompt gets the data at its end, under its own
-                // heading, after the template's sections.
+                // A new (blank) prompt gets the data under its own heading.
                 let end = self.document().buffer().len_chars();
                 let _ = self.document_mut().select(end, end);
                 block = format!("{}{block}", if vi { "# Dữ liệu\n" } else { "# Data\n" });
@@ -1052,22 +1203,53 @@ mod tests {
     }
 
     #[test]
-    fn new_prompt_opens_the_template_in_the_library() {
+    fn new_prompt_starts_blank_or_from_a_chosen_template() {
         let dir = tempfile::tempdir().unwrap();
         let mut a = App::new(Vec::new(), false, Config::default());
         a.preferences.path = Some(dir.path().join("preferences.toml"));
-        a.command("new-prompt");
+        // Your own template sits after the built-in ones.
+        let mine = dir.path().join("prompts").join("templates");
+        std::fs::create_dir_all(&mine).unwrap();
+        std::fs::write(
+            mine.join("weekly.prompt.md"),
+            "---\nname: weekly\ndescription: Weekly report\n---\nReport for {{week}}\n",
+        )
+        .unwrap();
+        // Alt+Shift+P opens the chooser; Enter takes the first row, Blank,
+        // and the empty welcome tab gives way to it.
+        a.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('P'),
+            KeyModifiers::ALT | KeyModifiers::SHIFT,
+        )));
+        let Some(Modal::PromptTemplates(list)) = &a.modal else {
+            panic!("template chooser");
+        };
+        assert_eq!(list.rows[0].title, "Blank");
+        assert_eq!(list.rows.last().unwrap().title, "weekly");
+        a.handle(key(KeyCode::Enter));
         let path = a.document().path.clone().unwrap();
         assert_eq!(path, dir.path().join("prompts").join("prompt-1.prompt.md"));
         assert!(a.is_prompt_tab(a.active));
-        assert!(a.document().text().contains("{{task}}"));
+        assert_eq!(a.document().text(), "");
+        assert_eq!(a.tabs.len(), 1);
+        // A template by number; then Alt+Shift+T adds sections, not a
+        // second front matter.
         a.command("new-prompt");
+        a.handle(key(KeyCode::Char('2')));
+        assert!(a.document().text().contains("{{task}}"));
+        assert_eq!(a.tabs.len(), 2);
+        a.command("prompt-template");
+        a.handle(key(KeyCode::Char('3')));
+        assert_eq!(a.document().text().matches("---\nname:").count(), 1);
+        assert!(a.document().text().contains("{{reader}}"));
+        a.command("new-prompt");
+        a.handle(key(KeyCode::Enter));
         assert!(
             a.document()
                 .path
                 .as_ref()
                 .unwrap()
-                .ends_with("prompt-2.prompt.md")
+                .ends_with("prompt-3.prompt.md")
         );
     }
 

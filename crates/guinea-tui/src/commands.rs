@@ -507,10 +507,24 @@ pub const COMMANDS: &[Command] = &[
     ),
     command!(
         "new-prompt",
-        "New AI prompt (from a template, in the prompt library)",
-        "Prompt AI mới (từ mẫu, trong thư viện prompt)",
-        Editor,
+        "New AI prompt: blank or from a template, in the prompt library",
+        "Prompt AI mới: trống hoặc từ mẫu, trong thư viện prompt",
+        Global,
+        [key(Char('p'), ALT.union(SHIFT), "Alt+Shift+P")]
+    ),
+    command!(
+        "mcp-setup",
+        "Connect AI apps to your prompts over MCP (guinea --mcp)",
+        "Kết nối ứng dụng AI với prompt qua MCP (guinea --mcp)",
+        Global,
         []
+    ),
+    command!(
+        "prompt-template",
+        "Insert a prompt template at the caret",
+        "Chèn một mẫu prompt tại con trỏ",
+        Editor,
+        [key(Char('t'), ALT.union(SHIFT), "Alt+Shift+T")]
     ),
     command!(
         "copy-prompt",

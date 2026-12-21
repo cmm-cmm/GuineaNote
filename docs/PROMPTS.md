@@ -13,15 +13,35 @@ token ước tính, số file chèn và số ký tự, kèm hai nút **Chép pro
 
 | Việc | Phím | Lệnh F2 |
 | --- | --- | --- |
-| Tạo prompt mới từ mẫu, lưu trong thư viện prompt | | `new-prompt` |
+| Tạo prompt mới (trống hoặc từ mẫu), lưu trong thư viện prompt | **Alt+Shift+P** | `new-prompt` |
+| Chèn các mục của một mẫu vào tab prompt đang viết | **Alt+Shift+T** | `prompt-template` |
 | Chép prompt hoàn chỉnh (đã điền biến, đã chèn file) | **Alt+Shift+C** | `copy-prompt` |
 | Điền các `{{biến}}` | **Alt+Shift+V** | `prompt-variables` |
 | Chèn vùng chọn (hoặc cả nội dung) của tab khác | **Alt+Shift+I** | `prompt-insert` |
 
 Các lệnh chép, điền biến và chèn tab chỉ chạy trong tab prompt; ở file khác
-dòng thông báo nhắc dùng `new-prompt`. Chèn tab khác tối đa 4 MiB (chọn một
+dòng thông báo nhắc dùng Alt+Shift+P. Chèn tab khác tối đa 4 MiB (chọn một
 phần nếu tab lớn hơn); khối chèn được rào bằng dấu ``` dài hơn mọi chuỗi ```
 có sẵn trong nội dung.
+
+### Prompt mới và mẫu
+
+Alt+Shift+P (hoặc nút **+ Prompt** trên thanh thẻ, nút **Prompt AI mới** ở
+thẻ Chào bạn) mở hộp chọn: **Trống** (trang trắng, tự viết) hoặc một mẫu
+có sẵn — Có cấu trúc (vai trò, bối cảnh, nhiệm vụ, định dạng, ví dụ),
+Review code, Tóm tắt, Viết lại hoặc dịch. Bấm số hoặc ↑↓ rồi Enter. Prompt
+mới được đặt tên `prompt-N.prompt.md` trong thư viện; Ctrl+S lưu. Mở
+Guinea Note không kèm file rồi tạo prompt thì prompt thay luôn thẻ Chào bạn.
+
+Trong tab prompt, Alt+Shift+T chèn các mục của một mẫu tại con trỏ (không
+chèn thêm phần front matter khi tab đã có nội dung).
+
+Mẫu của riêng bạn: đặt file `*.prompt.md` vào thư mục `templates/` trong thư
+viện prompt (đường dẫn hiện ở cuối hộp chọn). Tên hiện trong danh sách là
+`name` (hoặc tên file), dòng mô tả là `description` trong front matter. Tối đa
+40 file, mỗi file tối đa 256 KiB.
+
+### Chép prompt
 
 Chép prompt khi còn biến trống thì hộp điền biến mở trước; Enter điền xong là
 chép luôn. Giá trị đã điền được nhớ cho tab đó tới khi đóng Guinea Note. Sau
@@ -88,7 +108,7 @@ Tóm tắt doanh thu cho {{nguoi_doc}}, giọng văn {{giong_van}}.
 
 ## Thư viện prompt
 
-`F2 new-prompt` lưu prompt vào thư mục `prompts/` cạnh file thiết lập:
+Alt+Shift+P (`new-prompt`) lưu prompt vào thư mục `prompts/` cạnh file thiết lập:
 
 - Windows: `%APPDATA%\GuineaNote\prompts\`
 - Linux: `~/.config/guineanote/prompts/` (hoặc `$XDG_CONFIG_HOME/guineanote/prompts/`)
@@ -109,10 +129,20 @@ trong thư viện và trong thư mục làm việc (sâu 4 cấp, bỏ qua thư 
 Thư mục làm việc là thư mục hiện tại của client, hoặc `--root THU_MUC`. Lưu
 (Ctrl+S) là AI thấy ngay bản mới; không cần mở Guinea Note.
 
-Với npm: thay `guinea` bằng `npx` và thêm `-y guinea-note` trước `--mcp`.
-Trên Windows, nếu client không tìm thấy `guinea`, ghi đường dẫn đầy đủ tới
-`guinea.exe` (bản zip) hoặc dùng `"command": "cmd", "args": ["/c", "guinea",
-"--mcp"]` (bản cài bằng npm).
+Không cần tự gõ lệnh: Thiết lập (F9) › **M** (hoặc F2 `mcp-setup`) hiện lệnh
+máy chủ (đường dẫn đầy đủ nếu `guinea` trên PATH không phải bản đang chạy),
+thư viện prompt và số prompt trong đó, cùng dòng lệnh hoặc cấu hình cho từng
+ứng dụng (Claude Code, Codex, Antigravity CLI, opencode, JSON `mcpServers`);
+Enter chép vào bộ nhớ tạm. Đây là cách chắc chắn nhất trên Windows (xem dưới).
+
+**Windows, bản cài bằng npm.** npm chỉ đặt `guinea.cmd` lên PATH, không có
+`guinea.exe`. Claude Code, Codex và các ứng dụng khởi chạy chương trình trực
+tiếp báo không tìm thấy `guinea` (opencode thì tìm được). Khi đó dùng
+đường dẫn đầy đủ tới `guinea.exe` (F9 › **M** ghi sẵn), hoặc
+`"command": "cmd", "args": ["/c", "guinea", "--mcp"]`. Bản zip có thư mục
+nằm trong PATH thì `guinea` chạy được ở mọi ứng dụng. Trên Linux, `guinea`
+cài bằng npm chạy được trực tiếp; cũng có thể thay `guinea` bằng `npx` và
+thêm `-y guinea-note` trước `--mcp`.
 
 ### Claude Code
 
@@ -168,10 +198,21 @@ args = ["--mcp"]
 }
 ```
 
-### Antigravity (Google)
+### Antigravity (Google): CLI và ứng dụng
 
-Agent panel › ⋯ › MCP Servers › Manage MCP Servers › View raw config
-(`mcp_config.json`):
+Antigravity CLI (lệnh `agy`) thay Gemini CLI cho người dùng cá nhân. Một
+lệnh thêm Guinea Note cho cả CLI lẫn ứng dụng Antigravity, vì cả hai đọc
+`~/.gemini/config/mcp_config.json`:
+
+```sh
+agy mcp add guinea-note -- guinea --mcp
+```
+
+Dấu `--` là bắt buộc: thiếu nó `agy` coi `--mcp` là tuỳ chọn của chính nó.
+Trong phiên `agy`, `/mcp` mở trình quản lý MCP.
+
+Hoặc trong ứng dụng: Agent panel › ⋯ › MCP Servers › Manage MCP Servers ›
+View raw config (`mcp_config.json`):
 
 ```json
 {
@@ -182,12 +223,6 @@ Agent panel › ⋯ › MCP Servers › Manage MCP Servers › View raw config
     }
   }
 }
-```
-
-### Gemini CLI
-
-```sh
-gemini mcp add --scope user guinea-note guinea --mcp
 ```
 
 ### Cursor, Windsurf và client khác dùng `mcpServers`
@@ -214,16 +249,17 @@ gemini mcp add --scope user guinea-note guinea --mcp
 
 ### Đã kiểm tra
 
-| Client | Kết quả (19/12/2026, Linux) |
+| Client | Kết quả |
 | --- | --- |
-| MCP Inspector CLI (client tham chiếu) | prompts/list, prompts/get, resources/read, tools/list, tools/call đạt |
-| opencode | `opencode mcp list`: connected |
-| Gemini CLI | `gemini mcp list`: Connected |
+| MCP Inspector CLI (client tham chiếu) | prompts/list, prompts/get, resources/read, tools/list, tools/call đạt (19/12/2026, Linux) |
+| opencode | `opencode mcp list`: connected (19/12/2026, Linux; 21/12/2026, Windows: đường dẫn `guinea.exe`, `guinea` của npm và `cmd /c guinea` đều connected) |
+| Antigravity CLI | `agy mcp add guinea-note -- … --mcp` ghi đúng `mcp_config.json` (21/12/2026, Windows); chưa chạy phiên có mô hình |
+| Gemini CLI | `gemini mcp list`: Connected (19/12/2026, Linux; nay Antigravity CLI thay thế) |
 | Codex | `codex mcp add` ghi đúng cấu hình; chưa chạy phiên có mô hình |
 | Claude Code | `claude mcp add` ghi đúng cấu hình; kiểm tra kết nối cần thư mục đã được tin cậy trong phiên tương tác |
 | Phiên bản giao thức | 2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25 đều bắt tay được |
 
-Claude Desktop, Antigravity, Cursor và VS Code dùng cùng giao thức stdio
+Claude Desktop, ứng dụng Antigravity, Cursor và VS Code dùng cùng giao thức stdio
 chuẩn; cấu hình ở trên theo tài liệu của từng ứng dụng, chưa chạy thử trực
 tiếp.
 

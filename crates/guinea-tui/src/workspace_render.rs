@@ -156,6 +156,27 @@ fn draw_tab_controls(
     let previous = "<";
     let next = ">";
     let all = locale.tr("All");
+    // AI prompts are the main new feature: their button stays in sight
+    // before the keys of the others do.
+    let prompt = "+ Prompt";
+    let wide_prompt: Vec<(String, &str)> = vec![
+        (format!(" {new} {} ", key("new")), "new"),
+        (format!(" {prompt} {} ", key("new-prompt")), "new-prompt"),
+        (format!(" {save} {} ", key("save")), "save"),
+        (format!(" {close} {} ", key("close")), "close"),
+        (format!(" {previous} {} ", key("prev")), "prev"),
+        (format!(" {} {next} ", key("next")), "next"),
+        (format!(" {all} {} ", key("tabs")), "tabs"),
+    ];
+    let medium_prompt: Vec<(String, &str)> = vec![
+        (format!(" {new} {} ", key("new")), "new"),
+        (format!(" {prompt} "), "new-prompt"),
+        (format!(" {save} {} ", key("save")), "save"),
+        (format!(" {close} "), "close"),
+        (format!(" {previous} "), "prev"),
+        (format!(" {next} "), "next"),
+        (format!(" {all} {} ", key("tabs")), "tabs"),
+    ];
     let wide: Vec<(String, &str)> = vec![
         (format!(" {new} {} ", key("new")), "new"),
         (format!(" {save} {} ", key("save")), "save"),
@@ -188,6 +209,8 @@ fn draw_tab_controls(
                 .sum::<usize>()
     };
     let variants = [
+        (&labelled, wide_prompt),
+        (&labelled, medium_prompt),
         (&labelled, wide),
         (&labelled, medium),
         (&labelled, narrow.clone()),
@@ -196,8 +219,8 @@ fn draw_tab_controls(
     let choice = variants
         .iter()
         .position(|(count, controls)| width_of(count, controls) <= max_width)
-        .unwrap_or(3);
-    let (count, controls) = variants.into_iter().nth(choice).expect("four variants");
+        .unwrap_or(variants.len() - 1);
+    let (count, controls) = variants.into_iter().nth(choice).expect("a variant");
     let cluster = (width_of(count, &controls) as u16).min(row.width);
     let mut x = row.right() - cluster;
     let count_width = Line::from(count.as_str()).width() as u16;
@@ -236,7 +259,7 @@ fn draw_tab_controls(
             ]),
             _ => Line::from(Span::styled(
                 label.clone(),
-                if action == "new" && !locked {
+                if matches!(action, "new" | "new-prompt") && !locked {
                     base.fg(theme.accent)
                 } else {
                     base

@@ -1,8 +1,8 @@
 """AI prompt tabs in a real terminal: a *.prompt.md file shows the prompt bar
 (variables, token estimate, Copy prompt button); Alt+Shift+C asks for empty
 variables, then copies the finished prompt with an included file; F2
-new-prompt creates a prompt in the prompt library; Alt+Shift+I inserts
-another tab's text; typing in a large prompt stays fast with the bar
+new-prompt (Alt+Shift+P) creates a prompt in the prompt library, blank or
+from a chosen template; Alt+Shift+I inserts another tab's text; typing in a large prompt stays fast with the bar
 recounted on each key. Only owned temporary files change and the clipboard
 stays internal. Run after cargo build --release.
 """
@@ -68,12 +68,15 @@ def main():
             ui.wait_until(lambda lines: "INSERT INTO PROMPT" not in "\n".join(lines))
             ui.wait("```")
             results.append({"case": "insert-other-tab-fenced", "ok": True})
-            # A new prompt from the template, saved in the library.
+            # A new prompt from a template (the chooser's second row; the
+            # first is Blank), saved in the library.
             ui.send(F2)
             ui.read(0.3)
             ui.send("new-prompt")
             ui.read(0.3)
             ui.send("\r")
+            ui.wait("NEW AI PROMPT")
+            ui.send("2")
             ui.wait("AI PROMPT")
             ui.wait("{{task}}")
             ui.send(CTRL_S)
