@@ -233,9 +233,18 @@ fn lex(text: &str) -> Lexed<'_> {
             kind = Kind::Punct;
         }
         line += newlines(start, i);
+        // A line comment of a CRLF file stops before the `\r`: kept, it
+        // became `\r\r\n` once the editor wrote the line break back.
+        let end =
+            if matches!(kind, Kind::LineComment | Kind::Meta) && i > start && bytes[i - 1] == b'\r'
+            {
+                i - 1
+            } else {
+                i
+            };
         tokens.push(Token {
             kind,
-            text: &text[start..i],
+            text: &text[start..end],
             line: start_line,
             line_start,
         });
@@ -2449,6 +2458,18 @@ mod tests {
         assert_eq!(orders.columns[1].references.as_deref(), Some("users.id"));
         assert_eq!(orders.columns.last().unwrap().name, "note");
         assert_eq!(orders.indexes, ["orders_user UNIQUE (user_id, total DESC)"]);
+    }
+
+    #[test]
+    fn format_of_a_crlf_file_keeps_no_carriage_return() {
+        let text =
+            "-- customers\r\nselect a from t where x = 1; -- done\r\n\\set x 1\r\nselect 2;\r\n";
+        let out = format_sql(text).unwrap();
+        assert!(!out.contains('\r'), "{out:?}");
+        assert!(
+            out.starts_with("-- customers\nselect a\nfrom t\nwhere x = 1; -- done\n"),
+            "{out:?}"
+        );
     }
 
     #[test]

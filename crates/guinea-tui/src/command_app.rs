@@ -773,8 +773,20 @@ impl App {
     /// After a save: a saved keybindings or theme file applies at once.
     pub(super) fn settings_file_saved(&mut self, path: &std::path::Path) {
         let folder = self.preferences.path.as_deref();
-        let keys = crate::keymap::keybindings_path(folder).is_some_and(|p| p == path);
-        let theme = crate::keymap::theme_path(folder).is_some_and(|p| p == path);
+        // The saved path is the one the open resolved (on Windows a
+        // `\\?\C:\…` path), not always the settings path as written, so
+        // compare resolved paths once the file names match.
+        let same = |settings: Option<std::path::PathBuf>| {
+            settings.is_some_and(|settings| {
+                settings == path
+                    || (settings.file_name() == path.file_name()
+                        && settings.canonicalize().ok().is_some_and(|settings| {
+                            path.canonicalize().is_ok_and(|path| path == settings)
+                        }))
+            })
+        };
+        let keys = same(crate::keymap::keybindings_path(folder));
+        let theme = same(crate::keymap::theme_path(folder));
         if !keys && !theme {
             return;
         }

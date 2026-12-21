@@ -24,6 +24,15 @@ released.
   `name: Tóm tắt`) is listed as `tóm-tắt` instead of a name with spaces,
   which is not a valid resource URI or slash command; resource URIs are
   percent-encoded, and the old spelling still finds the prompt.
+- Windows: `Ctrl+\` splits the editor (the Windows input reader dropped
+  the key, so it did nothing); `Ctrl+]` reaches user keybindings.
+- Windows: a saved `keybindings.toml` or `theme.toml` applies at once (the
+  saved path `\\?\C:\…` did not match the settings path, so nothing
+  happened until the next start).
+- Windows: an unsaved tab kept by hot exit saves to its file again instead
+  of being refused with "destination already exists".
+- Formatting SQL in a CRLF file no longer doubles the line break after a
+  `--` comment (it was saved as `\r\r\n`, a blank line on reopen).
 
 ## [0.2.2] — 2026-12-20
 

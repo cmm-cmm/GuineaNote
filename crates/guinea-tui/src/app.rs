@@ -1146,8 +1146,13 @@ impl App {
                             .and_then(|s| s.draft(&recovered.checkpoint, recovered.document.id))
                         {
                             let mut document = recovered.document;
-                            if target.path.is_some() {
-                                document.path = target.path;
+                            if let Some(path) = target.path {
+                                // The session keeps the display form (`C:\…`);
+                                // saving compares the resolved one (`\\?\C:\…`
+                                // on Windows), and a mismatch was refused as
+                                // "destination already exists".
+                                document.path =
+                                    Some(guinea_io::absolute_path(&path).unwrap_or(path));
                                 document.fingerprint = target.fingerprint;
                                 document.recovery_source = None;
                             }
@@ -4195,6 +4200,12 @@ mod tests {
         );
         assert_eq!(a.active, 1, "the untitled draft was active");
         assert_eq!(a.message, "Previous session reopened: 3 tab(s), 2 unsaved");
+        // The kept tab is on its file in the form saving compares (on
+        // Windows `\\?\C:\…`; the display form was refused as another file).
+        assert_eq!(
+            a.tabs[0].document.path,
+            Some(guinea_io::absolute_path(&a_path).unwrap())
+        );
         // The kept tab still saves to its file, and still refuses to
         // overwrite a file that changed on disk meanwhile.
         std::fs::write(&a_path, "changed elsewhere\n").unwrap();
@@ -4353,6 +4364,14 @@ mod tests {
         )
         .unwrap();
         a.settings_file_saved(&keys);
+        assert!(
+            a.message.contains("Keybindings applied (2"),
+            "{}",
+            a.message
+        );
+        // A save reports the path the open resolved (`\\?\C:\…` on Windows).
+        a.message.clear();
+        a.settings_file_saved(&keys.canonicalize().unwrap());
         assert!(
             a.message.contains("Keybindings applied (2"),
             "{}",

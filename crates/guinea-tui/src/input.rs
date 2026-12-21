@@ -299,6 +299,12 @@ impl WindowsKeys {
             // Ctrl+/ (0x1F, or no character on some layouts): toggle comment.
             0xbf if modifiers.contains(KeyModifiers::CONTROL) && unit < 0x20 => KeyCode::Char('/'),
             _ if unit == 0x1f && modifiers.contains(KeyModifiers::CONTROL) => KeyCode::Char('/'),
+            // Ctrl+\\ (0x1C on the \\ key, VK_OEM_5, or no character on some
+            // layouts): split the editor. It was dropped, so Ctrl+\\ did nothing.
+            0xdc if modifiers.contains(KeyModifiers::CONTROL) && unit < 0x20 => KeyCode::Char('\\'),
+            _ if unit == 0x1c && modifiers.contains(KeyModifiers::CONTROL) => KeyCode::Char('\\'),
+            // Ctrl+] (0x1D), for user keybindings.
+            _ if unit == 0x1d && modifiers.contains(KeyModifiers::CONTROL) => KeyCode::Char(']'),
             _ if unit >= 0x20 => KeyCode::Char(char::from_u32(u32::from(unit))?),
             _ => return None,
         };
@@ -398,6 +404,22 @@ mod tests {
                 Some("toggle-comment")
             );
         }
+        for (unit, vk) in [(0x1c, 0xdc), (0, 0xdc), (0x1c, 0xe2)] {
+            let key = decoder.decode(unit, true, vk, 0x08).unwrap();
+            assert_eq!(key.code, KeyCode::Char('\\'));
+            assert_eq!(
+                crate::commands::lookup(key, true, false),
+                Some("split-editor")
+            );
+        }
+        let key = decoder.decode(0x1d, true, 0xdd, 0x08).unwrap();
+        assert_eq!(key.code, KeyCode::Char(']'));
+        // A plain backslash is still text.
+        let key = decoder.decode(u16::from(b'\\'), true, 0xdc, 0).unwrap();
+        assert_eq!(
+            key,
+            crossterm::event::KeyEvent::new(KeyCode::Char('\\'), KeyModifiers::NONE)
+        );
         let key = decoder.decode(0, true, 0x09, 0x18).unwrap();
         assert_eq!(key.code, KeyCode::BackTab);
         assert_eq!(crate::keyboard::tab_command(key), Some("prev"));
