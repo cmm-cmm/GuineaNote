@@ -24,6 +24,16 @@ released.
   working folder for a saved prompt (started from the home folder, it let
   a prompt pull in `~/.kube/config`).
 
+### Changed
+
+- The welcome tab is redesigned: the Guinea Note mascot (a pixel guinea pig
+  beside a terminal, in half blocks and the brand colours; 256- and
+  16-colour terminals get matching colours, NO_COLOR shows the name in
+  letters) beside the name, version and four start buttons (Open a file,
+  New document, New AI prompt, Recent files), and a Highlights list of the
+  main features with their keys from your keymap. Short or narrow screens
+  drop the highlights, then the picture.
+
 ### Fixed
 - The editor's prompt library follows `GUINEANOTE_PROMPTS` like
   `guinea --mcp`: New prompt saved elsewhere, where AI clients did not

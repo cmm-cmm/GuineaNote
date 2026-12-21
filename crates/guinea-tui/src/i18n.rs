@@ -135,7 +135,6 @@ impl Locale {
             "New tab" => "Thẻ mới",
             "Quit" => "Thoát",
             "Keyboard guide" => "Hướng dẫn phím",
-            "Type a file path" => "Nhập đường dẫn file",
             "Nothing to change" => "Không có gì để thay đổi",
             "Moved to line" => "Đã đến dòng",
             "No bookmarks" => "Chưa có bookmark",
@@ -246,9 +245,6 @@ impl Locale {
             "Result exceeds 128 MiB; use a shorter replacement or replace one match" => {
                 "Kết quả vượt 128 MiB; giảm nội dung thay thế hoặc thay từng mục"
             }
-            "Your files. Your flow. Your terminal." => "File của bạn. Nhịp làm việc của bạn.",
-            "Open a file" => "Mở một file",
-            "Start a new document" => "Tạo tài liệu mới",
             "Welcome / your next idea starts here" => "Chào bạn / ý tưởng tiếp theo bắt đầu ở đây",
             " READ ONLY " => " CHỈ ĐỌC ",
             " EDIT " => " SOẠN ",

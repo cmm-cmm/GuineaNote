@@ -35,6 +35,7 @@ mod theme;
 mod trace;
 #[cfg(test)]
 mod ui_profile;
+mod welcome;
 mod work;
 #[cfg(test)]
 mod work_profile;
