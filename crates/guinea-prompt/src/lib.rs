@@ -421,6 +421,8 @@ pub fn render(
 
 /// Where a path lives, judged from its text alone (no filesystem access).
 #[derive(Debug, PartialEq, Eq)]
+// Only Windows paths name shares and devices.
+#[cfg_attr(not(windows), allow(dead_code))]
 enum Place {
     Local,
     /// A Windows network share: server and share, lowercased.
