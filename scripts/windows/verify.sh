@@ -49,6 +49,7 @@ run find-files scripts/pty_find_files.py
 run productivity scripts/pty_productivity.py
 run data-formats scripts/pty_data_formats.py
 run review-network scripts/pty_review_network.py
+run prompt-network scripts/pty_prompt_network.py
 run session scripts/pty_session.py
 run encodings scripts/pty_encodings.py
 run multi-caret scripts/pty_multi_caret.py

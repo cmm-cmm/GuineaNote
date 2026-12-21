@@ -65,8 +65,15 @@ Tóm tắt doanh thu cho {{nguoi_doc}}, giọng văn {{giong_van}}.
   lấy prompt. Đường dẫn tương đối tính từ thư mục của file prompt; file phải
   nằm trong thư mục đó (hoặc thư viện prompt), tối đa 4 MiB tổng, và không
   chèn file bí mật (`.env`, khóa, credentials).
+  Trên Windows, đường dẫn mạng (`\\máy\share\…`, `//máy/share/…`,
+  `\\?\UNC\…`), đường dẫn thiết bị và liên kết trỏ tới chúng bị từ chối mà
+  không chạm tới mạng (chỉ phân giải đường dẫn đó thôi Windows đã kết nối
+  SMB và gửi thông tin đăng nhập); ngoại lệ là chính file prompt nằm trên
+  share đó.
 - `\{{` viết ra `{{` nguyên văn.
-- `name` mặc định là tên file bỏ `.prompt.md`.
+- `name` mặc định là tên file bỏ `.prompt.md`. Tên chỉ giữ chữ, số, `_`, `-`,
+  `.`; dấu cách và ký tự khác thành `-` (`tóm tắt.prompt.md` → `tóm-tắt`),
+  tối đa 64 ký tự, để dùng được làm lệnh `/mcp__guinea-note__TEN` và URI.
 
 ## Thư viện prompt
 

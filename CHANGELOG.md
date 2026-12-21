@@ -4,6 +4,27 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 Release targets: Windows x64 and Linux x64 (static musl). macOS is not
 released.
 
+## Unreleased
+
+### Security
+- Prompt includes never open network paths on Windows. A
+  `{{file:\\host\share\…}}` include (also `//host/share`, `\\?\UNC\…`)
+  made Windows connect to that host over SMB and send the user's NTLM
+  credentials as soon as the path was resolved: from Copy prompt in the
+  editor, or from an AI client calling `prompts/get` / `get_prompt` on
+  `guinea --mcp` for a prompt in a cloned repository. Each such include
+  also froze the editor (or the MCP reply) for about 20 s. Network and
+  device paths, and links to them, are now refused before any file access,
+  unless the prompt itself is on that share. Verified on Windows:
+  `scripts/pty_prompt_network.py` saw SMB connections to all three test
+  hosts before and none after.
+
+### Fixed
+- Prompt names are usable everywhere: a file `tóm tắt.prompt.md` (or
+  `name: Tóm tắt`) is listed as `tóm-tắt` instead of a name with spaces,
+  which is not a valid resource URI or slash command; resource URIs are
+  percent-encoded, and the old spelling still finds the prompt.
+
 ## [0.2.2] — 2026-12-20
 
 ### Fixed

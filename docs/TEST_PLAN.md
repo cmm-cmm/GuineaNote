@@ -1,5 +1,16 @@
 # Test plan and reproduction
 
+## Prompt includes and network paths — 2026-12-21
+
+`python -X utf8 scripts/pty_prompt_network.py [BINARY]` (after a release
+build; part of `scripts/windows/verify.sh`) runs `guinea --mcp` on a folder
+with prompts whose `{{file:…}}` include names a TEST-NET-1 host as
+`\\host\share`, `//host/share` and `\\?\UNC\…`, calls `prompts/get` and
+watches TCP sockets for 8 s. It fails on any connection to those hosts, a
+reply slower than 1 s or one that does not say the path was refused.
+0.2.2 failed: SMB `:445` connections from the System process for all three
+forms and about 21 s per call. The fix passes (1 ms per call).
+
 ## Layout audit and UI profile — 2026-12-20
 
 `cargo test -p guinea-tui layout_audit` draws 31 screens and dialogs (editor,

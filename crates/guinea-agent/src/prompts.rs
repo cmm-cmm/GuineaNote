@@ -16,6 +16,42 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 const URI: &str = "guinea-prompt://";
 
+/// Percent-encodes a prompt name for a URI (names may hold non-ASCII
+/// letters such as `tóm-tắt`; URIs are ASCII).
+fn encode(name: &str) -> String {
+    let mut out = String::new();
+    for byte in name.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// Reverses [`encode`]; text that is not valid percent-encoding stays as it
+/// is, so clients that send the raw name still work.
+fn decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && let Some(byte) = text
+                .get(i + 1..i + 3)
+                .and_then(|hex| u8::from_str_radix(hex, 16).ok())
+        {
+            out.push(byte);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| text.to_string())
+}
+
 pub struct PromptServer {
     /// Searched for `*.prompt.md`: the library first, then the workspace.
     roots: Vec<PathBuf>,
@@ -53,9 +89,12 @@ impl PromptServer {
                 list.join(", ")
             }
         };
+        // Names are normalized (`tóm tắt` is listed as `tóm-tắt`); accept
+        // the name as the user may type it, too.
+        let wanted = guinea_prompt::normalize_name(name);
         found
             .iter()
-            .find(|f| f.prompt.name == name)
+            .find(|f| f.prompt.name == name || f.prompt.name == wanted)
             .cloned()
             .ok_or_else(|| format!("No prompt named `{name}`. Available: {}", names()))
     }
@@ -227,9 +266,11 @@ impl ServerHandler for PromptServer {
             .found()
             .into_iter()
             .map(|f| {
-                let mut resource =
-                    Resource::new(format!("{URI}{}", f.prompt.name), f.prompt.name.clone())
-                        .with_mime_type("text/markdown");
+                let mut resource = Resource::new(
+                    format!("{URI}{}", encode(&f.prompt.name)),
+                    f.prompt.name.clone(),
+                )
+                .with_mime_type("text/markdown");
                 resource.description = f.prompt.description.clone();
                 resource
             })
@@ -245,9 +286,10 @@ impl ServerHandler for PromptServer {
         let name = request
             .uri
             .strip_prefix(URI)
+            .map(decode)
             .ok_or_else(|| McpError::invalid_params("Unknown resource URI", None))?;
         let found = self
-            .find(name)
+            .find(&name)
             .map_err(|e| McpError::invalid_params(e, None))?;
         let text = std::fs::read_to_string(&found.path)
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
@@ -319,6 +361,14 @@ pub fn serve_stdio(workspace: Option<PathBuf>) -> Result<(), Box<dyn std::error:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resource_names_round_trip_through_percent_encoding() {
+        assert_eq!(encode("tóm-tắt"), "t%C3%B3m-t%E1%BA%AFt");
+        assert_eq!(decode(&encode("tóm-tắt")), "tóm-tắt");
+        assert_eq!(decode("tóm-tắt"), "tóm-tắt");
+        assert_eq!(decode("100%"), "100%");
+    }
 
     #[test]
     fn get_fills_variables_and_reports_missing_ones() {

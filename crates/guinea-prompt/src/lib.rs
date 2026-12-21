@@ -220,7 +220,31 @@ pub fn parse(text: &str, fallback_name: &str) -> Prompt {
             });
         }
     }
+    prompt.name = normalize_name(&prompt.name);
     prompt
+}
+
+/// A prompt name that works as an MCP prompt name, in a resource URI and as
+/// a client slash command (`/mcp__guinea-note__NAME`): letters, digits, `_`,
+/// `-` and `.`; any other run of characters (spaces, slashes …) becomes one
+/// `-`; at most 64 characters; `prompt` when nothing is left. File names
+/// such as `tóm tắt.prompt.md` gave names with spaces.
+pub fn normalize_name(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.trim().chars() {
+        if c.is_alphanumeric() || matches!(c, '_' | '-' | '.') {
+            out.push(c);
+        } else if !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    let out: String = out.trim_matches('-').chars().take(64).collect();
+    let out = out.trim_end_matches('-');
+    if out.is_empty() {
+        "prompt".into()
+    } else {
+        out.into()
+    }
 }
 
 fn valid_name(name: &str) -> bool {
@@ -395,10 +419,81 @@ pub fn render(
     out
 }
 
+/// Where a path lives, judged from its text alone (no filesystem access).
+#[derive(Debug, PartialEq, Eq)]
+enum Place {
+    Local,
+    /// A Windows network share: server and share, lowercased.
+    Share(String, String),
+    /// A Windows device or other verbatim path (`\\.\pipe\…`, `\\?\Volume{…}`).
+    Device,
+}
+
+fn place(path: &Path) -> Place {
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        if let Some(Component::Prefix(prefix)) = path.components().next() {
+            return match prefix.kind() {
+                Prefix::Disk(_) | Prefix::VerbatimDisk(_) => Place::Local,
+                Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => Place::Share(
+                    server.to_string_lossy().to_lowercase(),
+                    share.to_string_lossy().to_lowercase(),
+                ),
+                _ => Place::Device,
+            };
+        }
+    }
+    let _ = path;
+    Place::Local
+}
+
+/// Whether `target` may be read, from its text alone: local paths, and a
+/// network share only when one of `roots` is on that share.
+fn allowed_place(target: &Path, roots: &[PathBuf]) -> bool {
+    match place(target) {
+        Place::Local => true,
+        share @ Place::Share(..) => roots.iter().any(|root| place(root) == share),
+        Place::Device => false,
+    }
+}
+
+/// Refuses network and device paths before anything touches the filesystem:
+/// on Windows even resolving `\\host\share\…` connects to the host over SMB
+/// and sends the user's credentials, so a prompt from a cloned repository
+/// (or an AI client calling `get_prompt`) could leak them. A share is
+/// allowed only when one of `roots` is on that same share (the prompt was
+/// opened from it). Symbolic links on the way to the file must not point to
+/// a network or device path either.
+fn check_local(path: &Path, roots: &[PathBuf]) -> Result<(), String> {
+    let allowed = |target: &Path| allowed_place(target, roots);
+    if !allowed(path) {
+        return Err("network or device path, not read".into());
+    }
+    if cfg!(windows) {
+        for ancestor in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
+            let Ok(meta) = std::fs::symlink_metadata(ancestor) else {
+                break;
+            };
+            if meta.file_type().is_symlink() {
+                let target = std::fs::read_link(ancestor).map_err(|e| e.to_string())?;
+                let target = ancestor
+                    .parent()
+                    .map_or(target.clone(), |p| p.join(&target));
+                if !allowed(&target) {
+                    return Err("link to a network or device path, not read".into());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Read an included file for a prompt stored at `prompt_path`: relative
 /// paths start at the prompt's folder, and the file must stay inside one of
-/// `roots` (so a prompt cannot pull in arbitrary files). Text only, up to
-/// [`INCLUDE_LIMIT`]; a UTF-8 BOM is dropped.
+/// `roots` (so a prompt cannot pull in arbitrary files). Network and device
+/// paths are refused without being touched (see `check_local`). Text only,
+/// up to [`INCLUDE_LIMIT`]; a UTF-8 BOM is dropped.
 pub fn read_include(
     prompt_path: Option<&Path>,
     path: &str,
@@ -415,6 +510,7 @@ pub fn read_include(
             .ok_or("no folder to resolve the path")?;
         base.join(raw)
     };
+    check_local(&joined, roots)?;
     let real = joined
         .canonicalize()
         .map_err(|_| "file not found".to_string())?;
@@ -714,6 +810,61 @@ mod tests {
             name_from_path(Path::new("x/review-data.prompt.md")),
             "review-data"
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn network_and_device_includes_are_refused_without_connecting() {
+        // TEST-NET-1 hosts: resolving them would try SMB for ~20 s.
+        let dir = std::env::temp_dir().join(format!("gn-prompt-net-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let prompt = dir.join("p.prompt.md");
+        let roots = vec![dir.clone()];
+        let started = std::time::Instant::now();
+        for path in [
+            r"\\192.0.2.31\share\a.txt",
+            "//192.0.2.32/share/b.txt",
+            r"\\?\UNC\192.0.2.33\share\c.txt",
+            r"\\.\pipe\guinea",
+            r"\\?\Volume{00000000-0000-0000-0000-000000000000}\d.txt",
+        ] {
+            let error = read_include(Some(&prompt), path, &roots).unwrap_err();
+            assert!(error.contains("network or device"), "{path}: {error}");
+        }
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+        // A prompt opened from a share may include files beside it.
+        let share = vec![PathBuf::from(r"\\192.0.2.34\Team\prompts")];
+        assert!(allowed_place(
+            Path::new(r"\\192.0.2.34\team\data.csv"),
+            &share
+        ));
+        assert!(!allowed_place(
+            Path::new(r"\\192.0.2.34\other\data.csv"),
+            &share
+        ));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn local_paths_are_local() {
+        assert_eq!(place(Path::new("notes/data.csv")), Place::Local);
+        assert_eq!(
+            check_local(&std::env::temp_dir().join("x.csv"), &[]),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn names_from_files_and_front_matter_are_usable_everywhere() {
+        assert_eq!(normalize_name("tóm tắt"), "tóm-tắt");
+        assert_eq!(normalize_name("  a / b  c "), "a-b-c");
+        assert_eq!(normalize_name("review_v2.1"), "review_v2.1");
+        assert_eq!(normalize_name(" / "), "prompt");
+        assert_eq!(normalize_name(&"x".repeat(80)).chars().count(), 64);
+        let p = parse("---\nname: Tóm tắt doanh thu\n---\nx", "f");
+        assert_eq!(p.name, "Tóm-tắt-doanh-thu");
+        let p = parse("x", &name_from_path(Path::new("tóm tắt.prompt.md")));
+        assert_eq!(p.name, "tóm-tắt");
     }
 
     #[test]
