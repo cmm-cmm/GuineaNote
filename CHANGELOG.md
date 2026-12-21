@@ -4,6 +4,35 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 Release targets: Windows x64 and Linux x64 (static musl). macOS is not
 released.
 
+## [0.3.0] — 2026-12-21
+
+### Added
+- **Local AI.** Alt+Shift+R (F2 `ai-run`) sends the finished prompt tab to
+  an AI server running on this computer (LM Studio, Ollama, the llama.cpp
+  server or any OpenAI-compatible one) and streams the answer into a new
+  tab. On any other tab it offers quick actions on the selection (or the
+  whole file up to 256 KiB): summarize, key points, translate to Vietnamese
+  or English, fix broken JSON, or your own instruction. The answer tab is
+  read-only while it streams and then an ordinary unsaved draft; Esc,
+  Alt+Shift+R again or closing the tab stops the server. Sending the same
+  prompt again reuses its tab. Reasoning models' thinking is left out, or
+  quoted above the answer if turned on. Off by default.
+- Only `http://` to `127.0.0.1`, `::1` or `localhost` is ever called: other
+  hosts and `https://` are refused without a DNS lookup, proxy variables
+  are ignored and redirects are not followed. No API keys, no bundled
+  models, no new third-party crates (a small HTTP/1.1 client in the new
+  `guinea-llm` crate).
+
+### Changed
+- **Settings (F9) is redesigned** with every option in six sections:
+  Appearance, Editor, Files & session, Local AI, MCP apps and About (where
+  the settings files are). New rows: syntax colors, mouse, tab width, draft
+  recovery, session, large file warning and clipboard. Options that apply
+  only when Guinea Note opens again say so, and options the `--config` file
+  sets are marked. Tab / 1–6 move between sections. Local AI finds servers
+  on 127.0.0.1, lists their models, sends a test (T) and takes a typed
+  address (A); the choice is saved in `ai.toml`.
+
 ## [0.2.4] — 2026-12-21
 
 ### Changed
