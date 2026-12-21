@@ -223,17 +223,26 @@ impl App {
         }
     }
 
+    /// The prompt library: `GUINEANOTE_PROMPTS`, else `prompts` beside the
+    /// preferences (the folder `guinea --mcp` reads).
+    fn prompt_library(&self) -> Option<PathBuf> {
+        std::env::var_os("GUINEANOTE_PROMPTS")
+            .filter(|dir| !dir.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                self.preferences
+                    .path
+                    .as_deref()
+                    .and_then(Path::parent)
+                    .map(|p| p.join("prompts"))
+            })
+    }
+
     /// F2 `new-prompt`: a new prompt file in the prompt library, from the
     /// template, ready to edit.
     pub(super) fn new_prompt(&mut self) {
         let vi = self.config.language == Locale::Vi;
-        let Some(folder) = self
-            .preferences
-            .path
-            .as_deref()
-            .and_then(Path::parent)
-            .map(|p| p.join("prompts"))
-        else {
+        let Some(folder) = self.prompt_library() else {
             self.message = self
                 .config
                 .language
@@ -308,10 +317,13 @@ impl App {
         if let Some(folder) = path.as_deref().and_then(Path::parent) {
             roots.push(folder.to_path_buf());
         }
-        if let Some(folder) = self.preferences.path.as_deref().and_then(Path::parent) {
-            roots.push(folder.join("prompts"));
-        }
-        if let Ok(cwd) = std::env::current_dir() {
+        roots.extend(self.prompt_library());
+        // The working folder only for a prompt that is not saved yet: for a
+        // saved one it could be the home folder, and a prompt from a cloned
+        // repository could then pull in `~/.kube/config` and the like.
+        if path.is_none()
+            && let Ok(cwd) = std::env::current_dir()
+        {
             roots.push(cwd);
         }
         let rendered = guinea_prompt::render(&prompt, &values, |include| {

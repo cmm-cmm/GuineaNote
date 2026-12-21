@@ -550,12 +550,35 @@ fn is_secret(path: &Path) -> bool {
         || name.starts_with(".env.")
         || name.ends_with(".pem")
         || name.ends_with(".key")
+        || name.ends_with(".pfx")
+        || name.ends_with(".p12")
+        || name.ends_with(".kdbx")
         || name.starts_with("id_rsa")
         || name.starts_with("id_ed25519")
+        || name.starts_with("id_ecdsa")
+        || name.starts_with("id_dsa")
         || name == ".npmrc"
         || name == ".pypirc"
         || name == "credentials"
+        || name == ".git-credentials"
         || name == ".netrc"
+        || name == "_netrc"
+        || name == ".pgpass"
+        || in_secret_folder(path)
+}
+
+/// Files in folders that hold logins: `~/.ssh`, `~/.aws`, `~/.kube`,
+/// `~/.docker`, `~/.gnupg`.
+fn in_secret_folder(path: &Path) -> bool {
+    path.parent()
+        .and_then(Path::file_name)
+        .and_then(|n| n.to_str())
+        .is_some_and(|folder| {
+            matches!(
+                folder.to_ascii_lowercase().as_str(),
+                ".ssh" | ".aws" | ".kube" | ".docker" | ".gnupg"
+            )
+        })
 }
 
 /// A rough token count for planning prompt length. Real tokenizers differ
@@ -865,6 +888,26 @@ mod tests {
         assert_eq!(p.name, "Tóm-tắt-doanh-thu");
         let p = parse("x", &name_from_path(Path::new("tóm tắt.prompt.md")));
         assert_eq!(p.name, "tóm-tắt");
+    }
+
+    #[test]
+    fn login_files_and_folders_are_secret() {
+        for path in [
+            ".git-credentials",
+            "home/.kube/config",
+            "home/.ssh/config",
+            "home/.aws/config",
+            "home/.docker/config.json",
+            "cert.PFX",
+            "id_ecdsa.pub",
+            "_netrc",
+            ".pgpass",
+        ] {
+            assert!(is_secret(Path::new(path)), "{path}");
+        }
+        for path in ["notes/config", "data.csv", "docs/ssh.md"] {
+            assert!(!is_secret(Path::new(path)), "{path}");
+        }
     }
 
     #[test]

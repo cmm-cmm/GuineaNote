@@ -18,8 +18,16 @@ released.
   unless the prompt itself is on that share. Verified on Windows:
   `scripts/pty_prompt_network.py` saw SMB connections to all three test
   hosts before and none after.
+- Prompt includes skip more login files (`.git-credentials`, `.pgpass`,
+  `_netrc`, `.pfx` / `.p12` certificates, every file in `.ssh`, `.aws`,
+  `.kube`, `.docker`, `.gnupg`), and Copy prompt no longer allows the
+  working folder for a saved prompt (started from the home folder, it let
+  a prompt pull in `~/.kube/config`).
 
 ### Fixed
+- The editor's prompt library follows `GUINEANOTE_PROMPTS` like
+  `guinea --mcp`: New prompt saved elsewhere, where AI clients did not
+  see it.
 - Prompt names are usable everywhere: a file `tóm tắt.prompt.md` (or
   `name: Tóm tắt`) is listed as `tóm-tắt` instead of a name with spaces,
   which is not a valid resource URI or slash command; resource URIs are
