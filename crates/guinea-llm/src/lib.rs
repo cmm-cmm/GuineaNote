@@ -1,0 +1,504 @@
+//! Guinea Note's client for a local AI server (LM Studio, Ollama, the
+//! llama.cpp server, or anything else that speaks the OpenAI chat API).
+//!
+//! Only plain HTTP to a loopback address is possible: [`Endpoint::parse`]
+//! refuses every other host and `https://`, so a prompt never leaves the
+//! machine. Nothing is logged, no proxy setting is read and no redirect is
+//! followed. Calls block the calling thread; the editor runs them on a
+//! worker and cancels through an [`AtomicBool`], seen within 50 ms.
+mod endpoint;
+mod http;
+mod stream;
+
+pub use endpoint::Endpoint;
+
+use http::{Conn, Wait};
+use serde_json::{Value, json};
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
+use stream::{SseLines, ThinkFilter};
+
+/// The part of a call that took too long.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    Connect,
+    /// Waiting for the server to start answering (a model may be loading).
+    FirstToken,
+    /// A pause between two parts of the answer.
+    Idle,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Error {
+    HttpsNotSupported,
+    NotLoopback(String),
+    BadEndpoint(String),
+    /// Nothing listens there (connection refused) or the network failed.
+    Unreachable {
+        endpoint: String,
+        detail: String,
+    },
+    Timeout {
+        stage: Stage,
+        seconds: u64,
+    },
+    ModelNotFound(String),
+    NoModel,
+    ContextTooLong(String),
+    Http {
+        status: u16,
+        message: String,
+    },
+    /// An error the server reported inside the stream.
+    Server(String),
+    Protocol(String),
+    Io(String),
+    Cancelled,
+}
+
+impl Error {
+    /// A sentence for the status line, in Vietnamese or English.
+    pub fn describe(&self, vi: bool) -> String {
+        let t = |en: String, vi_text: String| if vi { vi_text } else { en };
+        match self {
+            Error::HttpsNotSupported => t(
+                "Only http:// to this computer is supported; https is not needed for a local server".into(),
+                "Chỉ hỗ trợ http:// tới chính máy này; server local không cần https".into(),
+            ),
+            Error::NotLoopback(host) => t(
+                format!("{host} is not this computer; only 127.0.0.1, ::1 or localhost are allowed"),
+                format!("{host} không phải máy này; chỉ cho phép 127.0.0.1, ::1 hoặc localhost"),
+            ),
+            Error::BadEndpoint(text) => t(
+                format!("Not a server address: {text} (e.g. http://127.0.0.1:1234/v1)"),
+                format!("Địa chỉ server không hợp lệ: {text} (ví dụ http://127.0.0.1:1234/v1)"),
+            ),
+            Error::Unreachable { endpoint, .. } => t(
+                format!("No AI server at {endpoint}. Is LM Studio or Ollama running?"),
+                format!("Không thấy server AI ở {endpoint}. Đã mở LM Studio hoặc Ollama chưa?"),
+            ),
+            Error::Timeout { stage, seconds } => match stage {
+                Stage::Connect => t(
+                    format!("The AI server did not accept the connection within {seconds} s"),
+                    format!("Server AI không nhận kết nối sau {seconds} giây"),
+                ),
+                Stage::FirstToken => t(
+                    format!("The AI server did not start answering within {seconds} s; stopped"),
+                    format!("Server AI không bắt đầu trả lời sau {seconds} giây; đã dừng"),
+                ),
+                Stage::Idle => t(
+                    format!("The AI server stopped answering for {seconds} s; stopped"),
+                    format!("Server AI ngừng trả lời {seconds} giây; đã dừng"),
+                ),
+            },
+            Error::ModelNotFound(model) => t(
+                format!("The server has no model \"{model}\"; choose one in F9 › AI local"),
+                format!("Server không có model \"{model}\"; chọn lại trong F9 › AI local"),
+            ),
+            Error::NoModel => t(
+                "No model chosen; choose one in F9 › AI local".into(),
+                "Chưa chọn model; chọn trong F9 › AI local".into(),
+            ),
+            Error::ContextTooLong(message) => t(
+                format!("The prompt is longer than the model accepts; send less text ({message})"),
+                format!("Prompt dài hơn model nhận được; gửi ít nội dung hơn ({message})"),
+            ),
+            Error::Http { status, message } => t(
+                format!("The AI server answered {status}: {message}"),
+                format!("Server AI báo lỗi {status}: {message}"),
+            ),
+            Error::Server(message) => t(
+                format!("The AI server reported: {message}"),
+                format!("Server AI báo: {message}"),
+            ),
+            Error::Protocol(message) => t(
+                format!("Unexpected answer from the AI server ({message})"),
+                format!("Server AI trả lời không đúng dạng ({message})"),
+            ),
+            Error::Io(message) => t(
+                format!("Connection to the AI server failed ({message})"),
+                format!("Kết nối tới server AI bị lỗi ({message})"),
+            ),
+            Error::Cancelled => t("Cancelled".into(), "Đã hủy".into()),
+        }
+    }
+
+    fn with_wait(self, wait: Wait) -> Self {
+        match self {
+            Error::Timeout { stage, .. } => Error::Timeout {
+                stage,
+                seconds: match stage {
+                    Stage::Idle => wait.idle,
+                    _ => wait.first,
+                }
+                .as_secs()
+                .max(1),
+            },
+            other => other,
+        }
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.describe(false))
+    }
+}
+
+impl std::error::Error for Error {}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Timeouts {
+    pub connect: Duration,
+    /// Until the answer starts: loading a model can take minutes.
+    pub first: Duration,
+    /// Between two parts of the answer.
+    pub idle: Duration,
+}
+
+impl Default for Timeouts {
+    fn default() -> Self {
+        Self {
+            connect: Duration::from_secs(2),
+            first: Duration::from_secs(180),
+            idle: Duration::from_secs(60),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Request {
+    pub model: String,
+    pub system: Option<String>,
+    pub prompt: String,
+    pub temperature: Option<f32>,
+    pub max_tokens: Option<u32>,
+}
+
+impl Request {
+    pub fn body(&self) -> Vec<u8> {
+        let mut messages = Vec::new();
+        if let Some(system) = self.system.as_deref().filter(|s| !s.trim().is_empty()) {
+            messages.push(json!({"role": "system", "content": system}));
+        }
+        messages.push(json!({"role": "user", "content": self.prompt}));
+        let mut body = json!({
+            "model": self.model,
+            "messages": messages,
+            "stream": true,
+        });
+        if let Some(t) = self.temperature {
+            body["temperature"] = json!(t);
+        }
+        if let Some(n) = self.max_tokens.filter(|n| *n > 0) {
+            body["max_tokens"] = json!(n);
+        }
+        serde_json::to_vec(&body).unwrap_or_default()
+    }
+}
+
+/// What arrives while an answer streams.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    /// The server accepted the request and started answering.
+    Started,
+    Text(String),
+    /// Reasoning text (`reasoning_content`, `<think>` blocks).
+    Thinking(String),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Finish {
+    /// The server's reason (`stop`, `length` …), if it sent one.
+    pub reason: Option<String>,
+    /// The answer reached the size limit and was cut.
+    pub truncated: bool,
+    /// Bytes of answer text (not counting thinking).
+    pub bytes: usize,
+}
+
+/// Sends one prompt and streams the answer to `on_event`. Returns when the
+/// answer is complete, `max_output` bytes have arrived, the call fails or
+/// `cancel` is set (then `Err(Error::Cancelled)`).
+pub fn chat(
+    endpoint: &Endpoint,
+    request: &Request,
+    timeouts: Timeouts,
+    max_output: usize,
+    cancel: &AtomicBool,
+    on_event: &mut dyn FnMut(Event),
+) -> Result<Finish, Error> {
+    if request.model.trim().is_empty() {
+        return Err(Error::NoModel);
+    }
+    let wait = Wait {
+        first: timeouts.first,
+        idle: timeouts.idle,
+    };
+    let mut conn = Conn::open(endpoint, timeouts.connect, cancel)?;
+    conn.send(
+        endpoint,
+        "POST",
+        &endpoint.url("/chat/completions"),
+        Some(&request.body()),
+    )?;
+    let head = conn.head(wait, cancel).map_err(|e| e.with_wait(wait))?;
+    if head.status >= 400 {
+        let message = error_body(&mut conn, head.framing, wait, cancel);
+        conn.close();
+        return Err(classify(head.status, message, &request.model));
+    }
+    on_event(Event::Started);
+    let sse = head.content_type.contains("text/event-stream");
+    let seen = std::cell::Cell::new(false);
+    let mut finish = Finish::default();
+    let mut think = ThinkFilter::default();
+    let mut lines = SseLines::default();
+    let mut whole = Vec::new();
+    let emit = |delta: stream::Delta,
+                finish: &mut Finish,
+                think: &mut ThinkFilter,
+                on_event: &mut dyn FnMut(Event)|
+     -> bool {
+        if !delta.reasoning.is_empty() {
+            seen.set(true);
+            on_event(Event::Thinking(delta.reasoning));
+        }
+        let (answer, thinking) = think.push(&delta.content);
+        if !thinking.is_empty() {
+            seen.set(true);
+            on_event(Event::Thinking(thinking));
+        }
+        if !answer.is_empty() {
+            seen.set(true);
+            let room = max_output.saturating_sub(finish.bytes);
+            let mut answer = answer;
+            if answer.len() > room {
+                let mut cut = room;
+                while !answer.is_char_boundary(cut) {
+                    cut -= 1;
+                }
+                answer.truncate(cut);
+                finish.truncated = true;
+            }
+            finish.bytes += answer.len();
+            if !answer.is_empty() {
+                on_event(Event::Text(answer));
+            }
+        }
+        if delta.finish.is_some() {
+            finish.reason = delta.finish;
+        }
+        !finish.truncated
+    };
+    let result = conn.body(head.framing, wait, cancel, &|| seen.get(), &mut |bytes| {
+        if !sse {
+            if whole.len() + bytes.len() > max_output.saturating_mul(2) + MAX_JSON_SLACK {
+                return Err(Error::Protocol("answer too large".into()));
+            }
+            whole.extend_from_slice(bytes);
+            return Ok(true);
+        }
+        lines.push(bytes, &mut |data| {
+            if data.trim() == "[DONE]" {
+                return Ok(false);
+            }
+            Ok(emit(
+                stream::parse_chunk(data)?,
+                &mut finish,
+                &mut think,
+                on_event,
+            ))
+        })
+    });
+    result.map_err(|e| e.with_wait(wait))?;
+    if sse {
+        lines.finish(&mut |data| {
+            if data.trim() == "[DONE]" {
+                return Ok(false);
+            }
+            Ok(emit(
+                stream::parse_chunk(data)?,
+                &mut finish,
+                &mut think,
+                on_event,
+            ))
+        })?;
+    } else {
+        let text = String::from_utf8_lossy(&whole);
+        emit(
+            stream::parse_chunk(&text)?,
+            &mut finish,
+            &mut think,
+            on_event,
+        );
+    }
+    if !finish.truncated {
+        let (answer, thinking) = think.finish();
+        if !thinking.is_empty() {
+            on_event(Event::Thinking(thinking));
+        }
+        if !answer.is_empty() {
+            finish.bytes += answer.len();
+            on_event(Event::Text(answer));
+        }
+    }
+    conn.close();
+    if cancel.load(Ordering::Acquire) {
+        return Err(Error::Cancelled);
+    }
+    Ok(finish)
+}
+
+const MAX_JSON_SLACK: usize = 64 * 1024;
+
+/// The model ids the server offers (`GET {base}/models`).
+pub fn list_models(
+    endpoint: &Endpoint,
+    timeout: Duration,
+    cancel: &AtomicBool,
+) -> Result<Vec<String>, Error> {
+    let wait = Wait {
+        first: timeout.max(Duration::from_secs(2)),
+        idle: timeout.max(Duration::from_secs(2)),
+    };
+    let mut conn = Conn::open(endpoint, timeout, cancel)?;
+    conn.send(endpoint, "GET", &endpoint.url("/models"), None)?;
+    let head = conn.head(wait, cancel).map_err(|e| e.with_wait(wait))?;
+    let mut body = Vec::new();
+    let read = conn.body(head.framing, wait, cancel, &|| true, &mut |bytes| {
+        if body.len() + bytes.len() > 4 * 1024 * 1024 {
+            return Err(Error::Protocol("model list too large".into()));
+        }
+        body.extend_from_slice(bytes);
+        Ok(true)
+    });
+    conn.close();
+    read.map_err(|e| e.with_wait(wait))?;
+    if head.status >= 400 {
+        let message = message_of(&body);
+        return Err(Error::Http {
+            status: head.status,
+            message,
+        });
+    }
+    let value: Value = serde_json::from_slice(&body)
+        .map_err(|_| Error::Protocol("model list is not JSON".into()))?;
+    let mut models: Vec<String> = value
+        .get("data")
+        .or_else(|| value.get("models"))
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|m| {
+                    m.get("id")
+                        .or_else(|| m.get("name"))
+                        .or_else(|| m.get("model"))
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    models.dedup();
+    Ok(models)
+}
+
+/// A server found by [`probe`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Found {
+    pub name: &'static str,
+    pub endpoint: Endpoint,
+    pub models: Vec<String>,
+}
+
+/// Looks for the known servers on their default ports, all at once; each
+/// gets `timeout` (a closed port answers at once).
+pub fn probe(timeout: Duration) -> Vec<Found> {
+    let cancel = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = Endpoint::KNOWN
+            .iter()
+            .map(|(name, port)| {
+                let cancel = &cancel;
+                scope.spawn(move || {
+                    let endpoint = Endpoint::loopback(*port);
+                    list_models(&endpoint, timeout, cancel)
+                        .ok()
+                        .map(|models| Found {
+                            name,
+                            endpoint,
+                            models,
+                        })
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .filter_map(|h| h.join().ok().flatten())
+            .collect()
+    })
+}
+
+/// Reads an error body (bounded) for its message.
+fn error_body(conn: &mut Conn, framing: http::Framing, wait: Wait, cancel: &AtomicBool) -> String {
+    let short = Wait {
+        first: wait.first.min(Duration::from_secs(5)),
+        idle: Duration::from_secs(5),
+    };
+    let mut body = Vec::new();
+    let _ = conn.body(framing, short, cancel, &|| true, &mut |bytes| {
+        body.extend_from_slice(bytes);
+        Ok(body.len() < http::MAX_ERROR_BODY)
+    });
+    message_of(&body)
+}
+
+fn message_of(body: &[u8]) -> String {
+    let text = String::from_utf8_lossy(body);
+    let message = serde_json::from_str::<Value>(&text)
+        .ok()
+        .and_then(|v| error_message(&v))
+        .unwrap_or_else(|| text.trim().to_string());
+    let line = message.lines().next().unwrap_or("").trim();
+    http::clip(line, 160)
+}
+
+/// `{"error": {"message": …}}`, `{"error": "…"}` or `{"message": …}`.
+pub(crate) fn error_message(value: &Value) -> Option<String> {
+    let error = value.get("error")?;
+    error
+        .get("message")
+        .and_then(Value::as_str)
+        .or_else(|| error.as_str())
+        .map(str::to_string)
+        .or_else(|| (!error.is_null()).then(|| error.to_string()))
+}
+
+fn classify(status: u16, message: String, model: &str) -> Error {
+    let lower = message.to_ascii_lowercase();
+    let about_model = lower.contains("model");
+    if (status == 404 && (about_model || message.is_empty()))
+        || (about_model
+            && (lower.contains("not found")
+                || lower.contains("does not exist")
+                || lower.contains("not loaded")
+                || lower.contains("no models loaded")))
+    {
+        return Error::ModelNotFound(model.to_string());
+    }
+    if lower.contains("context")
+        && (lower.contains("length")
+            || lower.contains("window")
+            || lower.contains("exceed")
+            || lower.contains("overflow"))
+        || lower.contains("too long")
+        || lower.contains("n_ctx")
+    {
+        return Error::ContextTooLong(message);
+    }
+    Error::Http { status, message }
+}

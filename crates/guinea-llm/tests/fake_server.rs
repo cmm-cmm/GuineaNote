@@ -1,0 +1,333 @@
+//! The client against a scripted server on 127.0.0.1: no model needed.
+use guinea_llm::{Endpoint, Error, Event, Request, Stage, Timeouts, chat, list_models};
+use std::{
+    io::{Read, Write},
+    net::{TcpListener, TcpStream},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+/// Serves one connection: reads the request, then runs `script`.
+fn serve(script: impl FnOnce(TcpStream, String) + Send + 'static) -> Endpoint {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut request = Vec::new();
+        let mut buf = [0u8; 4096];
+        // Headers, then the body by Content-Length.
+        loop {
+            let n = stream.read(&mut buf).unwrap();
+            request.extend_from_slice(&buf[..n]);
+            let text = String::from_utf8_lossy(&request).to_string();
+            if let Some(end) = text.find("\r\n\r\n") {
+                let length = text
+                    .lines()
+                    .find_map(|l| l.strip_prefix("Content-Length: "))
+                    .and_then(|v| v.trim().parse::<usize>().ok())
+                    .unwrap_or(0);
+                if request.len() >= end + 4 + length {
+                    break;
+                }
+            }
+            if n == 0 {
+                break;
+            }
+        }
+        script(stream, String::from_utf8_lossy(&request).to_string());
+    });
+    Endpoint::parse(&format!("http://127.0.0.1:{port}/v1")).unwrap()
+}
+
+fn request() -> Request {
+    Request {
+        model: "tiny".into(),
+        prompt: "Tóm tắt".into(),
+        ..Request::default()
+    }
+}
+
+fn run(
+    endpoint: &Endpoint,
+    timeouts: Timeouts,
+) -> (Result<guinea_llm::Finish, Error>, String, String) {
+    let cancel = AtomicBool::new(false);
+    let (mut text, mut thinking) = (String::new(), String::new());
+    let result = chat(
+        endpoint,
+        &request(),
+        timeouts,
+        1 << 20,
+        &cancel,
+        &mut |e| match e {
+            Event::Text(t) => text.push_str(&t),
+            Event::Thinking(t) => thinking.push_str(&t),
+            Event::Started => {}
+        },
+    );
+    (result, text, thinking)
+}
+
+fn chunk(stream: &mut TcpStream, data: &str) {
+    write!(stream, "{:x}\r\n{data}\r\n", data.len()).unwrap();
+    stream.flush().unwrap();
+}
+
+#[test]
+fn streams_chunked_sse_with_thinking_and_sends_the_prompt() {
+    let seen = Arc::new(std::sync::Mutex::new(String::new()));
+    let keep = seen.clone();
+    let endpoint = serve(move |mut s, request| {
+        *keep.lock().unwrap() = request;
+        s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n")
+            .unwrap();
+        chunk(
+            &mut s,
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"nghĩ\"}}]}\n\n",
+        );
+        // A line cut across two chunks, and inside "ế" (three bytes).
+        let line = "data: {\"choices\":[{\"delta\":{\"content\":\"Kết quả\"}}]}\n\n".as_bytes();
+        let cut = line.iter().position(|b| *b == 0xE1).unwrap() + 1;
+        let (a, b) = line.split_at(cut);
+        write!(s, "{:x}\r\n", a.len()).unwrap();
+        s.write_all(a).unwrap();
+        s.write_all(b"\r\n").unwrap();
+        s.flush().unwrap();
+        thread::sleep(Duration::from_millis(30));
+        write!(s, "{:x}\r\n", b.len()).unwrap();
+        s.write_all(b).unwrap();
+        s.write_all(b"\r\n").unwrap();
+        chunk(
+            &mut s,
+            "data: {\"choices\":[{\"delta\":{\"content\":\" <think>x</think>xong\"},\"finish_reason\":\"stop\"}]}\n\n",
+        );
+        chunk(&mut s, "data: [DONE]\n\n");
+        s.write_all(b"0\r\n\r\n").unwrap();
+    });
+    let (result, text, thinking) = run(&endpoint, Timeouts::default());
+    let finish = result.unwrap();
+    assert_eq!(text, "Kết quả xong");
+    assert_eq!(thinking, "nghĩx");
+    assert_eq!(finish.reason.as_deref(), Some("stop"));
+    let request = seen.lock().unwrap().clone();
+    assert!(request.starts_with("POST /v1/chat/completions HTTP/1.1\r\n"));
+    assert!(request.contains("Host: 127.0.0.1:"));
+    assert!(request.contains("\"stream\":true"));
+    assert!(request.contains("Tóm tắt"));
+}
+
+#[test]
+fn reads_a_single_json_answer_from_a_server_that_ignores_stream() {
+    let endpoint = serve(|mut s, _| {
+        let body = r#"{"choices":[{"message":{"content":"một lần"},"finish_reason":"stop"}]}"#;
+        write!(
+            s,
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+    });
+    let (result, text, _) = run(&endpoint, Timeouts::default());
+    assert!(result.is_ok());
+    assert_eq!(text, "một lần");
+}
+
+#[test]
+fn maps_error_statuses_to_clear_errors() {
+    for (status, body, check) in [
+        (
+            404,
+            r#"{"error":{"message":"model 'tiny' not found"}}"#,
+            "model",
+        ),
+        (
+            400,
+            r#"{"error":"the request exceeds the available context size"}"#,
+            "context",
+        ),
+        (500, "boom\nmore", "http"),
+    ] {
+        let endpoint = serve(move |mut s, _| {
+            write!(
+                s,
+                "HTTP/1.1 {status} X\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        });
+        let (result, _, _) = run(&endpoint, Timeouts::default());
+        let error = result.unwrap_err();
+        match check {
+            "model" => assert_eq!(error, Error::ModelNotFound("tiny".into())),
+            "context" => assert!(matches!(error, Error::ContextTooLong(_)), "{error:?}"),
+            _ => assert_eq!(
+                error,
+                Error::Http {
+                    status: 500,
+                    message: "boom".into()
+                }
+            ),
+        }
+        assert!(!error.describe(true).is_empty());
+    }
+}
+
+#[test]
+fn a_server_error_inside_the_stream_stops_with_its_message() {
+    let endpoint = serve(|mut s, _| {
+        s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\ndata: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\ndata: {\"error\":{\"message\":\"out of memory\"}}\n\n")
+            .unwrap();
+    });
+    let (result, text, _) = run(&endpoint, Timeouts::default());
+    assert_eq!(result.unwrap_err(), Error::Server("out of memory".into()));
+    assert_eq!(text, "a");
+}
+
+#[test]
+fn cancel_closes_a_running_stream_quickly() {
+    let endpoint = serve(|mut s, _| {
+        s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n")
+            .unwrap();
+        for _ in 0..400 {
+            if s.write_all(b"data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}\n\n")
+                .is_err()
+            {
+                return;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    });
+    let cancel = Arc::new(AtomicBool::new(false));
+    let flag = cancel.clone();
+    let mut cancelled_at = None;
+    let mut count = 0;
+    let result = chat(
+        &endpoint,
+        &request(),
+        Timeouts::default(),
+        1 << 20,
+        &cancel,
+        &mut |e| {
+            if let Event::Text(_) = e {
+                count += 1;
+                if count == 5 {
+                    flag.store(true, Ordering::Release);
+                    cancelled_at = Some(Instant::now());
+                }
+            }
+        },
+    );
+    assert_eq!(result.unwrap_err(), Error::Cancelled);
+    assert!(cancelled_at.unwrap().elapsed() < Duration::from_millis(200));
+}
+
+#[test]
+fn waits_are_bounded_before_and_during_the_answer() {
+    // Nothing after the headers: the first-token wait applies.
+    let endpoint = serve(|mut s, _| {
+        s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n")
+            .unwrap();
+        thread::sleep(Duration::from_secs(2));
+    });
+    let short = Timeouts {
+        connect: Duration::from_secs(1),
+        first: Duration::from_millis(300),
+        idle: Duration::from_secs(30),
+    };
+    let started = Instant::now();
+    let (result, _, _) = run(&endpoint, short);
+    assert_eq!(
+        result.unwrap_err(),
+        Error::Timeout {
+            stage: Stage::FirstToken,
+            seconds: 1
+        }
+    );
+    assert!(started.elapsed() < Duration::from_secs(1));
+    // Text, then silence: the idle wait applies.
+    let endpoint = serve(|mut s, _| {
+        s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\ndata: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n").unwrap();
+        thread::sleep(Duration::from_secs(2));
+    });
+    let short = Timeouts {
+        connect: Duration::from_secs(1),
+        first: Duration::from_secs(30),
+        idle: Duration::from_millis(300),
+    };
+    let (result, text, _) = run(&endpoint, short);
+    assert!(matches!(
+        result,
+        Err(Error::Timeout {
+            stage: Stage::Idle,
+            ..
+        })
+    ));
+    assert_eq!(text, "a");
+}
+
+#[test]
+fn output_stops_at_the_size_limit_on_a_character_boundary() {
+    let endpoint = serve(|mut s, _| {
+        s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n")
+            .unwrap();
+        for _ in 0..10 {
+            let _ = s.write_all(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"ếếế\"}}]}\n\n".as_bytes(),
+            );
+        }
+    });
+    let cancel = AtomicBool::new(false);
+    let mut text = String::new();
+    let finish = chat(
+        &endpoint,
+        &request(),
+        Timeouts::default(),
+        10,
+        &cancel,
+        &mut |e| {
+            if let Event::Text(t) = e {
+                text.push_str(&t);
+            }
+        },
+    )
+    .unwrap();
+    assert!(finish.truncated);
+    assert_eq!(text, "ếếế");
+}
+
+#[test]
+fn nothing_listening_is_reported_as_unreachable() {
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let endpoint = Endpoint::loopback(port);
+    let (result, _, _) = run(&endpoint, Timeouts::default());
+    assert!(
+        matches!(result, Err(Error::Unreachable { .. })),
+        "{result:?}"
+    );
+    assert!(result.unwrap_err().describe(true).contains("LM Studio"));
+}
+
+#[test]
+fn lists_models_from_openai_style_answers() {
+    let endpoint = serve(|mut s, request| {
+        assert!(request.starts_with("GET /v1/models "));
+        let body = r#"{"object":"list","data":[{"id":"qwen2.5:0.5b"},{"id":"gemma-3"}]}"#;
+        write!(
+            s,
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+    });
+    let cancel = AtomicBool::new(false);
+    let models = list_models(&endpoint, Duration::from_secs(1), &cancel).unwrap();
+    assert_eq!(models, vec!["qwen2.5:0.5b", "gemma-3"]);
+}
