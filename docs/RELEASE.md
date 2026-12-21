@@ -37,11 +37,21 @@ are history.
 
 | Channel | Status |
 | --- | --- |
-| GitHub Releases | **v0.2.3 is Latest for Windows x64 and Linux x64 musl** (21/12/2026). The annotated tag points to `6239f92`. Both archives matched `SHA256SUMS` after downloads from the release session. [Release](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.2.3) · [Workflow](https://github.com/cmm-cmm/GuineaNote/actions/runs/50729378468) |
+| GitHub Releases | **v0.2.4 is Latest for Windows x64 and Linux x64 musl** (21/12/2026). The annotated tag points to `5496b26`. Both archives matched `SHA256SUMS` after downloads from the release session. [Release](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.2.4) · [Workflow](https://github.com/cmm-cmm/GuineaNote/actions/runs/50779791679) |
 | `cargo install --git` | **Available from v0.1.1**: `cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.1 --locked guineanote` (plus `guinea-agent`); verified from the tag in a clean `rust:1.98-bookworm` container and from GitHub on Windows. Git installs use the user's toolchain defaults (dynamic VC runtime on Windows, glibc on Linux) |
 | winget | **Removed (owner, 13/12/2026).** The `release.yml` job, manifests and `winget.py` are gone. The submission [microsoft/winget-pkgs#480530](https://github.com/microsoft/winget-pkgs/pull/480530) from the `cmm-cmm` fork was never merged and is to be closed from that account |
-| npm / npx `guinea-note` | **0.2.3 for Windows x64 and Linux x64.** `@cmm_cmm/guinea-note-win32-x64`, `@cmm_cmm/guinea-note-linux-x64` and the `guinea-note` launcher were published through npm Trusted Publishing with signed provenance. The launcher pins both platform packages at 0.2.3. [Release run](https://github.com/cmm-cmm/GuineaNote/actions/runs/50729378468) |
+| npm / npx `guinea-note` | **0.2.4 for Windows x64 and Linux x64.** `@cmm_cmm/guinea-note-win32-x64`, `@cmm_cmm/guinea-note-linux-x64` and the `guinea-note` launcher were published through npm Trusted Publishing with signed provenance. The launcher pins both platform packages at 0.2.4. [Release run](https://github.com/cmm-cmm/GuineaNote/actions/runs/50779791679) |
 | Homebrew tap | Deferred (macOS is not released; few Homebrew users on Linux) |
+
+The 0.2.4 release run (21/12/2026) published both GitHub archives and all
+three npm packages in one pass, after Windows and Ubuntu CI passed on the
+release commit. The only change is that crash-recovered tabs no longer carry
+the "Recovered ·" label. From the release session (Linux cloud container),
+both archives matched `SHA256SUMS`, the Linux binary prints `guinea 0.2.4`,
+and the registry serves `guinea-note@0.2.4` pinning both platform packages
+at 0.2.4. Before the release, the local gate (fmt, Clippy, workspace tests)
+passed on Linux; no PTY probes were run and the website was not checked
+from that session.
 
 The 0.2.3 release run (21/12/2026) published both GitHub archives and all
 three npm packages in one pass, after Windows and Ubuntu CI passed on the
