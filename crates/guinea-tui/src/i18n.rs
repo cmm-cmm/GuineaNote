@@ -40,7 +40,6 @@ impl Locale {
             "Indexing long line… click again when it finishes" => {
                 "Đang lập chỉ mục dòng dài… hãy nhấp lại khi hoàn tất"
             }
-            "Recovered" => "Khôi phục",
             "No section below" => "Không còn mục phía dưới",
             "Split closed" => "Đã đóng chia đôi màn hình",
             "No settings folder; set APPDATA, XDG_CONFIG_HOME or HOME" => {

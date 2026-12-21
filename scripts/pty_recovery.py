@@ -79,7 +79,9 @@ def main():
                 # Crash a second time after the recovered draft has been handed off.
                 ui = Session(args, preferences_path=preferences, env=env)
                 ui.wait("draft original")
-                ui.wait("Recovered" if locale == "en" else "Khôi phục")
+                # The status line says drafts came back; the tab name has
+                # no recovery label.
+                ui.wait("Recovered drafts" if locale == "en" else "nháp khôi phục")
                 wait_checkpoint(ui, recovery, payload, previous)
                 if has_source:
                     assert source.read_bytes() == changed

@@ -1193,15 +1193,20 @@ impl App {
                             continue;
                         }
                         count += 1;
+                        // The tab keeps the file's own name (or Untitled N),
+                        // with no "Recovered" label; the status message says
+                        // drafts were reopened.
                         let name = recovered
                             .source
                             .as_ref()
                             .and_then(|p| p.file_name())
-                            .map(|p| p.to_string_lossy().into_owned())
-                            .unwrap_or_else(|| "Untitled".into());
+                            .map(|p| p.to_string_lossy().into_owned());
                         let mut tab = Tab::new(recovered.document);
-                        tab.title_override =
-                            Some(format!("{} · {name}", self.config.language.tr("Recovered")));
+                        if name.is_none() {
+                            tab.untitled = self.next_untitled;
+                            self.next_untitled += 1;
+                        }
+                        tab.title_override = name;
                         self.tabs.push(tab);
                         self.active = self.tabs.len() - 1;
                     }
@@ -3070,9 +3075,8 @@ mod tests {
         let mut a = app();
         a.document_mut().insert("Bản nháp\r\n").unwrap();
         a.document_mut().mark_recovered();
-        a.tabs[0].title_override = Some("Recovered · Untitled".into());
         assert!(a.document().recovery_source.is_none());
-        assert_eq!(a.tabs[0].title(Locale::En), "Recovered · Untitled");
+        assert_eq!(a.tabs[0].title(Locale::En), "Untitled 1");
 
         a.start_save(path.clone());
         a.command("tabs");
@@ -4354,6 +4358,15 @@ mod tests {
             2,
             "without the session they still come back, as recovered drafts"
         );
+        for tab in &third.tabs {
+            for locale in [Locale::En, Locale::Vi] {
+                let title = tab.title(locale);
+                assert!(
+                    !title.contains("Recovered") && !title.contains("Khôi phục"),
+                    "a recovered draft's tab shows no recovery label: {title}"
+                );
+            }
+        }
         for tab in &mut third.tabs {
             tab.document = Document::default();
         }
