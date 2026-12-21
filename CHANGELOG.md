@@ -4,6 +4,14 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 Release targets: Windows x64 and Linux x64 (static musl). macOS is not
 released.
 
+## [0.2.4] — 2026-12-21
+
+### Changed
+- Unsaved tabs brought back after a crash keep their own name (the file's
+  name, or Untitled N) without the "Recovered ·" / "Khôi phục ·" prefix on
+  the tab. The status line still says the drafts were reopened, and Save As
+  still keeps them; tabs restored by hot exit were already shown without it.
+
 ## [0.2.3] — 2026-12-21
 
 ### Security
@@ -807,6 +815,7 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.2.4]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.2.4
 [0.2.3]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.2.3
 [0.2.2]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.2.2
 [0.2.1]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.2.1

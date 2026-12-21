@@ -3,19 +3,19 @@ members = ["crates/guinea-core", "crates/guinea-io", "crates/guinea-tui", "crate
 resolver = "2"
 
 [workspace.package]
-version = "0.2.3"
+version = "0.2.4"
 edition = "2024"
 license = "MIT"
 rust-version = "1.98"
 
 [workspace.dependencies]
-guinea-core = { version = "0.2.3", path = "crates/guinea-core" }
-guinea-io = { version = "0.2.3", path = "crates/guinea-io" }
-guinea-syntax = { version = "0.2.3", path = "crates/guinea-syntax" }
-guinea-tui = { version = "0.2.3", path = "crates/guinea-tui" }
-guinea-service = { version = "0.2.3", path = "crates/guinea-service" }
-guinea-prompt = { version = "0.2.3", path = "crates/guinea-prompt" }
-guinea-agent = { version = "0.2.3", path = "crates/guinea-agent" }
+guinea-core = { version = "0.2.4", path = "crates/guinea-core" }
+guinea-io = { version = "0.2.4", path = "crates/guinea-io" }
+guinea-syntax = { version = "0.2.4", path = "crates/guinea-syntax" }
+guinea-tui = { version = "0.2.4", path = "crates/guinea-tui" }
+guinea-service = { version = "0.2.4", path = "crates/guinea-service" }
+guinea-prompt = { version = "0.2.4", path = "crates/guinea-prompt" }
+guinea-agent = { version = "0.2.4", path = "crates/guinea-agent" }
 thiserror = "2"
 unicode-segmentation = "1.12"
 unicode-width = "0.2"
