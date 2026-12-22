@@ -1,3 +1,4 @@
+mod ai_context;
 mod app;
 mod clipboard;
 mod commands;
@@ -187,7 +188,10 @@ pub fn run_with_agent(
     }
     app.recent = recent::Recent::load(recent::path(session_path.as_deref()));
     app.preferences.path = preferences_path;
-    let problems = keymap::load_at_start(app.preferences.path.as_deref());
+    let mut problems = keymap::load_at_start(app.preferences.path.as_deref());
+    let (contexts, context_problems) = ai_context::load(app.preferences.path.as_deref());
+    app.ai_contexts = contexts;
+    problems.extend(context_problems);
     if !problems.is_empty() {
         app.message = problems.join(" · ");
     }

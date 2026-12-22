@@ -46,6 +46,9 @@ pub struct Prompt {
     pub name: String,
     pub title: Option<String>,
     pub description: Option<String>,
+    /// The local AI context to send it with (`context: translate`), for
+    /// Guinea Note's Alt+Shift+R; other apps ignore it.
+    pub context: Option<String>,
     /// Declared arguments first (in their order), then any other variable
     /// of the body in the order it first appears.
     pub arguments: Vec<Argument>,
@@ -126,7 +129,7 @@ fn split_front_matter(text: &str) -> (Vec<&str>, &str) {
 }
 
 /// Read a prompt. The front matter is a small YAML subset: top-level
-/// `name`, `title`, `description` and an `arguments` list whose items have
+/// `name`, `title`, `description`, `context` and an `arguments` list whose items have
 /// `name`, `description`, `required` and `default`.
 pub fn parse(text: &str, fallback_name: &str) -> Prompt {
     let (front, body) = split_front_matter(text);
@@ -151,6 +154,7 @@ pub fn parse(text: &str, fallback_name: &str) -> Prompt {
                 "name" if !value.is_empty() => prompt.name = unquote(value),
                 "title" if !value.is_empty() => prompt.title = Some(unquote(value)),
                 "description" if !value.is_empty() => prompt.description = Some(unquote(value)),
+                "context" if !value.is_empty() => prompt.context = Some(unquote(value)),
                 "arguments" | "variables" => {
                     in_arguments = true;
                     // `arguments: [a, b]` on one line.
@@ -836,10 +840,11 @@ mod tests {
 
     #[test]
     fn front_matter_and_variables() {
-        let text = "---\nname: \"sum\"\ndescription: Tóm tắt dữ liệu\narguments:\n  - name: audience\n    description: Who reads it\n    default: my manager\n  - name: tone\n    required: true\n---\nWrite for {{audience}} in a {{ tone }} tone about {{topic}}. {{audience}} again.\n";
+        let text = "---\nname: \"sum\"\ndescription: Tóm tắt dữ liệu\ncontext: translate\narguments:\n  - name: audience\n    description: Who reads it\n    default: my manager\n  - name: tone\n    required: true\n---\nWrite for {{audience}} in a {{ tone }} tone about {{topic}}. {{audience}} again.\n";
         let p = parse(text, "fallback");
         assert_eq!(p.name, "sum");
         assert_eq!(p.description.as_deref(), Some("Tóm tắt dữ liệu"));
+        assert_eq!(p.context.as_deref(), Some("translate"));
         let names: Vec<_> = p.arguments.iter().map(|a| a.name.as_str()).collect();
         assert_eq!(names, ["audience", "tone", "topic"]);
         assert_eq!(p.arguments[0].default.as_deref(), Some("my manager"));

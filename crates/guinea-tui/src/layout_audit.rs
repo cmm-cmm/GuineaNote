@@ -473,6 +473,74 @@ pub(crate) const SCENES: &[Scene] = &[
         },
     },
     Scene {
+        name: "ai-quick-actions",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            a.config.ai.enabled = true;
+            cmd(a, t, "ai-run");
+        },
+    },
+    Scene {
+        name: "ai-context-picker",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            a.config.ai.enabled = true;
+            let mut document = guinea_core::Document::from_text(
+                "---\ncontext: translate\n---\nDịch đoạn sau sang tiếng Anh: {{đoạn_văn}}\n",
+            );
+            document.path = Some(a.root.join("dich.prompt.md"));
+            a.tabs.push(crate::app::Tab::new(document));
+            a.active = a.tabs.len() - 1;
+            settle(a, t);
+            cmd(a, t, "ai-run-with");
+        },
+    },
+    Scene {
+        name: "prompt-bar-run-ai",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            let mut document = guinea_core::Document::from_text(
+                "---\ncontext: translate\n---\nDịch đoạn sau sang tiếng Anh: {{đoạn_văn}}\n",
+            );
+            document.path = Some(a.root.join("dich.prompt.md"));
+            a.tabs.push(crate::app::Tab::new(document));
+            a.active = a.tabs.len() - 1;
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "ai-answer-review",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            let mut document = guinea_core::Document::from_text(
+                "Chào bạn, đây là câu trả lời.\n\n## Phần 1: Tính ngày âm lịch\n\n- **Cách nhanh:** dùng công cụ chuyển đổi.\n- Kiểm tra lại với lịch giấy.\n\n| Thành phần | Mục đích |\n| --- | --- |\n| Vai trò | AI đóng vai gì |\n",
+            );
+            document.name_hint = Some("answer.md".into());
+            let mut tab = crate::app::Tab::new(document);
+            tab.title_override = Some("AI · Hỏi đáp".into());
+            tab.review.mode = crate::review::ViewMode::Review;
+            a.tabs.push(tab);
+            a.active = a.tabs.len() - 1;
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "settings-local-ai",
+        files: &["main.rs"],
+        setup: |a, _, t| {
+            a.open_settings(Some(crate::settings_form::SettingsForm::AI_CONTEXT));
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "save-as-untitled",
+        files: &[],
+        setup: |a, _, t| {
+            type_text(a, "ghi chú mới");
+            cmd(a, t, "save");
+        },
+    },
+    Scene {
         name: "unsaved-close",
         files: &["main.rs"],
         setup: |a, _, t| {

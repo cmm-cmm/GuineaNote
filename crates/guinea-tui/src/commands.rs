@@ -99,13 +99,20 @@ pub const COMMANDS: &[Command] = &[
     ),
     command!(
         "save-as",
-        "Save to a new path",
-        "Lưu vào đường dẫn mới",
+        "Save to a new file: browse to a folder, type the name",
+        "Lưu thành file mới: duyệt tới thư mục, gõ tên file",
         Global,
         [
             key(Char('s'), ALT, "Alt+S"),
             key(Char('s'), CTRL_SHIFT, "Ctrl+Shift+S"),
         ]
+    ),
+    command!(
+        "save-as-path",
+        "Save to a new path typed in full",
+        "Lưu vào đường dẫn mới gõ đầy đủ",
+        Global,
+        []
     ),
     command!(
         "close",
@@ -539,6 +546,27 @@ pub const COMMANDS: &[Command] = &[
         "Gửi prompt này (hoặc thao tác nhanh trên vùng chọn) tới AI local; bấm lại để hủy",
         Editor,
         [key(Char('r'), ALT.union(SHIFT), "Alt+Shift+R")]
+    ),
+    command!(
+        "ai-run-with",
+        "Send this prompt with a context you choose (translate, write a prompt …)",
+        "Gửi prompt này với ngữ cảnh tự chọn (dịch, viết prompt …)",
+        Editor,
+        []
+    ),
+    command!(
+        "ai-thinking",
+        "Show the model's thinking for this AI answer (when kept in F9)",
+        "Xem phần suy nghĩ của model cho câu trả lời AI này (khi F9 chọn Giữ)",
+        Global,
+        []
+    ),
+    command!(
+        "edit-ai-contexts",
+        "Edit your local AI contexts (ai-contexts.toml; saving applies)",
+        "Sửa các ngữ cảnh AI local của bạn (ai-contexts.toml; lưu là áp dụng)",
+        Global,
+        []
     ),
     command!(
         "ai-cancel",

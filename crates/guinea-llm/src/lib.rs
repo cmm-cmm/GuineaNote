@@ -194,6 +194,11 @@ pub struct Request {
     pub prompt: String,
     pub temperature: Option<f32>,
     pub max_tokens: Option<u32>,
+    /// Ask the model to answer without thinking first (faster), through
+    /// `chat_template_kwargs.enable_thinking = false`, which the llama.cpp
+    /// server and vLLM honor and other servers ignore. A server that
+    /// refuses the field gets the request again without it.
+    pub no_thinking: bool,
 }
 
 impl Request {
@@ -214,6 +219,9 @@ impl Request {
         if let Some(n) = self.max_tokens.filter(|n| *n > 0) {
             body["max_tokens"] = json!(n);
         }
+        if self.no_thinking {
+            body["chat_template_kwargs"] = json!({"enable_thinking": false});
+        }
         serde_json::to_vec(&body).unwrap_or_default()
     }
 }
@@ -224,8 +232,17 @@ pub enum Event {
     /// The server accepted the request and started answering.
     Started,
     Text(String),
-    /// Reasoning text (`reasoning_content`, `<think>` blocks).
+    /// Reasoning text (`reasoning_content`, `<think>` blocks, thinking
+    /// that starts with a heading such as "Thinking Process:").
     Thinking(String),
+    /// Every `Text` so far was thinking after all: a lone `</think>`
+    /// arrived (the chat template opened the block, so the client never
+    /// saw `<think>`). Move it out of the answer.
+    AnswerWasThinking,
+    /// The `Thinking` since the last `Text` (a block that began with a
+    /// thinking heading and never closed) was the answer. Sent once, at
+    /// the end.
+    ThinkingWasAnswer,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -242,6 +259,34 @@ pub struct Finish {
 /// answer is complete, `max_output` bytes have arrived, the call fails or
 /// `cancel` is set (then `Err(Error::Cancelled)`).
 pub fn chat(
+    endpoint: &Endpoint,
+    request: &Request,
+    timeouts: Timeouts,
+    max_output: usize,
+    cancel: &AtomicBool,
+    on_event: &mut dyn FnMut(Event),
+) -> Result<Finish, Error> {
+    match chat_once(endpoint, request, timeouts, max_output, cancel, on_event) {
+        Err(Error::Http { status, message })
+            if request.no_thinking && (400..500).contains(&status) && refuses_kwargs(&message) =>
+        {
+            let plain = Request {
+                no_thinking: false,
+                ..request.clone()
+            };
+            chat_once(endpoint, &plain, timeouts, max_output, cancel, on_event)
+        }
+        other => other,
+    }
+}
+
+/// A server error about the field that turns thinking off.
+fn refuses_kwargs(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    lower.contains("chat_template_kwargs") || lower.contains("enable_thinking")
+}
+
+fn chat_once(
     endpoint: &Endpoint,
     request: &Request,
     timeouts: Timeouts,
@@ -283,30 +328,14 @@ pub fn chat(
      -> bool {
         if !delta.reasoning.is_empty() {
             seen.set(true);
+            think.reasoning_seen();
             on_event(Event::Thinking(delta.reasoning));
         }
-        let (answer, thinking) = think.push(&delta.content);
-        if !thinking.is_empty() {
+        let pieces = think.push(&delta.content);
+        if !pieces.is_empty() {
             seen.set(true);
-            on_event(Event::Thinking(thinking));
         }
-        if !answer.is_empty() {
-            seen.set(true);
-            let room = max_output.saturating_sub(finish.bytes);
-            let mut answer = answer;
-            if answer.len() > room {
-                let mut cut = room;
-                while !answer.is_char_boundary(cut) {
-                    cut -= 1;
-                }
-                answer.truncate(cut);
-                finish.truncated = true;
-            }
-            finish.bytes += answer.len();
-            if !answer.is_empty() {
-                on_event(Event::Text(answer));
-            }
-        }
+        sort_pieces(pieces, think, finish, max_output, on_event);
         if delta.finish.is_some() {
             finish.reason = delta.finish;
         }
@@ -355,14 +384,8 @@ pub fn chat(
         );
     }
     if !finish.truncated {
-        let (answer, thinking) = think.finish();
-        if !thinking.is_empty() {
-            on_event(Event::Thinking(thinking));
-        }
-        if !answer.is_empty() {
-            finish.bytes += answer.len();
-            on_event(Event::Text(answer));
-        }
+        let pieces = think.finish();
+        sort_pieces(pieces, &think, &mut finish, max_output, on_event);
     }
     conn.close();
     if cancel.load(Ordering::Acquire) {
@@ -372,6 +395,51 @@ pub fn chat(
 }
 
 const MAX_JSON_SLACK: usize = 64 * 1024;
+
+/// Hands the filter's pieces on as events, cutting the answer at
+/// `max_output` bytes.
+fn sort_pieces(
+    pieces: Vec<stream::Piece>,
+    think: &ThinkFilter,
+    finish: &mut Finish,
+    max_output: usize,
+    on_event: &mut dyn FnMut(Event),
+) {
+    for piece in pieces {
+        if finish.truncated {
+            return;
+        }
+        match piece {
+            stream::Piece::Thinking(text) => on_event(Event::Thinking(text)),
+            stream::Piece::AnswerWasThinking => {
+                finish.bytes = 0;
+                on_event(Event::AnswerWasThinking);
+            }
+            stream::Piece::ThinkingWasAnswer => {
+                finish.bytes += think.implicit_bytes;
+                if finish.bytes > max_output {
+                    finish.truncated = true;
+                }
+                on_event(Event::ThinkingWasAnswer);
+            }
+            stream::Piece::Answer(mut answer) => {
+                let room = max_output.saturating_sub(finish.bytes);
+                if answer.len() > room {
+                    let mut cut = room;
+                    while !answer.is_char_boundary(cut) {
+                        cut -= 1;
+                    }
+                    answer.truncate(cut);
+                    finish.truncated = true;
+                }
+                finish.bytes += answer.len();
+                if !answer.is_empty() {
+                    on_event(Event::Text(answer));
+                }
+            }
+        }
+    }
+}
 
 /// The model ids the server offers (`GET {base}/models`).
 pub fn list_models(

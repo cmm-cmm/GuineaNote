@@ -56,17 +56,27 @@ fn run(
     endpoint: &Endpoint,
     timeouts: Timeouts,
 ) -> (Result<guinea_llm::Finish, Error>, String, String) {
+    run_request(endpoint, &request(), timeouts)
+}
+
+fn run_request(
+    endpoint: &Endpoint,
+    request: &Request,
+    timeouts: Timeouts,
+) -> (Result<guinea_llm::Finish, Error>, String, String) {
     let cancel = AtomicBool::new(false);
     let (mut text, mut thinking) = (String::new(), String::new());
     let result = chat(
         endpoint,
-        &request(),
+        request,
         timeouts,
         1 << 20,
         &cancel,
         &mut |e| match e {
             Event::Text(t) => text.push_str(&t),
             Event::Thinking(t) => thinking.push_str(&t),
+            Event::AnswerWasThinking => thinking.push_str(&std::mem::take(&mut text)),
+            Event::ThinkingWasAnswer => text.push_str(&std::mem::take(&mut thinking)),
             Event::Started => {}
         },
     );
@@ -119,6 +129,117 @@ fn streams_chunked_sse_with_thinking_and_sends_the_prompt() {
     assert!(request.contains("Host: 127.0.0.1:"));
     assert!(request.contains("\"stream\":true"));
     assert!(request.contains("Tóm tắt"));
+}
+
+fn sse_head(s: &mut TcpStream) {
+    s.write_all(
+        b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n",
+    )
+    .unwrap();
+}
+
+fn content(s: &mut TcpStream, text: &str) {
+    let data = serde_json::json!({"choices": [{"delta": {"content": text}}]});
+    chunk(s, &format!("data: {data}\n\n"));
+}
+
+#[test]
+fn thinking_without_an_opening_tag_never_reaches_the_answer() {
+    // Qwen-style: the template opens the block, the model writes a
+    // "Thinking Process:" heading and closes it.
+    let endpoint = serve(|mut s, _| {
+        sse_head(&mut s);
+        content(&mut s, "Thinking Pro");
+        content(&mut s, "cess:\n1. Dịch câu.\n</th");
+        content(&mut s, "ink>\n\nXin chào");
+        chunk(&mut s, "data: [DONE]\n\n");
+        s.write_all(b"0\r\n\r\n").unwrap();
+    });
+    let (result, text, thinking) = run(&endpoint, Timeouts::default());
+    assert_eq!(text, "\n\nXin chào");
+    assert_eq!(thinking, "Thinking Process:\n1. Dịch câu.\n");
+    assert_eq!(result.unwrap().bytes, "\n\nXin chào".len());
+    // No heading: the text streams as answer until the lone tag.
+    let endpoint = serve(|mut s, _| {
+        sse_head(&mut s);
+        content(&mut s, "Người dùng muốn");
+        content(&mut s, " dịch.</think>Hello");
+        chunk(&mut s, "data: [DONE]\n\n");
+        s.write_all(b"0\r\n\r\n").unwrap();
+    });
+    let (result, text, thinking) = run(&endpoint, Timeouts::default());
+    assert_eq!(text, "Hello");
+    assert_eq!(thinking, "Người dùng muốn dịch.");
+    assert_eq!(result.unwrap().bytes, 5);
+}
+
+/// Serves `count` connections in turn, each with `script`.
+fn serve_each(
+    count: usize,
+    script: impl Fn(TcpStream, String) + Send + Sync + 'static,
+) -> Endpoint {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    thread::spawn(move || {
+        for _ in 0..count {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = Vec::new();
+            let mut buf = [0u8; 4096];
+            loop {
+                let n = stream.read(&mut buf).unwrap();
+                request.extend_from_slice(&buf[..n]);
+                let text = String::from_utf8_lossy(&request).to_string();
+                if let Some(end) = text.find("\r\n\r\n") {
+                    let length = text
+                        .lines()
+                        .find_map(|l| l.strip_prefix("Content-Length: "))
+                        .and_then(|v| v.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    if request.len() >= end + 4 + length || n == 0 {
+                        break;
+                    }
+                }
+            }
+            script(stream, String::from_utf8_lossy(&request).to_string());
+        }
+    });
+    Endpoint::parse(&format!("http://127.0.0.1:{port}/v1")).unwrap()
+}
+
+#[test]
+fn no_thinking_asks_the_template_and_retries_without_it_when_refused() {
+    let bodies = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let keep = bodies.clone();
+    let endpoint = serve_each(2, move |mut s, request| {
+        let refused = request.contains("chat_template_kwargs");
+        keep.lock().unwrap().push(request);
+        if refused {
+            let body =
+                r#"{"error":{"message":"Unrecognized request argument: chat_template_kwargs"}}"#;
+            write!(
+                s,
+                "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        } else {
+            sse_head(&mut s);
+            content(&mut s, "nhanh");
+            chunk(&mut s, "data: [DONE]\n\n");
+            s.write_all(b"0\r\n\r\n").unwrap();
+        }
+    });
+    let fast = Request {
+        no_thinking: true,
+        ..request()
+    };
+    let (result, text, _) = run_request(&endpoint, &fast, Timeouts::default());
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(text, "nhanh");
+    let bodies = bodies.lock().unwrap();
+    assert_eq!(bodies.len(), 2);
+    assert!(bodies[0].contains(r#""chat_template_kwargs":{"enable_thinking":false}"#));
+    assert!(!bodies[1].contains("chat_template_kwargs"));
 }
 
 #[test]

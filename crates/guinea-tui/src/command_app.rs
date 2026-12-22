@@ -34,6 +34,7 @@ impl App {
         const CHANGES: &[&str] = &[
             "save",
             "save-as",
+            "save-as-path",
             "close",
             "reload",
             "undo",
@@ -57,6 +58,7 @@ impl App {
             "mark-bookmark",
             "save",
             "save-as",
+            "save-as-path",
             "reload",
             "find",
             "find-next",
@@ -78,6 +80,7 @@ impl App {
             "mark-bookmark",
             "save",
             "save-as",
+            "save-as-path",
             "open",
             "reload",
             "close",
@@ -208,6 +211,9 @@ impl App {
             "settings" => self.open_settings(None),
             "ai-settings" => self.open_settings(Some(SettingsForm::AI_ENABLED)),
             "ai-run" => self.ai_run(),
+            "ai-run-with" => self.ai_run_with(),
+            "ai-thinking" => self.show_ai_thinking(),
+            "edit-ai-contexts" => self.edit_ai_contexts(),
             "ai-cancel" => {
                 if self.ai_job.is_some() {
                     self.cancel_ai()
@@ -304,7 +310,10 @@ impl App {
                 ))));
             }
             "open-path" => self.prompt(InputKind::Open),
-            "save-as" => {
+            // Browse to a folder and type the name (F2 save-as-path types
+            // a whole path instead).
+            "save-as" => self.open_save_picker(SaveMode::SaveAs),
+            "save-as-path" => {
                 // Starts from the current path, ready to change the name
                 // (Ctrl+W removes the last part, Ctrl+U the whole path).
                 let current = self
@@ -323,7 +332,7 @@ impl App {
                 if let Some(path) = self.document().path.clone() {
                     self.start_save(path);
                 } else {
-                    self.prompt(InputKind::SaveAs);
+                    self.open_save_picker(SaveMode::SaveAs);
                 }
             }
             "close"
@@ -819,7 +828,37 @@ impl App {
         self.redraw = true;
     }
 
-    /// After a save: a saved keybindings or theme file applies at once.
+    /// F2 `edit-ai-contexts`: open `ai-contexts.toml`, writing a commented
+    /// template first when it does not exist yet.
+    pub(super) fn edit_ai_contexts(&mut self) {
+        let Some(path) = crate::ai_context::path(self.preferences.path.as_deref()) else {
+            self.message = self
+                .config
+                .language
+                .tr("No settings folder; set APPDATA, XDG_CONFIG_HOME or HOME")
+                .into_owned();
+            self.redraw = true;
+            return;
+        };
+        if !path.exists() {
+            let written = path
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| {
+                    std::fs::write(&path, crate::ai_context::template(self.config.language))
+                });
+            if let Err(error) = written {
+                self.message = format!("{}: {error}", path.display());
+                self.redraw = true;
+                return;
+            }
+        }
+        self.start_open(path, None, self.config.large_file_warning_bytes);
+        self.redraw = true;
+    }
+
+    /// After a save: a saved keybindings, theme or AI contexts file
+    /// applies at once.
     pub(super) fn settings_file_saved(&mut self, path: &std::path::Path) {
         let folder = self.preferences.path.as_deref();
         // The saved path is the one the open resolved (on Windows a
@@ -836,6 +875,10 @@ impl App {
         };
         let keys = same(crate::keymap::keybindings_path(folder));
         let theme = same(crate::keymap::theme_path(folder));
+        if same(crate::ai_context::path(folder)) {
+            self.ai_contexts_saved(path);
+            return;
+        }
         if !keys && !theme {
             return;
         }
@@ -861,6 +904,43 @@ impl App {
                 })
             }
             Err(error) => locale.render(Msg::SettingsFileInvalid(&error)),
+        };
+        self.redraw = true;
+    }
+
+    fn ai_contexts_saved(&mut self, path: &std::path::Path) {
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return;
+        };
+        let vi = self.config.language == Locale::Vi;
+        self.message = match crate::ai_context::parse(&text) {
+            Ok((own, skipped)) => {
+                let count = own.len();
+                self.ai_contexts = own;
+                match (skipped.is_empty(), vi) {
+                    (true, true) => {
+                        format!("Đã áp dụng ai-contexts.toml: {count} ngữ cảnh của bạn")
+                    }
+                    (true, false) => {
+                        format!("ai-contexts.toml applied: {count} context(s) of yours")
+                    }
+                    (false, true) => format!(
+                        "Đã áp dụng ai-contexts.toml: {count} ngữ cảnh; bỏ qua: {}",
+                        skipped.join("; ")
+                    ),
+                    (false, false) => format!(
+                        "ai-contexts.toml applied: {count} context(s); skipped: {}",
+                        skipped.join("; ")
+                    ),
+                }
+            }
+            Err(error) => {
+                if vi {
+                    format!("ai-contexts.toml chưa áp dụng: {error}")
+                } else {
+                    format!("ai-contexts.toml not applied: {error}")
+                }
+            }
         };
         self.redraw = true;
     }

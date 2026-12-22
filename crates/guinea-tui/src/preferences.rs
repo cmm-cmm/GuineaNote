@@ -66,11 +66,12 @@ pub fn load_ai() -> Option<crate::config::AiConfig> {
 fn ai_file(ai: &crate::config::AiConfig) -> String {
     let quote = |s: &str| toml::Value::String(s.to_string()).to_string();
     let mut text = format!(
-        "enabled = {}\nendpoint = {}\nmodel = {}\nshow_thinking = {}\n",
+        "enabled = {}\nendpoint = {}\nmodel = {}\nshow_thinking = {}\ncontext = {}\n",
         ai.enabled,
         quote(&ai.endpoint),
         quote(&ai.model),
-        ai.show_thinking
+        ai.show_thinking,
+        quote(&ai.context)
     );
     if let Some(t) = ai.temperature {
         text.push_str(&format!("temperature = {t}\n"));
@@ -389,6 +390,7 @@ mod tests {
             temperature: None,
             max_tokens: 512,
             show_thinking: true,
+            context: "dịch \"vi\"".into(),
         };
         assert_eq!(
             toml::from_str::<crate::config::AiConfig>(&ai_file(&ai)).unwrap(),

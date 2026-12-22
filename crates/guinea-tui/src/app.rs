@@ -43,7 +43,7 @@ mod search_ui;
 mod view_ui;
 use crate::{
     file_info::FileInfo,
-    file_picker::{Action as PickerAction, FilePicker},
+    file_picker::{Action as PickerAction, FilePicker, SaveMode},
     i18n::{Locale, Msg},
     preferences::Preferences,
     tab_manager::TabManager,
@@ -79,7 +79,8 @@ pub(crate) fn document_kind(document: &Document) -> &'static str {
         document
             .path
             .as_deref()
-            .or(document.recovery_source.as_deref()),
+            .or(document.recovery_source.as_deref())
+            .or(document.name_hint.as_deref()),
         document_language(document),
     )
 }
@@ -89,7 +90,8 @@ pub(crate) fn document_language(document: &Document) -> guinea_syntax::Language 
         document
             .path
             .as_deref()
-            .or(document.recovery_source.as_deref()),
+            .or(document.recovery_source.as_deref())
+            .or(document.name_hint.as_deref()),
     );
     if !matches!(
         detected,
@@ -526,6 +528,9 @@ pub struct App {
     pub(crate) ai_job: Option<local_ai::Job>,
     /// F9 › AI local: a server probe or test call running.
     pub(crate) ai_settings_job: Option<local_ai::SettingsJob>,
+    /// Your contexts from `ai-contexts.toml` (built-in ones are added
+    /// where they are used; see `ai_context::all`).
+    pub(crate) ai_contexts: Vec<crate::ai_context::AiContext>,
     pub recovery: crate::recovery::Recovery,
     pub palette_index: usize,
     pub help_scroll: usize,
@@ -645,6 +650,7 @@ impl App {
             next_launch,
             ai_job: None,
             ai_settings_job: None,
+            ai_contexts: Vec::new(),
             split: None,
             prompt_values: std::collections::HashMap::new(),
             prompt_values_revision: 0,
@@ -1044,11 +1050,18 @@ impl App {
                 }
             }
         }
+        let mut save_to = None;
         let opened = match &mut self.modal {
             Some(Modal::FilePicker(picker)) => {
                 let (changed, path) = picker.poll();
                 self.redraw |= changed;
-                path
+                match (path, picker.save) {
+                    (Some(path), Some(mode)) => {
+                        save_to = Some((path, mode));
+                        None
+                    }
+                    (path, _) => path,
+                }
             }
             Some(Modal::FileInfo(info)) => {
                 self.redraw |= info.poll();
@@ -1059,6 +1072,11 @@ impl App {
         if let Some(path) = opened {
             self.modal = None;
             self.start_open(path, None, self.config.large_file_warning_bytes);
+            self.redraw = true;
+        }
+        if let Some((path, mode)) = save_to {
+            self.modal = None;
+            self.save_from_picker(path, mode);
             self.redraw = true;
         }
         if let Some(receiver) = &self.pending {
@@ -2340,7 +2358,7 @@ impl App {
                                 self.queue_after_save(AfterSave::Close(id, false));
                             }
                         }
-                        None => self.prompt(InputKind::SaveAsThenClose(id)),
+                        None => self.open_save_picker(SaveMode::ThenClose(id)),
                     }
                 }
                 Action::Quit => self.save_all_then_quit(),
@@ -2441,7 +2459,7 @@ impl App {
         if self.document().path.is_some() {
             self.command("save");
         } else {
-            self.prompt(InputKind::SaveAs);
+            self.open_save_picker(SaveMode::SaveAs);
         }
     }
 
@@ -2756,6 +2774,41 @@ impl App {
             }
         }
     }
+
+    fn save_from_picker(&mut self, path: PathBuf, mode: SaveMode) {
+        let value = path.to_string_lossy().into_owned();
+        match mode {
+            SaveMode::SaveAs => self.submit(InputKind::SaveAs, value),
+            SaveMode::ThenClose(id) => self.submit(InputKind::SaveAsThenClose(id), value),
+        }
+    }
+
+    /// Save As (and Save of a tab without a file): browse to a folder and
+    /// type the name, starting where the file is (else the working folder).
+    pub(crate) fn open_save_picker(&mut self, mode: SaveMode) {
+        if self.document().readonly {
+            self.message = "Document is read-only".into();
+            return;
+        }
+        let document = self.document();
+        let root = document
+            .path
+            .as_ref()
+            .and_then(|p| p.parent())
+            .filter(|p| !p.as_os_str().is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| self.root.clone());
+        let name = match document.path.as_ref().and_then(|p| p.file_name()) {
+            Some(name) => name.to_string_lossy().into_owned(),
+            // An AI answer is Markdown.
+            None if self.tabs[self.active].local_ai.is_some() => "ai-answer.md".into(),
+            None => String::new(),
+        };
+        self.modal = Some(Modal::FilePicker(Box::new(FilePicker::save(
+            root, name, mode,
+        ))));
+        self.redraw = true;
+    }
 }
 
 #[cfg(test)]
@@ -2845,11 +2898,9 @@ mod tests {
         a.handle(key(KeyCode::Enter));
         assert!(matches!(
             &a.modal,
-            Some(Modal::Input {
-                kind: InputKind::SaveAs,
-                ..
-            })
+            Some(Modal::FilePicker(p)) if p.save.is_some()
         ));
+        drain_jobs(&mut a);
         a.handle(key(KeyCode::Esc));
         a.handle(Event::Paste("draft".into()));
         a.handle(key(KeyCode::F(11)));
@@ -3413,13 +3464,61 @@ mod tests {
     }
 
     #[test]
+    fn save_as_browses_folders_and_saves_the_typed_name_there() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("thư mục")).unwrap();
+        let path = dir.path().join("gốc.md");
+        std::fs::write(&path, "x").unwrap();
+        let mut a = App::new(vec![path.clone()], false, Config::default());
+        drain_jobs(&mut a);
+        a.command("save-as");
+        drain_jobs(&mut a);
+        let Some(Modal::FilePicker(p)) = &a.modal else {
+            panic!("Save As browser expected");
+        };
+        assert_eq!(p.query, "gốc.md", "starts with the current name");
+        assert!(p.entries[0].directory);
+        // Down then Enter opens the folder; the name stays.
+        a.handle(key(KeyCode::Down));
+        a.handle(key(KeyCode::Enter));
+        drain_jobs(&mut a);
+        let Some(Modal::FilePicker(p)) = &a.modal else {
+            panic!("still browsing");
+        };
+        assert!(p.root.ends_with("thư mục"), "{}", p.root.display());
+        assert_eq!(p.query, "gốc.md");
+        // Typing changes the name; Enter saves there.
+        for _ in 0.."gốc.md".chars().count() {
+            a.handle(key(KeyCode::Backspace));
+        }
+        a.handle(Event::Paste("bản sao.md".into()));
+        a.handle(key(KeyCode::Enter));
+        drain_jobs(&mut a);
+        drain_jobs(&mut a);
+        assert!(a.modal.is_none(), "closed after saving");
+        let saved = dir.path().join("thư mục").join("bản sao.md");
+        assert_eq!(std::fs::read_to_string(&saved).unwrap(), "x");
+        // Save of an untitled tab browses too.
+        a.command("new");
+        a.handle(Event::Paste("mới".into()));
+        a.command("save");
+        assert!(matches!(
+            &a.modal,
+            Some(Modal::FilePicker(p)) if p.save == Some(SaveMode::SaveAs) && p.query.is_empty()
+        ));
+        drain_jobs(&mut a);
+        a.handle(key(KeyCode::Enter));
+        assert!(a.modal.is_some(), "an empty name saves nothing");
+    }
+
+    #[test]
     fn save_as_starts_from_the_current_path_and_ctrl_w_removes_its_last_part() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("ghi chú.md");
         std::fs::write(&path, "x").unwrap();
         let mut a = App::new(vec![path.clone()], false, Config::default());
         drain_jobs(&mut a);
-        a.command("save-as");
+        a.command("save-as-path");
         let shown = crate::paths::display(&a.document().path.clone().unwrap())
             .to_string_lossy()
             .into_owned();
@@ -3454,7 +3553,7 @@ mod tests {
         );
         // An untitled tab starts empty.
         a.command("new");
-        a.command("save-as");
+        a.command("save-as-path");
         assert_eq!(value(&a), "");
     }
 
@@ -3494,7 +3593,8 @@ mod tests {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         loop {
             a.poll_jobs();
-            if !a.busy() && a.queued.is_empty() {
+            let picker = matches!(&a.modal, Some(Modal::FilePicker(p)) if p.busy());
+            if !a.busy() && a.queued.is_empty() && !picker {
                 return;
             }
             assert!(std::time::Instant::now() < deadline, "worker timed out");
@@ -4947,11 +5047,8 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         }));
         assert!(matches!(
-            a.modal,
-            Some(Modal::Input {
-                kind: InputKind::SaveAs,
-                ..
-            })
+                    &a.modal,
+                    Some(Modal::FilePicker(p)) if p.save == Some(SaveMode::SaveAs)
         ));
     }
 
@@ -5146,15 +5243,18 @@ mod tests {
         a.command("close");
         a.handle(key(KeyCode::Char('s')));
         assert!(matches!(
-            a.modal,
-            Some(Modal::Input {
-                kind: InputKind::SaveAsThenClose(_),
-                ..
-            })
+            &a.modal,
+            Some(Modal::FilePicker(p)) if matches!(p.save, Some(SaveMode::ThenClose(_)))
         ));
+        drain_jobs(&mut a);
+        // A whole path typed as the name works too.
         let three = dir.path().join("three.txt");
+        if let Some(Modal::FilePicker(p)) = &mut a.modal {
+            p.query.clear();
+        }
         a.handle(Event::Paste(three.to_string_lossy().into_owned()));
         a.handle(key(KeyCode::Enter));
+        drain_jobs(&mut a);
         drain_jobs(&mut a);
         assert_eq!(std::fs::read_to_string(&three).unwrap(), "mới");
         assert_eq!(a.tabs.len(), 1);

@@ -158,6 +158,18 @@ appends them to a read-only answer tab once per poll and, when the answer
 ends, replaces the tab's document with one undo step of the full text
 (an unsaved draft). Reads wait at most 50 ms, so a cancel flag set by Esc,
 Alt+Shift+R or closing the tab stops the stream within that time.
+Every request carries a context (`ai_context.rs`: built-in system prompts
+plus `ai-contexts.toml`, applied when saved); contexts marked no-thinking
+send `chat_template_kwargs.enable_thinking = false` and `chat` retries once
+without it when a server refuses the field. `guinea_llm::stream::ThinkFilter`
+sorts streamed content into answer and thinking: `<think>` blocks, a lone
+`</think>` (the template opened the block; `Event::AnswerWasThinking` moves
+what was shown out of the tab) and a leading thinking heading
+(`Event::ThinkingWasAnswer` if it never closes). Thinking is never appended
+to the answer document; it is held in the job and kept on the answer tab
+only when `show_thinking` is set. Answer tabs carry `Document::name_hint`
+(`answer.md`, language detection only, never a save destination) and open
+in `ViewMode::Review`.
 
 The directory explorer and folder workspaces were removed on 12/11/2026
 (folder arguments are rejected before the terminal starts; the Ctrl+O file

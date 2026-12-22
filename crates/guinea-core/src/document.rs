@@ -254,6 +254,9 @@ pub struct Document {
     pub path: Option<PathBuf>,
     /// Recovery provenance only; never used as a save destination.
     pub recovery_source: Option<PathBuf>,
+    /// A file name that only picks the language of a document without a
+    /// path (an AI answer is Markdown); never a save destination.
+    pub name_hint: Option<PathBuf>,
     pub readonly: bool,
     pub bom: bool,
     /// On-disk encoding (UTF-16 always carries its BOM; `bom` is for UTF-8).
@@ -331,6 +334,7 @@ impl Document {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             path: None,
             recovery_source: None,
+            name_hint: None,
             readonly: false,
             bom: false,
             encoding: TextEncoding::Utf8,
@@ -379,6 +383,7 @@ impl Document {
             id: self.id,
             path: self.path.clone(),
             recovery_source: self.recovery_source.clone(),
+            name_hint: self.name_hint.clone(),
             readonly: self.readonly,
             bom: self.bom,
             encoding: self.encoding,

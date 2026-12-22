@@ -1,5 +1,7 @@
 //! Shallow asynchronous file picker: cached names, bounded lists, no recursive
-//! scan, no filesystem work in keyboard/filter handlers.
+//! scan, no filesystem work in keyboard/filter handlers. The same picker
+//! chooses where to save (Save As, Save of an untitled tab): browse to a
+//! folder, type the file name, Enter.
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 use std::{
@@ -36,6 +38,15 @@ pub struct Hits {
     pub open: Rect,
     pub cancel: Rect,
 }
+/// What saving through the picker does once a path is chosen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveMode {
+    SaveAs,
+    /// From the unsaved-changes dialog of an untitled tab: that tab
+    /// (document id) closes once the save succeeds.
+    ThenClose(u64),
+}
+
 pub struct FilePicker {
     pub root: PathBuf,
     pub query: String,
@@ -54,6 +65,13 @@ pub struct FilePicker {
     pub removed: Vec<PathBuf>,
     pending: Option<Receiver<Result<Loaded, String>>>,
     activate_when_ready: bool,
+    /// Choosing where to save: `query` is the file name, the list only
+    /// browses folders (a file's name can be taken with Enter or Tab).
+    pub save: Option<SaveMode>,
+    /// Save mode: the arrows moved onto a list entry, so Enter acts on it.
+    pub list_focus: bool,
+    /// Save mode: the name offered first, kept when a typed folder opens.
+    default_name: String,
 }
 pub enum Action {
     Keep,
@@ -138,6 +156,15 @@ impl FilePicker {
         picker.navigate(picker.root.clone());
         picker
     }
+    /// Where to save: starts in `root` with `name` ready to edit.
+    pub fn save(root: PathBuf, name: String, mode: SaveMode) -> Self {
+        let mut picker = Self::blank(root, Vec::new());
+        picker.save = Some(mode);
+        picker.query = name.clone();
+        picker.default_name = name;
+        picker.navigate(picker.root.clone());
+        picker
+    }
     fn blank(root: PathBuf, recent: Vec<PathBuf>) -> Self {
         Self {
             root,
@@ -155,6 +182,9 @@ impl FilePicker {
             removed: Vec::new(),
             pending: None,
             activate_when_ready: false,
+            save: None,
+            list_focus: false,
+            default_name: String::new(),
         }
     }
     /// Recent files, checked for existence on a worker (no filesystem work
@@ -210,7 +240,10 @@ impl FilePicker {
             return;
         }
         self.recent_mode = false;
-        self.query.clear();
+        if self.save.is_none() {
+            self.query.clear();
+        }
+        self.list_focus = false;
         self.refilter();
         self.status = "Loading files…".into();
         let (tx, rx) = mpsc::channel();
@@ -240,6 +273,9 @@ impl FilePicker {
                 self.capped = capped;
                 self.refilter();
                 self.status.clear();
+                if self.save.is_some() && self.query.is_empty() {
+                    self.query = self.default_name.clone();
+                }
             }
             Ok(Loaded::File(path)) => return (true, Some(path)),
             Ok(Loaded::Recent(entries)) => {
@@ -263,7 +299,12 @@ impl FilePicker {
         (true, None)
     }
     pub fn refilter(&mut self) {
-        let query = self.query.to_lowercase();
+        // Saving: the typed text is a file name, not a filter.
+        let query = if self.save.is_some() {
+            String::new()
+        } else {
+            self.query.to_lowercase()
+        };
         self.filtered = self
             .entries
             .iter()
@@ -277,6 +318,7 @@ impl FilePicker {
     pub fn paste(&mut self, text: &str) {
         self.activate_when_ready = false;
         self.query.push_str(&text.replace(['\r', '\n'], ""));
+        self.list_focus = false;
         self.refilter();
     }
     pub fn move_by(&mut self, delta: isize) {
@@ -296,6 +338,9 @@ impl FilePicker {
         if self.busy() {
             self.activate_when_ready = true;
             return Action::Keep;
+        }
+        if self.save.is_some() {
+            return self.activate_save();
         }
         if let Some(entry) = self
             .filtered
@@ -332,7 +377,104 @@ impl FilePicker {
         });
         Action::Keep
     }
+    /// Save mode: Enter on a list entry opens the folder or takes the
+    /// file's name; otherwise the typed name (or path) is where to save,
+    /// unless it names a folder, which opens.
+    fn activate_save(&mut self) -> Action {
+        if self.list_focus
+            && let Some(entry) = self
+                .filtered
+                .get(self.selected)
+                .and_then(|&i| self.entries.get(i))
+        {
+            if entry.directory {
+                let path = entry.path.clone();
+                self.navigate(path);
+            } else {
+                self.query = entry.name.clone();
+                self.list_focus = false;
+            }
+            return Action::Keep;
+        }
+        let name = self.query.trim();
+        if name.is_empty() {
+            self.status = "Type a file name".into();
+            return Action::Keep;
+        }
+        let path = self.root.join(name);
+        // Checked on a worker, like an opened path: a folder opens, any
+        // other path is where to save.
+        self.query.clear();
+        self.status = "Checking path…".into();
+        let (tx, rx) = mpsc::channel();
+        self.pending = Some(rx);
+        thread::spawn(move || {
+            let result = match fs::symlink_metadata(&path) {
+                Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => scan(&path),
+                _ => Ok(Loaded::File(path)),
+            };
+            let _ = tx.send(result.map_err(|e| e.to_string()));
+        });
+        Action::Keep
+    }
+    fn save_key(&mut self, key: KeyEvent) -> Action {
+        let plain = !key
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+        let moved = |picker: &mut Self, delta: isize| {
+            picker.list_focus = true;
+            picker.move_by(delta);
+        };
+        match key.code {
+            KeyCode::Esc => return Action::Cancel,
+            KeyCode::Enter => return self.activate(),
+            KeyCode::Up if key.modifiers.contains(KeyModifiers::ALT) => self.parent(),
+            KeyCode::Up if !self.list_focus => moved(self, 0),
+            KeyCode::Up => moved(self, -1),
+            KeyCode::Down if !self.list_focus => moved(self, 0),
+            KeyCode::Down => moved(self, 1),
+            KeyCode::PageUp => moved(self, -(self.height as isize)),
+            KeyCode::PageDown => moved(self, self.height as isize),
+            KeyCode::Backspace if self.query.is_empty() => self.parent(),
+            KeyCode::Backspace => {
+                if let Some((byte, _)) = self.query.grapheme_indices(true).next_back() {
+                    self.query.truncate(byte);
+                }
+                self.list_focus = false;
+            }
+            KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.query.clear();
+                self.list_focus = false;
+            }
+            KeyCode::Tab => {
+                if let Some(entry) = self
+                    .filtered
+                    .get(self.selected)
+                    .and_then(|&i| self.entries.get(i))
+                    .filter(|_| self.list_focus)
+                {
+                    if entry.directory {
+                        let path = entry.path.clone();
+                        self.navigate(path);
+                    } else {
+                        self.query = entry.name.clone();
+                        self.list_focus = false;
+                    }
+                }
+            }
+            KeyCode::Char(ch) if plain => {
+                self.activate_when_ready = false;
+                self.query.push(ch);
+                self.list_focus = false;
+            }
+            _ => {}
+        }
+        Action::Keep
+    }
     pub fn key(&mut self, key: KeyEvent) -> Action {
+        if self.save.is_some() {
+            return self.save_key(key);
+        }
         match key.code {
             KeyCode::Esc => return Action::Cancel,
             KeyCode::Enter => return self.activate(),

@@ -74,6 +74,7 @@ Một file prompt là Markdown thường. Phần đầu (front matter) không b�
 ---
 name: tom-tat-doanh-thu
 description: Tóm tắt doanh thu theo tháng
+context: summarize
 arguments:
   - name: nguoi_doc
     description: Ai sẽ đọc
@@ -87,6 +88,10 @@ Tóm tắt doanh thu cho {{nguoi_doc}}, giọng văn {{giong_van}}.
 {{file:doanh_thu.csv}}
 ```
 
+- `context` (không bắt buộc) chọn ngữ cảnh khi gửi tới AI local bằng
+  Alt+Shift+R: `default`, `translate`, `prompt`, `summarize`, `proofread`,
+  `explain`, `data` hoặc id ngữ cảnh của bạn (xem `docs/LOCAL_AI.md`). Ứng dụng
+  AI qua MCP bỏ qua dòng này.
 - `{{ten}}` là một biến. Mọi biến trong nội dung đều được nhận ra, không cần
   khai báo; front matter chỉ thêm mô tả, `default` và `required: false`.
   Biến có `default` không bắt buộc điền.

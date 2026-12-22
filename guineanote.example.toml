@@ -58,4 +58,5 @@ hot_exit = true
 # model = ""            # empty: the server's first model
 # temperature = 0.2     # leave out for the server's default
 # max_tokens = 1024     # leave out (or 0) for the server's default
-# show_thinking = false
+# show_thinking = false # true keeps thinking for F2 ai-thinking (never in the tab)
+# context = "default"   # for prompt tabs without context: (translate, prompt …)

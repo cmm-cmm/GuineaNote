@@ -18,6 +18,8 @@ pub struct PromptVars {
     pub copy: bool,
     /// Send the prompt to the local AI server when confirmed.
     pub send_ai: bool,
+    /// The context chosen for that send (F2 `ai-run-with`).
+    pub send_context: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -631,6 +633,7 @@ impl App {
             selected,
             copy,
             send_ai: false,
+            send_context: None,
         })));
         self.redraw = true;
     }
@@ -657,7 +660,7 @@ impl App {
                 let copy = vars.copy || key.modifiers.contains(KeyModifiers::ALT);
                 let here = self.tabs.get(self.active).is_some_and(|t| t.id == vars.tab);
                 if vars.send_ai && here {
-                    self.send_prompt_to_ai();
+                    self.send_prompt_to_ai(vars.send_context.clone());
                 } else if copy && here {
                     self.copy_prompt();
                 } else {
