@@ -16,7 +16,7 @@ impl App {
         let view = match LargeView::open(path.clone()) {
             Ok(view) => view,
             Err(error) => {
-                self.message = format!("{}: {error}", crate::paths::text(&path));
+                self.fail(format!("{}: {error}", crate::paths::text(&path)));
                 return;
             }
         };
@@ -251,7 +251,7 @@ impl App {
                     };
                 }
             }
-            Err(error) => self.message = error.to_string(),
+            Err(error) => self.fail(error.to_string()),
         }
     }
 

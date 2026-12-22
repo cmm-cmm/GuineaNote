@@ -1090,9 +1090,10 @@ mod tests {
         terminal.draw(|frame| draw(frame, &mut app)).unwrap();
         let text = screen(&terminal).join("\n");
         assert!(!text.contains(r"\\?\"), "{text}");
-        let shown = crate::paths::text(&app.root);
-        let tail = &shown[shown.len().saturating_sub(20)..];
-        assert!(text.contains(tail), "{text}");
+        // The folder shows as a path to read (`C: › Users › … › folder`),
+        // ending in the folder itself.
+        let folder = app.root.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(text.contains(&format!("› {folder}")), "{text}");
     }
 
     #[test]

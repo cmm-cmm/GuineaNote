@@ -1905,36 +1905,40 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
             text(
                 frame,
                 Rect::new(body.x + 12, parent.y, path_width, 1),
-                // As the user would type it (no `\\?\` on Windows), keeping
-                // the end: the current folder matters more than the drive.
-                Line::from(input_tail(
-                    &crate::paths::text(&picker.root),
+                breadcrumb(
+                    &picker.root,
+                    picker.recent_mode,
                     path_width as usize,
-                )),
+                    locale,
+                    theme,
+                ),
                 fg(theme.muted),
             );
             if !compact {
                 text(
                     frame,
                     row(body, 3, 1),
-                    Line::from(if picker.save.is_some() {
-                        tr(
+                    Line::from(match (picker.save.is_some(), picker.recent_mode) {
+                        (true, true) => tr(
                             locale,
-                            "Choose a folder, type the file name · ↑↓ then Enter opens a folder",
-                            "Chọn thư mục, gõ tên file · ↑↓ rồi Enter để vào thư mục",
-                        )
-                    } else if picker.recent_mode {
-                        tr(
+                            "Recent folders · Enter opens one · Ctrl+R back",
+                            "Thư mục gần đây · Enter để vào · Ctrl+R quay lại",
+                        ),
+                        (true, false) => tr(
+                            locale,
+                            "Choose a folder, type the file name · ↑↓ Enter opens a folder · Ctrl+R recent folders",
+                            "Chọn thư mục, gõ tên file · ↑↓ Enter vào thư mục · Ctrl+R thư mục gần đây",
+                        ),
+                        (false, true) => tr(
                             locale,
                             "Recently opened files · Ctrl+R folder · Delete forgets one",
                             "File mở gần đây · Ctrl+R thư mục · Delete bỏ một mục",
-                        )
-                    } else {
-                        tr(
+                        ),
+                        (false, false) => tr(
                             locale,
-                            "Choose a file to open · Ctrl+R recent files",
-                            "Chọn file cần mở · Ctrl+R file gần đây",
-                        )
+                            "Type to filter (marks optional) · Ctrl+R recent files",
+                            "Gõ để lọc, không cần dấu · Ctrl+R file gần đây",
+                        ),
                     }),
                     bold(theme.text),
                 );
@@ -1971,7 +1975,15 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
             if picker.selected >= picker.top + picker.height {
                 picker.top = picker.selected + 1 - picker.height;
             }
+            // Columns from the right as the width allows: kind, size, time.
             let show_kind_column = list.width >= 38;
+            let show_size = list.width >= 60;
+            let show_time = list.width >= 78;
+            let right_width = u16::from(show_kind_column) * 15
+                + u16::from(show_size) * 11
+                + u16::from(show_time) * 14;
+            let vi = locale == Locale::Vi;
+            let now = std::time::SystemTime::now();
             for (offset, &entry_index) in picker
                 .filtered
                 .iter()
@@ -1984,71 +1996,89 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 // onto it (until then Enter saves the typed name).
                 let selected = picker.top + offset == picker.selected
                     && (picker.save.is_none() || picker.list_focus);
-                let suffix = if entry.directory { "/" } else { "" };
+                let y = list.y + offset as u16;
+                let bg = if selected { theme.raised } else { theme.panel };
+                frame.render_widget(
+                    Block::default().style(Style::default().bg(bg)),
+                    Rect::new(list.x, y, list.width, 1),
+                );
                 let state = match (show_kind_column, entry.missing, entry.symlink) {
                     (false, true, _) => tr(locale, "Missing · ", "Không còn · "),
                     (false, false, true) => tr(locale, "Link · ", "Liên kết · "),
                     _ => "",
                 };
-                let label = format!(
-                    "{} {state}{}{suffix}",
-                    if selected { "▌" } else { " " },
-                    entry.name,
-                );
-                let line = Line::from(vec![Span::styled(
-                    clipped(
-                        &label,
-                        list.width
-                            .saturating_sub(if show_kind_column { 17 } else { 0 })
-                            as usize,
-                    ),
-                    if selected {
-                        bold(theme.text)
-                    } else {
-                        fg(if entry.missing {
-                            theme.faint
-                        } else if entry.directory {
-                            theme.secondary
-                        } else {
-                            theme.muted
-                        })
-                    },
-                )]);
-                frame.render_widget(
-                    Paragraph::new(line).style(Style::default().bg(if selected {
-                        theme.raised
-                    } else {
-                        theme.panel
-                    })),
-                    Rect::new(list.x, list.y + offset as u16, list.width, 1),
-                );
-                let kind = if entry.directory {
-                    tr(locale, "Folder", "Thư mục")
+                let name_style = if selected {
+                    bold(theme.text)
                 } else if entry.missing {
-                    tr(locale, "Missing", "Không còn")
-                } else if entry.symlink {
-                    tr(locale, "Link", "Liên kết")
+                    fg(theme.faint)
+                } else if entry.directory {
+                    bold(theme.secondary)
                 } else {
-                    crate::app::kind_label(
-                        Some(&entry.path),
-                        guinea_syntax::Language::detect(Some(&entry.path)),
-                    )
+                    fg(theme.text)
                 };
-                if show_kind_column {
+                let room = list.width.saturating_sub(right_width + 2) as usize;
+                let name_line = match_line(
+                    &format!("{}{state}", if selected { "▌" } else { " " }),
+                    &entry.name,
+                    if entry.directory { "/" } else { "" },
+                    picker.highlight(entry).map(|r| (r.start, r.end)),
+                    room,
+                    name_style,
+                    bold(theme.accent).bg(bg),
+                );
+                text(
+                    frame,
+                    Rect::new(list.x, y, room as u16, 1),
+                    name_line,
+                    name_style.bg(bg),
+                );
+                let mut x = list.right().saturating_sub(right_width);
+                if show_time {
+                    let when = entry.modified.map_or_else(String::new, |t| ago(t, now, vi));
                     text(
                         frame,
-                        Rect::new(
-                            list.right().saturating_sub(15),
-                            list.y + offset as u16,
-                            15,
-                            1,
-                        ),
+                        Rect::new(x, y, 13, 1),
+                        Line::from(clipped(&when, 13)),
+                        fg(theme.faint).bg(bg),
+                    );
+                    x += 14;
+                }
+                if show_size {
+                    let size = entry
+                        .size
+                        .map_or_else(String::new, |b| crate::file_info::bytes(b as usize));
+                    let w = Line::from(size.as_str()).width().min(10) as u16;
+                    text(
+                        frame,
+                        Rect::new(x + 10 - w, y, w, 1),
+                        Line::from(clipped(&size, 10)),
+                        fg(theme.muted).bg(bg),
+                    );
+                    x += 11;
+                }
+                if show_kind_column {
+                    let kind = if entry.directory {
+                        tr(locale, "Folder", "Thư mục")
+                    } else if entry.missing {
+                        tr(locale, "Missing", "Không còn")
+                    } else if entry.symlink {
+                        tr(locale, "Link", "Liên kết")
+                    } else {
+                        crate::app::kind_label(
+                            Some(&entry.path),
+                            guinea_syntax::Language::detect(Some(&entry.path)),
+                        )
+                    };
+                    text(
+                        frame,
+                        Rect::new(x, y, 14, 1),
                         Line::from(clipped(kind, 14)),
                         fg(if entry.directory {
                             theme.accent
                         } else {
                             theme.faint
-                        }),
+                        })
+                        .bg(bg),
                     );
                 }
             }
@@ -2072,26 +2102,76 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     fg(theme.muted),
                 );
             }
-            let status = if picker.status.is_empty() {
-                format!(
-                    "{} {}{}",
-                    picker.filtered.len(),
-                    tr(locale, "entries", "mục"),
-                    if picker.capped {
-                        tr(locale, " · 10,000-entry cap", " · giới hạn 10.000 mục")
-                    } else {
-                        ""
-                    }
+            // The status row: a problem in red, else the chosen entry's
+            // details, else what the folder holds.
+            let vi = locale == Locale::Vi;
+            let (status, problem) = if picker.status.starts_with("Cannot") {
+                (locale.message(&picker.status), true)
+            } else if picker.name_taken() {
+                (
+                    tr(
+                        locale,
+                        "A file with this name is already here; Save As never overwrites another file, so change the name",
+                        "Đã có file trùng tên ở đây; Lưu thành không ghi đè file khác, hãy đổi tên",
+                    )
+                    .to_string(),
+                    true,
                 )
+            } else if picker.names_current_file() {
+                (
+                    tr(
+                        locale,
+                        "This is the file the tab already has: type a new name or choose another folder",
+                        "Đây là file của tab này: gõ tên mới hoặc chọn thư mục khác",
+                    )
+                    .to_string(),
+                    false,
+                )
+            } else if !picker.status.is_empty() {
+                (locale.message(&picker.status), false)
+            } else if let Some(entry) = picker
+                .selected_entry()
+                .filter(|_| picker.save.is_none() || picker.list_focus)
+            {
+                (entry_details(entry, vi), false)
             } else {
-                locale.message(&picker.status)
+                let (folders, files) = picker.counts();
+                (
+                    if vi {
+                        format!(
+                            "{folders} thư mục · {files} file{}",
+                            if picker.capped {
+                                " · giới hạn 10.000 mục"
+                            } else {
+                                ""
+                            }
+                        )
+                    } else {
+                        format!(
+                            "{folders} folder(s) · {files} file(s){}",
+                            if picker.capped {
+                                " · 10,000-entry cap"
+                            } else {
+                                ""
+                            }
+                        )
+                    },
+                    false,
+                )
             };
             if !compact {
                 text(
                     frame,
                     row(body, body.height - 4, 1),
-                    Line::from(clipped(&status, body.width.saturating_sub(4) as usize)),
-                    fg(theme.secondary),
+                    Line::from(clipped(
+                        &format!("{}{status}", if problem { "! " } else { "" }),
+                        body.width.saturating_sub(4) as usize,
+                    )),
+                    if problem {
+                        bold(theme.danger)
+                    } else {
+                        fg(theme.secondary)
+                    },
                 );
             }
             let button_width = (body.width.saturating_sub(6) / 2).min(20);
@@ -3250,6 +3330,166 @@ fn quick_actions_dialog(
         Line::from(clipped(&hint, width as usize)),
         fg(theme.faint),
     );
+}
+
+/// The folder as `parent › … › folder`, the current one bold, keeping the
+/// end when narrow (the drive matters least).
+fn breadcrumb(
+    root: &std::path::Path,
+    recent: bool,
+    width: usize,
+    locale: Locale,
+    theme: Theme,
+) -> Line<'static> {
+    if recent {
+        return Line::from(Span::styled(
+            tr(locale, "Recent", "Gần đây").to_string(),
+            bold(theme.accent),
+        ));
+    }
+    // As the user would type it (no `\\?\` on Windows).
+    let shown = crate::paths::text(root);
+    let parts: Vec<&str> = shown.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
+    let lead = if shown.starts_with('/') { "/" } else { "" };
+    let Some((last, before)) = parts.split_last() else {
+        return Line::from(Span::styled(shown.clone(), bold(theme.accent)));
+    };
+    let sep = " › ";
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    let mut used = Line::from(*last).width();
+    let mut shown_before: Vec<&str> = Vec::new();
+    for part in before.iter().rev() {
+        let w = Line::from(*part).width() + sep.chars().count();
+        if used + w + 2 > width {
+            break;
+        }
+        used += w;
+        shown_before.push(part);
+    }
+    if shown_before.len() < before.len() {
+        spans.push(Span::styled("…".to_string(), fg(theme.faint)));
+        spans.push(Span::styled(sep.to_string(), fg(theme.faint)));
+    } else if !lead.is_empty() {
+        spans.push(Span::styled(lead.to_string(), fg(theme.faint)));
+    }
+    for part in shown_before.iter().rev() {
+        spans.push(Span::styled(part.to_string(), fg(theme.muted)));
+        spans.push(Span::styled(sep.to_string(), fg(theme.faint)));
+    }
+    spans.push(Span::styled(
+        clipped(last, width.saturating_sub(2)),
+        bold(theme.accent),
+    ));
+    Line::from(spans)
+}
+
+/// A list row: `prefix`, the name with its matched part highlighted, then
+/// `suffix`, clipped to `room` cells.
+fn match_line(
+    prefix: &str,
+    name: &str,
+    suffix: &str,
+    matched: Option<(usize, usize)>,
+    room: usize,
+    style: Style,
+    hit: Style,
+) -> Line<'static> {
+    let whole = format!("{prefix}{name}{suffix}");
+    if Line::from(whole.as_str()).width() > room {
+        return Line::from(Span::styled(clipped(&whole, room), style));
+    }
+    let Some((start, end)) = matched else {
+        return Line::from(Span::styled(whole, style));
+    };
+    let chars: Vec<char> = name.chars().collect();
+    let end = end.min(chars.len());
+    let start = start.min(end);
+    let piece = |a: usize, b: usize| chars[a..b].iter().collect::<String>();
+    Line::from(vec![
+        Span::styled(format!("{prefix}{}", piece(0, start)), style),
+        Span::styled(piece(start, end), hit),
+        Span::styled(format!("{}{suffix}", piece(end, chars.len())), style),
+    ])
+}
+
+/// How long ago `time` was, short: "5 phút trước", "hôm qua", a date.
+fn ago(time: std::time::SystemTime, now: std::time::SystemTime, vi: bool) -> String {
+    let Ok(age) = now.duration_since(time) else {
+        return if vi {
+            "vừa xong".into()
+        } else {
+            "just now".into()
+        };
+    };
+    let s = age.as_secs();
+    match (s, vi) {
+        (0..60, true) => "vừa xong".into(),
+        (0..60, false) => "just now".into(),
+        (60..3600, true) => format!("{} phút trước", s / 60),
+        (60..3600, false) => format!("{} min ago", s / 60),
+        (3600..86_400, true) => format!("{} giờ trước", s / 3600),
+        (3600..86_400, false) => format!("{} h ago", s / 3600),
+        (86_400..172_800, true) => "hôm qua".into(),
+        (86_400..172_800, false) => "yesterday".into(),
+        (172_800..604_800, true) => format!("{} ngày trước", s / 86_400),
+        (172_800..604_800, false) => format!("{} days ago", s / 86_400),
+        _ => {
+            let date = time::OffsetDateTime::from(time).date();
+            if vi {
+                format!(
+                    "{:02}/{:02}/{}",
+                    date.day(),
+                    u8::from(date.month()),
+                    date.year()
+                )
+            } else {
+                format!(
+                    "{}-{:02}-{:02}",
+                    date.year(),
+                    u8::from(date.month()),
+                    date.day()
+                )
+            }
+        }
+    }
+}
+
+/// The chosen entry in one line: name, kind, size, changed.
+fn entry_details(entry: &crate::file_picker::Entry, vi: bool) -> String {
+    let mut parts = vec![entry.name.clone()];
+    if entry.missing {
+        parts.push(if vi {
+            "không còn".into()
+        } else {
+            "missing".into()
+        });
+    } else if entry.directory {
+        parts.push(if vi {
+            "thư mục".into()
+        } else {
+            "folder".into()
+        });
+    } else {
+        parts.push(
+            crate::app::kind_label(
+                Some(&entry.path),
+                guinea_syntax::Language::detect(Some(&entry.path)),
+            )
+            .to_string(),
+        );
+    }
+    if let Some(size) = entry.size {
+        parts.push(crate::file_info::bytes(size as usize));
+    }
+    if let Some(time) = entry.modified {
+        let when = ago(time, std::time::SystemTime::now(), vi);
+        parts.push(if vi {
+            format!("sửa {when}")
+        } else {
+            format!("changed {when}")
+        });
+    }
+    parts.join(" · ")
 }
 
 fn find_files_dialog(

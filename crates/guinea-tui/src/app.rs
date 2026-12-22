@@ -500,6 +500,9 @@ pub struct App {
     pub config: Config,
     pub modal: Option<Modal>,
     pub message: String,
+    /// The message shown as a failure (red on the status bar) while
+    /// `message` still holds this text; see [`App::fail`].
+    pub(crate) error_message: Option<String>,
     pub exit: bool,
     pub redraw: bool,
     pub page_height: usize,
@@ -663,6 +666,7 @@ impl App {
             config,
             modal: None,
             message: "Ready — open a file to begin".into(),
+            error_message: None,
             exit: false,
             redraw: true,
             page_height: 20,
@@ -796,6 +800,19 @@ impl App {
             ViewMode::Split => self.pane_width < SPLIT_MIN_WIDTH && !self.welcome(),
             ViewMode::Source => false,
         }
+    }
+
+    /// Shows `text` as a failure: red on the status bar until another
+    /// message replaces it.
+    pub(crate) fn fail(&mut self, text: String) {
+        self.error_message = Some(text.clone());
+        self.message = text;
+        self.redraw = true;
+    }
+
+    /// Whether the status bar shows a failure now.
+    pub(crate) fn message_is_error(&self) -> bool {
+        self.error_message.as_deref() == Some(self.message.as_str()) && !self.message.is_empty()
     }
 
     pub(crate) fn prompt(&mut self, kind: InputKind) {
@@ -1043,10 +1060,11 @@ impl App {
                 // A remembered view toggle keeps its own message.
                 Ok(false) => {}
                 Err(error) => {
-                    self.message = self
+                    let message = self
                         .config
                         .language
-                        .render(Msg::SettingsSaveFailed(&error.to_string()))
+                        .render(Msg::SettingsSaveFailed(&error.to_string()));
+                    self.fail(message);
                 }
             }
         }
@@ -1286,7 +1304,40 @@ impl App {
                 self.modal = Some(self.confirm_modal(Action::SaveUtf8, message));
             }
             Err(error) => {
-                self.message = error.to_string();
+                // Say which file and what was being done, in the user's
+                // language, then why.
+                let locale = self.config.language;
+                let vi = locale == Locale::Vi;
+                let detail = locale.message(&error.to_string());
+                let name_of = |path: &std::path::Path| {
+                    path.file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| crate::paths::text(path))
+                };
+                let text = match &completed.job {
+                    Job::Open { path, .. } => {
+                        if vi {
+                            format!("Không mở được {}: {detail}", name_of(path))
+                        } else {
+                            format!("Cannot open {}: {detail}", name_of(path))
+                        }
+                    }
+                    Job::Save { id } => {
+                        let name = self
+                            .tabs
+                            .iter()
+                            .find(|t| t.review_source.is_none() && t.document.id == *id)
+                            .map(|t| t.title(locale))
+                            .unwrap_or_default();
+                        if vi {
+                            format!("Không lưu được {name}: {detail}")
+                        } else {
+                            format!("Cannot save {name}: {detail}")
+                        }
+                    }
+                    Job::Compute { .. } => detail,
+                };
+                self.fail(text);
                 if let Job::Open { path, .. } = &completed.job {
                     self.session_file_done(path, None);
                 }
@@ -2804,9 +2855,10 @@ impl App {
             None if self.tabs[self.active].local_ai.is_some() => "ai-answer.md".into(),
             None => String::new(),
         };
-        self.modal = Some(Modal::FilePicker(Box::new(FilePicker::save(
-            root, name, mode,
-        ))));
+        let recent = self.recent.files().to_vec();
+        let mut picker = FilePicker::save(root, name, mode, recent);
+        picker.current = self.document().path.clone();
+        self.modal = Some(Modal::FilePicker(Box::new(picker)));
         self.redraw = true;
     }
 }
@@ -3477,6 +3529,10 @@ mod tests {
             panic!("Save As browser expected");
         };
         assert_eq!(p.query, "gốc.md", "starts with the current name");
+        assert!(
+            !p.name_taken() && p.names_current_file(),
+            "its own file: a hint, not a warning"
+        );
         assert!(p.entries[0].directory);
         // Down then Enter opens the folder; the name stays.
         a.handle(key(KeyCode::Down));
@@ -3509,6 +3565,31 @@ mod tests {
         drain_jobs(&mut a);
         a.handle(key(KeyCode::Enter));
         assert!(a.modal.is_some(), "an empty name saves nothing");
+    }
+
+    #[test]
+    fn a_failed_save_names_the_file_and_shows_red_on_the_status_bar() {
+        let mut a = App::new(Vec::new(), false, Config::default());
+        a.document_mut().insert("x").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("không-có").join("a.txt");
+        a.submit(InputKind::SaveAs, target.to_string_lossy().into_owned());
+        drain_jobs(&mut a);
+        assert!(a.message_is_error(), "{}", a.message);
+        assert!(a.message.starts_with("Cannot save"), "{}", a.message);
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| crate::render::draw(f, &mut a)).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        // The mark: "!" on a coloured cell at the start of the status row.
+        let marked = (0..buffer.area.height).any(|y| {
+            let cell = &buffer[(1, y)];
+            cell.symbol() == "!" && cell.bg != ratatui::style::Color::Reset
+        });
+        assert!(marked, "a red mark on the status bar");
+        // The next message is not red.
+        a.message = "Saved".into();
+        assert!(!a.message_is_error());
     }
 
     #[test]
