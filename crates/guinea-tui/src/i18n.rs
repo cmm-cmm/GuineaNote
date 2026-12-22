@@ -240,6 +240,21 @@ impl Locale {
                 "AI local vẫn đang trả lời; Esc để hủy"
             }
             "No AI answer is running" => "Không có câu trả lời AI nào đang chạy",
+            "Not an AI answer tab; Alt+Shift+R on a selection starts one" => {
+                "Không phải tab câu trả lời AI; Alt+Shift+R trên vùng chọn để bắt đầu"
+            }
+            "This answer came from a prompt tab; there is no text to replace" => {
+                "Câu trả lời này từ tab prompt; không có đoạn văn bản nào để thay"
+            }
+            "The answer is empty" => "Câu trả lời trống",
+            "The tab this answer was made from is closed" => "Tab tạo ra câu trả lời này đã đóng",
+            "The original text changed after it was sent; send it again" => {
+                "Văn bản gốc đã đổi sau khi gửi; hãy gửi lại"
+            }
+            "The original tab is read-only now" => "Tab gốc đang ở chế độ chỉ đọc",
+            "Replaced with the AI answer · Ctrl+Z undoes it" => {
+                "Đã thay bằng câu trả lời AI · Ctrl+Z để hoàn tác"
+            }
             "Settings saved; some take effect when Guinea Note opens again" => {
                 "Đã lưu thiết lập; vài mục có hiệu lực khi mở lại Guinea Note"
             }

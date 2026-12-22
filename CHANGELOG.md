@@ -6,6 +6,26 @@ released.
 
 ## [Unreleased]
 
+### Added
+- **Put a quick action's answer back in place.** When the answer of a quick
+  action (Proofread, Translate, Fix broken JSON …) is done, Alt+Shift+A in
+  the answer tab (F2 `ai-apply`) replaces the text it read (the selection,
+  or the whole file) with the answer, as one Undo step, and returns to that
+  tab with the new text selected. A code fence the model wrapped around the
+  whole answer is dropped, line breaks follow the file (LF or CRLF), and the
+  text keeps the line break the original ended with. It refuses when the
+  original changed after it was sent. The review's key hints and the status
+  line name the key when it applies.
+
+### Fixed
+- Shortcuts that work everywhere (Alt+Shift+R, Alt+Shift+A …) work in a
+  review too: a full review used to answer every Alt+letter with "Review is
+  read-only".
+- Two terminal probes had drifted from the app: `pty_keyboard.py` reached
+  the language row with End (it is the second row since Settings grew) and
+  `pty_responsiveness.py` expected a tab switch to wrap around (off by
+  default) and an error badge text that is shortened on a narrow pane.
+
 ## [0.4.2] - 2026-12-22
 
 ### Changed

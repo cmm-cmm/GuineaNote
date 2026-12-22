@@ -106,6 +106,15 @@ chọn gì thì cả file, tối đa 256 KiB):
 Mỗi thao tác gửi kèm ngữ cảnh hợp với nó (mục dưới), nên model nhỏ trả lời
 gọn và đúng việc hơn.
 
+**Thay vào bản gốc:** khi câu trả lời của thao tác nhanh xong (ví dụ Sửa câu
+chữ, Dịch, Sửa JSON lỗi), **Alt+Shift+A** trong tab trả lời (F2 `ai-apply`)
+thay đúng đoạn đã gửi (vùng chọn, hoặc cả file) bằng câu trả lời, trong một
+bước Hoàn tác, rồi chuyển về tab gốc với đoạn mới được chọn; Ctrl+Z trả lại
+như cũ. Khối ```` ``` ```` mà model bọc quanh cả câu trả lời được bỏ đi, ngắt
+dòng theo kiểu của file (LF/CRLF) và đoạn giữ nguyên dấu xuống dòng ở cuối
+như bản gốc. Chỉ thay khi đoạn gốc **chưa đổi** từ lúc gửi; nếu đã sửa thì
+Guinea Note từ chối và nhắc gửi lại. Mỗi câu trả lời thay được một lần.
+
 ## Ngữ cảnh
 
 Ngữ cảnh là một chỉ dẫn hệ thống (system prompt) ngắn cho một loại việc, kèm

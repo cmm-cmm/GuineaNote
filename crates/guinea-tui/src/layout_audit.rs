@@ -531,6 +531,19 @@ pub(crate) const SCENES: &[Scene] = &[
         },
     },
     Scene {
+        name: "ai-answer-apply",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| put_back_answer(a, t),
+    },
+    Scene {
+        name: "ai-answer-applied",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            put_back_answer(a, t);
+            cmd(a, t, "ai-apply");
+        },
+    },
+    Scene {
         name: "ai-answer-streaming",
         files: &["ghi-chú.md"],
         setup: |a, _, t| {
@@ -612,6 +625,37 @@ pub(crate) const SCENES: &[Scene] = &[
         },
     },
 ];
+
+/// A finished Proofread answer for the first paragraph of the note, still
+/// able to go back in its place (Alt+Shift+A).
+fn put_back_answer(a: &mut App, t: &mut Terminal<TestBackend>) {
+    let source = &mut a.tabs[0];
+    let text = source.document.text();
+    let start = text
+        .find("Một đoạn")
+        .map_or(0, |b| text[..b].chars().count());
+    let end = text
+        .find("\n\n## Việc")
+        .map_or(start, |b| text[..b].chars().count());
+    source.document.select(start, end).unwrap();
+    let target = crate::app::local_ai::ApplyTarget {
+        tab: source.id,
+        revision: source.document.revision(),
+        range: start..end,
+    };
+    let mut document = guinea_core::Document::from_text(
+        "Một đoạn văn tiếng Việt có dấu: Nguyễn Thị Ánh Tuyết đã kiểm tra bản dựng. Có emoji 👩‍💻 và chữ rộng 漢字かな.",
+    );
+    document.name_hint = Some("answer.md".into());
+    let mut tab = crate::app::Tab::new(document);
+    tab.title_override = Some("AI · Sửa câu chữ · ghi-chú.md".into());
+    tab.review.mode = crate::review::ViewMode::Review;
+    crate::app::local_ai::fake_answer(&mut tab, target);
+    a.tabs.push(tab);
+    a.active = a.tabs.len() - 1;
+    a.message = "AI local · qwen3-4b · Sửa câu chữ · xong sau 2.1 giây · 128 B · Alt+Shift+A thay vào bản gốc".into();
+    settle(a, t);
+}
 
 /// Draws one scene at one size and returns the buffer.
 pub(crate) fn render(

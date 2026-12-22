@@ -1566,6 +1566,7 @@ fn review_panel(
         );
         return;
     }
+    let can_put_back = app.ai_apply_ready();
     let review = &mut app.tabs[app.active].review;
     let show_outline = (is_markdown || (is_structured && !review.outline().is_empty()))
         && review.outline_visible
@@ -1876,6 +1877,18 @@ fn review_panel(
                 <= text_width as usize
             {
                 navigation.push_str(copy);
+            }
+            // A quick action's answer can go back in place of what it read.
+            let apply = if vi {
+                " · Alt+Shift+A Thay vào bản gốc"
+            } else {
+                " · Alt+Shift+A Put back"
+            };
+            if can_put_back
+                && Line::from(navigation.as_str()).width() + Line::from(apply).width()
+                    <= text_width as usize
+            {
+                navigation.push_str(apply);
             }
             frame.render_widget(
                 Paragraph::new(if !review.ready() || review.busy() || review.error() {

@@ -42,6 +42,18 @@ pub(crate) struct AnswerTab {
     pub model: String,
     /// The model's thinking, kept when F9 says Keep.
     pub thinking: Option<String>,
+    /// Where a quick action's answer can go back (Alt+Shift+A).
+    pub apply: Option<ApplyTarget>,
+}
+
+/// The text a quick action read: the answer replaces it on Alt+Shift+A,
+/// only while that tab is still at the revision it was read at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ApplyTarget {
+    pub tab: u64,
+    pub revision: u64,
+    /// Characters it read (the selection, or the whole file).
+    pub range: std::ops::Range<usize>,
 }
 
 /// What a streaming answer is doing, for the loading bar over its view.
@@ -300,6 +312,55 @@ impl QuickActions {
             _ => self.custom.trim().to_string(),
         }
     }
+}
+
+/// The answer as it goes back in place of `original`: without a code fence
+/// wrapped around all of it, in the document's line breaks, and ending the
+/// way `original` ended (with or without its line break).
+fn applied_text(answer: &str, original: &str, ending: guinea_core::LineEnding) -> String {
+    let answer = answer.replace("\r\n", "\n");
+    let mut body = answer.trim_matches(|c: char| c == '\n' || c == ' ' || c == '\t');
+    // A model often wraps the whole result in ```lang … ``` .
+    let lines: Vec<&str> = body.lines().collect();
+    if lines.len() >= 2 {
+        let first = lines[0].trim_start();
+        let fence: String = first
+            .chars()
+            .take_while(|&c| c == '`' || c == '~')
+            .collect();
+        let last = lines[lines.len() - 1].trim();
+        let marks = fence.chars().all(|c| c == '`') || fence.chars().all(|c| c == '~');
+        if fence.len() >= 3
+            && marks
+            && last.len() >= fence.len()
+            && last
+                .chars()
+                .all(|c| c == fence.chars().next().unwrap_or('`'))
+            && !lines[1..lines.len() - 1]
+                .iter()
+                .any(|l| l.trim_start().starts_with(fence.as_str()))
+        {
+            let start = body.find('\n').map_or(body.len(), |i| i + 1);
+            let end = body.rfind('\n').unwrap_or(start).max(start);
+            body = &body[start..end];
+        }
+    }
+    let mut text = body.trim_end_matches(['\n', ' ', '\t']).to_string();
+    // Keep the original's leading and trailing line breaks.
+    let lead: String = original
+        .chars()
+        .take_while(|&c| c == '\n' || c == '\r')
+        .collect();
+    let tail: String = {
+        let rest = &original[lead.len()..];
+        let kept = rest.trim_end_matches(['\n', '\r']);
+        rest[kept.len()..].to_string()
+    };
+    let newline = ending.newline();
+    if newline != "\n" {
+        text = text.replace('\n', newline);
+    }
+    format!("{lead}{text}{tail}")
 }
 
 /// `text` fenced with more backticks than any run inside it.
@@ -629,9 +690,108 @@ impl App {
         let what = tab.title(self.config.language);
         let name = format!("{} · {what}", row.label);
         let source = Some(tab.id);
+        let target = ApplyTarget {
+            tab: tab.id,
+            revision: document.revision(),
+            range: if document.selection().range().is_empty() {
+                0..document.buffer().len_chars()
+            } else {
+                document.selection().range()
+            },
+        };
         let prompt = format!("{instruction}\n\n{}", fenced(&text));
         let context = ai_context::pick(&self.contexts(), &row.context);
         self.start_ai(prompt, name, source, &context);
+        // Started (not refused): its answer can replace what it read.
+        let started = self.tabs[self.active].id;
+        if self.ai_job.as_ref().is_some_and(|job| job.tab == started)
+            && let Some(answer) = self.tabs[self.active].local_ai.as_mut()
+        {
+            answer.apply = Some(target);
+        }
+    }
+
+    /// Whether Alt+Shift+A can put the active tab's answer back now: the
+    /// answer is done and the text it read is still there, unchanged.
+    pub(crate) fn ai_apply_ready(&self) -> bool {
+        self.ai_apply_refusal().is_none()
+    }
+
+    fn ai_apply_refusal(&self) -> Option<&'static str> {
+        let tab = &self.tabs[self.active];
+        let Some(answer) = tab.local_ai.as_deref() else {
+            return Some("Not an AI answer tab; Alt+Shift+R on a selection starts one");
+        };
+        let Some(target) = &answer.apply else {
+            return Some("This answer came from a prompt tab; there is no text to replace");
+        };
+        if answer.running {
+            return Some("The local AI is still answering; Esc cancels");
+        }
+        if tab.document.buffer().len_chars() == 0 {
+            return Some("The answer is empty");
+        }
+        let Some(source) = self.tabs.iter().find(|t| t.id == target.tab) else {
+            return Some("The tab this answer was made from is closed");
+        };
+        if source.document.revision() != target.revision {
+            return Some("The original text changed after it was sent; send it again");
+        }
+        if source.ai_action.is_some() || source.document.readonly || source.large.is_some() {
+            return Some("The original tab is read-only now");
+        }
+        None
+    }
+
+    /// F2 `ai-apply` (Alt+Shift+A) in an answer tab: the answer replaces
+    /// the text the quick action read, as one Undo step in that tab.
+    pub(super) fn ai_apply(&mut self) {
+        if let Some(reason) = self.ai_apply_refusal() {
+            self.message = self.config.language.tr(reason).into_owned();
+            self.redraw = true;
+            return;
+        }
+        let answer_tab = &self.tabs[self.active];
+        let target = answer_tab
+            .local_ai
+            .as_ref()
+            .and_then(|a| a.apply.clone())
+            .expect("checked above");
+        let answer = answer_tab.document.text();
+        let Some(index) = self.tabs.iter().position(|t| t.id == target.tab) else {
+            return;
+        };
+        let document = &mut self.tabs[index].document;
+        let original = document
+            .buffer()
+            .slice(target.range.clone())
+            .unwrap_or_default();
+        let text = applied_text(&answer, &original, document.line_ending());
+        let start = target.range.start;
+        document.break_typing();
+        let result = document.replace_range(target.range, &text);
+        document.break_typing();
+        if let Err(error) = result {
+            self.fail(error.to_string());
+            return;
+        }
+        let end = start + text.chars().count();
+        let _ = document.select(start, end);
+        // The answer stays, but it no longer matches what is there now.
+        if let Some(answer) = self.tabs[self.active].local_ai.as_mut() {
+            answer.apply = None;
+        }
+        self.active = index;
+        if self.tabs[index].review.mode == crate::review::ViewMode::Review {
+            self.tabs[index].review.mode = crate::review::ViewMode::Source;
+        }
+        self.tabs[index].follow_cursor = true;
+        self.message = self
+            .config
+            .language
+            .tr("Replaced with the AI answer · Ctrl+Z undoes it")
+            .into_owned();
+        self.redraw = true;
     }
 
     /// Starts streaming an answer into the answer tab for `source`.
@@ -678,6 +838,7 @@ impl App {
             running: true,
             model: ai.model.clone(),
             thinking: None,
+            apply: None,
         }));
         let reuse = source.and_then(|source| {
             self.tabs.iter().position(|t| {
@@ -977,6 +1138,10 @@ impl App {
         }
         let seconds = job.started.elapsed().as_secs_f32();
         let model = format!("{} · {}", job.model, job.context);
+        let apply = self.tabs[index]
+            .local_ai
+            .as_ref()
+            .is_some_and(|a| a.apply.is_some());
         // A word about the thinking that was left out of the tab.
         let thinking_note = match (hidden > 0, job.keep_thinking, vi) {
             (false, _, _) => String::new(),
@@ -996,12 +1161,22 @@ impl App {
                 let cut = finish.truncated || finish.reason.as_deref() == Some("length");
                 match (vi, cut) {
                     (true, false) => format!(
-                        "AI local · {model} · xong sau {seconds:.1} giây · {}{thinking_note} · Ctrl+S để lưu",
-                        size_text(finish.bytes)
+                        "AI local · {model} · xong sau {seconds:.1} giây · {}{thinking_note} · {}",
+                        size_text(finish.bytes),
+                        if apply {
+                            "Alt+Shift+A thay vào bản gốc"
+                        } else {
+                            "Ctrl+S để lưu"
+                        }
                     ),
                     (false, false) => format!(
-                        "Local AI · {model} · done in {seconds:.1} s · {}{thinking_note} · Ctrl+S saves",
-                        size_text(finish.bytes)
+                        "Local AI · {model} · done in {seconds:.1} s · {}{thinking_note} · {}",
+                        size_text(finish.bytes),
+                        if apply {
+                            "Alt+Shift+A puts it back in place"
+                        } else {
+                            "Ctrl+S saves"
+                        }
                     ),
                     (true, true) => format!(
                         "AI local · {model} · câu trả lời bị cắt ở giới hạn độ dài · {}{thinking_note}",
@@ -1248,6 +1423,20 @@ fn size_text(bytes: usize) -> String {
     }
 }
 
+/// Layout audit: makes `tab` a finished quick action answer that can go
+/// back in place of `target`.
+#[cfg(test)]
+pub(crate) fn fake_answer(tab: &mut Tab, target: ApplyTarget) {
+    tab.local_ai = Some(Box::new(AnswerTab {
+        source: Some(target.tab),
+        name: "Sửa câu chữ".into(),
+        running: false,
+        model: "qwen3-4b".into(),
+        thinking: None,
+        apply: Some(target),
+    }));
+}
+
 /// Layout audit and tests: makes the active tab an answer that is still
 /// streaming (`phase`), with the loading bar `elapsed` into its run.
 #[cfg(test)]
@@ -1262,6 +1451,7 @@ pub(crate) fn fake_streaming(app: &mut App, phase: AiPhase, elapsed: Duration) {
         running: true,
         model: "qwen3-4b".into(),
         thinking: None,
+        apply: None,
     }));
     app.ai_job = Some(Job {
         tab: tab.id,
@@ -1376,6 +1566,109 @@ mod tests {
         assert!(tab.document.is_dirty(), "kept as an unsaved draft");
         assert!(tab.title_override.as_deref().unwrap().starts_with("AI · "));
         assert!(!tab.local_ai.as_ref().unwrap().running);
+    }
+
+    fn alt_shift(app: &mut App, ch: char) {
+        app.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char(ch),
+            KeyModifiers::ALT | KeyModifiers::SHIFT,
+        )));
+    }
+
+    #[test]
+    fn a_quick_action_answer_replaces_the_selection_as_one_undo_step() {
+        let endpoint = server(vec![
+            r#"{"choices":[{"delta":{"content":"```text\nXin chào thế giới\n```"}}]}"#,
+            r#"{"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}"#,
+            "[DONE]",
+        ]);
+        let mut app = app_with_ai(endpoint);
+        app.document_mut()
+            .insert("đầu\nxin chao the gioi\ncuối\n")
+            .unwrap();
+        // Select the middle line with its line break.
+        app.document_mut().select(4, 22).unwrap();
+        let source = app.tabs[app.active].id;
+        app.command("ai-run");
+        app.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('5'),
+            KeyModifiers::NONE,
+        )));
+        assert!(!app.ai_apply_ready(), "not while it streams");
+        wait(&mut app);
+        assert!(app.ai_apply_ready());
+        alt_shift(&mut app, 'A');
+        assert_eq!(
+            app.tabs[app.active].id, source,
+            "back on the original: {}",
+            app.message
+        );
+        assert_eq!(
+            app.document().text(),
+            "đầu\nXin chào thế giới\ncuối\n",
+            "fence dropped, line break kept"
+        );
+        assert_eq!(app.document().selected_text(), "Xin chào thế giới\n");
+        assert_eq!(
+            app.tabs[app.active].review.mode,
+            crate::review::ViewMode::Source
+        );
+        app.document_mut().undo().unwrap();
+        assert_eq!(app.document().text(), "đầu\nxin chao the gioi\ncuối\n");
+        // Used once: the answer no longer matches what is there.
+        let answer = app.tabs.iter().position(|t| t.local_ai.is_some()).unwrap();
+        app.active = answer;
+        assert!(!app.ai_apply_ready());
+    }
+
+    #[test]
+    fn an_answer_is_not_put_back_over_text_that_changed_or_from_a_prompt() {
+        let endpoint = server(vec![
+            r#"{"choices":[{"delta":{"content":"Bản sửa"},"finish_reason":"stop"}]}"#,
+            "[DONE]",
+        ]);
+        let mut app = app_with_ai(endpoint);
+        app.document_mut().insert("bản gốc").unwrap();
+        app.command("ai-run");
+        app.handle(Event::Key(KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )));
+        wait(&mut app);
+        let answer = app.active;
+        app.active = 0;
+        app.document_mut().insert("!").unwrap();
+        app.active = answer;
+        assert!(!app.ai_apply_ready());
+        app.command("ai-apply");
+        assert_eq!(app.active, answer, "stays on the answer");
+        assert_eq!(app.tabs[0].document.text(), "bản gốc!");
+        assert!(app.message.contains("changed"), "{}", app.message);
+        // An answer tab with nothing to replace says so.
+        app.tabs[answer].local_ai.as_mut().unwrap().apply = None;
+        app.command("ai-apply");
+        assert!(app.message.contains("prompt tab"), "{}", app.message);
+    }
+
+    #[test]
+    fn the_put_back_text_follows_the_original_ending_and_line_breaks() {
+        use guinea_core::LineEnding;
+        assert_eq!(applied_text("Hi\n\n", "a", LineEnding::Lf), "Hi");
+        assert_eq!(applied_text("Hi", "a\n", LineEnding::Lf), "Hi\n");
+        assert_eq!(
+            applied_text("```json\n{\"a\": 1}\n```\n", "{a:1}", LineEnding::Lf),
+            "{\"a\": 1}"
+        );
+        assert_eq!(
+            applied_text("a\nb", "x\r\ny\r\n", LineEnding::CrLf),
+            "a\r\nb\r\n"
+        );
+        // Fences inside the text are kept: only one wrapped around it all
+        // is dropped.
+        let inner = "Text\n```\ncode\n```\nmore";
+        assert_eq!(applied_text(inner, "x", LineEnding::Lf), inner);
+        let two = "```\na\n```\n```\nb\n```";
+        assert_eq!(applied_text(two, "x", LineEnding::Lf), two);
     }
 
     #[test]
