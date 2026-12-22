@@ -260,9 +260,7 @@ impl Locale {
             | "The system cannot find the file specified. (os error 2)" => {
                 "không tìm thấy file hoặc thư mục"
             }
-            "The system cannot find the path specified. (os error 3)" => {
-                "không tìm thấy thư mục"
-            }
+            "The system cannot find the path specified. (os error 3)" => "không tìm thấy thư mục",
             "No space left on device (os error 28)"
             | "There is not enough space on the disk. (os error 112)" => "ổ đĩa đã hết chỗ",
             "Read-only file system (os error 30)" => "ổ đĩa chỉ cho phép đọc",
