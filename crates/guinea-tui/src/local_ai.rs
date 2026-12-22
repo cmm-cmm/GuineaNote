@@ -1168,23 +1168,23 @@ impl App {
             Ok(finish) => {
                 let cut = finish.truncated || finish.reason.as_deref() == Some("length");
                 match (vi, cut) {
+                    // The key to put it back comes early: a narrow status
+                    // line cuts the end.
+                    (true, false) if apply => format!(
+                        "AI local · xong · Alt+Shift+A thay vào bản gốc · {model} · {seconds:.1} giây · {}{thinking_note}",
+                        size_text(finish.bytes)
+                    ),
+                    (false, false) if apply => format!(
+                        "Local AI · done · Alt+Shift+A puts it back in place · {model} · {seconds:.1} s · {}{thinking_note}",
+                        size_text(finish.bytes)
+                    ),
                     (true, false) => format!(
-                        "AI local · {model} · xong sau {seconds:.1} giây · {}{thinking_note} · {}",
-                        size_text(finish.bytes),
-                        if apply {
-                            "Alt+Shift+A thay vào bản gốc"
-                        } else {
-                            "Ctrl+S để lưu"
-                        }
+                        "AI local · {model} · xong sau {seconds:.1} giây · {}{thinking_note} · Ctrl+S để lưu",
+                        size_text(finish.bytes)
                     ),
                     (false, false) => format!(
-                        "Local AI · {model} · done in {seconds:.1} s · {}{thinking_note} · {}",
-                        size_text(finish.bytes),
-                        if apply {
-                            "Alt+Shift+A puts it back in place"
-                        } else {
-                            "Ctrl+S saves"
-                        }
+                        "Local AI · {model} · done in {seconds:.1} s · {}{thinking_note} · Ctrl+S saves",
+                        size_text(finish.bytes)
                     ),
                     (true, true) => format!(
                         "AI local · {model} · câu trả lời bị cắt ở giới hạn độ dài · {}{thinking_note}",

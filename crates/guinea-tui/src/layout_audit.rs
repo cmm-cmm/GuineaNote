@@ -653,7 +653,7 @@ fn put_back_answer(a: &mut App, t: &mut Terminal<TestBackend>) {
     crate::app::local_ai::fake_answer(&mut tab, target);
     a.tabs.push(tab);
     a.active = a.tabs.len() - 1;
-    a.message = "AI local · qwen3-4b · Sửa câu chữ · xong sau 2.1 giây · 128 B · Alt+Shift+A thay vào bản gốc".into();
+    a.message = "AI local · xong · Alt+Shift+A thay vào bản gốc · qwen3-4b · Sửa câu chữ · 2.1 giây · 128 B".into();
     settle(a, t);
 }
 

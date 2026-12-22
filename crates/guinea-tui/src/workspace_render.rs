@@ -1866,29 +1866,32 @@ fn review_panel(
             } else {
                 format!("{percent}% · Alt+M Contents · Tab Focus outline · Shift+F8 Close")
             };
-            // The copy key goes last, and only when it fits whole: the keys
-            // that were there before keep their place on a narrow pane.
+            // A quick action's answer can go back in place of what it read:
+            // that key first (short form on a narrow pane), then the copy
+            // key, each only when it fits whole, so the keys that were there
+            // before keep their place.
+            let fits = |navigation: &str, extra: &str| {
+                Line::from(navigation).width() + Line::from(extra).width() <= text_width as usize
+            };
+            if can_put_back {
+                let (long, short) = if vi {
+                    (" · Alt+Shift+A Thay vào bản gốc", " · Alt+Shift+A Thay")
+                } else {
+                    (" · Alt+Shift+A Put back", " · Alt+Shift+A Put back")
+                };
+                if fits(&navigation, long) {
+                    navigation.push_str(long);
+                } else if fits(&navigation, short) {
+                    navigation.push_str(short);
+                }
+            }
             let copy = if vi {
                 " · Ctrl+C Chép tất cả"
             } else {
                 " · Ctrl+C Copy all"
             };
-            if Line::from(navigation.as_str()).width() + Line::from(copy).width()
-                <= text_width as usize
-            {
+            if fits(&navigation, copy) {
                 navigation.push_str(copy);
-            }
-            // A quick action's answer can go back in place of what it read.
-            let apply = if vi {
-                " · Alt+Shift+A Thay vào bản gốc"
-            } else {
-                " · Alt+Shift+A Put back"
-            };
-            if can_put_back
-                && Line::from(navigation.as_str()).width() + Line::from(apply).width()
-                    <= text_width as usize
-            {
-                navigation.push_str(apply);
             }
             frame.render_widget(
                 Paragraph::new(if !review.ready() || review.busy() || review.error() {
