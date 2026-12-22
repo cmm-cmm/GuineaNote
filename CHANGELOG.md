@@ -18,6 +18,11 @@ released.
   line name the key when it applies.
 
 ### Fixed
+- **Sending again no longer overwrites an answer you edited or saved.** The
+  same prompt or quick action sent again reused its answer tab even after
+  you had changed or saved that answer, so your edits were replaced without
+  a question. Only an answer left as it came is overwritten now; otherwise
+  the new answer opens in a new tab.
 - Shortcuts that work everywhere (Alt+Shift+R, Alt+Shift+A …) work in a
   review too: a full review used to answer every Alt+letter with "Review is
   read-only".

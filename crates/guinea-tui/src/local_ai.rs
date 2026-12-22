@@ -44,6 +44,9 @@ pub(crate) struct AnswerTab {
     pub thinking: Option<String>,
     /// Where a quick action's answer can go back (Alt+Shift+A).
     pub apply: Option<ApplyTarget>,
+    /// The answer's revision when it finished: a later one means you
+    /// edited it, so sending again opens a new tab instead of overwriting.
+    pub finished: Option<u64>,
 }
 
 /// The text a quick action read: the answer replaces it on Alt+Shift+A,
@@ -839,12 +842,17 @@ impl App {
             model: ai.model.clone(),
             thinking: None,
             apply: None,
+            finished: None,
         }));
+        // Only an answer left as it came: one you edited or saved stays.
         let reuse = source.and_then(|source| {
             self.tabs.iter().position(|t| {
-                t.local_ai
-                    .as_ref()
-                    .is_some_and(|a| a.source == Some(source) && a.name == name)
+                t.local_ai.as_ref().is_some_and(|a| {
+                    a.source == Some(source)
+                        && a.name == name
+                        && a.finished == Some(t.document.revision())
+                        && t.document.path.is_none()
+                })
             })
         });
         let id = tab.id;
@@ -1205,6 +1213,11 @@ impl App {
                 message
             }
         };
+        let tab = &mut self.tabs[index];
+        let revision = tab.document.revision();
+        if let Some(answer) = &mut tab.local_ai {
+            answer.finished = Some(revision);
+        }
         self.redraw = true;
     }
 
@@ -1434,6 +1447,7 @@ pub(crate) fn fake_answer(tab: &mut Tab, target: ApplyTarget) {
         model: "qwen3-4b".into(),
         thinking: None,
         apply: Some(target),
+        finished: None,
     }));
 }
 
@@ -1452,6 +1466,7 @@ pub(crate) fn fake_streaming(app: &mut App, phase: AiPhase, elapsed: Duration) {
         model: "qwen3-4b".into(),
         thinking: None,
         apply: None,
+        finished: None,
     }));
     app.ai_job = Some(Job {
         tab: tab.id,
@@ -1648,6 +1663,39 @@ mod tests {
         app.tabs[answer].local_ai.as_mut().unwrap().apply = None;
         app.command("ai-apply");
         assert!(app.message.contains("prompt tab"), "{}", app.message);
+    }
+
+    #[test]
+    fn sending_again_overwrites_only_an_answer_left_as_it_came() {
+        let answer = || {
+            server(vec![
+                r#"{"choices":[{"delta":{"content":"Đáp"},"finish_reason":"stop"}]}"#,
+                "[DONE]",
+            ])
+        };
+        let mut app = app_with_ai(answer());
+        app.document_mut().insert("nguồn").unwrap();
+        let run = |app: &mut App| {
+            app.active = 0;
+            app.command("ai-run");
+            app.handle(Event::Key(KeyEvent::new(
+                KeyCode::Char('1'),
+                KeyModifiers::NONE,
+            )));
+            wait(app);
+        };
+        run(&mut app);
+        assert_eq!(app.tabs.len(), 2);
+        app.config.ai.endpoint = answer();
+        run(&mut app);
+        assert_eq!(app.tabs.len(), 2, "an untouched answer is overwritten");
+        // Edit the answer: the next run opens a new tab and keeps it.
+        app.tabs[1].document.insert(" của tôi").unwrap();
+        app.config.ai.endpoint = answer();
+        run(&mut app);
+        assert_eq!(app.tabs.len(), 3, "an edited answer stays");
+        assert_eq!(app.tabs[1].document.text(), "Đáp của tôi");
+        assert_eq!(app.tabs[2].document.text(), "Đáp");
     }
 
     #[test]

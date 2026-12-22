@@ -182,7 +182,8 @@ liệu thô đi thẳng vào luồng này: lọc bảng › **p** › Alt+Shift+
   thường: sửa, chép, Ctrl+S lưu, và được giữ khi thoát (hot exit) hay khôi
   phục sau sự cố như mọi tab chưa lưu.
 - Gửi lại cùng prompt thì ghi đè vào tab trả lời của prompt đó, không mở thêm
-  tab: Guinea Note không phải ứng dụng chat.
+  tab: Guinea Note không phải ứng dụng chat. Riêng câu trả lời bạn **đã sửa
+  hoặc đã lưu** thì được giữ nguyên: lần gửi sau mở tab trả lời mới.
 - Model suy luận (DeepSeek R1, Qwen3, Gemma …): phần suy nghĩ **không bao giờ
   ghi vào tab trả lời**. Guinea Note nhận ra nó qua trường `reasoning_content`
   / `reasoning`, khối `<think>…</think>`, khối chỉ có thẻ đóng `</think>` (khi
