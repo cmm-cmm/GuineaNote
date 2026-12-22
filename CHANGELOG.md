@@ -6,6 +6,8 @@ released.
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-22
+
 ### Changed
 - **The AI answer no longer flickers while it streams.** The Markdown view
   of the answer tab re-rendered the growing text every 200 ms, so the page,
@@ -20,6 +22,9 @@ released.
   review Ctrl+C did nothing, so a finished answer read in its view could
   not be copied. It now copies the whole source text (the answer as
   Markdown); the data grid keeps copying its cell.
+- **Shift+F8 Close stays in the key hints on a narrow pane.** The new
+  "Ctrl+C Copy all" hint comes last and shows only when it fits, so at 80
+  columns the review keys are no longer cut off.
 
 ### Performance
 - A streaming answer is no longer parsed and laid out again and again (the
@@ -972,6 +977,7 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.4.2]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.2
 [0.4.1]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.1
 [0.4.0]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.0
 [0.3.1]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.3.1
