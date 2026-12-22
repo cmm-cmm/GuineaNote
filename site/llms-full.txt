@@ -5,7 +5,7 @@ Guinea Note is a free, open-source terminal editor written in Rust and released 
 - Website: https://guineanote.konexforge.com/ (Vietnamese: https://guineanote.konexforge.com/vi/)
 - Source: https://github.com/cmm-cmm/GuineaNote
 - Command: `guinea`
-- Current version: 0.3.1 (2026-12-22), Windows x64 and Linux x64.
+- Current version: 0.4.0 (2026-12-22), Windows x64 and Linux x64.
 - Made by Konex Forge (https://konexforge.com/).
 - Built with Ratatui, Crossterm and Ropey.
 
@@ -13,8 +13,8 @@ Guinea Note is a free, open-source terminal editor written in Rust and released 
 
 | Platform | Status |
 | --- | --- |
-| Windows x64 (Windows Terminal, conhost) | Released (0.3.1). Verified on Windows 11 with ConPTY, and by CI on an elevated runner. |
-| Linux x64 (static musl) | Released (0.3.1). Verified in a Debian 12 container; runs on Debian 11/12, Ubuntu 22.04, Alpine 3.20. |
+| Windows x64 (Windows Terminal, conhost) | Released (0.4.0). Verified on Windows 11 with ConPTY, and by CI on an elevated runner. |
+| Linux x64 (static musl) | Released (0.4.0). Verified in a Debian 12 container; runs on Debian 11/12, Ubuntu 22.04, Alpine 3.20. |
 | macOS | Not released and not tested. |
 | ARM64, real Linux terminal emulators, Wayland clipboard, SSH/tmux | Not verified yet. |
 
@@ -30,7 +30,7 @@ npm install -g guinea-note        # install the guinea command
 guinea notes.md
 ```
 
-The registry serves 0.3.1 for Windows x64 and Linux x64 via `guinea-note`
+The registry serves 0.4.0 for Windows x64 and Linux x64 via `guinea-note`
 with `@cmm_cmm/guinea-note-win32-x64` or `@cmm_cmm/guinea-note-linux-x64`.
 Update with `npm install -g guinea-note@latest`. Remove with
 `npm uninstall -g guinea-note`.
@@ -38,11 +38,11 @@ Update with `npm install -g guinea-note@latest`. Remove with
 ### Windows: portable zip (no Node.js, no administrator rights)
 
 ```
-Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.3.1/guinea-0.3.1-x86_64-pc-windows-msvc.zip -OutFile guinea.zip
-Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.3.1/SHA256SUMS -OutFile SHA256SUMS
+Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.4.0/guinea-0.4.0-x86_64-pc-windows-msvc.zip -OutFile guinea.zip
+Invoke-WebRequest https://github.com/cmm-cmm/GuineaNote/releases/download/v0.4.0/SHA256SUMS -OutFile SHA256SUMS
 (Get-FileHash guinea.zip -Algorithm SHA256).Hash -eq ((Select-String windows-msvc.zip SHA256SUMS).Line -split ' ')[0]   # must print True
 Expand-Archive guinea.zip -DestinationPath "$env:LOCALAPPDATA\GuineaNote"
-[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$env:LOCALAPPDATA\GuineaNote\guinea-0.3.1-x86_64-pc-windows-msvc", "User")
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$env:LOCALAPPDATA\GuineaNote\guinea-0.4.0-x86_64-pc-windows-msvc", "User")
 # open a new terminal, then:
 guinea notes.md
 ```
@@ -52,11 +52,11 @@ The zip contains `guinea.exe`, `guineanote-agent.exe`, `guineanote-mcp.exe`, `LI
 ### Linux x64: static binary
 
 ```
-curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.3.1/guinea-0.3.1-x86_64-unknown-linux-musl.tar.gz
-curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.3.1/SHA256SUMS
+curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.4.0/guinea-0.4.0-x86_64-unknown-linux-musl.tar.gz
+curl -LO https://github.com/cmm-cmm/GuineaNote/releases/download/v0.4.0/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
-tar -xzf guinea-0.3.1-x86_64-unknown-linux-musl.tar.gz
-install -m 755 guinea-0.3.1-x86_64-unknown-linux-musl/guinea ~/.local/bin/
+tar -xzf guinea-0.4.0-x86_64-unknown-linux-musl.tar.gz
+install -m 755 guinea-0.4.0-x86_64-unknown-linux-musl/guinea ~/.local/bin/
 guinea notes.md
 ```
 
@@ -65,11 +65,11 @@ The archive is 10.3 MB. The system clipboard works through wl-clipboard, xclip o
 ### Cargo (developers, Rust 1.98+)
 
 ```
-cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.3.1 --locked guineanote
-cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.3.1 --locked guinea-agent   # optional Agent tools
+cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.4.0 --locked guineanote
+cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.4.0 --locked guinea-agent   # optional Agent tools
 ```
 
-Check any installation with `guinea --version` (prints `guinea 0.3.1`).
+Check any installation with `guinea --version` (prints `guinea 0.4.0`).
 
 ## Quick start
 
@@ -124,8 +124,10 @@ The mouse is optional: click tabs, buttons and text, drag or Shift-click to sele
 
 ## Local AI
 
-- Alt+Shift+R (F2 `ai-run`) sends the finished prompt tab to an AI server running on this computer or on another computer on your local network, and streams the answer into a new tab; on any other tab it offers quick actions on the selection or the whole file up to 256 KiB (summarize, key points, translate to Vietnamese or English, fix JSON, own instruction). Esc in the answer tab, Alt+Shift+R again or closing the tab cancels. The tab is read-only while streaming, then an unsaved draft.
-- Servers: LM Studio (port 1234), Ollama (11434), llama.cpp server (8080) or any OpenAI-compatible `/v1/chat/completions`. Off by default; Settings (F9) › Local AI finds servers on 127.0.0.1 and the chosen address, lists their models and sends a test; A types an address, for example `http://192.168.1.20:11434` for Ollama on another computer; choices are saved in `ai.toml`, or set `[ai]` (enabled, endpoint, model, temperature, max_tokens, show_thinking) in the config file.
+- Alt+Shift+R (F2 `ai-run`) sends the finished prompt tab to an AI server running on this computer or on another computer on your local network, and streams the answer into a new tab; on any other tab it offers quick actions on the selection or the whole file up to 256 KiB (summarize, key points, translate to Vietnamese or English, fix JSON, own instruction). Esc in the answer tab, Alt+Shift+R again or closing the tab cancels. The tab is read-only while streaming, then an unsaved draft, and it opens as a Markdown preview.
+- Contexts: every request carries a short system prompt for its job: Default, Translate (Vietnamese to English, anything else to Vietnamese), Write a prompt, Summarize, Proofread, Explain, Data / JSON. Translate, Summarize, Proofread and Data ask the model to skip its thinking (`chat_template_kwargs.enable_thinking = false`; a server that refuses the field gets the request again without it). A prompt picks one with `context: translate` in its front matter; otherwise F9 › Local AI › Default context. The prompt bar's **Context** button (F2 `ai-run-with`) picks one for a single send. Own contexts go in `ai-contexts.toml` beside the preferences file (F9 › Local AI › E, F2 `edit-ai-contexts`).
+- Thinking: the model's thinking (`reasoning_content`, `<think>…</think>`, or a template that only sends `</think>`) is never written into the answer tab. F9 › Model thinking › Keep stores it for F2 `ai-thinking`.
+- Servers: LM Studio (port 1234), Ollama (11434), llama.cpp server (8080) or any OpenAI-compatible `/v1/chat/completions`. Off by default; Settings (F9) › Local AI finds servers on 127.0.0.1 and the chosen address, lists their models and sends a test; A types an address, for example `http://192.168.1.20:11434` for Ollama on another computer; choices are saved in `ai.toml`, or set `[ai]` (enabled, endpoint, model, temperature, max_tokens, show_thinking, context) in the config file.
 - A server on another computer: share it on the network there (LM Studio: Developer › Server Settings › Serve on Local Network; Ollama: environment variable `OLLAMA_HOST=0.0.0.0`, then restart; llama.cpp: `llama-server --host 0.0.0.0`), allow it through that computer's firewall on private networks, and type `http://LAN-ADDRESS:PORT` in F9 › Local AI › A. The laptop needs no install and no administrator rights. A LAN server that does not answer (laptop away from home) is kept, not replaced.
 - Accepted hosts: loopback (127.0.0.0/8, ::1, localhost), private IPv4 (10/8, 172.16/12, 192.168/16, 169.254/16), 100.64/10 (Tailscale and similar VPNs), IPv6 fc00::/7, and local names (single label, `.local`, `.lan`, `.home.arpa`, `.internal`, `.localdomain`) that are looked up only when a request starts and must resolve only to those ranges. Public addresses, internet domain names, `0.0.0.0` and `https://` are refused before anything is sent; the network is never scanned.
 - Privacy: no internet, no API keys, no bundled models; proxy variables are ignored and redirects not followed. Over the network prompts travel as plain http (not encrypted), so use it on a trusted network (home, office, private VPN); F9 says so when the server is on another computer.
@@ -171,9 +173,9 @@ Off unless the editor starts with `--agent`; `--agent-write` allows edits and sa
 
 **What is Guinea Note?** A free, open-source terminal editor, written in Rust, for reading content and raw data and for writing AI prompts: prompt tabs with variables and one-key copy, an MCP server for AI apps, a data grid that sends rows into a prompt, and a read-only view for files of any size, with Notepad++ keys and no modes.
 
-**How do I install Guinea Note on Windows?** With Node.js 18 or newer, run `npx guinea-note notes.md`, or `npm install -g guinea-note`. Without Node.js, download `guinea-0.3.1-x86_64-pc-windows-msvc.zip` from GitHub Releases, check its SHA-256, unpack it and add the folder to PATH.
+**How do I install Guinea Note on Windows?** With Node.js 18 or newer, run `npx guinea-note notes.md`, or `npm install -g guinea-note`. Without Node.js, download `guinea-0.4.0-x86_64-pc-windows-msvc.zip` from GitHub Releases, check its SHA-256, unpack it and add the folder to PATH.
 
-**How do I install Guinea Note on Linux?** With Node.js 18 or newer, run `npx guinea-note notes.md`, or `npm install -g guinea-note`. Without Node.js, download the 0.3.1 static musl archive and SHA256SUMS from GitHub Releases, check them with `sha256sum --ignore-missing -c SHA256SUMS`, unpack and copy `guinea` into `~/.local/bin`.
+**How do I install Guinea Note on Linux?** With Node.js 18 or newer, run `npx guinea-note notes.md`, or `npm install -g guinea-note`. Without Node.js, download the 0.4.0 static musl archive and SHA256SUMS from GitHub Releases, check them with `sha256sum --ignore-missing -c SHA256SUMS`, unpack and copy `guinea` into `~/.local/bin`.
 
 **Do I need Rust or Node.js?** No. Node.js 18+ is needed only for the npm install, and Rust 1.98+ only to build from source.
 
