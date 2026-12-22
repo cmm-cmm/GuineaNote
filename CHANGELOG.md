@@ -6,6 +6,8 @@ released.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
 ### Added
 - **Contexts for the local AI.** Every request now carries a short system
   prompt for its job: Default, Translate (Vietnamese to English, anything
@@ -931,6 +933,7 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.4.0]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.0
 [0.3.1]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.3.1
 [0.3.0]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.3.0
 [0.2.4]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.2.4
