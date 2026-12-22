@@ -1453,8 +1453,13 @@ mod tests {
             let mut app = app_with_ai(endpoint);
             app.config.language = lang;
             app.start_ai("x".into(), "p".into(), None, &default_context());
-            // Text has arrived but the answer is still streaming.
-            append(&mut app.tabs[app.active].document, "Partial streamed words");
+            // Hold the server's updates back, so the answer is still
+            // streaming while the frames below are drawn (a fast runner
+            // would otherwise finish it first).
+            let (hold, held) = mpsc::channel();
+            let real = std::mem::replace(&mut app.ai_job.as_mut().unwrap().rx, held);
+            hold.send(Update::Text("Partial streamed words".into()))
+                .unwrap();
             let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
             for _ in 0..3 {
                 app.poll_jobs();
@@ -1480,6 +1485,9 @@ mod tests {
                 "the growing answer is never rendered"
             );
             // Done: the whole answer is rendered once.
+            app.tabs[app.active].document = answer_document();
+            app.ai_job.as_mut().unwrap().rx = real;
+            drop(hold);
             wait(&mut app);
             let deadline = Instant::now() + Duration::from_secs(5);
             loop {
