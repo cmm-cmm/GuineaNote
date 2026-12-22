@@ -20,7 +20,7 @@ BINARY = ROOT / "target/release" / ("guinea.exe" if os.name == "nt" else "guinea
 def saved_state(rows):
     text = "\n".join(rows)
     return ("● Saved" in text and "● MODIFIED" not in text and "Saving" not in text
-            and "Save to NEW path" not in text)
+            and "SAVE AS" not in text)
 
 
 def wait_saved(ui, timeout=10):
@@ -138,9 +138,9 @@ def main():
             action(ui, "goto:open", "\x0c", "Go to line")
             ui.send("999\x151\r")
             ui.wait_until(lambda rows: "Go to line[:column]" not in "\n".join(rows) and "Ln 1, Col 1 " in "\n".join(rows))
-            action(ui, "save-as:alt-s", "\x1bs", "Save to NEW path")
+            action(ui, "save-as:alt-s", "\x1bs", "File name ›")
             saved = root / "saved-copy.txt"
-            ui.send(str(saved) + "\r")
+            ui.send("\x15" + str(saved) + "\r")
             wait_saved(ui)
             assert saved.read_bytes() == original
             completed.append("Ctrl+L goto, Ctrl+U clear prompt, Alt+S Save As")
@@ -153,9 +153,9 @@ def main():
             ui.send("\x1b")
             ui.wait_until(lambda rows: "Go to line" not in "\n".join(rows))
             ui.send("\x0f")
-            ui.wait("Choose a file to open")
+            ui.wait("OPEN FILE")
             ui.send("\x1b")
-            ui.wait_until(lambda rows: "Choose a file to open" not in "\n".join(rows))
+            ui.wait_until(lambda rows: "OPEN FILE" not in "\n".join(rows))
             for sequence in ["\x1b[23~", "\x1b[23;2~"]:  # F11 on, Shift+F11 off
                 ui.send(sequence)
                 ui.read(.02)
@@ -178,7 +178,7 @@ def main():
             # Alt+Right/F12 must not move the focus: Enter still chooses Save,
             # which for this untitled tab opens Save As.
             ui.send("\x1b[1;3C\x1b[24~\r")
-            ui.wait("Save to NEW path")
+            ui.wait("File name ›")
             ui.send("\x1b")
             ui.wait_until(lambda rows: "UNSAVED CHANGES" not in "\n".join(rows))
             ui.wait("Tabs 3/3")

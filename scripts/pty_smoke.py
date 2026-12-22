@@ -265,8 +265,10 @@ def run(binary, panic):
                 session.write("\x1a\x19")
                 copied = Path(directory) / "copied.txt"
                 session.command("save-as")
-                session.wait("Save to NEW path")
-                session.write(str(copied) + "\r")
+                # Save As opens the folder browser; a whole path typed as
+                # the name (after Ctrl+U clears the suggested one) saves there.
+                session.wait("File name ›")
+                session.write("\x15" + str(copied) + "\r")
                 session.wait("Saved")
                 session.wait_file(copied, "hello Việt Nam 👩‍💻")
                 session.write("!")

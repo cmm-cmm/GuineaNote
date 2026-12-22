@@ -92,8 +92,8 @@ def main():
                 ui.send("\x1bOQ")
                 ui.wait("Command (" if locale == "en" else "Nhập lệnh")
                 ui.send("save-as\r")
-                ui.wait("Save to NEW path" if locale == "en" else "Lưu")
-                ui.send(str(saved) + "\r")
+                ui.wait("File name ›" if locale == "en" else "Tên file ›")
+                ui.send("\x15" + str(saved) + "\r")
                 # Disk commit precedes delivery of the background-save receipt.
                 # Wait before reading the destination to avoid interfering
                 # with file replacement on Windows.
