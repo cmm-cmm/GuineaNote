@@ -20,6 +20,9 @@ pub struct AiContext {
     pub id: String,
     pub name_en: String,
     pub name_vi: String,
+    /// One short line on what it is for, shown in the pickers.
+    pub about_en: String,
+    pub about_vi: String,
     /// Other names a prompt's `context:` line may use.
     pub aliases: Vec<String>,
     pub system: String,
@@ -35,6 +38,14 @@ impl AiContext {
             &self.name_vi
         } else {
             &self.name_en
+        }
+    }
+
+    pub fn about(&self, locale: Locale) -> &str {
+        if locale == Locale::Vi {
+            &self.about_vi
+        } else {
+            &self.about_en
         }
     }
 
@@ -56,6 +67,8 @@ struct Builtin {
     id: &'static str,
     en: &'static str,
     vi: &'static str,
+    about_en: &'static str,
+    about_vi: &'static str,
     aliases: &'static [&'static str],
     temperature: Option<f32>,
     no_thinking: bool,
@@ -70,6 +83,8 @@ const BUILTINS: [Builtin; 7] = [
         id: DEFAULT,
         en: "Default",
         vi: "Mặc định",
+        about_en: "Direct, short answers in your language",
+        about_vi: "Trả lời thẳng, ngắn gọn, đúng ngôn ngữ của bạn",
         aliases: &["mac-dinh", "macdinh"],
         temperature: None,
         no_thinking: false,
@@ -79,6 +94,8 @@ const BUILTINS: [Builtin; 7] = [
         id: "translate",
         en: "Translate",
         vi: "Dịch",
+        about_en: "Vietnamese to English, other languages to Vietnamese",
+        about_vi: "Việt sang Anh, ngôn ngữ khác sang Việt",
         aliases: &["dich", "translation"],
         temperature: Some(0.2),
         no_thinking: true,
@@ -88,6 +105,8 @@ const BUILTINS: [Builtin; 7] = [
         id: "prompt",
         en: "Write a prompt",
         vi: "Viết prompt",
+        about_en: "Turns a request into a clear prompt for AI",
+        about_vi: "Biến yêu cầu thành prompt rõ ràng cho AI",
         aliases: &["viet-prompt", "prompt-writer", "write-prompt"],
         temperature: Some(0.4),
         no_thinking: false,
@@ -97,6 +116,8 @@ const BUILTINS: [Builtin; 7] = [
         id: "summarize",
         en: "Summarize",
         vi: "Tóm tắt",
+        about_en: "Faithful summary, keeps figures and names",
+        about_vi: "Tóm tắt trung thành, giữ số liệu và tên",
         aliases: &["tom-tat", "summary"],
         temperature: Some(0.3),
         no_thinking: true,
@@ -106,6 +127,8 @@ const BUILTINS: [Builtin; 7] = [
         id: "proofread",
         en: "Proofread",
         vi: "Sửa câu chữ",
+        about_en: "Fixes spelling, grammar and clumsy sentences",
+        about_vi: "Sửa chính tả, ngữ pháp, câu vụng",
         aliases: &["sua-cau-chu", "sua-loi", "fix-writing"],
         temperature: Some(0.2),
         no_thinking: true,
@@ -115,6 +138,8 @@ const BUILTINS: [Builtin; 7] = [
         id: "explain",
         en: "Explain",
         vi: "Giải thích",
+        about_en: "Explains text, data or code in plain words",
+        about_vi: "Giải thích văn bản, dữ liệu, code dễ hiểu",
         aliases: &["giai-thich"],
         temperature: None,
         no_thinking: false,
@@ -124,6 +149,8 @@ const BUILTINS: [Builtin; 7] = [
         id: "data",
         en: "Data / JSON",
         vi: "Dữ liệu / JSON",
+        about_en: "Fixes, converts or extracts data; result only",
+        about_vi: "Sửa, chuyển, trích dữ liệu; chỉ trả kết quả",
         aliases: &["du-lieu", "json"],
         temperature: Some(0.0),
         no_thinking: true,
@@ -138,6 +165,8 @@ pub fn builtins() -> Vec<AiContext> {
             id: b.id.into(),
             name_en: b.en.into(),
             name_vi: b.vi.into(),
+            about_en: b.about_en.into(),
+            about_vi: b.about_vi.into(),
             aliases: b.aliases.iter().map(|a| a.to_string()).collect(),
             system: b.system.into(),
             temperature: b.temperature,
@@ -196,6 +225,9 @@ struct Entry {
     id: String,
     name: Option<String>,
     name_vi: Option<String>,
+    /// A short line shown in the pickers.
+    description: Option<String>,
+    description_vi: Option<String>,
     system: String,
     temperature: Option<f32>,
     /// `false`: ask the model not to think first.
@@ -247,7 +279,21 @@ pub fn parse(text: &str) -> Result<(Vec<AiContext>, Vec<String>), String> {
         let name_vi = clean(entry.name_vi)
             .or_else(|| base.map(|b| b.name_vi.clone()))
             .unwrap_or_else(|| name_en.clone());
+        let about_en = entry
+            .description
+            .map(|d| d.trim().chars().take(80).collect::<String>())
+            .filter(|d| !d.is_empty())
+            .or_else(|| base.map(|b| b.about_en.clone()))
+            .unwrap_or_default();
+        let about_vi = entry
+            .description_vi
+            .map(|d| d.trim().chars().take(80).collect::<String>())
+            .filter(|d| !d.is_empty())
+            .or_else(|| base.map(|b| b.about_vi.clone()))
+            .unwrap_or_else(|| about_en.clone());
         own.push(AiContext {
+            about_en,
+            about_vi,
             aliases: base.map(|b| b.aliases.clone()).unwrap_or_default(),
             id,
             name_en,
@@ -270,6 +316,7 @@ pub fn template(locale: Locale) -> String {
         text.push_str(
             "# Ngữ cảnh cho AI local của Guinea Note. Lưu file này là áp dụng ngay.\n\
              # Mỗi [[context]] là một ngữ cảnh: id (chữ, số, - và _), name, name_vi,\n\
+             # description, description_vi (một dòng mô tả ngắn),\n\
              # system (chỉ dẫn hệ thống), temperature (0–2, tùy chọn) và\n\
              # thinking = false để yêu cầu model trả lời luôn, không suy nghĩ trước (nhanh hơn).\n\
              # Cùng id với ngữ cảnh có sẵn thì thay ngữ cảnh đó. Một prompt chọn ngữ cảnh\n\
@@ -279,6 +326,7 @@ pub fn template(locale: Locale) -> String {
         text.push_str(
             "# Contexts for Guinea Note's local AI. Saving this file applies it at once.\n\
              # Each [[context]] is one context: id (letters, digits, - and _), name, name_vi,\n\
+             # description, description_vi (one short line),\n\
              # system (the system prompt), temperature (0-2, optional) and\n\
              # thinking = false to ask the model to answer without thinking first (faster).\n\
              # The same id as a built-in context replaces it. A prompt picks its context\n\
@@ -311,6 +359,7 @@ pub fn template(locale: Locale) -> String {
          # id = \"email\"\n\
          # name = \"Email reply\"\n\
          # name_vi = \"Trả lời email\"\n\
+         # description = \"A short, polite reply\"\n\
          # system = \"\"\"\n\
          # Write a short, polite email reply to the message the user gives you.\n\
          # Reply in the language of that message. Output only the email.\n\

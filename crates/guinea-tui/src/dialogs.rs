@@ -3211,7 +3211,7 @@ fn quick_actions_dialog(
     let body = surface(
         frame,
         area,
-        64,
+        if quick.prompt.is_some() { 80 } else { 72 },
         rows as u16 + 8,
         if quick.prompt.is_some() {
             tr(
@@ -3275,27 +3275,76 @@ fn quick_actions_dialog(
         } else {
             " ".into()
         };
-        let mut label = format!("{number}  {}", row_data.label);
-        if row_data.instruction.is_none() && (focused || !quick.custom.is_empty()) {
-            let room = (rect.width as usize).saturating_sub(Line::from(label.as_str()).width() + 4);
-            let typed = input_tail(
-                &format!("{}{}", quick.custom, if focused { "▏" } else { "" }),
-                room,
-            );
-            label = format!("{label}: {typed}");
-        }
         let style = if focused {
             bold(theme.canvas).bg(theme.accent)
         } else {
             fg(theme.text).bg(theme.panel)
         };
+        let soft = if focused {
+            fg(theme.canvas).bg(theme.accent)
+        } else {
+            fg(theme.muted).bg(theme.panel)
+        };
         frame.render_widget(Block::default().style(style), rect);
-        text(
-            frame,
-            rect,
-            Line::from(clipped(&format!(" {label}"), rect.width as usize)),
-            style,
-        );
+        let width = rect.width as usize;
+        // Right: the context's badges (fast: no thinking; the one in use).
+        let mut badges: Vec<Span<'static>> = Vec::new();
+        if row_data.fast {
+            badges.push(Span::styled(
+                format!(" {} ", tr(locale, "fast", "nhanh")),
+                if focused {
+                    bold(theme.accent).bg(theme.canvas)
+                } else {
+                    bold(theme.canvas).bg(theme.secondary)
+                },
+            ));
+            badges.push(Span::styled(" ", style));
+        }
+        if row_data.current {
+            badges.push(Span::styled(
+                format!("● {} ", tr(locale, "in use", "đang dùng")),
+                if focused {
+                    style
+                } else {
+                    bold(theme.accent).bg(theme.panel)
+                },
+            ));
+        }
+        let badge_width: usize = badges.iter().map(|b| b.width()).sum();
+        let room = width.saturating_sub(badge_width + 1);
+        let mut spans = vec![Span::styled(format!(" {number}  "), style)];
+        if row_data.instruction.is_none() && (focused || !quick.custom.is_empty()) {
+            let label = format!("{}: ", row_data.label);
+            let used = Line::from(format!(" {number}  {label}").as_str()).width();
+            let typed = input_tail(
+                &format!("{}{}", quick.custom, if focused { "▏" } else { "" }),
+                room.saturating_sub(used + 1),
+            );
+            spans.push(Span::styled(format!("{label}{typed}"), style));
+        } else {
+            // The label in a column, then the short line about it.
+            let column = if quick.prompt.is_some() { 18 } else { 24 };
+            let label = clipped(&row_data.label, column.min(room.saturating_sub(5)));
+            let pad = column.saturating_sub(Line::from(label.as_str()).width());
+            spans.push(Span::styled(format!("{label}{}", " ".repeat(pad)), style));
+            let used = 5 + column;
+            if room > used + 4 && !row_data.about.is_empty() {
+                spans.push(Span::styled(
+                    clipped(&row_data.about, room - used - 1),
+                    soft,
+                ));
+            }
+        }
+        text(frame, rect, Line::from(spans), style);
+        if badge_width > 0 && width > badge_width + 8 {
+            let x = rect.right().saturating_sub(badge_width as u16 + 1);
+            text(
+                frame,
+                Rect::new(x, rect.y, badge_width as u16, 1),
+                Line::from(badges),
+                style,
+            );
+        }
         if let Some(action) = QUICK_ACTIONS.get(index) {
             hits.modal_actions.push((rect, action));
         }

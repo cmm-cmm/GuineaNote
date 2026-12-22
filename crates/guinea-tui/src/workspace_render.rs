@@ -2584,11 +2584,24 @@ fn prompt_bar(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     };
     let vi = app.config.language == Locale::Vi;
     let running = app.ai_job.is_some();
-    let buttons: [(&str, &str, &'static str); 3] = [
+    let context = app
+        .prompt_context(app.active)
+        .name(app.config.language)
+        .to_string();
+    let context_label = if vi {
+        format!("Ngữ cảnh: {context}")
+    } else {
+        format!("Context: {context}")
+    };
+    // From the right: Copy prompt (accent), Run AI (its own colour, so the
+    // shortcut stands out), the context (opens the context picker) and
+    // Variables. A narrow row drops the shortcuts, then the buttons.
+    let buttons: [(&str, &str, &'static str, Style); 4] = [
         (
             if vi { "Chép prompt" } else { "Copy prompt" },
             "Alt+Shift+C",
             "copy-prompt",
+            bold(theme.canvas).bg(theme.accent),
         ),
         (
             match (running, vi) {
@@ -2599,22 +2612,25 @@ fn prompt_bar(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
             },
             "Alt+Shift+R",
             "ai-run",
+            bold(theme.canvas).bg(if running { theme.danger } else { theme.warm }),
+        ),
+        (
+            context_label.as_str(),
+            "",
+            "ai-run-with",
+            bold(theme.secondary).bg(theme.raised),
         ),
         (
             if vi { "Biến" } else { "Variables" },
             "Alt+Shift+V",
             "prompt-variables",
+            bold(theme.text).bg(theme.raised),
         ),
     ];
-    let context = app
-        .prompt_context(app.active)
-        .name(app.config.language)
-        .to_string();
-    // Buttons from the right edge; the shortcut is dropped when narrow.
     let mut right = area.right();
     let mut drawn = Vec::new();
-    for (index, (label, key, action)) in buttons.iter().enumerate() {
-        let text = if area.width >= 90 {
+    for (label, key, action, style) in buttons.iter() {
+        let text = if area.width >= 100 && !key.is_empty() {
             format!(" {label} {key} ")
         } else {
             format!(" {label} ")
@@ -2625,12 +2641,7 @@ fn prompt_bar(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         }
         right -= width;
         let rect = Rect::new(right, area.y, width, 1);
-        let style = if index == 0 {
-            bold(theme.canvas).bg(theme.accent)
-        } else {
-            bold(theme.text).bg(theme.raised)
-        };
-        drawn.push((rect, text, style, *action));
+        drawn.push((rect, text, *style, *action));
         right = right.saturating_sub(1);
     }
     let info_area = Rect::new(area.x, area.y, right.saturating_sub(area.x), 1);
@@ -2666,8 +2677,6 @@ fn prompt_bar(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         },
         bold(theme.text),
     )]);
-    // The context Alt+Shift+R sends with (F2 ai-run-with picks another).
-    parts.push(vec![Span::styled(context, text_style(theme.accent))]);
     let includes = (stats.includes > 0).then(|| {
         vec![Span::styled(
             // The estimate counts the prompt's own text; included files

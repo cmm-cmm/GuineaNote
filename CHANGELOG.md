@@ -23,8 +23,12 @@ released.
   time); saving applies it at once. The same id replaces a built-in one.
 - The quick actions on a selection add Proofread, Turn into a prompt and
   Explain (nine rows, 1–9 picks), each sent with its context.
-- The prompt bar shows a **Run AI Alt+Shift+R** button beside Copy prompt
-  (Stop AI while answering) and the context it will use.
+- The prompt bar shows a coloured **Run AI Alt+Shift+R** button beside Copy
+  prompt (red Stop AI while answering) and a **Context: …** button that
+  opens the context picker. The picker lists every context with a short
+  line on what it is for, marks the one in use and the fast ones (no
+  thinking), and sends the prompt with the one you pick. Your own contexts
+  can carry `description` / `description_vi` for that line.
 - **Save As browses folders** like Open: choose a folder, type the file name
   (it starts with the current one), Enter saves. Save of an untitled tab and
   Save in the unsaved-changes dialog use it too. A whole path typed as the

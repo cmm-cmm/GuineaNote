@@ -80,9 +80,11 @@ F9 nhắc điều này khi server ở máy khác.
 | Thêm hoặc sửa ngữ cảnh | **E** trong F9 › AI local | `edit-ai-contexts` |
 | Mở thẳng mục AI local của Thiết lập | | `ai-settings` |
 
-Thanh trên cùng của tab prompt ghi số token, **ngữ cảnh** sẽ dùng và có nút
-**Chạy AI Alt+Shift+R** cạnh **Chép prompt Alt+Shift+C** (đang chạy thì thành
-**Dừng AI**).
+Thanh trên cùng của tab prompt có nút **Chạy AI Alt+Shift+R** (màu riêng; đang
+chạy thì thành **Dừng AI** màu đỏ) cạnh **Chép prompt Alt+Shift+C**, và nút
+**Ngữ cảnh: …** mở hộp chọn ngữ cảnh: mỗi ngữ cảnh có một dòng mô tả, ngữ cảnh
+đang dùng được đánh dấu **● đang dùng**, ngữ cảnh không suy nghĩ có nhãn
+**nhanh**; chọn rồi Enter là gửi.
 
 **Ở tab prompt** (`*.prompt.md`): Alt+Shift+R gửi đúng prompt mà Chép prompt
 (Alt+Shift+C) sẽ chép: biến đã điền (còn biến trống thì hộp điền biến mở
@@ -140,6 +142,8 @@ gian chờ với model suy luận.
 id = "email"
 name = "Email reply"
 name_vi = "Trả lời email"
+description = "A short, polite reply"          # dòng mô tả trong hộp chọn
+description_vi = "Trả lời ngắn, lịch sự"
 system = """
 Write a short, polite email reply to the message the user gives you.
 Reply in the language of that message. Output only the email.

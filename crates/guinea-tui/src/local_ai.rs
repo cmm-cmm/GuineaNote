@@ -85,6 +85,12 @@ pub struct QuickRow {
     pub context: String,
     /// The instruction put before the text; `None`: typed in the row.
     pub instruction: Option<String>,
+    /// A short line shown beside the label.
+    pub about: String,
+    /// The context asks the model not to think first (faster).
+    pub fast: bool,
+    /// The context this prompt is sent with now.
+    pub current: bool,
 }
 
 /// Alt+Shift+R on a tab that is not a prompt (what to do with its text),
@@ -189,13 +195,30 @@ impl QuickActions {
     ];
 
     /// The rows on a tab's text: the quick actions, then a typed one.
-    pub fn for_text(selection: usize, vi: bool) -> Self {
+    pub fn for_text(selection: usize, contexts: &[AiContext], locale: Locale) -> Self {
+        let vi = locale == Locale::Vi;
+        let context = |id: &str| ai_context::pick(contexts, id);
         let mut rows: Vec<QuickRow> = Self::TEXT
             .iter()
-            .map(|(lvi, len, context, ivi, ien)| QuickRow {
-                label: (if vi { *lvi } else { *len }).into(),
-                context: (*context).into(),
-                instruction: Some((if vi { *ivi } else { *ien }).into()),
+            .map(|(lvi, len, id, ivi, ien)| {
+                let c = context(id);
+                let label: String = (if vi { *lvi } else { *len }).into();
+                // The context it sends with, unless the label already says.
+                let about = if c.name(locale) == label {
+                    String::new()
+                } else if vi {
+                    format!("ngữ cảnh {}", c.name(locale))
+                } else {
+                    format!("context {}", c.name(locale))
+                };
+                QuickRow {
+                    label,
+                    context: (*id).into(),
+                    instruction: Some((if vi { *ivi } else { *ien }).into()),
+                    about,
+                    fast: c.no_thinking,
+                    current: false,
+                }
             })
             .collect();
         rows.push(QuickRow {
@@ -207,6 +230,9 @@ impl QuickActions {
             .into(),
             context: ai_context::DEFAULT.into(),
             instruction: None,
+            about: context(ai_context::DEFAULT).name(locale).to_string(),
+            fast: false,
+            current: false,
         });
         Self {
             selected: 0,
@@ -227,6 +253,9 @@ impl QuickActions {
                 label: c.name(locale).to_string(),
                 context: c.id.clone(),
                 instruction: Some(String::new()),
+                about: c.about(locale).to_string(),
+                fast: c.no_thinking,
+                current: c.id == current,
             })
             .collect();
         let selected = rows.iter().position(|r| r.context == current).unwrap_or(0);
@@ -490,10 +519,8 @@ impl App {
                 .into_owned();
             return;
         }
-        let vi = self.config.language == Locale::Vi;
-        self.modal = Some(Modal::AiQuick(Box::new(QuickActions::for_text(
-            selection, vi,
-        ))));
+        let quick = QuickActions::for_text(selection, &self.contexts(), self.config.language);
+        self.modal = Some(Modal::AiQuick(Box::new(quick)));
         self.redraw = true;
     }
 
@@ -1388,6 +1415,17 @@ mod tests {
         assert!(quick.prompt.is_some());
         assert_eq!(quick.rows.len(), ai_context::builtins().len());
         assert_eq!(quick.rows[quick.selected].context, "prompt");
+        // Each row says what it is for; the one in use and the fast ones
+        // are marked.
+        assert!(quick.rows.iter().all(|r| !r.about.is_empty()));
+        assert!(quick.rows[quick.selected].current);
+        assert_eq!(quick.rows.iter().filter(|r| r.current).count(), 1);
+        let translate = quick
+            .rows
+            .iter()
+            .find(|r| r.context == "translate")
+            .unwrap();
+        assert!(translate.fast);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
