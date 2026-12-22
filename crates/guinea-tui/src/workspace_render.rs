@@ -1545,6 +1545,27 @@ fn review_panel(
     if body.width < 4 || body.height < 2 {
         return;
     }
+    if let Some((phase, started, model)) = app.ai_activity() {
+        let model = model.to_string();
+        if reading {
+            app.page_height = body.height.max(1) as usize;
+        }
+        ai_streaming_view(
+            frame,
+            area,
+            body,
+            &title,
+            reading,
+            AiStatus {
+                phase,
+                elapsed: started.elapsed(),
+                model: &model,
+            },
+            theme,
+            locale,
+        );
+        return;
+    }
     let review = &mut app.tabs[app.active].review;
     let show_outline = (is_markdown || (is_structured && !review.outline().is_empty()))
         && review.outline_visible
@@ -1840,9 +1861,13 @@ fn review_panel(
             let total = review.lines().len().max(1);
             let percent = (review.top + content.height as usize).min(total) * 100 / total;
             let navigation = if vi {
-                format!("{percent}% · Alt+M Mục lục · Tab Chuyển vùng · Shift+F8 Đóng")
+                format!(
+                    "{percent}% · Ctrl+C Chép tất cả · Alt+M Mục lục · Tab Chuyển vùng · Shift+F8 Đóng"
+                )
             } else {
-                format!("{percent}% · Alt+M Contents · Tab Focus outline · Shift+F8 Close")
+                format!(
+                    "{percent}% · Ctrl+C Copy all · Alt+M Contents · Tab Focus outline · Shift+F8 Close"
+                )
             };
             frame.render_widget(
                 Paragraph::new(if !review.ready() || review.busy() || review.error() {
@@ -2013,13 +2038,7 @@ fn review_panel(
     if grid {
         app.hits.grid = crate::review::grid_view::draw(frame, content, review, theme, locale);
     } else {
-        let total = review.lines().len();
-        let (shown, shown_height) = review.last_frame;
-        if review.follow_end && review.top + shown_height >= shown {
-            review.top = total.saturating_sub(height);
-        }
-        review.top = review.top.min(total.saturating_sub(height));
-        review.last_frame = (total, height);
+        review.top = review.top.min(review.lines().len().saturating_sub(height));
     }
     for (offset, line) in review
         .lines()
@@ -2087,6 +2106,135 @@ fn review_panel(
             );
         }
     }
+}
+
+/// What the view of a streaming AI answer says about it.
+struct AiStatus<'a> {
+    phase: crate::app::local_ai::AiPhase,
+    elapsed: std::time::Duration,
+    model: &'a str,
+}
+
+/// The view of an AI answer while it streams: a title that says what the
+/// model is doing and a loading bar that runs back and forth. The growing
+/// text is not drawn (re-rendering it every few hundred ms flickered); the
+/// whole answer appears once it is done, and Shift+F8 shows the raw text as
+/// it arrives.
+#[allow(clippy::too_many_arguments)]
+fn ai_streaming_view(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    body: Rect,
+    title: &str,
+    reading: bool,
+    status: AiStatus<'_>,
+    theme: Theme,
+    locale: Locale,
+) {
+    use crate::app::local_ai::AiPhase;
+    let vi = locale == Locale::Vi;
+    let label = match (status.phase, vi) {
+        (AiPhase::Waiting, true) => "AI ĐANG BẮT ĐẦU",
+        (AiPhase::Waiting, false) => "AI IS STARTING",
+        (AiPhase::Thinking, true) => "AI ĐANG SUY NGHĨ",
+        (AiPhase::Thinking, false) => "AI IS THINKING",
+        (AiPhase::Answering, true) => "AI ĐANG TRẢ LỜI",
+        (AiPhase::Answering, false) => "AI IS ANSWERING",
+    };
+    let detail = match (status.phase, vi) {
+        (AiPhase::Waiting, true) => "model có thể đang nạp",
+        (AiPhase::Waiting, false) => "the model may be loading",
+        (AiPhase::Thinking, true) => "phần suy nghĩ được ẩn",
+        (AiPhase::Thinking, false) => "its thinking stays hidden",
+        (AiPhase::Answering, true) => "câu trả lời hiện đầy đủ khi xong",
+        (AiPhase::Answering, false) => "the whole answer shows when it is done",
+    };
+    let hint = if vi {
+        "Esc Hủy · Shift+F8 Xem chữ thô đang đến"
+    } else {
+        "Esc Cancel · Shift+F8 Raw text as it arrives"
+    };
+    let width = body.width.saturating_sub(2) as usize;
+    if reading {
+        let mut head = vec![Span::styled(label, bold(theme.accent))];
+        // Whole parts only, each when it fits.
+        for part in [detail, status.model].into_iter().filter(|p| !p.is_empty()) {
+            let mut wider = head.clone();
+            wider.push(Span::styled(format!(" · {part}"), text_style(theme.muted)));
+            if Line::from(wider.clone()).width() <= width {
+                head = wider;
+            }
+        }
+        let rows = [
+            Line::from(head),
+            loading_bar(width, status.elapsed, theme),
+            Line::styled(clipped(hint, width), text_style(theme.muted)),
+        ];
+        for (offset, line) in rows.into_iter().enumerate() {
+            if offset as u16 >= body.height {
+                break;
+            }
+            frame.render_widget(
+                Paragraph::new(line),
+                Rect::new(body.x + 1, body.y + offset as u16, width as u16, 1),
+            );
+        }
+        return;
+    }
+    // Split view: the label and the bar ride on the top border, like the
+    // review's own badge; the pane under it stays empty but for the hint.
+    let start = area.x + 2 + Line::from(format!(" {title} ").as_str()).width() as u16;
+    let end = area.right().saturating_sub(2);
+    let room = end.saturating_sub(start) as usize;
+    let badge = format!(" {label} ");
+    let badge_width = Line::from(badge.as_str()).width();
+    let mut x = start;
+    if badge_width + 6 <= room {
+        frame.render_widget(
+            Paragraph::new(Span::styled(badge, bold(theme.accent))),
+            Rect::new(x, area.y, badge_width as u16, 1),
+        );
+        x += badge_width as u16;
+    }
+    let bar = end.saturating_sub(x).saturating_sub(1) as usize;
+    if bar >= 4 {
+        frame.render_widget(
+            Paragraph::new(loading_bar(bar, status.elapsed, theme)),
+            Rect::new(x, area.y, bar as u16, 1),
+        );
+    }
+    frame.render_widget(
+        Paragraph::new(clipped(&format!("{detail} · {hint}"), width))
+            .style(text_style(theme.muted)),
+        Rect::new(body.x + 1, body.y, width as u16, 1),
+    );
+}
+
+/// Where the moving part of the loading bar sits: `(start, length)` in a
+/// track `width` cells wide. It runs to one end and back every 1.8 s,
+/// slowing at the ends.
+pub(crate) fn loading_bar_span(width: usize, elapsed: std::time::Duration) -> (usize, usize) {
+    if width == 0 {
+        return (0, 0);
+    }
+    let length = (width / 5).clamp(3, 18).min(width);
+    let travel = width - length;
+    const CYCLE: u128 = 1800;
+    let t = elapsed.as_millis() % CYCLE;
+    let half = CYCLE / 2;
+    let x = if t < half { t } else { CYCLE - t } as f64 / half as f64;
+    let eased = x * x * (3.0 - 2.0 * x);
+    ((eased * travel as f64).round() as usize, length)
+}
+
+fn loading_bar(width: usize, elapsed: std::time::Duration, theme: Theme) -> Line<'static> {
+    let (start, length) = loading_bar_span(width, elapsed);
+    let track = text_style(theme.line);
+    Line::from(vec![
+        Span::styled("─".repeat(start), track),
+        Span::styled("━".repeat(length), bold(theme.accent)),
+        Span::styled("─".repeat(width - start - length), track),
+    ])
 }
 
 fn footer_shortcuts(app: &App, available: usize, theme: Theme) -> Line<'static> {

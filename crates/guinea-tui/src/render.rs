@@ -2529,67 +2529,6 @@ mod tests {
     }
 
     #[test]
-    fn a_growing_review_keeps_the_last_line_in_view_until_the_reader_scrolls_up() {
-        let mut app = App::new(vec![], false, Config::default());
-        let active = app.active;
-        app.tabs[active].document = guinea_core::Document::from_text("");
-        app.tabs[active].document.name_hint = Some("answer.md".into());
-        app.tabs[active].review.mode = crate::review::ViewMode::Review;
-        app.tabs[active].review.follow_end = true;
-        let mut terminal = Terminal::new(TestBackend::new(80, 20)).unwrap();
-        let settle = |app: &mut App, terminal: &mut Terminal<TestBackend>| {
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-            loop {
-                terminal.draw(|frame| draw(frame, app)).unwrap();
-                let active = app.active;
-                let lang = app.config.language;
-                let theme = app.theme();
-                if !app.tabs[active]
-                    .review
-                    .needs_poll(&app.tabs[active].document, lang)
-                {
-                    break;
-                }
-                let tab = &mut app.tabs[active];
-                tab.review.poll(&tab.document, theme, lang);
-                assert!(std::time::Instant::now() < deadline);
-                std::thread::sleep(std::time::Duration::from_millis(2));
-            }
-            terminal.draw(|frame| draw(frame, app)).unwrap();
-        };
-        let grow = |app: &mut App, from: usize, to: usize| {
-            let doc = &mut app.tabs[app.active].document;
-            for n in from..to {
-                let end = guinea_core::TextBuffer::len_chars(doc.buffer());
-                doc.replace_range(end..end, &format!("Paragraph {n}\n\n"))
-                    .unwrap();
-            }
-        };
-        grow(&mut app, 0, 60);
-        settle(&mut app, &mut terminal);
-        let full = screen(&terminal).join("\n");
-        assert!(full.contains("Paragraph 59"), "follows the end:\n{full}");
-        grow(&mut app, 60, 80);
-        settle(&mut app, &mut terminal);
-        let full = screen(&terminal).join("\n");
-        assert!(full.contains("Paragraph 79"), "keeps following:\n{full}");
-        // The reader scrolls up: new text no longer moves the view.
-        app.tabs[active].review.top = 0;
-        terminal.draw(|frame| draw(frame, &mut app)).unwrap();
-        grow(&mut app, 80, 90);
-        settle(&mut app, &mut terminal);
-        let full = screen(&terminal).join("\n");
-        assert!(
-            full.contains("Paragraph 0"),
-            "stays where the reader is:\n{full}"
-        );
-        assert!(
-            !full.contains("Paragraph 89"),
-            "stays where the reader is:\n{full}"
-        );
-    }
-
-    #[test]
     fn structured_review_panel_shows_visual_header_and_active_mode_pills() {
         let cases = [
             (

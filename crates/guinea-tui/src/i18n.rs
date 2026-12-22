@@ -351,6 +351,7 @@ impl Locale {
             }
             "Copied to internal clipboard" => "Đã sao chép vào bộ nhớ tạm của ứng dụng",
             "Copied to clipboard" => "Đã sao chép vào bộ nhớ tạm",
+            "Nothing to copy" => "Không có gì để sao chép",
             "Copied through the terminal (OSC 52)" => "Đã sao chép qua terminal (OSC 52)",
             "Selection too large for OSC 52; copied to internal clipboard" => {
                 "Vùng chọn quá lớn cho OSC 52; đã sao chép vào bộ nhớ tạm của ứng dụng"

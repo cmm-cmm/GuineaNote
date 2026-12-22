@@ -239,11 +239,6 @@ pub struct Review {
     pub grid_page: usize,
     /// Last editor viewport synced into Split view: `(doc_id, top, total, gen)`.
     synced_editor: Option<(u64, usize, usize, u64)>,
-    /// Keeps the view on the last line while the text grows (an AI answer
-    /// streaming in), as long as the reader has not scrolled up.
-    pub follow_end: bool,
-    /// Lines and height of the last frame drawn: `(total, height)`.
-    pub(crate) last_frame: (usize, usize),
     /// The key still to render, when it first went stale and when it last
     /// changed.
     desired: Option<(Key, Instant, Instant)>,

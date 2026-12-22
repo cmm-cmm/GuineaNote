@@ -44,6 +44,20 @@ pub(crate) struct AnswerTab {
     pub thinking: Option<String>,
 }
 
+/// What a streaming answer is doing, for the loading bar over its view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AiPhase {
+    /// Sent; no word back yet (the model may be loading).
+    Waiting,
+    /// The model is thinking (hidden).
+    Thinking,
+    /// The answer is arriving.
+    Answering,
+}
+
+/// One step of the loading bar's animation.
+pub(crate) const BAR_STEP: Duration = Duration::from_millis(40);
+
 enum Update {
     Model(String),
     Started,
@@ -70,6 +84,8 @@ pub(crate) struct Job {
     thinking: String,
     thinking_bytes: usize,
     last_note: Instant,
+    /// The loading bar's last animation step drawn.
+    step: u128,
 }
 
 pub(crate) enum SettingsJob {
@@ -653,13 +669,9 @@ impl App {
             + guinea_prompt::estimate_tokens(&context.system);
         let context_name = context.name(locale).to_string();
         // The answer tab: this source's earlier one, or a new tab.
-        let mut document = Document::from_text("");
-        document.readonly = true;
-        document.name_hint = Some(ANSWER_HINT.into());
-        let mut tab = Tab::new(document);
+        let mut tab = Tab::new(answer_document());
         tab.title_override = Some(format!("AI · {name}"));
         tab.review.mode = crate::review::ViewMode::Review;
-        tab.review.follow_end = true;
         tab.local_ai = Some(Box::new(AnswerTab {
             source,
             name: name.clone(),
@@ -742,6 +754,7 @@ impl App {
             thinking: String::new(),
             thinking_bytes: 0,
             last_note: Instant::now(),
+            step: 0,
         });
         self.ai_progress_note();
         self.redraw = true;
@@ -764,6 +777,21 @@ impl App {
         self.ai_job
             .as_ref()
             .is_some_and(|job| job.tab == self.tabs[self.active].id)
+    }
+
+    /// What the answer streaming into the active tab is doing, and since
+    /// when: its view shows a loading bar instead of the growing text.
+    pub(crate) fn ai_activity(&self) -> Option<(AiPhase, Instant, &str)> {
+        let job = self.ai_job.as_ref()?;
+        if job.tab != self.tabs[self.active].id {
+            return None;
+        }
+        let phase = match (job.answering.is_some(), job.thinking_bytes > 0) {
+            (true, _) => AiPhase::Answering,
+            (false, true) => AiPhase::Thinking,
+            (false, false) => AiPhase::Waiting,
+        };
+        Some((phase, job.started, &job.model))
     }
 
     fn ai_progress_note(&mut self) {
@@ -818,6 +846,14 @@ impl App {
             self.ai_job = None;
             return;
         };
+        let phase = |job: &Job| {
+            (
+                job.answering.is_some(),
+                job.thinking_bytes > 0,
+                job.model.len(),
+            )
+        };
+        let phase_before = phase(job);
         let mut text = String::new();
         let mut done = None;
         let mut changed = false;
@@ -853,10 +889,7 @@ impl App {
                     if job.thinking.len() + shown.len() <= MAX_THINKING {
                         job.thinking.push_str(&shown);
                     }
-                    let mut empty = Document::from_text("");
-                    empty.readonly = true;
-                    empty.name_hint = Some(ANSWER_HINT.into());
-                    *document = empty;
+                    *document = answer_document();
                     job.bytes = 0;
                     job.answering = None;
                     changed = true;
@@ -885,15 +918,31 @@ impl App {
                 break;
             }
         }
-        if !text.is_empty() {
+        let phase_changed = phase(job) != phase_before;
+        let grew = !text.is_empty();
+        if grew {
             append(&mut self.tabs[index].document, &text);
         }
-        let note_due = job.last_note.elapsed() >= Duration::from_millis(500);
-        if changed && note_due {
+        // Redraw only what is on screen: the raw text when the editor shows
+        // this tab, the loading bar when its view does. An answer in another
+        // tab costs the tab being typed in nothing but the status note.
+        let here = index == self.active;
+        let mode = self.tabs[index].review.mode;
+        let editor_shown = here && mode != crate::review::ViewMode::Review;
+        let view_shown = here && mode != crate::review::ViewMode::Source;
+        let step = job.started.elapsed().as_millis() / BAR_STEP.as_millis();
+        if view_shown && step != job.step {
+            job.step = step;
+            self.redraw = true;
+        }
+        if (grew && editor_shown) || (phase_changed && here) {
+            self.redraw = true;
+        }
+        // The status note follows the title over the view at once when the
+        // model starts answering; otherwise twice a second is enough.
+        if changed && (phase_changed || job.last_note.elapsed() >= Duration::from_millis(500)) {
             job.last_note = Instant::now();
             self.ai_progress_note();
-            self.redraw = true;
-        } else if changed {
             self.redraw = true;
         }
         if let Some(result) = done {
@@ -920,7 +969,6 @@ impl App {
         tab.document = document;
         tab.syntax = Default::default();
         tab.wrap_cache = Default::default();
-        tab.review.follow_end = false;
         let hidden = job.thinking_bytes;
         if let Some(answer) = &mut tab.local_ai {
             answer.running = false;
@@ -1160,6 +1208,19 @@ impl App {
     }
 }
 
+/// An empty, read-only Markdown answer. It keeps one Undo step: the text
+/// streams in hundreds of small pieces and becomes one clean draft at the end.
+fn answer_document() -> Document {
+    let mut document = Document::from_text("");
+    document.readonly = true;
+    document.name_hint = Some(ANSWER_HINT.into());
+    document.set_history_limits(guinea_core::HistoryLimits {
+        max_transactions: 1,
+        max_edit_bytes: 0,
+    });
+    document
+}
+
 /// Appends `text` at the end of a read-only answer, keeping the caret
 /// where the reader put it (or following the end when it was there).
 fn append(document: &mut Document, text: &str) {
@@ -1363,6 +1424,157 @@ mod tests {
             app.tabs[app.active].review.mode,
             crate::review::ViewMode::Review
         );
+    }
+
+    fn screen(terminal: &ratatui::Terminal<ratatui::backend::TestBackend>) -> String {
+        let buffer = terminal.backend().buffer();
+        (0..buffer.area.height)
+            .map(|y| {
+                (0..buffer.area.width)
+                    .map(|x| buffer[(x, y)].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn the_view_shows_a_loading_bar_not_the_growing_text_then_the_whole_answer() {
+        use ratatui::{Terminal, backend::TestBackend};
+        for (width, height, lang) in [
+            (100, 24, Locale::En),
+            (60, 14, Locale::Vi),
+            (40, 12, Locale::En),
+        ] {
+            let endpoint = server(vec![
+                r##"{"choices":[{"delta":{"content":"# Kết quả\n\nĐoạn một."}}]}"##,
+                "[DONE]",
+            ]);
+            let mut app = app_with_ai(endpoint);
+            app.config.language = lang;
+            app.start_ai("x".into(), "p".into(), None, &default_context());
+            // Text has arrived but the answer is still streaming.
+            append(&mut app.tabs[app.active].document, "Partial streamed words");
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            for _ in 0..3 {
+                app.poll_jobs();
+                terminal
+                    .draw(|frame| crate::render::draw(frame, &mut app))
+                    .unwrap();
+            }
+            let shown = screen(&terminal);
+            assert!(
+                shown.contains('━'),
+                "{width}x{height}: loading bar\n{shown}"
+            );
+            assert!(
+                shown.contains("AI IS ") || shown.contains("AI ĐANG "),
+                "{width}x{height}: title\n{shown}"
+            );
+            assert!(
+                !shown.contains("Partial"),
+                "{width}x{height}: no growing text\n{shown}"
+            );
+            assert!(
+                !app.tabs[app.active].review.ready(),
+                "the growing answer is never rendered"
+            );
+            // Done: the whole answer is rendered once.
+            wait(&mut app);
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                app.poll_jobs();
+                terminal
+                    .draw(|frame| crate::render::draw(frame, &mut app))
+                    .unwrap();
+                if app.tabs[app.active].review.ready() && !app.tabs[app.active].review.busy() {
+                    break;
+                }
+                assert!(Instant::now() < deadline, "the answer never rendered");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            terminal
+                .draw(|frame| crate::render::draw(frame, &mut app))
+                .unwrap();
+            let shown = screen(&terminal);
+            assert!(
+                shown.contains("Đoạn một."),
+                "{width}x{height}: the answer\n{shown}"
+            );
+            assert!(!shown.contains('━'), "{width}x{height}: bar gone\n{shown}");
+        }
+    }
+
+    #[test]
+    fn the_loading_bar_runs_back_and_forth_inside_its_track() {
+        use crate::workspace_render::loading_bar_span;
+        for width in [1, 3, 4, 10, 37, 120] {
+            let mut seen = std::collections::BTreeSet::new();
+            for ms in (0..3600).step_by(40) {
+                let (start, length) = loading_bar_span(width, Duration::from_millis(ms));
+                assert!(length >= 1 && start + length <= width, "{width} at {ms} ms");
+                seen.insert(start);
+            }
+            let (first, _) = loading_bar_span(width, Duration::ZERO);
+            let (back, _) = loading_bar_span(width, Duration::from_millis(1800));
+            assert_eq!(first, back, "{width}: one full run comes back");
+            let (_, length) = loading_bar_span(width, Duration::ZERO);
+            assert!(seen.contains(&0), "{width}: reaches the left end");
+            assert!(
+                seen.contains(&(width - length)),
+                "{width}: reaches the right end"
+            );
+        }
+        assert_eq!(loading_bar_span(0, Duration::ZERO), (0, 0));
+    }
+
+    #[test]
+    fn an_answer_in_another_tab_does_not_redraw_the_tab_being_read() {
+        let endpoint = server(vec![
+            r##"{"choices":[{"delta":{"content":"a"}}]}"##,
+            "[DONE]",
+        ]);
+        let mut app = app_with_ai(endpoint);
+        app.start_ai("x".into(), "p".into(), None, &default_context());
+        let answer = app.active;
+        // The reader goes back to the first tab while the answer streams.
+        app.active = 0;
+        assert_ne!(answer, 0);
+        let job = app.ai_job.as_mut().unwrap();
+        job.last_note = Instant::now();
+        job.step = u128::MAX;
+        job.answering = Some(Instant::now());
+        app.redraw = false;
+        let (tx, rx) = mpsc::channel();
+        job.rx = rx;
+        tx.send(Update::Started).unwrap();
+        tx.send(Update::Text("more".into())).unwrap();
+        app.poll_local_ai();
+        assert!(!app.redraw, "nothing on screen changed");
+        assert_eq!(app.tabs[answer].document.text(), "more");
+        drop(tx);
+    }
+
+    #[test]
+    fn the_finished_answer_can_be_copied_from_its_view() {
+        let endpoint = server(vec![
+            r##"{"choices":[{"delta":{"content":"# Tiêu đề\n\nDòng **đậm**."}}]}"##,
+            "[DONE]",
+        ]);
+        let mut app = app_with_ai(endpoint);
+        app.clipboard = crate::clipboard::Clipboard::new(crate::clipboard::Mode::Internal);
+        app.start_ai("x".into(), "p".into(), None, &default_context());
+        wait(&mut app);
+        assert!(app.reading(), "still in its Markdown view");
+        app.handle(crossterm::event::Event::Key(KeyEvent::new(
+            KeyCode::Char('c'),
+            KeyModifiers::CONTROL,
+        )));
+        assert!(matches!(
+            app.clipboard.paste(),
+            crate::clipboard::Paste::Ready(t) if t == "# Tiêu đề\n\nDòng **đậm**."
+        ));
+        assert!(app.message.contains("Copied"), "{}", app.message);
     }
 
     #[test]
