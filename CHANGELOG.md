@@ -6,6 +6,8 @@ released.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-22
+
 ### Fixed
 - **The AI answer streams in the Markdown view again.** In 0.4.0 the answer
   tab opened as a Markdown preview that showed nothing until the model
@@ -945,6 +947,7 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.4.1]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.1
 [0.4.0]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.0
 [0.3.1]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.3.1
 [0.3.0]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.3.0
