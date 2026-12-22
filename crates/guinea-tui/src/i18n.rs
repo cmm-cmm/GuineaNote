@@ -250,6 +250,8 @@ impl Locale {
             }
             "Loading files…" => "Đang đọc danh sách file…",
             "Opening path…" => "Đang mở đường dẫn…",
+            "Checking path…" => "Đang kiểm tra đường dẫn…",
+            "Type a file name" => "Hãy gõ tên file",
             "Checking recent files…" => "Đang kiểm tra file gần đây…",
             "No recent files yet" => "Chưa có file gần đây",
             "Removed from recent files" => "Đã xóa khỏi danh sách file gần đây",

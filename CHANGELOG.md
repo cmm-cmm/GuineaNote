@@ -4,6 +4,47 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 Release targets: Windows x64 and Linux x64 (static musl). macOS is not
 released.
 
+## [Unreleased]
+
+### Added
+- **Contexts for the local AI.** Every request now carries a short system
+  prompt for its job: Default, Translate (Vietnamese to English, anything
+  else to Vietnamese), Write a prompt, Summarize, Proofread, Explain and
+  Data / JSON. Jobs that need no reasoning (translate, summarize, proofread,
+  data) ask the model to skip its thinking
+  (`chat_template_kwargs.enable_thinking = false`, honored by the llama.cpp
+  server and vLLM, ignored elsewhere; a server that refuses the field gets
+  the request again without it), which is most of the wait with reasoning
+  models. A prompt picks its context with `context: translate` in its front
+  matter; otherwise F9 › Local AI › Default context is used. F2
+  `ai-run-with` picks one for a single send.
+- Your own contexts in `ai-contexts.toml` beside the preferences file (F9 ›
+  Local AI › **E**, F2 `edit-ai-contexts`, commented template the first
+  time); saving applies it at once. The same id replaces a built-in one.
+- The quick actions on a selection add Proofread, Turn into a prompt and
+  Explain (nine rows, 1–9 picks), each sent with its context.
+- The prompt bar shows a **Run AI Alt+Shift+R** button beside Copy prompt
+  (Stop AI while answering) and the context it will use.
+- **Save As browses folders** like Open: choose a folder, type the file name
+  (it starts with the current one), Enter saves. Save of an untitled tab and
+  Save in the unsaved-changes dialog use it too. A whole path typed as the
+  name still works, and F2 `save-as-path` keeps the old typed-path dialog.
+- F2 `ai-thinking` opens the kept thinking of an answer in its own tab.
+
+### Changed
+- **The model's thinking is never written into the answer tab.** Besides
+  `reasoning_content` and `<think>…</think>`, Guinea Note now recognises
+  thinking whose opening tag the model's chat template already wrote (only
+  `</think>` arrives, as with Qwen and Gemma models): text shown as the
+  answer is taken out again when that tag arrives, and text that starts
+  with a heading such as "Thinking Process:" is held back as thinking. The
+  status line says "the model is thinking (hidden)" with its size, and the
+  finish message says how much was left out. F9 › Model thinking is now
+  Hide / Keep to view (`show_thinking` keeps it for F2 `ai-thinking`).
+- **AI answer tabs open in the Markdown review**, so headings, lists and
+  tables read as formatted text; F8 shows the source, and sending again
+  keeps the view you chose. Blank lines left before the answer are trimmed.
+
 ## [0.3.1] — 2026-12-22
 
 ### Changed

@@ -1881,7 +1881,9 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 area,
                 106,
                 28,
-                if picker.recent_mode {
+                if picker.save.is_some() {
+                    tr(locale, "SAVE AS", "LƯU THÀNH")
+                } else if picker.recent_mode {
                     tr(locale, "RECENT FILES", "FILE GẦN ĐÂY")
                 } else {
                     tr(locale, "OPEN FILE", "MỞ FILE")
@@ -1915,7 +1917,13 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 text(
                     frame,
                     row(body, 3, 1),
-                    Line::from(if picker.recent_mode {
+                    Line::from(if picker.save.is_some() {
+                        tr(
+                            locale,
+                            "Choose a folder, type the file name · ↑↓ then Enter opens a folder",
+                            "Chọn thư mục, gõ tên file · ↑↓ rồi Enter để vào thư mục",
+                        )
+                    } else if picker.recent_mode {
                         tr(
                             locale,
                             "Recently opened files · Ctrl+R folder · Delete forgets one",
@@ -1931,10 +1939,18 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     bold(theme.text),
                 );
             }
-            let query = format!(
-                " › {}│",
-                input_tail(&picker.query, body.width.saturating_sub(9) as usize)
-            );
+            let query = if picker.save.is_some() {
+                let label = tr(locale, "File name", "Tên file");
+                let room = body.width.saturating_sub(12) as usize;
+                let room = room.saturating_sub(Line::from(label).width());
+                let cursor = if picker.list_focus { " " } else { "│" };
+                format!(" {label} › {}{cursor}", input_tail(&picker.query, room))
+            } else {
+                format!(
+                    " › {}│",
+                    input_tail(&picker.query, body.width.saturating_sub(9) as usize)
+                )
+            };
             text(
                 frame,
                 row(body, if compact { 1 } else { 4 }, 1),
@@ -1964,7 +1980,10 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 .enumerate()
             {
                 let entry = &picker.entries[entry_index];
-                let selected = picker.top + offset == picker.selected;
+                // Saving: the list shows a choice only once the arrows move
+                // onto it (until then Enter saves the typed name).
+                let selected = picker.top + offset == picker.selected
+                    && (picker.save.is_none() || picker.list_focus);
                 let suffix = if entry.directory { "/" } else { "" };
                 let state = match (show_kind_column, entry.missing, entry.symlink) {
                     (false, true, _) => tr(locale, "Missing · ", "Không còn · "),
@@ -2037,11 +2056,19 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 text(
                     frame,
                     list,
-                    Line::from(tr(
-                        locale,
-                        "No matching files · enter a path to open or create a buffer",
-                        "Không có file khớp · nhập đường dẫn để mở hoặc tạo bộ đệm",
-                    )),
+                    Line::from(if picker.save.is_some() {
+                        tr(
+                            locale,
+                            "Empty folder · type the file name and Enter",
+                            "Thư mục trống · gõ tên file rồi Enter",
+                        )
+                    } else {
+                        tr(
+                            locale,
+                            "No matching files · enter a path to open or create a buffer",
+                            "Không có file khớp · nhập đường dẫn để mở hoặc tạo bộ đệm",
+                        )
+                    }),
                     fg(theme.muted),
                 );
             }
@@ -2073,7 +2100,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
             button(
                 frame,
                 open,
-                tr(locale, " Enter  Open ", " Enter  Mở "),
+                if picker.save.is_some() {
+                    tr(locale, " Enter  Save ", " Enter  Lưu ")
+                } else {
+                    tr(locale, " Enter  Open ", " Enter  Mở ")
+                },
                 theme,
                 true,
             );
@@ -2089,11 +2120,19 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
             text(
                 frame,
                 row(body, body.height - 1, 1),
-                Line::from(tr(
-                    locale,
-                    "Double-click / Enter Open · Wheel Browse · Tab Complete · Alt+Up Parent",
-                    "Nhấp đúp / Enter Mở · Cuộn Duyệt · Tab Hoàn tất · Alt+Up Thư mục cha",
-                )),
+                Line::from(if picker.save.is_some() {
+                    tr(
+                        locale,
+                        "Enter Save · ↑↓ Choose · Tab Open folder / take name · Alt+Up Parent",
+                        "Enter Lưu · ↑↓ Chọn · Tab Vào thư mục / lấy tên · Alt+Up Thư mục cha",
+                    )
+                } else {
+                    tr(
+                        locale,
+                        "Double-click / Enter Open · Wheel Browse · Tab Complete · Alt+Up Parent",
+                        "Nhấp đúp / Enter Mở · Cuộn Duyệt · Tab Hoàn tất · Alt+Up Thư mục cha",
+                    )
+                }),
                 fg(theme.muted),
             );
         }
@@ -3076,7 +3115,8 @@ fn settings_dialog(
 }
 
 /// Alt+Shift+R on a tab that is not a prompt: what the local AI should do
-/// with the selection (or the whole file).
+/// with the selection (or the whole file); F2 `ai-run-with` on a prompt
+/// tab: which context to send it with.
 fn quick_actions_dialog(
     frame: &mut Frame<'_>,
     quick: &crate::app::local_ai::QuickActions,
@@ -3085,19 +3125,35 @@ fn quick_actions_dialog(
     theme: Theme,
     hits: &mut HitRegions,
 ) {
-    use crate::app::local_ai::{QUICK_ACTIONS, QuickActions};
+    use crate::app::local_ai::QUICK_ACTIONS;
     let vi = locale == Locale::Vi;
+    let rows = quick.rows.len();
     let body = surface(
         frame,
         area,
         64,
-        QuickActions::ROWS as u16 + 8,
-        tr(locale, "LOCAL AI · Alt+Shift+R", "AI LOCAL · Alt+Shift+R"),
+        rows as u16 + 8,
+        if quick.prompt.is_some() {
+            tr(
+                locale,
+                "LOCAL AI · CHOOSE A CONTEXT",
+                "AI LOCAL · CHỌN NGỮ CẢNH",
+            )
+        } else {
+            tr(locale, "LOCAL AI · Alt+Shift+R", "AI LOCAL · Alt+Shift+R")
+        },
         theme,
         hits,
     );
     let width = body.width.saturating_sub(4);
-    let what = if quick.selection > 0 {
+    let what = if quick.prompt.is_some() {
+        tr(
+            locale,
+            "Send this prompt with the context:",
+            "Gửi prompt này với ngữ cảnh:",
+        )
+        .to_string()
+    } else if quick.selection > 0 {
         if vi {
             format!("Gửi vùng chọn ({} ký tự) tới AI local để:", quick.selection)
         } else {
@@ -3124,14 +3180,23 @@ fn quick_actions_dialog(
         );
         y = 2;
     }
-    for (index, action) in QUICK_ACTIONS.iter().enumerate() {
+    // The rows that fit, scrolled so the chosen one shows.
+    let footer = if body.height >= 6 { 3 } else { 0 };
+    let room = (body.height.saturating_sub(y + footer) as usize).max(1);
+    let first = quick.selected.saturating_sub(room.saturating_sub(1));
+    for (index, row_data) in quick.rows.iter().enumerate().skip(first).take(room) {
         if y + 1 >= body.height {
             break;
         }
         let rect = row(body, y, 1);
         let focused = index == quick.selected;
-        let mut label = format!("{}  {}", index + 1, QuickActions::label(index, vi));
-        if index == QuickActions::CUSTOM && (focused || !quick.custom.is_empty()) {
+        let number = if index < 9 {
+            format!("{}", index + 1)
+        } else {
+            " ".into()
+        };
+        let mut label = format!("{number}  {}", row_data.label);
+        if row_data.instruction.is_none() && (focused || !quick.custom.is_empty()) {
             let room = (rect.width as usize).saturating_sub(Line::from(label.as_str()).width() + 4);
             let typed = input_tail(
                 &format!("{}{}", quick.custom, if focused { "▏" } else { "" }),
@@ -3151,7 +3216,9 @@ fn quick_actions_dialog(
             Line::from(clipped(&format!(" {label}"), rect.width as usize)),
             style,
         );
-        hits.modal_actions.push((rect, action));
+        if let Some(action) = QUICK_ACTIONS.get(index) {
+            hits.modal_actions.push((rect, action));
+        }
         y += 1;
     }
     if body.height < 6 {
@@ -3171,17 +3238,16 @@ fn quick_actions_dialog(
         button(frame, c, cancel, theme, false);
         hits.modal_actions.push((c, "cancel"));
     }
+    let last = rows.min(9);
+    let hint = if vi {
+        format!("↑↓ Chọn · 1–{last} Chọn nhanh · câu trả lời mở trong tab mới")
+    } else {
+        format!("↑↓ Choose · 1–{last} Pick · the answer opens in a new tab")
+    };
     text(
         frame,
         Rect::new(body.x + 2, body.bottom().saturating_sub(1), width, 1),
-        Line::from(clipped(
-            tr(
-                locale,
-                "↑↓ Choose · 1–6 Pick · the answer opens in a new tab",
-                "↑↓ Chọn · 1–6 Chọn nhanh · câu trả lời mở trong tab mới",
-            ),
-            width as usize,
-        )),
+        Line::from(clipped(&hint, width as usize)),
         fg(theme.faint),
     );
 }

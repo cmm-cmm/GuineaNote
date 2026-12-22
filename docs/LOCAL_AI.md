@@ -73,9 +73,16 @@ F9 nhắc điều này khi server ở máy khác.
 
 | Việc | Phím | Lệnh F2 |
 | --- | --- | --- |
-| Gửi tab prompt tới AI local (hoặc thao tác nhanh ở tab khác) | **Alt+Shift+R** | `ai-run` |
+| Gửi tab prompt tới AI local (hoặc thao tác nhanh ở tab khác) | **Alt+Shift+R**, hoặc nút **Chạy AI** trên thanh prompt | `ai-run` |
+| Gửi tab prompt với ngữ cảnh tự chọn cho lần này | | `ai-run-with` |
 | Hủy câu trả lời đang chạy | **Esc** trong tab trả lời, hoặc Alt+Shift+R lần nữa | `ai-cancel` |
+| Xem phần suy nghĩ của câu trả lời (khi F9 chọn Giữ) | | `ai-thinking` |
+| Thêm hoặc sửa ngữ cảnh | **E** trong F9 › AI local | `edit-ai-contexts` |
 | Mở thẳng mục AI local của Thiết lập | | `ai-settings` |
+
+Thanh trên cùng của tab prompt ghi số token, **ngữ cảnh** sẽ dùng và có nút
+**Chạy AI Alt+Shift+R** cạnh **Chép prompt Alt+Shift+C** (đang chạy thì thành
+**Dừng AI**).
 
 **Ở tab prompt** (`*.prompt.md`): Alt+Shift+R gửi đúng prompt mà Chép prompt
 (Alt+Shift+C) sẽ chép: biến đã điền (còn biến trống thì hộp điền biến mở
@@ -88,24 +95,84 @@ chọn gì thì cả file, tối đa 256 KiB):
 2. Trích ý chính
 3. Dịch sang tiếng Việt
 4. Dịch sang tiếng Anh
-5. Sửa JSON lỗi
-6. Tự gõ chỉ dẫn
+5. Sửa câu chữ
+6. Viết thành prompt
+7. Giải thích
+8. Sửa JSON lỗi
+9. Tự gõ chỉ dẫn
+
+Mỗi thao tác gửi kèm ngữ cảnh hợp với nó (mục dưới), nên model nhỏ trả lời
+gọn và đúng việc hơn.
+
+## Ngữ cảnh
+
+Ngữ cảnh là một chỉ dẫn hệ thống (system prompt) ngắn cho một loại việc, kèm
+nhiệt độ và việc model có được suy nghĩ trước hay không. Chỉ dẫn gọn giúp
+model local đi thẳng vào việc; việc không cần suy luận (dịch, tóm tắt, sửa câu
+chữ, dữ liệu) thì yêu cầu model **bỏ phần suy nghĩ**, vốn chiếm phần lớn thời
+gian chờ với model suy luận.
+
+| id | Tên | Dùng cho | Suy nghĩ |
+| --- | --- | --- | --- |
+| `default` | Mặc định | Trả lời thẳng, gọn, cùng ngôn ngữ với bạn | để model quyết |
+| `translate` | Dịch | Tiếng Việt sang tiếng Anh, ngôn ngữ khác sang tiếng Việt; giữ định dạng | tắt |
+| `prompt` | Viết prompt | Biến yêu cầu hoặc bản nháp thành prompt rõ ràng (vai trò, nhiệm vụ, ngữ cảnh, ràng buộc, định dạng), chỗ thiếu thành `{{biến}}` | để model quyết |
+| `summarize` | Tóm tắt | Tóm tắt trung thành, giữ số liệu và tên | tắt |
+| `proofread` | Sửa câu chữ | Sửa chính tả, ngữ pháp, câu vụng; giữ ý và ngôn ngữ | tắt |
+| `explain` | Giải thích | Giải thích văn bản, dữ liệu hay code bằng lời dễ hiểu | để model quyết |
+| `data` | Dữ liệu / JSON | Sửa, chuyển, trích dữ liệu; chỉ trả kết quả hợp lệ | tắt |
+
+- **Tab prompt** dùng ngữ cảnh ghi trong phần đầu của prompt, ví dụ
+  `context: translate` (nhận cả `dich`, `Dịch`, `viet-prompt` …); không ghi thì
+  dùng **Ngữ cảnh mặc định** chọn trong F9 › AI local. F2 `ai-run-with` chọn
+  ngữ cảnh khác cho một lần gửi.
+- **Tắt suy nghĩ** được gửi qua `chat_template_kwargs.enable_thinking = false`:
+  llama.cpp server và vLLM làm theo, server khác bỏ qua (khi đó phần suy nghĩ
+  vẫn bị ẩn như dưới). Server nào từ chối trường này thì Guinea Note tự gửi lại
+  một lần không có nó.
+- **Ngữ cảnh của bạn:** F9 › AI local › **E** (hoặc F2 `edit-ai-contexts`) mở
+  `ai-contexts.toml` cạnh `preferences.toml`, lần đầu kèm mẫu có chú thích.
+  Lưu là áp dụng ngay. Cùng `id` với ngữ cảnh có sẵn thì thay ngữ cảnh đó;
+  tối đa 16 ngữ cảnh.
+
+```toml
+[[context]]
+id = "email"
+name = "Email reply"
+name_vi = "Trả lời email"
+system = """
+Write a short, polite email reply to the message the user gives you.
+Reply in the language of that message. Output only the email.
+"""
+temperature = 0.5   # tùy chọn, 0 tới 2
+thinking = false    # yêu cầu model trả lời luôn, không suy nghĩ trước
+```
+
+Chỉ dẫn có sẵn viết bằng tiếng Anh vì model nhỏ làm theo tiếng Anh tốt nhất
+và tốn ít token hơn; mỗi chỉ dẫn đều yêu cầu trả lời bằng ngôn ngữ của bạn.
 
 Bảng dữ liệu đã có phím **p** gửi các dòng đang lọc vào tab prompt, nên dữ
 liệu thô đi thẳng vào luồng này: lọc bảng › **p** › Alt+Shift+R.
 
 ## Tab trả lời
 
-- Tên tab `AI · <tên prompt>`; dòng trạng thái ghi model, thời gian và dung
-  lượng đã nhận. Lần đầu gửi, Ollama có thể mất một lúc để nạp model (trạng
-  thái ghi "đang chờ trả lời").
+- Tên tab `AI · <tên prompt>`; dòng trạng thái ghi model, ngữ cảnh, thời gian
+  và dung lượng đã nhận. Lần đầu gửi, Ollama có thể mất một lúc để nạp model
+  (trạng thái ghi "đang chờ trả lời").
+- Tab mở ở **chế độ xem Markdown** (tiêu đề, danh sách, bảng hiện trực quan).
+  F8 chuyển sang mã nguồn để sửa; lần gửi lại giữ chế độ bạn chọn.
 - Tab chỉ đọc khi đang nhận chữ; xong thì thành **bản nháp chưa lưu** bình
   thường: sửa, chép, Ctrl+S lưu, và được giữ khi thoát (hot exit) hay khôi
   phục sau sự cố như mọi tab chưa lưu.
 - Gửi lại cùng prompt thì ghi đè vào tab trả lời của prompt đó, không mở thêm
   tab: Guinea Note không phải ứng dụng chat.
-- Model suy luận (DeepSeek R1, Qwen3 …): phần suy nghĩ bị bỏ, hoặc trích ở đầu
-  câu trả lời nếu bật **Phần suy nghĩ** trong F9.
+- Model suy luận (DeepSeek R1, Qwen3, Gemma …): phần suy nghĩ **không bao giờ
+  ghi vào tab trả lời**. Guinea Note nhận ra nó qua trường `reasoning_content`
+  / `reasoning`, khối `<think>…</think>`, khối chỉ có thẻ đóng `</think>` (khi
+  template của model tự mở thẻ), và đoạn mở đầu bằng "Thinking Process:" hay
+  "Quá trình suy nghĩ". Trong lúc model suy nghĩ, dòng trạng thái ghi "model đang
+  suy nghĩ (ẩn)" cùng dung lượng. F9 › **Phần suy nghĩ** › **Giữ để xem** thì
+  F2 `ai-thinking` mở phần đó trong một tab riêng.
 - Giới hạn: prompt tối đa 4 MiB, câu trả lời tối đa 4 MiB; một câu trả lời
   chạy tại một thời điểm.
 
@@ -133,7 +200,10 @@ model = "qwen2.5:3b"
 # Bỏ trống để dùng giá trị của server.
 # temperature = 0.2
 # max_tokens = 1024
+# true: giữ phần suy nghĩ để F2 ai-thinking xem (không bao giờ ghi vào tab).
 show_thinking = false
+# Ngữ cảnh cho tab prompt không ghi context: (default, translate, prompt …).
+context = "default"
 ```
 
 ## Lỗi thường gặp

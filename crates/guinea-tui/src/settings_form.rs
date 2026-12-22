@@ -38,6 +38,8 @@ pub struct SettingsForm {
     pub large_file: u64,
     pub clipboard: Mode,
     pub ai: AiConfig,
+    /// The contexts on offer: id and name in this language.
+    pub contexts: Vec<(String, String)>,
     /// Servers found by the last probe (F9 opens with one running).
     pub servers: Vec<guinea_llm::Found>,
     /// A probe is running.
@@ -61,7 +63,7 @@ pub const MAX_MODELS: usize = 12;
 pub const MAX_SERVERS: usize = 6;
 
 impl SettingsForm {
-    pub const ROWS: u8 = 20;
+    pub const ROWS: u8 = 21;
     pub const THEME: u8 = 0;
     pub const LANGUAGE: u8 = 1;
     pub const SYNTAX: u8 = 2;
@@ -79,12 +81,13 @@ impl SettingsForm {
     pub const AI_ENABLED: u8 = 14;
     pub const AI_SERVER: u8 = 15;
     pub const AI_MODEL: u8 = 16;
-    pub const AI_THINKING: u8 = 17;
-    pub const MCP: u8 = 18;
-    pub const ABOUT: u8 = 19;
+    pub const AI_CONTEXT: u8 = 17;
+    pub const AI_THINKING: u8 = 18;
+    pub const MCP: u8 = 19;
+    pub const ABOUT: u8 = 20;
 
     /// Sections: first row and end (exclusive).
-    pub const SECTIONS: [(u8, u8); 6] = [(0, 4), (4, 9), (9, 14), (14, 18), (18, 19), (19, 20)];
+    pub const SECTIONS: [(u8, u8); 6] = [(0, 4), (4, 9), (9, 14), (14, 19), (19, 20), (20, 21)];
 
     pub fn section_names(locale: Locale) -> [&'static str; 6] {
         let t = |en, vi| if locale == Locale::Vi { vi } else { en };
@@ -128,6 +131,11 @@ impl SettingsForm {
             large_file: config.large_file_warning_bytes,
             clipboard: next.clipboard,
             ai: config.ai.clone(),
+            contexts: app
+                .contexts()
+                .iter()
+                .map(|c| (c.id.clone(), c.name(config.language).to_string()))
+                .collect(),
             servers: Vec::new(),
             probing: false,
             ai_note: None,
@@ -190,7 +198,11 @@ impl SettingsForm {
             Self::SESSION => "session",
             Self::LARGE_FILE => "large_file_warning_bytes",
             Self::CLIPBOARD => "clipboard",
-            Self::AI_ENABLED | Self::AI_SERVER | Self::AI_MODEL | Self::AI_THINKING => "ai",
+            Self::AI_ENABLED
+            | Self::AI_SERVER
+            | Self::AI_MODEL
+            | Self::AI_CONTEXT
+            | Self::AI_THINKING => "ai",
             _ => return None,
         })
     }
@@ -437,14 +449,35 @@ impl SettingsForm {
                     self.choose_model(next);
                 }
             }
+            Self::AI_CONTEXT => {
+                let n = self.contexts.len();
+                if n > 0 {
+                    let at = self.current_context();
+                    self.ai.context = self.contexts[if forward {
+                        (at + 1) % n
+                    } else {
+                        (at + n - 1) % n
+                    }]
+                    .0
+                    .clone();
+                }
+            }
             Self::AI_THINKING => self.ai.show_thinking = !self.ai.show_thinking,
             _ => {}
         }
     }
+
+    /// The default context's place in `contexts` (an unknown id: Default).
+    pub fn current_context(&self) -> usize {
+        self.contexts
+            .iter()
+            .position(|(id, _)| *id == self.ai.context)
+            .unwrap_or(0)
+    }
 }
 
 /// Mouse action ids (they must be `'static`).
-pub const ROW_ACTIONS: [&str; 20] = [
+pub const ROW_ACTIONS: [&str; 21] = [
     "settings-row-0",
     "settings-row-1",
     "settings-row-2",
@@ -465,6 +498,7 @@ pub const ROW_ACTIONS: [&str; 20] = [
     "settings-row-17",
     "settings-row-18",
     "settings-row-19",
+    "settings-row-20",
 ];
 pub const SECTION_ACTIONS: [&str; 6] = [
     "settings-section-0",
@@ -482,6 +516,24 @@ const SERVER_ACTIONS: [&str; MAX_SERVERS + 1] = [
     "settings-server-4",
     "settings-server-5",
     "settings-server-6",
+];
+pub const CONTEXT_ACTIONS: [&str; crate::ai_context::MAX_CONTEXTS] = [
+    "settings-context-0",
+    "settings-context-1",
+    "settings-context-2",
+    "settings-context-3",
+    "settings-context-4",
+    "settings-context-5",
+    "settings-context-6",
+    "settings-context-7",
+    "settings-context-8",
+    "settings-context-9",
+    "settings-context-10",
+    "settings-context-11",
+    "settings-context-12",
+    "settings-context-13",
+    "settings-context-14",
+    "settings-context-15",
 ];
 const MODEL_ACTIONS: [&str; MAX_MODELS + 1] = [
     "settings-model-0",
@@ -628,11 +680,18 @@ impl SettingsForm {
                     "Các model server đang có · T gửi thử một câu ngắn.",
                 ),
             ),
+            Self::AI_CONTEXT => (
+                t("Default context", "Ngữ cảnh mặc định"),
+                t(
+                    "For prompt tabs; a prompt's context: line wins · E edits contexts · F2 ai-run-with picks one per send.",
+                    "Cho tab prompt; dòng context: trong prompt được ưu tiên · E sửa ngữ cảnh · F2 ai-run-with chọn cho từng lần gửi.",
+                ),
+            ),
             Self::AI_THINKING => (
                 t("Model thinking", "Phần suy nghĩ"),
                 t(
-                    "Reasoning models' thinking, quoted above the answer, or left out.",
-                    "Phần suy nghĩ của model suy luận, trích ở đầu câu trả lời, hoặc bỏ đi.",
+                    "Never written into the answer tab · Keep: F2 ai-thinking opens it in its own tab.",
+                    "Không bao giờ ghi vào tab câu trả lời · Giữ: F2 ai-thinking mở nó trong tab riêng.",
                 ),
             ),
             Self::MCP => (
@@ -786,6 +845,15 @@ impl SettingsForm {
                     (model, MODEL_ACTIONS[i.min(MAX_MODELS)], chosen)
                 })
                 .collect(),
+            Self::AI_CONTEXT => {
+                let current = self.current_context();
+                self.contexts
+                    .iter()
+                    .take(CONTEXT_ACTIONS.len())
+                    .enumerate()
+                    .map(|(i, (_, name))| (name.clone(), CONTEXT_ACTIONS[i], i == current))
+                    .collect()
+            }
             Self::AI_THINKING => vec![
                 (
                     (if vi { "Ẩn" } else { "Hide" }).to_string(),
@@ -793,7 +861,12 @@ impl SettingsForm {
                     !self.ai.show_thinking,
                 ),
                 (
-                    (if vi { "Hiện" } else { "Show" }).to_string(),
+                    (if vi {
+                        "Giữ để xem"
+                    } else {
+                        "Keep to view"
+                    })
+                    .to_string(),
                     "settings-thinking-on",
                     self.ai.show_thinking,
                 ),
@@ -844,6 +917,11 @@ impl SettingsForm {
             Self::AI_ENABLED => self.ai.enabled = on,
             Self::AI_SERVER => self.choose_server(index),
             Self::AI_MODEL => self.choose_model(index),
+            Self::AI_CONTEXT => {
+                if let Some((id, _)) = self.contexts.get(index) {
+                    self.ai.context = id.clone();
+                }
+            }
             Self::AI_THINKING => self.ai.show_thinking = on,
             _ => {}
         }

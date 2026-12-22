@@ -3,7 +3,7 @@ use super::*;
 
 /// F9 Settings clicks handled by `settings_click` (Apply and MCP have
 /// their own arms).
-const SETTINGS_CLICKS: [&str; 92] = [
+const SETTINGS_CLICKS: [&str; 109] = [
     "settings-section-0",
     "settings-section-1",
     "settings-section-2",
@@ -30,6 +30,7 @@ const SETTINGS_CLICKS: [&str; 92] = [
     "settings-row-17",
     "settings-row-18",
     "settings-row-19",
+    "settings-row-20",
     "settings-theme-navy",
     "settings-theme-graphite",
     "settings-theme-light",
@@ -92,19 +93,45 @@ const SETTINGS_CLICKS: [&str; 92] = [
     "settings-model-10",
     "settings-model-11",
     "settings-model-12",
+    "settings-context-0",
+    "settings-context-1",
+    "settings-context-2",
+    "settings-context-3",
+    "settings-context-4",
+    "settings-context-5",
+    "settings-context-6",
+    "settings-context-7",
+    "settings-context-8",
+    "settings-context-9",
+    "settings-context-10",
+    "settings-context-11",
+    "settings-context-12",
+    "settings-context-13",
+    "settings-context-14",
+    "settings-context-15",
     "settings-ai-probe",
     "settings-ai-test",
     "settings-ai-edit",
     "settings-defaults",
 ];
 /// Local AI quick-action clicks.
-const QUICK_CLICKS: [&str; 7] = [
+const QUICK_CLICKS: [&str; 17] = [
     "aiquick-0",
     "aiquick-1",
     "aiquick-2",
     "aiquick-3",
     "aiquick-4",
     "aiquick-5",
+    "aiquick-6",
+    "aiquick-7",
+    "aiquick-8",
+    "aiquick-9",
+    "aiquick-10",
+    "aiquick-11",
+    "aiquick-12",
+    "aiquick-13",
+    "aiquick-14",
+    "aiquick-15",
     "aiquick-run",
 ];
 
@@ -554,6 +581,7 @@ impl App {
                     let row = picker.top + mouse.row.saturating_sub(picker.hits.list.y) as usize;
                     if let Some(&entry) = picker.filtered.get(row) {
                         picker.selected = row;
+                        picker.list_focus = true;
                         if self.double_click(ModalClick::File(picker.entries[entry].path.clone())) {
                             action = picker.activate();
                         }

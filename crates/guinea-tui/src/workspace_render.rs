@@ -2558,11 +2558,22 @@ fn prompt_bar(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         return;
     };
     let vi = app.config.language == Locale::Vi;
-    let buttons: [(&str, &str, &'static str); 2] = [
+    let running = app.ai_job.is_some();
+    let buttons: [(&str, &str, &'static str); 3] = [
         (
             if vi { "Chép prompt" } else { "Copy prompt" },
             "Alt+Shift+C",
             "copy-prompt",
+        ),
+        (
+            match (running, vi) {
+                (true, true) => "Dừng AI",
+                (true, false) => "Stop AI",
+                (false, true) => "Chạy AI",
+                (false, false) => "Run AI",
+            },
+            "Alt+Shift+R",
+            "ai-run",
         ),
         (
             if vi { "Biến" } else { "Variables" },
@@ -2570,6 +2581,10 @@ fn prompt_bar(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
             "prompt-variables",
         ),
     ];
+    let context = app
+        .prompt_context(app.active)
+        .name(app.config.language)
+        .to_string();
     // Buttons from the right edge; the shortcut is dropped when narrow.
     let mut right = area.right();
     let mut drawn = Vec::new();
@@ -2626,6 +2641,8 @@ fn prompt_bar(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         },
         bold(theme.text),
     )]);
+    // The context Alt+Shift+R sends with (F2 ai-run-with picks another).
+    parts.push(vec![Span::styled(context, text_style(theme.accent))]);
     let includes = (stats.includes > 0).then(|| {
         vec![Span::styled(
             // The estimate counts the prompt's own text; included files

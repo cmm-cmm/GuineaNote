@@ -232,6 +232,12 @@ impl App {
                         form.focus = SettingsForm::AI_SERVER;
                         form.editing = Some(form.ai.endpoint.clone());
                     }
+                    KeyCode::Char('e' | 'E') if ai_row => {
+                        // Keep what was chosen here, then open the file.
+                        self.apply_settings(form.clone());
+                        self.command("edit-ai-contexts");
+                        return;
+                    }
                     KeyCode::Char(digit @ '1'..='6') => {
                         form.go_section((digit as u8 - b'1') as usize);
                     }

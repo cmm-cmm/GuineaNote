@@ -17,8 +17,12 @@ pub struct AiConfig {
     pub temperature: Option<f32>,
     /// 0: the server's default.
     pub max_tokens: u32,
-    /// Show reasoning models' thinking above the answer.
+    /// Keep reasoning models' thinking so F2 `ai-thinking` can show it in
+    /// its own tab. Thinking is never written into the answer tab.
     pub show_thinking: bool,
+    /// The context a prompt tab is sent with when its front matter names
+    /// none (`default`, `translate`, `prompt` …; see `ai_context.rs`).
+    pub context: String,
 }
 
 impl Default for AiConfig {
@@ -30,6 +34,7 @@ impl Default for AiConfig {
             temperature: None,
             max_tokens: 0,
             show_thinking: false,
+            context: crate::ai_context::DEFAULT.into(),
         }
     }
 }

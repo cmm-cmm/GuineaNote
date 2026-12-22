@@ -1,12 +1,19 @@
 //! Local AI: send a prompt (or a quick action on the selection) to a server
-//! running on this computer and stream the answer into a tab.
+//! running on this computer or the local network and stream the answer
+//! into a tab.
 //!
 //! One answer runs at a time, on its own thread (`guinea_llm::chat`); the
 //! UI takes what arrived once per poll and appends it to the answer tab,
-//! which stays read-only until the answer is complete. Esc in that tab,
-//! Alt+Shift+R again or closing the tab cancels. Sending the same prompt
-//! again reuses its answer tab, so Guinea Note never turns into a chat.
+//! which stays read-only until the answer is complete and opens in the
+//! Markdown review (F8 shows the source). Esc in that tab, Alt+Shift+R
+//! again or closing the tab cancels. Sending the same prompt again reuses
+//! its answer tab, so Guinea Note never turns into a chat.
+//!
+//! Every request carries a context (`ai_context.rs`): a short system prompt
+//! for the job. The model's thinking never goes into the answer tab; with
+//! F9 › Model thinking › Keep, F2 `ai-thinking` opens it in its own tab.
 use super::*;
+use crate::ai_context::{self, AiContext};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -20,6 +27,10 @@ pub(crate) const MAX_PROMPT: usize = 4 * 1024 * 1024;
 pub(crate) const MAX_QUICK: usize = 256 * 1024;
 /// The answer stops here.
 pub(crate) const MAX_ANSWER: usize = 4 * 1024 * 1024;
+/// Thinking kept (or held until the stream shows it was the answer).
+pub(crate) const MAX_THINKING: usize = 4 * 1024 * 1024;
+/// The file name that makes an answer tab Markdown (never saved there).
+const ANSWER_HINT: &str = "answer.md";
 
 /// What an answer tab shows.
 #[derive(Debug, Clone)]
@@ -29,6 +40,8 @@ pub(crate) struct AnswerTab {
     pub name: String,
     pub running: bool,
     pub model: String,
+    /// The model's thinking, kept when F9 says Keep.
+    pub thinking: Option<String>,
 }
 
 enum Update {
@@ -36,6 +49,8 @@ enum Update {
     Started,
     Text(String),
     Thinking(String),
+    AnswerWasThinking,
+    ThinkingWasAnswer,
     Done(Result<guinea_llm::Finish, guinea_llm::Error>),
 }
 
@@ -47,12 +62,13 @@ pub(crate) struct Job {
     answering: Option<Instant>,
     bytes: usize,
     model: String,
-    endpoint: String,
+    context: String,
     tokens: usize,
-    show_thinking: bool,
-    /// Inside the quoted thinking block; at the start of one of its lines.
-    in_thinking: bool,
-    line_start: bool,
+    keep_thinking: bool,
+    /// Thinking so far (always held while streaming: a block may turn out
+    /// to be the answer); dropped at the end unless kept.
+    thinking: String,
+    thinking_bytes: usize,
     last_note: Instant,
 }
 
@@ -61,70 +77,183 @@ pub(crate) enum SettingsJob {
     Test(Receiver<Result<(String, Duration), guinea_llm::Error>>),
 }
 
-/// F2 / Alt+Shift+R on a tab that is not a prompt: what to do with its text.
+/// One row of the quick actions dialog.
+#[derive(Debug, Clone)]
+pub struct QuickRow {
+    pub label: String,
+    /// The context it sends with.
+    pub context: String,
+    /// The instruction put before the text; `None`: typed in the row.
+    pub instruction: Option<String>,
+}
+
+/// Alt+Shift+R on a tab that is not a prompt (what to do with its text),
+/// or F2 `ai-run-with` on a prompt tab (which context to send it with).
 #[derive(Debug, Clone)]
 pub struct QuickActions {
     pub selected: usize,
-    /// The instruction typed for the last row.
+    /// The instruction typed for the custom row.
     pub custom: String,
     /// Characters of the selection (0: the whole file).
     pub selection: usize,
+    /// Choosing a context for this prompt tab.
+    pub prompt: Option<u64>,
+    pub rows: Vec<QuickRow>,
 }
 
-pub const QUICK_ACTIONS: [&str; QuickActions::ROWS] = [
+/// Mouse ids of the rows.
+pub const QUICK_ACTIONS: [&str; ai_context::MAX_CONTEXTS] = [
     "aiquick-0",
     "aiquick-1",
     "aiquick-2",
     "aiquick-3",
     "aiquick-4",
     "aiquick-5",
+    "aiquick-6",
+    "aiquick-7",
+    "aiquick-8",
+    "aiquick-9",
+    "aiquick-10",
+    "aiquick-11",
+    "aiquick-12",
+    "aiquick-13",
+    "aiquick-14",
+    "aiquick-15",
 ];
 
 impl QuickActions {
-    pub const ROWS: usize = 6;
-    pub const CUSTOM: usize = 5;
+    /// The quick actions on text: label, context, instruction (VI, EN).
+    const TEXT: [(
+        &'static str,
+        &'static str,
+        &'static str,
+        &'static str,
+        &'static str,
+    ); 8] = [
+        (
+            "Tóm tắt",
+            "Summarize",
+            "summarize",
+            "Tóm tắt nội dung dưới đây thật ngắn gọn, giữ các số liệu và tên riêng quan trọng.",
+            "Summarize the content below briefly, keeping important figures and names.",
+        ),
+        (
+            "Trích ý chính",
+            "Extract key points",
+            "summarize",
+            "Liệt kê các ý chính của nội dung dưới đây thành gạch đầu dòng ngắn.",
+            "List the key points of the content below as short bullet points.",
+        ),
+        (
+            "Dịch sang tiếng Việt",
+            "Translate to Vietnamese",
+            "translate",
+            "Dịch nội dung dưới đây sang tiếng Việt tự nhiên. Chỉ trả về bản dịch.",
+            "Translate the content below into natural Vietnamese. Return only the translation.",
+        ),
+        (
+            "Dịch sang tiếng Anh",
+            "Translate to English",
+            "translate",
+            "Dịch nội dung dưới đây sang tiếng Anh tự nhiên. Chỉ trả về bản dịch.",
+            "Translate the content below into natural English. Return only the translation.",
+        ),
+        (
+            "Sửa câu chữ",
+            "Proofread",
+            "proofread",
+            "Sửa chính tả, ngữ pháp và câu chữ của nội dung dưới đây, giữ nguyên ý. Chỉ trả về văn bản đã sửa.",
+            "Correct the spelling, grammar and wording of the content below, keeping the meaning. Return only the corrected text.",
+        ),
+        (
+            "Viết thành prompt",
+            "Turn into a prompt",
+            "prompt",
+            "Viết nội dung dưới đây thành một prompt rõ ràng, đầy đủ cho AI.",
+            "Turn the content below into a clear, complete prompt for an AI model.",
+        ),
+        (
+            "Giải thích",
+            "Explain",
+            "explain",
+            "Giải thích nội dung dưới đây bằng lời dễ hiểu.",
+            "Explain the content below in plain words.",
+        ),
+        (
+            "Sửa JSON lỗi",
+            "Fix broken JSON",
+            "data",
+            "Sửa JSON dưới đây thành JSON hợp lệ, giữ nguyên dữ liệu. Chỉ trả về JSON đã sửa, không giải thích.",
+            "Fix the JSON below so it is valid, keeping the data. Return only the fixed JSON, no explanation.",
+        ),
+    ];
 
-    pub fn label(index: usize, vi: bool) -> &'static str {
-        match (index, vi) {
-            (0, true) => "Tóm tắt",
-            (0, false) => "Summarize",
-            (1, true) => "Trích ý chính",
-            (1, false) => "Extract key points",
-            (2, true) => "Dịch sang tiếng Việt",
-            (2, false) => "Translate to Vietnamese",
-            (3, true) => "Dịch sang tiếng Anh",
-            (3, false) => "Translate to English",
-            (4, true) => "Sửa JSON lỗi",
-            (4, false) => "Fix broken JSON",
-            (_, true) => "Tự gõ chỉ dẫn",
-            (_, false) => "Your own instruction",
+    /// The rows on a tab's text: the quick actions, then a typed one.
+    pub fn for_text(selection: usize, vi: bool) -> Self {
+        let mut rows: Vec<QuickRow> = Self::TEXT
+            .iter()
+            .map(|(lvi, len, context, ivi, ien)| QuickRow {
+                label: (if vi { *lvi } else { *len }).into(),
+                context: (*context).into(),
+                instruction: Some((if vi { *ivi } else { *ien }).into()),
+            })
+            .collect();
+        rows.push(QuickRow {
+            label: (if vi {
+                "Tự gõ chỉ dẫn"
+            } else {
+                "Your own instruction"
+            })
+            .into(),
+            context: ai_context::DEFAULT.into(),
+            instruction: None,
+        });
+        Self {
+            selected: 0,
+            custom: String::new(),
+            selection,
+            prompt: None,
+            rows,
         }
     }
 
+    /// The rows for a prompt tab: every context, the current one first
+    /// selected.
+    pub fn for_prompt(tab: u64, contexts: &[AiContext], current: &str, locale: Locale) -> Self {
+        let rows: Vec<QuickRow> = contexts
+            .iter()
+            .take(QUICK_ACTIONS.len())
+            .map(|c| QuickRow {
+                label: c.name(locale).to_string(),
+                context: c.id.clone(),
+                instruction: Some(String::new()),
+            })
+            .collect();
+        let selected = rows.iter().position(|r| r.context == current).unwrap_or(0);
+        Self {
+            selected,
+            custom: String::new(),
+            selection: 0,
+            prompt: Some(tab),
+            rows,
+        }
+    }
+
+    pub fn is_custom(&self, index: usize) -> bool {
+        self.rows
+            .get(index)
+            .is_some_and(|r| r.instruction.is_none())
+    }
+
     /// The instruction sent before the text.
-    pub fn instruction(&self, vi: bool) -> String {
-        let text = match (self.selected, vi) {
-            (0, true) => {
-                "Tóm tắt nội dung dưới đây thật ngắn gọn, giữ các số liệu và tên riêng quan trọng."
-            }
-            (0, false) => {
-                "Summarize the content below briefly, keeping important figures and names."
-            }
-            (1, true) => "Liệt kê các ý chính của nội dung dưới đây thành gạch đầu dòng ngắn.",
-            (1, false) => "List the key points of the content below as short bullet points.",
-            (2, _) => "Dịch nội dung dưới đây sang tiếng Việt tự nhiên. Chỉ trả về bản dịch.",
-            (3, _) => {
-                "Translate the content below into natural English. Return only the translation."
-            }
-            (4, true) => {
-                "Sửa JSON dưới đây thành JSON hợp lệ, giữ nguyên dữ liệu. Chỉ trả về JSON đã sửa, không giải thích."
-            }
-            (4, false) => {
-                "Fix the JSON below so it is valid, keeping the data. Return only the fixed JSON, no explanation."
-            }
-            _ => return self.custom.trim().to_string(),
-        };
-        text.to_string()
+    pub fn instruction(&self) -> String {
+        match self.rows.get(self.selected) {
+            Some(QuickRow {
+                instruction: Some(text),
+                ..
+            }) => text.clone(),
+            _ => self.custom.trim().to_string(),
+        }
     }
 }
 
@@ -151,6 +280,33 @@ impl Job {
 }
 
 impl App {
+    /// Built-in contexts with yours from `ai-contexts.toml`.
+    pub(crate) fn contexts(&self) -> Vec<AiContext> {
+        ai_context::all(&self.ai_contexts)
+    }
+
+    /// The context prompt tab `index` is sent with: its `context:` line,
+    /// else F9's default context.
+    pub(crate) fn prompt_context(&self, index: usize) -> AiContext {
+        let list = self.contexts();
+        // Only the front matter matters, and it is at the top: read the
+        // first 8 KiB rather than the whole prompt (this runs per frame).
+        let document = &self.tabs[index].document;
+        let mut head = String::new();
+        let _ = document.buffer().visit_chunks(
+            0..document.buffer().len_chars().min(8 * 1024),
+            &mut |chunk| {
+                head.push_str(chunk);
+                true
+            },
+        );
+        let named = guinea_prompt::parse(&head, "").context;
+        named
+            .as_deref()
+            .and_then(|key| ai_context::find(&list, key).cloned())
+            .unwrap_or_else(|| ai_context::pick(&list, &self.config.ai.context))
+    }
+
     /// Alt+Shift+R (F2 `ai-run`): cancel a running answer, send a prompt
     /// tab, or offer quick actions on any other tab.
     pub(super) fn ai_run(&mut self) {
@@ -158,25 +314,99 @@ impl App {
             self.cancel_ai();
             return;
         }
-        if self.tabs[self.active].local_ai.is_some() {
-            // From an answer tab: send its prompt again.
-            let source = self.tabs[self.active]
-                .local_ai
-                .as_ref()
-                .and_then(|a| a.source);
-            if let Some(index) = source.and_then(|id| self.tabs.iter().position(|t| t.id == id))
-                && self.is_prompt_tab(index)
-            {
-                self.active = index;
-                self.send_prompt_to_ai();
-                return;
-            }
+        if self.answer_source_prompt() {
+            self.send_prompt_to_ai(None);
+            return;
         }
         if self.is_prompt_tab(self.active) {
-            self.send_prompt_to_ai();
+            self.send_prompt_to_ai(None);
         } else {
             self.open_quick_actions();
         }
+    }
+
+    /// From an answer tab: go to the prompt it answers, if still open.
+    fn answer_source_prompt(&mut self) -> bool {
+        let source = self.tabs[self.active]
+            .local_ai
+            .as_ref()
+            .and_then(|a| a.source);
+        if let Some(index) = source.and_then(|id| self.tabs.iter().position(|t| t.id == id))
+            && self.is_prompt_tab(index)
+        {
+            self.active = index;
+            return true;
+        }
+        false
+    }
+
+    /// F2 `ai-run-with`: choose the context, then send this prompt (on
+    /// other tabs, the quick actions).
+    pub(super) fn ai_run_with(&mut self) {
+        if self.ai_job.is_some() {
+            self.cancel_ai();
+            return;
+        }
+        self.answer_source_prompt();
+        if !self.is_prompt_tab(self.active) {
+            self.open_quick_actions();
+            return;
+        }
+        if !self.ai_ready() {
+            return;
+        }
+        let current = self.prompt_context(self.active).id;
+        let quick = QuickActions::for_prompt(
+            self.tabs[self.active].id,
+            &self.contexts(),
+            &current,
+            self.config.language,
+        );
+        self.modal = Some(Modal::AiQuick(Box::new(quick)));
+        self.redraw = true;
+    }
+
+    /// F2 `ai-thinking`: the kept thinking of this answer in its own tab.
+    pub(super) fn show_ai_thinking(&mut self) {
+        let vi = self.config.language == Locale::Vi;
+        let Some(answer) = self.tabs[self.active].local_ai.as_ref() else {
+            self.message = if vi {
+                "Hãy mở một tab câu trả lời AI trước".into()
+            } else {
+                "Open an AI answer tab first".into()
+            };
+            return;
+        };
+        let Some(thinking) = answer.thinking.clone() else {
+            self.message = if self.config.ai.show_thinking {
+                if vi {
+                    "Câu trả lời này không có phần suy nghĩ".into()
+                } else {
+                    "This answer has no thinking".into()
+                }
+            } else if vi {
+                "Phần suy nghĩ không được giữ; chọn Giữ trong F9 › AI local".into()
+            } else {
+                "Thinking is not kept; choose Keep in F9 › Local AI".into()
+            };
+            return;
+        };
+        let title = format!(
+            "{} · {}",
+            if vi { "Suy nghĩ" } else { "Thinking" },
+            answer.name
+        );
+        let mut document = Document::from_text("");
+        let _ = document.insert(&thinking);
+        let _ = document.select(0, 0);
+        document.mark_saved();
+        document.readonly = true;
+        document.name_hint = Some(ANSWER_HINT.into());
+        let mut tab = Tab::new(document);
+        tab.title_override = Some(title);
+        self.tabs.push(tab);
+        self.active = self.tabs.len() - 1;
+        self.redraw = true;
     }
 
     fn ai_ready(&mut self) -> bool {
@@ -204,8 +434,9 @@ impl App {
         false
     }
 
-    /// Sends the active prompt tab, asking for missing values first.
-    pub(super) fn send_prompt_to_ai(&mut self) {
+    /// Sends the active prompt tab with `context` (else its own), asking
+    /// for missing values first.
+    pub(super) fn send_prompt_to_ai(&mut self, context: Option<String>) {
         let index = self.active;
         if self.tabs[index].review_source.is_some() {
             self.message = self
@@ -223,6 +454,7 @@ impl App {
             self.open_prompt_vars(false);
             if let Some(Modal::PromptVars(vars)) = &mut self.modal {
                 vars.send_ai = true;
+                vars.send_context = context;
             }
             return;
         }
@@ -235,8 +467,13 @@ impl App {
                 .into_owned();
             return;
         }
+        let list = self.contexts();
+        let context = match context {
+            Some(key) => ai_context::pick(&list, &key),
+            None => self.prompt_context(index),
+        };
         let source = self.tabs[index].id;
-        self.start_ai(rendered.text, prompt.name.clone(), Some(source));
+        self.start_ai(rendered.text, prompt.name.clone(), Some(source), &context);
     }
 
     fn open_quick_actions(&mut self) {
@@ -253,17 +490,18 @@ impl App {
                 .into_owned();
             return;
         }
-        self.modal = Some(Modal::AiQuick(Box::new(QuickActions {
-            selected: 0,
-            custom: String::new(),
-            selection,
-        })));
+        let vi = self.config.language == Locale::Vi;
+        self.modal = Some(Modal::AiQuick(Box::new(QuickActions::for_text(
+            selection, vi,
+        ))));
         self.redraw = true;
     }
 
     pub(super) fn quick_action_key(&mut self, mut quick: Box<QuickActions>, key: KeyEvent) {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let alt = key.modifiers.contains(KeyModifiers::ALT);
+        let rows = quick.rows.len().max(1);
+        let typing = quick.is_custom(quick.selected);
         match key.code {
             KeyCode::Esc => {
                 self.message = "Cancelled".into();
@@ -273,25 +511,26 @@ impl App {
                 self.run_quick_action(&quick);
                 return;
             }
-            KeyCode::Up | KeyCode::BackTab => {
-                quick.selected = (quick.selected + QuickActions::ROWS - 1) % QuickActions::ROWS
-            }
-            KeyCode::Down | KeyCode::Tab => {
-                quick.selected = (quick.selected + 1) % QuickActions::ROWS
-            }
-            KeyCode::Backspace if quick.selected == QuickActions::CUSTOM => {
+            KeyCode::Up | KeyCode::BackTab => quick.selected = (quick.selected + rows - 1) % rows,
+            KeyCode::Down | KeyCode::Tab => quick.selected = (quick.selected + 1) % rows,
+            KeyCode::Home if !typing => quick.selected = 0,
+            KeyCode::End if !typing => quick.selected = rows - 1,
+            KeyCode::Backspace if typing => {
                 quick.custom.pop();
             }
-            KeyCode::Char(ch) if quick.selected == QuickActions::CUSTOM && !ctrl && !alt => {
+            KeyCode::Char(ch) if typing && !ctrl && !alt => {
                 if quick.custom.len() < 4096 {
                     quick.custom.push(ch);
                 }
             }
-            KeyCode::Char(digit @ '1'..='6') if !ctrl && !alt => {
-                quick.selected = (digit as u8 - b'1') as usize;
-                if quick.selected != QuickActions::CUSTOM {
-                    self.run_quick_action(&quick);
-                    return;
+            KeyCode::Char(digit @ '1'..='9') if !ctrl && !alt => {
+                let index = (digit as u8 - b'1') as usize;
+                if index < quick.rows.len() {
+                    quick.selected = index;
+                    if !quick.is_custom(index) {
+                        self.run_quick_action(&quick);
+                        return;
+                    }
                 }
             }
             _ => {}
@@ -301,8 +540,17 @@ impl App {
     }
 
     pub(super) fn run_quick_action(&mut self, quick: &QuickActions) {
-        let vi = self.config.language == Locale::Vi;
-        let instruction = quick.instruction(vi);
+        let Some(row) = quick.rows.get(quick.selected).cloned() else {
+            return;
+        };
+        if let Some(tab) = quick.prompt {
+            if let Some(index) = self.tabs.iter().position(|t| t.id == tab) {
+                self.active = index;
+                self.send_prompt_to_ai(Some(row.context));
+            }
+            return;
+        }
+        let instruction = quick.instruction();
         if instruction.is_empty() {
             self.message = self
                 .config
@@ -336,14 +584,21 @@ impl App {
             return;
         }
         let what = tab.title(self.config.language);
-        let name = format!("{} · {what}", QuickActions::label(quick.selected, vi));
+        let name = format!("{} · {what}", row.label);
         let source = Some(tab.id);
         let prompt = format!("{instruction}\n\n{}", fenced(&text));
-        self.start_ai(prompt, name, source);
+        let context = ai_context::pick(&self.contexts(), &row.context);
+        self.start_ai(prompt, name, source, &context);
     }
 
     /// Starts streaming an answer into the answer tab for `source`.
-    pub(super) fn start_ai(&mut self, prompt: String, name: String, source: Option<u64>) {
+    pub(super) fn start_ai(
+        &mut self,
+        prompt: String,
+        name: String,
+        source: Option<u64>,
+        context: &AiContext,
+    ) {
         let locale = self.config.language;
         if prompt.len() > MAX_PROMPT {
             self.message = locale
@@ -361,22 +616,28 @@ impl App {
         let ai = self.config.ai.clone();
         let request = guinea_llm::Request {
             model: ai.model.clone(),
-            system: None,
+            system: Some(context.system.clone()),
             prompt,
-            temperature: ai.temperature,
+            temperature: context.temperature.or(ai.temperature),
             max_tokens: (ai.max_tokens > 0).then_some(ai.max_tokens),
+            no_thinking: context.no_thinking,
         };
-        let tokens = guinea_prompt::estimate_tokens(&request.prompt);
+        let tokens = guinea_prompt::estimate_tokens(&request.prompt)
+            + guinea_prompt::estimate_tokens(&context.system);
+        let context_name = context.name(locale).to_string();
         // The answer tab: this source's earlier one, or a new tab.
         let mut document = Document::from_text("");
         document.readonly = true;
+        document.name_hint = Some(ANSWER_HINT.into());
         let mut tab = Tab::new(document);
         tab.title_override = Some(format!("AI · {name}"));
+        tab.review.mode = crate::review::ViewMode::Review;
         tab.local_ai = Some(Box::new(AnswerTab {
             source,
             name: name.clone(),
             running: true,
             model: ai.model.clone(),
+            thinking: None,
         }));
         let reuse = source.and_then(|source| {
             self.tabs.iter().position(|t| {
@@ -388,6 +649,8 @@ impl App {
         let id = tab.id;
         match reuse {
             Some(index) => {
+                // Keep the view the reader chose for this answer last time.
+                tab.review.mode = self.tabs[index].review.mode;
                 self.tabs[index] = tab;
                 self.active = index;
             }
@@ -430,6 +693,8 @@ impl App {
                         guinea_llm::Event::Started => Update::Started,
                         guinea_llm::Event::Text(text) => Update::Text(text),
                         guinea_llm::Event::Thinking(text) => Update::Thinking(text),
+                        guinea_llm::Event::AnswerWasThinking => Update::AnswerWasThinking,
+                        guinea_llm::Event::ThinkingWasAnswer => Update::ThinkingWasAnswer,
                     });
                 },
             );
@@ -443,11 +708,11 @@ impl App {
             answering: None,
             bytes: 0,
             model: ai.model,
-            endpoint: self.config.ai.endpoint.clone(),
+            context: context_name,
             tokens,
-            show_thinking: ai.show_thinking,
-            in_thinking: false,
-            line_start: true,
+            keep_thinking: ai.show_thinking,
+            thinking: String::new(),
+            thinking_bytes: 0,
             last_note: Instant::now(),
         });
         self.ai_progress_note();
@@ -483,22 +748,32 @@ impl App {
         } else {
             job.model.clone()
         };
+        let context = &job.context;
         let seconds = job.started.elapsed().as_secs();
-        self.message = match (job.answering.is_some(), vi) {
-            (false, true) => format!(
-                "AI local · {model} · đang chờ trả lời (model có thể đang nạp) · {seconds} giây · ~{} token gửi · Esc hủy",
+        let thinking = job.thinking_bytes > 0;
+        self.message = match (job.answering.is_some(), thinking, vi) {
+            (false, false, true) => format!(
+                "AI local · {model} · {context} · đang chờ trả lời (model có thể đang nạp) · {seconds} giây · ~{} token gửi · Esc hủy",
                 group_digits(job.tokens, true)
             ),
-            (false, false) => format!(
-                "Local AI · {model} · waiting for the answer (the model may be loading) · {seconds} s · ~{} tokens sent · Esc cancels",
+            (false, false, false) => format!(
+                "Local AI · {model} · {context} · waiting for the answer (the model may be loading) · {seconds} s · ~{} tokens sent · Esc cancels",
                 group_digits(job.tokens, false)
             ),
-            (true, true) => format!(
-                "AI local · {model} · đang trả lời · {} · {seconds} giây · Esc hủy",
+            (false, true, true) => format!(
+                "AI local · {model} · {context} · model đang suy nghĩ (ẩn) · {} · {seconds} giây · Esc hủy",
+                size_text(job.thinking_bytes)
+            ),
+            (false, true, false) => format!(
+                "Local AI · {model} · {context} · the model is thinking (hidden) · {} · {seconds} s · Esc cancels",
+                size_text(job.thinking_bytes)
+            ),
+            (true, _, true) => format!(
+                "AI local · {model} · {context} · đang trả lời · {} · {seconds} giây · Esc hủy",
                 size_text(job.bytes)
             ),
-            (true, false) => format!(
-                "Local AI · {model} · answering · {} · {seconds} s · Esc cancels",
+            (true, _, false) => format!(
+                "Local AI · {model} · {context} · answering · {} · {seconds} s · Esc cancels",
                 size_text(job.bytes)
             ),
         };
@@ -529,34 +804,43 @@ impl App {
                 }
                 Ok(Update::Started) => changed = true,
                 Ok(Update::Thinking(part)) => {
-                    if job.show_thinking {
-                        if !job.in_thinking {
-                            text.push_str(if self.config.language == Locale::Vi {
-                                "> **Suy nghĩ**\n> "
-                            } else {
-                                "> **Thinking**\n> "
-                            });
-                            job.in_thinking = true;
-                            job.line_start = false;
-                        }
-                        for ch in part.chars() {
-                            if job.line_start {
-                                text.push_str("> ");
-                            }
-                            text.push(ch);
-                            job.line_start = ch == '\n';
-                        }
+                    job.thinking_bytes += part.len();
+                    if job.thinking.len() + part.len() <= MAX_THINKING {
+                        job.thinking.push_str(&part);
                     }
                     changed = true;
                 }
                 Ok(Update::Text(part)) => {
-                    if job.in_thinking {
-                        text.push_str("\n\n");
-                        job.in_thinking = false;
-                    }
                     job.answering.get_or_insert_with(Instant::now);
                     job.bytes += part.len();
                     text.push_str(&part);
+                    changed = true;
+                }
+                Ok(Update::AnswerWasThinking) => {
+                    // What streamed as the answer was thinking: take it out.
+                    let document = &mut self.tabs[index].document;
+                    let mut shown = document.text();
+                    shown.push_str(&std::mem::take(&mut text));
+                    job.thinking_bytes += shown.len();
+                    if job.thinking.len() + shown.len() <= MAX_THINKING {
+                        job.thinking.push_str(&shown);
+                    }
+                    let mut empty = Document::from_text("");
+                    empty.readonly = true;
+                    empty.name_hint = Some(ANSWER_HINT.into());
+                    *document = empty;
+                    job.bytes = 0;
+                    job.answering = None;
+                    changed = true;
+                }
+                Ok(Update::ThinkingWasAnswer) => {
+                    // A block that looked like thinking never closed: it
+                    // was the answer.
+                    let held = std::mem::take(&mut job.thinking);
+                    job.thinking_bytes = 0;
+                    job.answering.get_or_insert_with(Instant::now);
+                    job.bytes += held.len();
+                    text.push_str(&held);
                     changed = true;
                 }
                 Ok(Update::Done(result)) => {
@@ -595,39 +879,59 @@ impl App {
         };
         let vi = self.config.language == Locale::Vi;
         let tab = &mut self.tabs[index];
-        // One clean, editable draft: a single undo step holds the answer.
+        // One clean, editable draft: a single undo step holds the answer
+        // (without the blank lines a model leaves after its thinking).
         let text = tab.document.text();
+        let text = text.trim_start_matches(['\r', '\n']).to_string();
         let caret = tab.document.cursor().min(text.chars().count());
         let mut document = Document::from_text("");
         let _ = document.insert(&text);
         let _ = document.select(caret, caret);
+        document.name_hint = Some(ANSWER_HINT.into());
         let empty = text.is_empty();
         tab.document = document;
         tab.syntax = Default::default();
         tab.wrap_cache = Default::default();
+        let hidden = job.thinking_bytes;
         if let Some(answer) = &mut tab.local_ai {
             answer.running = false;
+            answer.thinking =
+                (job.keep_thinking && !job.thinking.is_empty()).then(|| job.thinking.clone());
         }
         let seconds = job.started.elapsed().as_secs_f32();
-        let model = job.model.clone();
+        let model = format!("{} · {}", job.model, job.context);
+        // A word about the thinking that was left out of the tab.
+        let thinking_note = match (hidden > 0, job.keep_thinking, vi) {
+            (false, _, _) => String::new(),
+            (true, true, true) => format!(
+                " · đã ẩn {} suy nghĩ (F2 ai-thinking để xem)",
+                size_text(hidden)
+            ),
+            (true, true, false) => format!(
+                " · {} of thinking hidden (F2 ai-thinking shows it)",
+                size_text(hidden)
+            ),
+            (true, false, true) => format!(" · đã bỏ {} suy nghĩ", size_text(hidden)),
+            (true, false, false) => format!(" · {} of thinking left out", size_text(hidden)),
+        };
         self.message = match result {
             Ok(finish) => {
                 let cut = finish.truncated || finish.reason.as_deref() == Some("length");
                 match (vi, cut) {
                     (true, false) => format!(
-                        "AI local · {model} · xong sau {seconds:.1} giây · {} · Ctrl+S để lưu",
+                        "AI local · {model} · xong sau {seconds:.1} giây · {}{thinking_note} · Ctrl+S để lưu",
                         size_text(finish.bytes)
                     ),
                     (false, false) => format!(
-                        "Local AI · {model} · done in {seconds:.1} s · {} · Ctrl+S saves",
+                        "Local AI · {model} · done in {seconds:.1} s · {}{thinking_note} · Ctrl+S saves",
                         size_text(finish.bytes)
                     ),
                     (true, true) => format!(
-                        "AI local · {model} · câu trả lời bị cắt ở giới hạn độ dài · {}",
+                        "AI local · {model} · câu trả lời bị cắt ở giới hạn độ dài · {}{thinking_note}",
                         size_text(finish.bytes)
                     ),
                     (false, true) => format!(
-                        "Local AI · {model} · the answer was cut at the length limit · {}",
+                        "Local AI · {model} · the answer was cut at the length limit · {}{thinking_note}",
                         size_text(finish.bytes)
                     ),
                 }
@@ -649,7 +953,6 @@ impl App {
                 message
             }
         };
-        let _ = job.endpoint;
         self.redraw = true;
     }
 
@@ -708,8 +1011,12 @@ impl App {
             return;
         };
         if let Some(index) = QUICK_ACTIONS.iter().position(|a| *a == action) {
+            if index >= quick.rows.len() {
+                self.modal = Some(Modal::AiQuick(quick));
+                return;
+            }
             quick.selected = index;
-            if index != QuickActions::CUSTOM {
+            if !quick.is_custom(index) {
                 self.run_quick_action(&quick);
                 return;
             }
@@ -755,6 +1062,7 @@ impl App {
                     prompt: "Reply with exactly: OK".into(),
                     temperature: Some(0.0),
                     max_tokens: Some(64),
+                    no_thinking: true,
                 };
                 let mut answer = String::new();
                 guinea_llm::chat(
@@ -858,6 +1166,12 @@ mod tests {
 
     /// A one-shot local server answering with `events` as SSE.
     fn server(events: Vec<&'static str>) -> String {
+        server_seeing(events).0
+    }
+
+    /// The same, also handing over the request it read.
+    fn server_seeing(events: Vec<&'static str>) -> (String, mpsc::Receiver<String>) {
+        let (tx, rx) = mpsc::channel();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
@@ -879,6 +1193,7 @@ mod tests {
                     }
                 }
             }
+            let _ = tx.send(String::from_utf8_lossy(&got).to_string());
             s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n")
                 .unwrap();
             for event in events {
@@ -887,7 +1202,11 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(5));
             }
         });
-        format!("http://127.0.0.1:{port}/v1")
+        (format!("http://127.0.0.1:{port}/v1"), rx)
+    }
+
+    fn default_context() -> AiContext {
+        ai_context::builtins().remove(0)
     }
 
     fn app_with_ai(endpoint: String) -> App {
@@ -937,16 +1256,139 @@ mod tests {
     }
 
     #[test]
-    fn thinking_is_quoted_above_the_answer_when_asked() {
+    fn thinking_never_reaches_the_answer_tab_and_can_be_kept_to_view() {
+        for keep in [false, true] {
+            let endpoint = server(vec![
+                r#"{"choices":[{"delta":{"content":"<think>a\nb</think>Kết quả"}}]}"#,
+                "[DONE]",
+            ]);
+            let mut app = app_with_ai(endpoint);
+            app.config.ai.show_thinking = keep;
+            app.start_ai("x".into(), "p".into(), None, &default_context());
+            wait(&mut app);
+            assert_eq!(app.document().text(), "Kết quả");
+            let kept = app.tabs[app.active]
+                .local_ai
+                .as_ref()
+                .unwrap()
+                .thinking
+                .clone();
+            assert_eq!(kept.as_deref(), keep.then_some("a\nb"));
+            assert!(app.message.contains("thinking"), "{}", app.message);
+            let tabs = app.tabs.len();
+            app.command("ai-thinking");
+            if keep {
+                assert_eq!(app.tabs.len(), tabs + 1);
+                assert_eq!(app.document().text(), "a\nb");
+                assert!(app.document().readonly);
+            } else {
+                assert_eq!(app.tabs.len(), tabs);
+            }
+        }
+    }
+
+    #[test]
+    fn thinking_without_tags_is_taken_out_even_after_it_was_shown() {
+        // Qwen and Gemma style: the template opens the block, the model
+        // writes "Thinking Process:" and closes it with a lone tag.
         let endpoint = server(vec![
-            r#"{"choices":[{"delta":{"content":"<think>a\nb</think>Kết quả"}}]}"#,
+            r#"{"choices":[{"delta":{"content":"Thinking Process:\n1. Dịch."}}]}"#,
+            r#"{"choices":[{"delta":{"content":"\n</think>\n\nXin chào"}}]}"#,
             "[DONE]",
         ]);
         let mut app = app_with_ai(endpoint);
-        app.config.ai.show_thinking = true;
-        app.start_ai("x".into(), "p".into(), None);
+        app.start_ai("x".into(), "p".into(), None, &default_context());
         wait(&mut app);
-        assert_eq!(app.document().text(), "> **Thinking**\n> a\n> b\n\nKết quả");
+        assert_eq!(app.document().text(), "Xin chào");
+        // No heading: shown as answer first, then moved out.
+        let endpoint = server(vec![
+            r#"{"choices":[{"delta":{"content":"Người dùng muốn dịch."}}]}"#,
+            r#"{"choices":[{"delta":{"content":"</think>Hello"}}]}"#,
+            "[DONE]",
+        ]);
+        let mut app = app_with_ai(endpoint);
+        app.start_ai("x".into(), "p".into(), None, &default_context());
+        wait(&mut app);
+        assert_eq!(app.document().text(), "Hello");
+    }
+
+    #[test]
+    fn the_answer_opens_in_the_markdown_review() {
+        let endpoint = server(vec![
+            r##"{"choices":[{"delta":{"content":"# Tiêu đề"}}]}"##,
+            "[DONE]",
+        ]);
+        let mut app = app_with_ai(endpoint);
+        app.start_ai("x".into(), "p".into(), None, &default_context());
+        assert_eq!(
+            app.tabs[app.active].review.mode,
+            crate::review::ViewMode::Review
+        );
+        wait(&mut app);
+        assert_eq!(
+            crate::app::document_language(app.document()),
+            guinea_syntax::Language::Markdown
+        );
+        assert!(app.document().path.is_none(), "never saved over a file");
+        assert_eq!(
+            app.tabs[app.active].review.mode,
+            crate::review::ViewMode::Review
+        );
+    }
+
+    #[test]
+    fn quick_actions_send_their_context_and_skip_thinking_for_translation() {
+        let (endpoint, seen) = server_seeing(vec![
+            r#"{"choices":[{"delta":{"content":"Hello"}}]}"#,
+            "[DONE]",
+        ]);
+        let mut app = app_with_ai(endpoint);
+        app.document_mut().insert("Xin chào").unwrap();
+        app.command("ai-run");
+        let Some(Modal::AiQuick(quick)) = &app.modal else {
+            panic!("no quick actions");
+        };
+        assert_eq!(quick.rows.len(), 9);
+        assert!(quick.is_custom(8));
+        // 4: Translate to English.
+        app.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('4'),
+            KeyModifiers::NONE,
+        )));
+        wait(&mut app);
+        let request = seen.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(request.contains(r#""role":"system""#));
+        assert!(request.contains("You are a translator."));
+        assert!(request.contains(r#""chat_template_kwargs":{"enable_thinking":false}"#));
+        assert!(request.contains(r#""temperature":0.2"#));
+        assert_eq!(app.document().text(), "Hello");
+    }
+
+    #[test]
+    fn a_prompt_tab_uses_its_context_line_then_the_default_and_can_pick_another() {
+        let dir =
+            std::env::temp_dir().join(format!("gn-ai-context-{}-{}", std::process::id(), line!()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut app = app_with_ai("http://127.0.0.1:9/v1".into());
+        let mut document = Document::from_text("---\ncontext: dich\n---\nXin chào");
+        document.path = Some(dir.join("a.prompt.md"));
+        app.tabs[0] = Tab::new(document);
+        assert_eq!(app.prompt_context(0).id, "translate");
+        let mut plain = Document::from_text("Xin chào");
+        plain.path = Some(dir.join("b.prompt.md"));
+        app.tabs[0] = Tab::new(plain);
+        assert_eq!(app.prompt_context(0).id, "default");
+        app.config.ai.context = "prompt".into();
+        assert_eq!(app.prompt_context(0).id, "prompt");
+        // F2 ai-run-with offers every context, the current one chosen.
+        app.command("ai-run-with");
+        let Some(Modal::AiQuick(quick)) = &app.modal else {
+            panic!("no context picker");
+        };
+        assert!(quick.prompt.is_some());
+        assert_eq!(quick.rows.len(), ai_context::builtins().len());
+        assert_eq!(quick.rows[quick.selected].context, "prompt");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -965,7 +1407,7 @@ mod tests {
             .unwrap()
             .port();
         let mut app = app_with_ai(format!("http://127.0.0.1:{port}/v1"));
-        app.start_ai("x".into(), "p".into(), None);
+        app.start_ai("x".into(), "p".into(), None, &default_context());
         wait(&mut app);
         assert!(app.document().text().contains("127.0.0.1"));
         assert!(!app.document().is_dirty(), "an error note is not a draft");
@@ -990,7 +1432,7 @@ mod tests {
             }
         });
         let mut app = app_with_ai(format!("http://127.0.0.1:{port}/v1"));
-        app.start_ai("x".into(), "p".into(), None);
+        app.start_ai("x".into(), "p".into(), None, &default_context());
         std::thread::sleep(Duration::from_millis(60));
         app.poll_local_ai();
         app.handle(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));

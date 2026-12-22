@@ -90,69 +90,214 @@ pub(crate) fn parse_chunk(data: &str) -> Result<Delta, Error> {
     Ok(delta)
 }
 
-/// Separates `<think>…</think>` blocks from the answer as text streams in.
-/// A tag cut between two chunks is held back until it is complete.
-#[derive(Default)]
+/// One piece of streamed text, sorted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Piece {
+    Answer(String),
+    Thinking(String),
+    /// A lone `</think>` arrived: every answer piece so far was thinking
+    /// (models whose chat template opens the block for them, so only the
+    /// closing tag reaches the client).
+    AnswerWasThinking,
+    /// The stream ended inside a block that started with a thinking
+    /// heading but never closed: those thinking pieces were the answer.
+    ThinkingWasAnswer,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// Nothing but blank space yet: the first words decide.
+    #[default]
+    Start,
+    Answer,
+    /// Inside `<think>…</think>`.
+    Tagged,
+    /// Inside thinking that began with a heading such as "Thinking
+    /// Process:" and no opening tag; it ends at `</think>`.
+    Implicit,
+}
+
+/// Separates the model's thinking from the answer as text streams in:
+/// `<think>…</think>` blocks anywhere, a block whose opening tag the chat
+/// template already wrote (only `</think>` arrives), and thinking that
+/// starts with a heading like "Thinking Process:". A tag cut between two
+/// chunks is held back until it is complete.
+#[derive(Debug)]
 pub(crate) struct ThinkFilter {
-    inside: bool,
+    mode: Mode,
     held: String,
+    /// A lone `</think>` may still turn the answer so far into thinking:
+    /// true until an opening tag, a separate reasoning field or one such
+    /// turn has been seen.
+    may_turn: bool,
+    /// Bytes of thinking in the current implicit block.
+    pub(crate) implicit_bytes: usize,
+}
+
+impl Default for ThinkFilter {
+    fn default() -> Self {
+        Self {
+            mode: Mode::Start,
+            held: String::new(),
+            may_turn: true,
+            implicit_bytes: 0,
+        }
+    }
 }
 
 const OPEN: &str = "<think>";
 const CLOSE: &str = "</think>";
 
+/// How reasoning models label thinking written as plain text (lower case).
+const HEADINGS: [&str; 8] = [
+    "thinking process",
+    "thought process",
+    "here's a thinking process",
+    "here is a thinking process",
+    "quá trình suy nghĩ",
+    "quá trình suy luận",
+    "思考过程",
+    "思考過程",
+];
+
+/// The length of the longest suffix of `text` that starts one of `tags`.
+fn partial_tag(text: &str, tags: &[&str]) -> usize {
+    let longest = tags.iter().map(|t| t.len()).max().unwrap_or(0);
+    (1..longest)
+        .rev()
+        .find(|n| {
+            text.len() >= *n
+                && text.is_char_boundary(text.len() - n)
+                && tags
+                    .iter()
+                    .any(|t| t.len() > *n && t.starts_with(&text[text.len() - n..]))
+        })
+        .unwrap_or(0)
+}
+
 impl ThinkFilter {
-    /// Returns `(answer, thinking)` text ready to show.
-    pub(crate) fn push(&mut self, text: &str) -> (String, String) {
+    /// The server sends reasoning in its own field: the content is all
+    /// answer, so a stray `</think>` in it is text.
+    pub(crate) fn reasoning_seen(&mut self) {
+        self.may_turn = false;
+    }
+
+    pub(crate) fn push(&mut self, text: &str) -> Vec<Piece> {
         let mut input = std::mem::take(&mut self.held);
         input.push_str(text);
-        let (mut answer, mut thinking) = (String::new(), String::new());
+        let mut out = Vec::new();
         let mut rest = input.as_str();
-        loop {
-            let tag = if self.inside { CLOSE } else { OPEN };
-            match rest.find(tag) {
-                Some(at) => {
-                    let out = if self.inside {
-                        &mut thinking
-                    } else {
-                        &mut answer
-                    };
-                    out.push_str(&rest[..at]);
-                    rest = &rest[at + tag.len()..];
-                    self.inside = !self.inside;
-                }
-                None => {
-                    // Hold back a suffix that may be the start of the tag.
-                    let keep = (1..tag.len())
-                        .rev()
-                        .find(|n| {
-                            rest.len() >= *n
-                                && rest.is_char_boundary(rest.len() - n)
-                                && tag.starts_with(&rest[rest.len() - n..])
-                        })
-                        .unwrap_or(0);
-                    let out = if self.inside {
-                        &mut thinking
-                    } else {
-                        &mut answer
-                    };
-                    out.push_str(&rest[..rest.len() - keep]);
-                    self.held = rest[rest.len() - keep..].to_string();
-                    break;
-                }
+        if self.mode == Mode::Start {
+            let start = rest.trim_start();
+            let lower = start.to_lowercase();
+            if start.is_empty() {
+                self.held = input;
+                return out;
+            }
+            if let Some(after) = start.strip_prefix(OPEN) {
+                self.mode = Mode::Tagged;
+                self.may_turn = false;
+                rest = after;
+            } else if OPEN.starts_with(start) {
+                self.held = input;
+                return out;
+            } else if HEADINGS.iter().any(|h| lower.starts_with(h)) {
+                self.mode = Mode::Implicit;
+            } else if lower.len() < 32 && HEADINGS.iter().any(|h| h.starts_with(&lower)) {
+                self.held = input;
+                return out;
+            } else {
+                self.mode = Mode::Answer;
             }
         }
-        (answer, thinking)
+        loop {
+            match self.mode {
+                Mode::Start => unreachable!("decided above"),
+                Mode::Answer => {
+                    let open = rest.find(OPEN);
+                    let close = if self.may_turn {
+                        rest.find(CLOSE)
+                    } else {
+                        None
+                    };
+                    match (open, close) {
+                        (Some(o), c) if c.is_none_or(|c| o < c) => {
+                            push(&mut out, Piece::Answer(rest[..o].to_string()));
+                            rest = &rest[o + OPEN.len()..];
+                            self.mode = Mode::Tagged;
+                            self.may_turn = false;
+                        }
+                        (_, Some(c)) => {
+                            push(&mut out, Piece::Answer(rest[..c].to_string()));
+                            out.push(Piece::AnswerWasThinking);
+                            rest = &rest[c + CLOSE.len()..];
+                            self.may_turn = false;
+                        }
+                        _ => {
+                            let tags: &[&str] = if self.may_turn {
+                                &[OPEN, CLOSE]
+                            } else {
+                                &[OPEN]
+                            };
+                            let keep = partial_tag(rest, tags);
+                            push(
+                                &mut out,
+                                Piece::Answer(rest[..rest.len() - keep].to_string()),
+                            );
+                            self.held = rest[rest.len() - keep..].to_string();
+                            break;
+                        }
+                    }
+                }
+                Mode::Tagged | Mode::Implicit => match rest.find(CLOSE) {
+                    Some(c) => {
+                        self.thinking(&mut out, &rest[..c]);
+                        rest = &rest[c + CLOSE.len()..];
+                        self.mode = Mode::Answer;
+                        self.may_turn = false;
+                        self.implicit_bytes = 0;
+                    }
+                    None => {
+                        let keep = partial_tag(rest, &[CLOSE]);
+                        self.thinking(&mut out, &rest[..rest.len() - keep]);
+                        self.held = rest[rest.len() - keep..].to_string();
+                        break;
+                    }
+                },
+            }
+        }
+        out
+    }
+
+    fn thinking(&mut self, out: &mut Vec<Piece>, text: &str) {
+        if self.mode == Mode::Implicit {
+            self.implicit_bytes += text.len();
+        }
+        push(out, Piece::Thinking(text.to_string()));
     }
 
     /// Whatever was held back at the end of the stream.
-    pub(crate) fn finish(&mut self) -> (String, String) {
+    pub(crate) fn finish(&mut self) -> Vec<Piece> {
         let held = std::mem::take(&mut self.held);
-        if self.inside {
-            (String::new(), held)
-        } else {
-            (held, String::new())
+        let mut out = Vec::new();
+        match self.mode {
+            Mode::Start | Mode::Answer => push(&mut out, Piece::Answer(held)),
+            Mode::Tagged => push(&mut out, Piece::Thinking(held)),
+            Mode::Implicit => {
+                self.implicit_bytes += held.len();
+                push(&mut out, Piece::Thinking(held));
+                out.push(Piece::ThinkingWasAnswer);
+            }
         }
+        self.mode = Mode::Answer;
+        out
+    }
+}
+
+fn push(out: &mut Vec<Piece>, piece: Piece) {
+    match &piece {
+        Piece::Answer(text) | Piece::Thinking(text) if text.is_empty() => {}
+        _ => out.push(piece),
     }
 }
 
@@ -212,23 +357,101 @@ mod tests {
         assert!(matches!(parse_chunk("nope"), Err(Error::Protocol(_))));
     }
 
-    #[test]
-    fn think_blocks_split_from_the_answer_even_when_tags_are_cut() {
-        let text = "<think>plan à</think>Kết quả <b>ok</b>";
+    /// Feeds `text` cut at `cut` and returns `(answer, thinking)` as a
+    /// reader would see them after every turn.
+    fn sorted(text: &str, cut: usize) -> (String, String) {
+        let mut filter = ThinkFilter::default();
+        let (mut answer, mut thinking) = (String::new(), String::new());
+        let mut pieces = filter.push(&text[..cut]);
+        pieces.extend(filter.push(&text[cut..]));
+        pieces.extend(filter.finish());
+        for piece in pieces {
+            match piece {
+                Piece::Answer(t) => answer.push_str(&t),
+                Piece::Thinking(t) => thinking.push_str(&t),
+                Piece::AnswerWasThinking => {
+                    thinking.push_str(&answer);
+                    answer.clear();
+                }
+                Piece::ThinkingWasAnswer => {
+                    answer.push_str(&thinking);
+                    thinking.clear();
+                }
+            }
+        }
+        (answer, thinking)
+    }
+
+    fn every_cut(text: &str, answer: &str, thinking: &str) {
         for cut in 0..=text.len() {
             if !text.is_char_boundary(cut) {
                 continue;
             }
-            let mut filter = ThinkFilter::default();
-            let (mut answer, mut thinking) = filter.push(&text[..cut]);
-            let (a, t) = filter.push(&text[cut..]);
-            answer.push_str(&a);
-            thinking.push_str(&t);
-            let (a, t) = filter.finish();
-            answer.push_str(&a);
-            thinking.push_str(&t);
-            assert_eq!(answer, "Kết quả <b>ok</b>", "cut at {cut}");
-            assert_eq!(thinking, "plan à", "cut at {cut}");
+            let (a, t) = sorted(text, cut);
+            assert_eq!(a, answer, "answer, cut at {cut} of {text:?}");
+            assert_eq!(t, thinking, "thinking, cut at {cut} of {text:?}");
         }
+    }
+
+    #[test]
+    fn think_blocks_split_from_the_answer_even_when_tags_are_cut() {
+        every_cut(
+            "<think>plan à</think>Kết quả <b>ok</b>",
+            "Kết quả <b>ok</b>",
+            "plan à",
+        );
+        every_cut("\n  <think>a</think>b", "b", "a");
+        every_cut("Trước <think>giữa</think> sau", "Trước  sau", "giữa");
+    }
+
+    #[test]
+    fn a_lone_closing_tag_turns_the_text_before_it_into_thinking() {
+        // Qwen-style templates write `<think>` themselves.
+        every_cut(
+            "Người dùng muốn dịch.\nĐược.</think>\n\nXin chào",
+            "\n\nXin chào",
+            "Người dùng muốn dịch.\nĐược.",
+        );
+        // Only once, and never after an opening tag.
+        every_cut("a</think>b</think>c", "b</think>c", "a");
+        every_cut("<think>x</think>y</think>z", "y</think>z", "x");
+    }
+
+    #[test]
+    fn a_thinking_heading_without_tags_is_thinking_until_the_closing_tag() {
+        every_cut(
+            "Thinking Process:\n\n1. **Analyze** à\n</think>\n\nKết quả",
+            "\n\nKết quả",
+            "Thinking Process:\n\n1. **Analyze** à\n",
+        );
+        every_cut(
+            "  Quá trình suy nghĩ:\n- ý</think>Đáp án",
+            "Đáp án",
+            "  Quá trình suy nghĩ:\n- ý",
+        );
+        // Never closed: it was the answer after all.
+        every_cut(
+            "Thinking process of a cat: sleep.",
+            "Thinking process of a cat: sleep.",
+            "",
+        );
+    }
+
+    #[test]
+    fn ordinary_answers_pass_through_and_short_ones_are_not_lost() {
+        every_cut("Thin", "Thin", "");
+        every_cut("Thinking about it, yes.", "Thinking about it, yes.", "");
+        every_cut("<thi", "<thi", "");
+        every_cut("   ", "   ", "");
+        every_cut("Viết <b>đậm</b>", "Viết <b>đậm</b>", "");
+    }
+
+    #[test]
+    fn a_separate_reasoning_field_keeps_a_stray_closing_tag_as_text() {
+        let mut filter = ThinkFilter::default();
+        filter.reasoning_seen();
+        let mut pieces = filter.push("Dùng </think> để đóng.");
+        pieces.extend(filter.finish());
+        assert_eq!(pieces, vec![Piece::Answer("Dùng </think> để đóng.".into())]);
     }
 }
