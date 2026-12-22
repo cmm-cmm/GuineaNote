@@ -190,8 +190,9 @@ def main():
 
             ui.send("\x1b[20~")
             ui.wait("SETTINGS")
-            # End focuses the last row (the language), Left changes it; Enter applies.
-            ui.send("\x1b[F\x1b[D\r")
+            # Home focuses the first row (the theme), Down the language,
+            # Left changes it; Enter applies.
+            ui.send("\x1b[H\x1b[B\x1b[D\r")
             ui.wait("SOẠN THẢO")
             ui.send("\x1bOP")
             ui.wait("HƯỚNG DẪN PHÍM TẮT")

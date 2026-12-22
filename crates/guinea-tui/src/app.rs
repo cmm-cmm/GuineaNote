@@ -1821,6 +1821,9 @@ impl App {
                     && !(key.modifiers == KeyModifiers::ALT
                         && matches!(key.code, KeyCode::Char('m' | 'M')))
                     && !self.review_char(&key)
+                    // Shortcuts that work everywhere (Alt+Shift+A, Alt+Shift+R …)
+                    // work in a review too.
+                    && crate::commands::lookup(key, false, false).is_none()
                     && !matches!(
                         key.code,
                         KeyCode::Up

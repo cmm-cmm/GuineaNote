@@ -555,6 +555,13 @@ pub const COMMANDS: &[Command] = &[
         []
     ),
     command!(
+        "ai-apply",
+        "Replace the text a quick action read with its AI answer (one Undo step)",
+        "Thay đoạn văn bản thao tác nhanh đã đọc bằng câu trả lời AI (một bước Hoàn tác)",
+        Global,
+        [key(Char('a'), ALT.union(SHIFT), "Alt+Shift+A")]
+    ),
+    command!(
         "ai-thinking",
         "Show the model's thinking for this AI answer (when kept in F9)",
         "Xem phần suy nghĩ của model cho câu trả lời AI này (khi F9 chọn Giữ)",

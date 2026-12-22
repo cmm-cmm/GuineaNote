@@ -213,6 +213,7 @@ impl App {
             "ai-run" => self.ai_run(),
             "ai-run-with" => self.ai_run_with(),
             "ai-thinking" => self.show_ai_thinking(),
+            "ai-apply" => self.ai_apply(),
             "edit-ai-contexts" => self.edit_ai_contexts(),
             "ai-cancel" => {
                 if self.ai_job.is_some() {

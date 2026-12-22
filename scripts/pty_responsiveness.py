@@ -114,7 +114,7 @@ def reviews(root):
         ("data.csv", 'name,value\n"Việt, Nam",42\n', "1 row × 2 cols"),
         ("data.tsv", 'name\tvalue\nViệt\t42\n', "1 row × 2 cols"),
         ("data.toml", 'name = "Việt"\n', "formatted view"),
-        ("broken.json", '{"invalid":}', "Invalid data"),
+        ("broken.json", '{"invalid":}', "JSON: expected value"),
         ("config.yaml", 'name: Việt\nlist: [1,2]\n', "YAML · document"),
         ("config.json5", "{name:'Việt', count:0x10,}\n", "JSON5/JSONC · formatted"),
         (".env.local", "export HOST=localhost\nTOKEN='${HOME}'\n", "ENV · 2 fields"),
@@ -183,7 +183,8 @@ def workflow(root):
     session = Session([str(BINARY), str(first), str(second)])
     try:
         session.wait("beta-marker")
-        action(session, "workflow:next-tab", "\x1b[18~", "alpha-marker")
+        # Tab switching does not wrap by default: F6 goes back to the first.
+        action(session, "workflow:previous-tab", "\x1b[17~", "alpha-marker")
         session.send("\x01")
         session.read(0.01)
         action(session, "workflow:copy", "\x03", "Copied to internal clipboard")
