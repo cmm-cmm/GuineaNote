@@ -6,6 +6,8 @@ released.
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-22
+
 ### Added
 - **Put a quick action's answer back in place.** When the answer of a quick
   action (Proofread, Translate, Fix broken JSON …) is done, Alt+Shift+A in
@@ -1002,6 +1004,7 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.4.3]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.3
 [0.4.2]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.2
 [0.4.1]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.1
 [0.4.0]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.0
