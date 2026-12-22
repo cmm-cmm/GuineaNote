@@ -51,6 +51,12 @@ fn settle(app: &mut App, terminal: &mut Terminal<TestBackend>) {
     }
 }
 
+/// Draws without polling jobs: a fake streaming answer has no worker.
+fn terminal_draw(app: &mut App, terminal: &mut Terminal<TestBackend>) {
+    terminal.draw(|f| crate::render::draw(f, app)).unwrap();
+    terminal.draw(|f| crate::render::draw(f, app)).unwrap();
+}
+
 pub(crate) struct Fixtures {
     _dir: tempfile::TempDir,
     pub root: PathBuf,
@@ -522,6 +528,46 @@ pub(crate) const SCENES: &[Scene] = &[
             a.tabs.push(tab);
             a.active = a.tabs.len() - 1;
             settle(a, t);
+        },
+    },
+    Scene {
+        name: "ai-answer-streaming",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            let mut document = guinea_core::Document::from_text("Chào bạn, đây là phần đầu");
+            document.name_hint = Some("answer.md".into());
+            document.readonly = true;
+            let mut tab = crate::app::Tab::new(document);
+            tab.title_override = Some("AI · Hỏi đáp".into());
+            tab.review.mode = crate::review::ViewMode::Review;
+            a.tabs.push(tab);
+            a.active = a.tabs.len() - 1;
+            crate::app::local_ai::fake_streaming(
+                a,
+                crate::app::local_ai::AiPhase::Answering,
+                Duration::from_millis(500),
+            );
+            terminal_draw(a, t);
+        },
+    },
+    Scene {
+        name: "ai-answer-streaming-split",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            let mut document = guinea_core::Document::from_text("Chào bạn, đây là phần đầu");
+            document.name_hint = Some("answer.md".into());
+            document.readonly = true;
+            let mut tab = crate::app::Tab::new(document);
+            tab.title_override = Some("AI · Hỏi đáp".into());
+            tab.review.mode = crate::review::ViewMode::Split;
+            a.tabs.push(tab);
+            a.active = a.tabs.len() - 1;
+            crate::app::local_ai::fake_streaming(
+                a,
+                crate::app::local_ai::AiPhase::Thinking,
+                Duration::from_millis(500),
+            );
+            terminal_draw(a, t);
         },
     },
     Scene {
