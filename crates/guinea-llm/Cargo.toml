@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Local AI server client for Guinea Note: OpenAI-compatible chat streaming over plain HTTP to loopback only"
+description = "Local AI server client for Guinea Note: OpenAI-compatible chat streaming over plain HTTP to this computer or the local network only"
 
 [dependencies]
 serde_json = "1"

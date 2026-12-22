@@ -151,7 +151,7 @@ impl App {
                                 form.ai.endpoint = endpoint.to_string();
                                 form.ai_note = None;
                                 form.probing = true;
-                                self.start_ai_probe();
+                                self.start_ai_probe(&form.ai.endpoint);
                             }
                             Err(error) => {
                                 form.ai_note = Some((
@@ -215,7 +215,7 @@ impl App {
                     KeyCode::Char('r' | 'R') if ai_row => {
                         form.probing = true;
                         form.ai_note = None;
-                        self.start_ai_probe();
+                        self.start_ai_probe(&form.ai.endpoint);
                     }
                     KeyCode::Char('t' | 'T') if ai_row => {
                         form.ai_note = Some((

@@ -192,7 +192,7 @@ impl App {
                 .into_owned(),
             true,
         ));
-        self.start_ai_probe();
+        self.start_ai_probe(&form.ai.endpoint);
         form.probing = true;
         self.modal = Some(Modal::Settings(form));
         self.message = self
@@ -676,7 +676,7 @@ impl App {
                 "settings-ai-probe" => {
                     form.probing = true;
                     form.ai_note = None;
-                    self.start_ai_probe();
+                    self.start_ai_probe(&form.ai.endpoint);
                 }
                 "settings-ai-test" => {
                     form.ai_note = Some((
@@ -721,11 +721,14 @@ impl App {
         self.redraw = true;
     }
 
-    /// F9 › AI local: look for servers (also when Settings opens).
-    pub(crate) fn start_ai_probe(&mut self) {
+    /// F9 › AI local: look for servers (also when Settings opens): the
+    /// known ports on this computer plus the chosen `endpoint`, which may be
+    /// another computer on the local network. The network is never scanned.
+    pub(crate) fn start_ai_probe(&mut self, endpoint: &str) {
+        let also = guinea_llm::Endpoint::parse(endpoint).ok();
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tx.send(guinea_llm::probe(Duration::from_millis(400)));
+            let _ = tx.send(guinea_llm::probe(Duration::from_millis(400), also.as_ref()));
         });
         self.ai_settings_job = Some(SettingsJob::Probe(rx));
     }

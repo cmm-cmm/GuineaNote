@@ -64,13 +64,16 @@ install guide and copy buttons.
   apps over MCP: Claude Code, Claude Desktop, Codex, Antigravity (CLI and
   app), opencode, Cursor and others; Settings (F9) › **M** shows the line to
   copy for each ([setup](docs/PROMPTS.md)).
-- **Local AI, on this computer only.** Alt+Shift+R sends the finished prompt
-  to LM Studio, Ollama or the llama.cpp server running on 127.0.0.1 and
-  streams the answer into a new tab; on any other tab it offers quick
-  actions on the selection (summarize, key points, translate, fix JSON, or
-  your own instruction). Off by default; Settings (F9) › Local AI finds the
-  servers and their models. Nothing leaves the machine: no remote APIs, no
-  keys, no bundled models ([details](docs/LOCAL_AI.md)).
+- **Local AI, on this computer or your local network.** Alt+Shift+R sends
+  the finished prompt to LM Studio, Ollama or the llama.cpp server, running
+  on this computer or on another one on your network (a laptop calling the
+  desktop with the GPU at `192.168.1.20`), and streams the answer into a new
+  tab; on any other tab it offers quick actions on the selection
+  (summarize, key points, translate, fix JSON, or your own instruction).
+  Off by default; Settings (F9) › Local AI finds the servers on this
+  computer and takes a LAN address with A. Never the internet: public
+  addresses and domain names are refused, no remote APIs, no keys, no
+  bundled models ([details](docs/LOCAL_AI.md)).
 - **Tabs like Notepad++.** A one-row tab bar, a tab manager (F12 / Ctrl+P) to
   filter, switch, save, close and compare tabs (it opens on the tab you used
   before, so Ctrl+P, Enter goes back), Alt+1 … Alt+9 to jump to a tab, and

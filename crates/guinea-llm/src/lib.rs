@@ -1,16 +1,16 @@
 //! Guinea Note's client for a local AI server (LM Studio, Ollama, the
 //! llama.cpp server, or anything else that speaks the OpenAI chat API).
 //!
-//! Only plain HTTP to a loopback address is possible: [`Endpoint::parse`]
-//! refuses every other host and `https://`, so a prompt never leaves the
-//! machine. Nothing is logged, no proxy setting is read and no redirect is
-//! followed. Calls block the calling thread; the editor runs them on a
+//! Only plain HTTP to this computer or the local network is possible:
+//! [`Endpoint::parse`] refuses public addresses, public names and `https://`,
+//! so a prompt never goes to the internet. Nothing is logged, no proxy
+//! setting is read and no redirect is followed. Calls block the calling thread; the editor runs them on a
 //! worker and cancels through an [`AtomicBool`], seen within 50 ms.
 mod endpoint;
 mod http;
 mod stream;
 
-pub use endpoint::Endpoint;
+pub use endpoint::{Endpoint, Host, is_local_ip};
 
 use http::{Conn, Wait};
 use serde_json::{Value, json};
@@ -33,7 +33,10 @@ pub enum Stage {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Error {
     HttpsNotSupported,
-    NotLoopback(String),
+    /// A public address or name: outside this computer and the local network.
+    NotLocalNetwork(String),
+    /// `0.0.0.0` or `::`: the address a server listens on, not one to call.
+    Unspecified(String),
     BadEndpoint(String),
     /// Nothing listens there (connection refused) or the network failed.
     Unreachable {
@@ -64,20 +67,36 @@ impl Error {
         let t = |en: String, vi_text: String| if vi { vi_text } else { en };
         match self {
             Error::HttpsNotSupported => t(
-                "Only http:// to this computer is supported; https is not needed for a local server".into(),
-                "Chỉ hỗ trợ http:// tới chính máy này; server local không cần https".into(),
+                "Only http:// is supported, to this computer or the local network".into(),
+                "Chỉ hỗ trợ http://, tới máy này hoặc máy trong mạng nội bộ".into(),
             ),
-            Error::NotLoopback(host) => t(
-                format!("{host} is not this computer; only 127.0.0.1, ::1 or localhost are allowed"),
-                format!("{host} không phải máy này; chỉ cho phép 127.0.0.1, ::1 hoặc localhost"),
+            Error::NotLocalNetwork(host) => t(
+                format!(
+                    "{host} is outside your local network; use 127.0.0.1, a LAN address such as 192.168.x.x or 10.x.x.x, or a name ending in .local"
+                ),
+                format!(
+                    "{host} nằm ngoài mạng nội bộ; dùng 127.0.0.1, địa chỉ LAN như 192.168.x.x, 10.x.x.x hoặc tên kết thúc bằng .local"
+                ),
+            ),
+            Error::Unspecified(host) => t(
+                format!(
+                    "{host} is where a server listens, not an address to call; use 127.0.0.1 or the server computer's LAN address"
+                ),
+                format!(
+                    "{host} là địa chỉ server lắng nghe, không dùng để gọi; dùng 127.0.0.1 hoặc địa chỉ LAN của máy chạy server"
+                ),
             ),
             Error::BadEndpoint(text) => t(
                 format!("Not a server address: {text} (e.g. http://127.0.0.1:1234/v1)"),
                 format!("Địa chỉ server không hợp lệ: {text} (ví dụ http://127.0.0.1:1234/v1)"),
             ),
             Error::Unreachable { endpoint, .. } => t(
-                format!("No AI server at {endpoint}. Is LM Studio or Ollama running?"),
-                format!("Không thấy server AI ở {endpoint}. Đã mở LM Studio hoặc Ollama chưa?"),
+                format!(
+                    "No AI server at {endpoint}. Is LM Studio or Ollama running and, on another computer, shared on the network?"
+                ),
+                format!(
+                    "Không thấy server AI ở {endpoint}. Đã mở LM Studio hoặc Ollama chưa, và nếu ở máy khác thì đã mở cho mạng nội bộ chưa?"
+                ),
             ),
             Error::Timeout { stage, seconds } => match stage {
                 Stage::Connect => t(
@@ -415,18 +434,34 @@ pub struct Found {
     pub models: Vec<String>,
 }
 
-/// Looks for the known servers on their default ports, all at once; each
-/// gets `timeout` (a closed port answers at once).
-pub fn probe(timeout: Duration) -> Vec<Found> {
+/// Looks for the known servers on their default ports on this computer, all
+/// at once; each gets `timeout` (a closed port answers at once). `also` is
+/// the configured server, checked too when it is elsewhere (another
+/// computer on the network, another port), with at least
+/// [`NETWORK_PROBE`]: the local network is never scanned.
+pub fn probe(timeout: Duration, also: Option<&Endpoint>) -> Vec<Found> {
     let cancel = AtomicBool::new(false);
+    let mut targets: Vec<(&'static str, Endpoint, Duration)> = Endpoint::KNOWN
+        .iter()
+        .map(|(name, port)| (*name, Endpoint::loopback(*port), timeout))
+        .collect();
+    if let Some(also) = also
+        && !targets.iter().any(|(_, e, _)| e == also)
+    {
+        let wait = if also.is_this_computer() {
+            timeout
+        } else {
+            timeout.max(NETWORK_PROBE)
+        };
+        targets.push((also.known_name().unwrap_or("Server"), also.clone(), wait));
+    }
     std::thread::scope(|scope| {
-        let handles: Vec<_> = Endpoint::KNOWN
-            .iter()
-            .map(|(name, port)| {
+        let handles: Vec<_> = targets
+            .into_iter()
+            .map(|(name, endpoint, wait)| {
                 let cancel = &cancel;
                 scope.spawn(move || {
-                    let endpoint = Endpoint::loopback(*port);
-                    list_models(&endpoint, timeout, cancel)
+                    list_models(&endpoint, wait, cancel)
                         .ok()
                         .map(|models| Found {
                             name,
@@ -442,6 +477,9 @@ pub fn probe(timeout: Duration) -> Vec<Found> {
             .collect()
     })
 }
+
+/// How long [`probe`] waits for a server on another computer.
+pub const NETWORK_PROBE: Duration = Duration::from_millis(1500);
 
 /// Reads an error body (bounded) for its message.
 fn error_body(conn: &mut Conn, framing: http::Framing, wait: Wait, cancel: &AtomicBool) -> String {

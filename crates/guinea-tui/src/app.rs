@@ -2656,14 +2656,15 @@ impl App {
         }
     }
     /// F9: Settings with the current values; a probe for local AI servers
-    /// starts at once (three loopback ports, under half a second).
+    /// starts at once (three loopback ports, under half a second, plus the
+    /// chosen server when it is on another computer).
     pub(crate) fn open_settings(&mut self, focus: Option<u8>) {
         let mut form = SettingsForm::of(self);
         if let Some(focus) = focus {
             form.focus = focus;
         }
         form.probing = true;
-        self.start_ai_probe();
+        self.start_ai_probe(&form.ai.endpoint);
         self.modal = Some(Modal::Settings(form));
         self.redraw = true;
     }

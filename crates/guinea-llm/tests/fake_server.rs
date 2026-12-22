@@ -1,4 +1,5 @@
-//! The client against a scripted server on 127.0.0.1: no model needed.
+//! The client against a scripted server on 127.0.0.1 (and on this
+//! computer's LAN address when it has one): no model needed.
 use guinea_llm::{Endpoint, Error, Event, Request, Stage, Timeouts, chat, list_models};
 use std::{
     io::{Read, Write},
@@ -330,4 +331,83 @@ fn lists_models_from_openai_style_answers() {
     let cancel = AtomicBool::new(false);
     let models = list_models(&endpoint, Duration::from_secs(1), &cancel).unwrap();
     assert_eq!(models, vec!["qwen2.5:0.5b", "gemma-3"]);
+}
+
+/// This computer's address on its local network, when it has a private one
+/// (found by asking which interface would reach a documentation address; no
+/// packet is sent).
+fn lan_address() -> Option<std::net::IpAddr> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    let ip = socket.local_addr().ok()?.ip();
+    (guinea_llm::is_local_ip(ip) && !ip.is_loopback()).then_some(ip)
+}
+
+#[test]
+fn reaches_a_server_on_a_local_network_address() {
+    let Some(ip) = lan_address() else {
+        eprintln!("no private LAN address here; skipped");
+        return;
+    };
+    let Ok(listener) = TcpListener::bind((ip, 0)) else {
+        eprintln!("cannot listen on {ip}; skipped");
+        return;
+    };
+    let port = listener.local_addr().unwrap().port();
+    thread::spawn(move || {
+        let (mut s, _) = listener.accept().unwrap();
+        let mut buf = [0u8; 4096];
+        let n = s.read(&mut buf).unwrap();
+        let request = String::from_utf8_lossy(&buf[..n]).to_string();
+        assert!(request.starts_with("GET /v1/models "), "{request}");
+        assert!(request.contains(&format!("Host: {ip}:{port}")), "{request}");
+        let body = r#"{"data":[{"id":"llama3.2"}]}"#;
+        write!(
+            s,
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+    });
+    let endpoint = Endpoint::parse(&format!("http://{ip}:{port}/v1")).unwrap();
+    assert!(!endpoint.is_this_computer());
+    let cancel = AtomicBool::new(false);
+    let models = list_models(&endpoint, Duration::from_secs(2), &cancel).unwrap();
+    assert_eq!(models, vec!["llama3.2".to_string()]);
+}
+
+#[test]
+fn probe_also_checks_the_chosen_server_on_another_port() {
+    let endpoint = serve(|mut s, request| {
+        assert!(request.starts_with("GET /v1/models "));
+        let body = r#"{"data":[{"id":"phi-4-mini"}]}"#;
+        write!(
+            s,
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+    });
+    let found = guinea_llm::probe(Duration::from_millis(400), Some(&endpoint));
+    let ours = found
+        .iter()
+        .find(|f| f.endpoint == endpoint)
+        .expect("the chosen server is probed");
+    assert_eq!(ours.models, vec!["phi-4-mini".to_string()]);
+}
+
+#[test]
+fn a_local_name_that_does_not_resolve_is_unreachable_not_a_panic() {
+    let endpoint = Endpoint::parse("http://guinea-note-test-nowhere.invalid-but.local:1234/v1");
+    // `.local` ending, so it is accepted and resolved only when called.
+    let endpoint = endpoint.unwrap();
+    let cancel = AtomicBool::new(false);
+    let result = list_models(&endpoint, Duration::from_millis(500), &cancel);
+    assert!(
+        matches!(
+            result,
+            Err(Error::Unreachable { .. }) | Err(Error::NotLocalNetwork(_))
+        ),
+        "{result:?}"
+    );
 }

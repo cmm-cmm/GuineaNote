@@ -1,9 +1,11 @@
 # AI local
 
 Guinea Note gửi prompt tới một server AI đang chạy trên **chính máy của bạn**
-(LM Studio, Ollama, llama.cpp server hoặc server khác nói API chat của
-OpenAI) rồi đổ câu trả lời vào một tab mới. Không có API trên mạng, không có
-khóa API, không nhúng hay tải model: dữ liệu không rời máy.
+hoặc trên **máy khác trong mạng nội bộ** (ví dụ laptop gọi tới máy bàn có GPU
+ở `192.168.1.20`): LM Studio, Ollama, llama.cpp server hoặc server khác nói
+API chat của OpenAI, rồi đổ câu trả lời vào một tab mới. Không có API trên
+internet, không có khóa API, không nhúng hay tải model: dữ liệu không ra khỏi
+máy bạn và mạng nội bộ của bạn.
 
 Tính năng **tắt sẵn**. Bật trong Thiết lập (F9) › **4 AI local**.
 
@@ -21,6 +23,51 @@ Tính năng **tắt sẵn**. Bật trong Thiết lập (F9) › **4 AI local**.
 
 Server ở cổng khác: **A** rồi gõ địa chỉ, ví dụ `http://127.0.0.1:5001/v1`.
 **R** dò lại.
+
+## Server ở máy khác trong mạng nội bộ
+
+Hợp khi bạn viết trên laptop còn model chạy ở máy bàn hoặc máy chủ trong nhà,
+văn phòng. Laptop không cần cài gì thêm và không cần quyền quản trị.
+
+1. **Trên máy chạy model**, cho server nhận kết nối từ mạng nội bộ (mặc định
+   cả ba chỉ nghe trên chính máy đó):
+   - **LM Studio:** tab Developer › Server Settings › bật **Serve on Local
+     Network**, rồi Start Server.
+   - **Ollama:** đặt biến môi trường `OLLAMA_HOST=0.0.0.0` rồi khởi động lại
+     Ollama (Windows: Settings › Environment Variables, thoát Ollama ở khay
+     hệ thống rồi mở lại).
+   - **llama.cpp:** `llama-server -m model.gguf --host 0.0.0.0`.
+   - Lần đầu, tường lửa Windows trên máy đó có thể hỏi cho phép ứng dụng vào
+     mạng: chọn **Private network**.
+2. Xem địa chỉ LAN của máy đó (Windows: `ipconfig`, dòng IPv4 Address; macOS
+   hoặc Linux: `ip addr`), ví dụ `192.168.1.20`.
+3. **Trên laptop:** F9 › **4 AI local** › hàng **Server** › **A**, gõ
+   `http://192.168.1.20:11434` (Ollama), `:1234` (LM Studio) hoặc `:8080`
+   (llama.cpp). Enter: Guinea Note gọi thử địa chỉ đó và liệt kê model.
+4. Chọn model, **T** gửi thử, **Enter** áp dụng.
+
+Guinea Note **không quét** mạng nội bộ: chỉ dò ba cổng trên máy này và đúng
+địa chỉ bạn đã nhập. Mang laptop ra khỏi nhà, địa chỉ đó vẫn được giữ; F9 chỉ
+báo không thấy server và liệt kê server trên máy này nếu có, không tự đổi.
+
+**Địa chỉ được nhận:**
+
+| Loại | Ví dụ |
+| --- | --- |
+| Chính máy này | `127.0.0.1`, `::1`, `localhost` |
+| Mạng nội bộ IPv4 | `192.168.x.x`, `10.x.x.x`, `172.16.x.x` tới `172.31.x.x`, `169.254.x.x` |
+| VPN riêng (Tailscale, ZeroTier dải 100.64/10) | `100.64.x.x` tới `100.127.x.x` |
+| IPv6 nội bộ | `[fd12:3456::7]` (dải `fc00::/7`) |
+| Tên máy trong mạng | `may-ban`, `may-ban.local`, `ai.lan`, `nas.home.arpa`, `box.internal` |
+
+Địa chỉ IP công khai, tên miền internet (`api.openai.com` …), `0.0.0.0` và
+`https://` bị từ chối trước khi gửi gì. Tên máy chỉ được tra khi bắt đầu một
+yêu cầu, và mọi địa chỉ nó trả về đều phải thuộc các dải trên; nếu không, yêu
+cầu bị từ chối. Địa chỉ IP thì không tra gì cả.
+
+Prompt đi qua mạng bằng `http://` thường, **không mã hóa**: chỉ dùng trong
+mạng bạn tin cậy (nhà, văn phòng, VPN riêng), không dùng Wi-Fi công cộng.
+F9 nhắc điều này khi server ở máy khác.
 
 ## Dùng
 
@@ -64,9 +111,9 @@ liệu thô đi thẳng vào luồng này: lọc bảng › **p** › Alt+Shift+
 
 ## Riêng tư và an toàn
 
-- Chỉ gọi `http://` tới `127.0.0.1`, `::1` hoặc `localhost`. Mọi tên máy khác
-  và `https://` bị từ chối **mà không tra DNS**. Không đọc biến proxy
-  (`HTTP_PROXY`), không theo chuyển hướng.
+- Chỉ gọi `http://` tới máy này hoặc máy trong mạng nội bộ (bảng ở trên).
+  Địa chỉ công khai, tên miền internet và `https://` bị từ chối **mà không
+  tra DNS**. Không đọc biến proxy (`HTTP_PROXY`), không theo chuyển hướng.
 - Không có khóa API nào để lưu.
 - Không ghi nội dung prompt hay câu trả lời vào log; `GUINEANOTE_TRACE` vẫn
   chỉ ghi thời gian các bước.
@@ -94,10 +141,15 @@ show_thinking = false
 | Thông báo | Cách xử lý |
 | --- | --- |
 | Không thấy server AI ở 127.0.0.1:1234 | Mở LM Studio / Ollama, hoặc chọn server khác trong F9 |
+| Không thấy server AI ở 192.168.x.x | Máy đó đã bật server chưa, đã mở cho mạng nội bộ chưa (mục trên), tường lửa có chặn không, hai máy có cùng mạng không |
+| … nằm ngoài mạng nội bộ | Địa chỉ là IP công khai hoặc tên miền internet; dùng địa chỉ LAN của máy chạy model |
+| 0.0.0.0 là địa chỉ server lắng nghe | Đó là địa chỉ server in ra khi mở cho mạng; gõ địa chỉ LAN thật của máy đó |
 | Server không có model "…" | F9 › AI local › chọn model khác (R để dò lại) |
 | Prompt dài hơn model nhận được | Gửi ít dữ liệu hơn, hoặc tăng context length của model trong server |
 | Server AI không bắt đầu trả lời sau 180 giây | Model quá lớn cho máy, hoặc server bị treo |
 
-**WSL:** Guinea Note trong WSL chỉ thấy Ollama chạy trên Windows khi WSL bật
-chế độ mạng mirrored (`networkingMode=mirrored` trong `.wslconfig`); địa chỉ
-máy chủ Windows khác 127.0.0.1 nên bị từ chối.
+**WSL:** với chế độ mạng mirrored (`networkingMode=mirrored` trong
+`.wslconfig`), Guinea Note trong WSL thấy Ollama trên Windows ở `127.0.0.1`.
+Ở chế độ NAT mặc định, dùng địa chỉ máy Windows mà WSL thấy (dòng
+`nameserver` trong `/etc/resolv.conf`, thường `172.x.x.x`) và cho Ollama nghe
+trên `0.0.0.0` như mục mạng nội bộ ở trên.

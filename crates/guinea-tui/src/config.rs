@@ -5,7 +5,8 @@ use std::{
 };
 
 /// `[ai]`: the local AI server (F9 Settings › AI local). Off by default;
-/// only loopback `http://` addresses are ever called.
+/// only `http://` addresses on this computer or the local network (private
+/// LAN ranges, local names) are ever called, never the internet.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AiConfig {
