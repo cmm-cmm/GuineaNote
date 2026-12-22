@@ -804,6 +804,30 @@ mod tests {
     }
 
     #[test]
+    fn settings_local_ai_names_a_server_on_the_network_at_every_size() {
+        // An IPv6 unique local address: CI runners have no route to it, so
+        // the probe that F9 starts fails at once without sending anything.
+        let endpoint = "http://[fd00::1]:9/v1";
+        for locale in [Locale::En, Locale::Vi] {
+            for size in [(30, 9), (80, 24), (148, 42)] {
+                let mut config = Config {
+                    language: locale,
+                    ..Config::default()
+                };
+                config.ai.endpoint = endpoint.into();
+                let mut app = app_with("text", config);
+                let mut terminal = Terminal::new(TestBackend::new(size.0, size.1)).unwrap();
+                app.command("settings");
+                app.handle(key(KeyCode::Char('4'), KeyModifiers::NONE));
+                let screen = draw(&mut app, &mut terminal);
+                if size.0 >= 148 {
+                    assert!(screen.contains("fd00::1"), "{size:?}: {screen}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn settings_theme_previews_until_apply_and_is_remembered() {
         use crate::theme::{Theme, ThemeName};
         let dir = tempfile::tempdir().unwrap();

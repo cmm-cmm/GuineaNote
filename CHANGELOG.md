@@ -4,6 +4,34 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 Release targets: Windows x64 and Linux x64 (static musl). macOS is not
 released.
 
+## [0.3.1] — 2026-12-22
+
+### Changed
+- **Local AI on your local network.** The AI server may now run on another
+  computer on your network, for example a laptop calling the desktop with
+  the GPU: F9 › Local AI › Server › **A**, then `http://192.168.1.20:11434`.
+  Accepted hosts are this computer (127.0.0.1, ::1, localhost), private
+  IPv4 ranges (192.168.x.x, 10.x.x.x, 172.16–31.x.x, 169.254.x.x),
+  100.64–127.x.x as used by Tailscale and similar VPNs, IPv6 `fc00::/7`, and
+  local names (`desktop`, `pc.local`, `ai.lan`, `nas.home.arpa`,
+  `box.internal`). A name is looked up only when a request starts, and
+  every address it gives must be local. Public addresses, internet domain
+  names, `0.0.0.0` and `https://` are still refused before anything is
+  sent, so nothing goes to the internet and no API key exists.
+- The F9 probe checks the chosen server too when it is on another computer
+  or port (it waits up to 1.5 s for it); the network is never scanned. A
+  LAN server that does not answer (the laptop is away from home) is kept
+  instead of being replaced by a server on this computer, and the note says
+  which servers this computer has.
+- F9 › Local AI says when prompts go over the network as plain http (not
+  encrypted), so they are sent only on a network you trust.
+- Clearer messages: an address outside the local network, `0.0.0.0` (the
+  address a server listens on), and an unreachable server on another
+  computer (is it shared on the network?).
+- `docs/LOCAL_AI.md` explains how to share LM Studio (Serve on Local
+  Network), Ollama (`OLLAMA_HOST=0.0.0.0`) and llama.cpp (`--host 0.0.0.0`)
+  on the network, and WSL in NAT mode can now reach Ollama on Windows.
+
 ## [0.3.0] — 2026-12-21
 
 ### Added
@@ -844,6 +872,8 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.3.1]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.3.1
+[0.3.0]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.3.0
 [0.2.4]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.2.4
 [0.2.3]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.2.3
 [0.2.2]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.2.2

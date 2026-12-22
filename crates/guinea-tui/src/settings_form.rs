@@ -290,42 +290,74 @@ impl SettingsForm {
         self.focus = Self::AI_MODEL;
     }
 
-    /// Takes a finished probe: keeps the chosen server when found, else
-    /// picks the first server found (and its first model) when none works.
+    /// Takes a finished probe: keeps the chosen server when found. When it
+    /// is not found, a server on this computer replaces it only if the
+    /// chosen one was on this computer too: an address typed for another
+    /// computer on the network is kept (that computer may just be off).
     pub fn take_probe(&mut self, found: Vec<guinea_llm::Found>, vi: bool) {
         self.probing = false;
         self.servers = found;
-        let note = if self.servers.is_empty() {
-            (
+        let current = guinea_llm::Endpoint::parse(&self.ai.endpoint).ok();
+        let known = self
+            .servers
+            .iter()
+            .any(|f| Some(&f.endpoint) == current.as_ref());
+        let elsewhere = current.as_ref().filter(|e| !e.is_this_computer());
+        let names: Vec<String> = self
+            .servers
+            .iter()
+            .map(|f| {
+                let place = match &f.endpoint.host {
+                    _ if f.endpoint.is_this_computer() => String::new(),
+                    guinea_llm::Host::Ip(ip) => format!(" @ {ip}"),
+                    guinea_llm::Host::Name(name) => format!(" @ {name}"),
+                };
+                format!("{}{place} ({} model)", f.name, f.models.len())
+            })
+            .collect();
+        let note = match (elsewhere, known) {
+            (Some(endpoint), false) => (
                 if vi {
-                    "Không thấy LM Studio (1234), Ollama (11434) hay llama.cpp (8080) trên máy này. Mở server rồi bấm R".to_string()
+                    let mut text = format!(
+                        "Không thấy server AI ở {endpoint}. Kiểm tra máy đó đã bật server và mở cho mạng nội bộ, rồi bấm R"
+                    );
+                    if !names.is_empty() {
+                        text.push_str(&format!(" · Trên máy này: {}", names.join(", ")));
+                    }
+                    text
                 } else {
-                    "No LM Studio (1234), Ollama (11434) or llama.cpp (8080) on this computer. Start one, then press R".to_string()
+                    let mut text = format!(
+                        "No AI server at {endpoint}. Check that it runs and is shared on the network, then press R"
+                    );
+                    if !names.is_empty() {
+                        text.push_str(&format!(" · On this computer: {}", names.join(", ")));
+                    }
+                    text
                 },
                 false,
-            )
-        } else {
-            let names: Vec<String> = self
-                .servers
-                .iter()
-                .map(|f| format!("{} ({} model)", f.name, f.models.len()))
-                .collect();
-            (
+            ),
+            _ if self.servers.is_empty() => (
+                if vi {
+                    "Không thấy LM Studio (1234), Ollama (11434) hay llama.cpp (8080) trên máy này. Mở server rồi bấm R, hoặc bấm A nhập địa chỉ máy khác trong mạng nội bộ".to_string()
+                } else {
+                    "No LM Studio (1234), Ollama (11434) or llama.cpp (8080) on this computer. Start one and press R, or press A for another computer on your network".to_string()
+                },
+                false,
+            ),
+            _ => (
                 if vi {
                     format!("Tìm thấy: {}", names.join(", "))
                 } else {
                     format!("Found: {}", names.join(", "))
                 },
                 true,
-            )
+            ),
         };
         self.ai_note = Some(note);
-        let current = guinea_llm::Endpoint::parse(&self.ai.endpoint).ok();
-        let known = self
-            .servers
-            .iter()
-            .any(|f| Some(&f.endpoint) == current.as_ref());
-        if !known && let Some(first) = self.servers.first() {
+        if !known
+            && elsewhere.is_none()
+            && let Some(first) = self.servers.first()
+        {
             self.ai.endpoint = first.endpoint.to_string();
             if !first.models.contains(&self.ai.model) {
                 self.ai.model = first.models.first().cloned().unwrap_or_default();
@@ -578,15 +610,15 @@ impl SettingsForm {
             Self::AI_ENABLED => (
                 t("Local AI", "AI local"),
                 t(
-                    "Alt+Shift+R sends a prompt or the selection to an AI server on this computer only.",
-                    "Alt+Shift+R gửi prompt hoặc vùng chọn tới server AI chỉ trên máy này.",
+                    "Alt+Shift+R sends a prompt or the selection to an AI server on this computer or your local network.",
+                    "Alt+Shift+R gửi prompt hoặc vùng chọn tới server AI trên máy này hoặc trong mạng nội bộ.",
                 ),
             ),
             Self::AI_SERVER => (
                 t("Server", "Server"),
                 t(
-                    "LM Studio, Ollama or llama.cpp on 127.0.0.1 · R search again · A type an address.",
-                    "LM Studio, Ollama hoặc llama.cpp trên 127.0.0.1 · R dò lại · A nhập địa chỉ.",
+                    "Found on 127.0.0.1 · A types another, e.g. http://192.168.1.20:11434 · R search again.",
+                    "Tìm thấy trên 127.0.0.1 · A nhập địa chỉ khác, ví dụ http://192.168.1.20:11434 · R dò lại.",
                 ),
             ),
             Self::AI_MODEL => (
@@ -863,6 +895,43 @@ mod tests {
         assert!(!f.ai_note.as_ref().unwrap().1);
         // The configured address stays as a choice when nothing is found.
         assert_eq!(f.server_choices().len(), 1);
+    }
+
+    #[test]
+    fn a_server_on_another_computer_is_kept_when_the_probe_misses_it() {
+        let mut f = form();
+        f.ai.endpoint = "http://192.168.1.20:11434/v1".into();
+        f.ai.model = "llama3.2".into();
+        let here = guinea_llm::Found {
+            name: "LM Studio",
+            endpoint: guinea_llm::Endpoint::loopback(1234),
+            models: vec!["gemma-3".into()],
+        };
+        // The laptop is away from home: only a server on itself answers.
+        f.take_probe(vec![here.clone()], true);
+        assert_eq!(f.ai.endpoint, "http://192.168.1.20:11434/v1");
+        assert_eq!(f.ai.model, "llama3.2");
+        let (note, ok) = f.ai_note.clone().unwrap();
+        assert!(!ok);
+        assert!(
+            note.contains("192.168.1.20") && note.contains("LM Studio"),
+            "{note}"
+        );
+        assert_eq!(f.server_choices().len(), 2);
+        // Back home: the LAN server answers and is shown with its address.
+        let lan = guinea_llm::Found {
+            name: "Ollama",
+            endpoint: guinea_llm::Endpoint::parse("http://192.168.1.20:11434").unwrap(),
+            models: vec!["llama3.2".into(), "qwen3:4b".into()],
+        };
+        f.take_probe(vec![here, lan], false);
+        let (note, ok) = f.ai_note.clone().unwrap();
+        assert!(
+            ok && note.contains("Ollama @ 192.168.1.20 (2 model)"),
+            "{note}"
+        );
+        assert_eq!(f.models(), vec!["llama3.2".to_string(), "qwen3:4b".into()]);
+        assert_eq!(f.current_server(), 1);
     }
 
     #[test]

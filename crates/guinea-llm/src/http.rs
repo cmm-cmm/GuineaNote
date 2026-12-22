@@ -6,7 +6,7 @@
 //! Every read waits at most [`TICK`], so a cancel is seen within that time
 //! and the stage deadlines (first byte, gap between bytes) are exact. No
 //! proxy settings are read and redirects are not followed: the request goes
-//! to the loopback address it names and nowhere else.
+//! to the local address it names and nowhere else.
 use crate::{Endpoint, Error, Stage};
 use std::{
     io::{ErrorKind, Read, Write},
@@ -58,16 +58,30 @@ impl Conn {
         if cancel.load(Ordering::Acquire) {
             return Err(Error::Cancelled);
         }
-        let stream =
-            // On loopback a closed port is refused at once on Linux, but
-            // Windows retries for about two seconds and then times out:
-            // either way nothing is listening there.
-            TcpStream::connect_timeout(&endpoint.socket(), connect).map_err(|e| {
-                Error::Unreachable {
-                    endpoint: endpoint.to_string(),
-                    detail: e.to_string(),
+        // On loopback a closed port is refused at once on Linux, but Windows
+        // retries for about two seconds and then times out: either way
+        // nothing is listening there. A name may give several addresses.
+        let addresses = endpoint.resolve()?;
+        let mut last = String::new();
+        let mut stream = None;
+        for address in addresses {
+            if cancel.load(Ordering::Acquire) {
+                return Err(Error::Cancelled);
+            }
+            match TcpStream::connect_timeout(&address, connect) {
+                Ok(s) => {
+                    stream = Some(s);
+                    break;
                 }
-            })?;
+                Err(e) => last = e.to_string(),
+            }
+        }
+        let Some(stream) = stream else {
+            return Err(Error::Unreachable {
+                endpoint: endpoint.to_string(),
+                detail: last,
+            });
+        };
         stream.set_nodelay(true).ok();
         stream
             .set_read_timeout(Some(TICK))

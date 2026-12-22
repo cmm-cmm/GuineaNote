@@ -144,8 +144,15 @@ separately from save destinations, including across repeated crashes; Agent tab
 listing and snapshots enforce workspace/secret policy on that provenance.
 
 Local AI (0.3.0): `guinea-llm` is a std-only HTTP/1.1 client (no async
-runtime, no TLS) for OpenAI-compatible `/chat/completions` with SSE, limited
-to loopback addresses parsed without DNS. The TUI runs one answer at a time
+runtime, no TLS) for OpenAI-compatible `/chat/completions` with SSE. Since
+0.3.1 the endpoint may be on this computer or the local network: loopback,
+private IPv4 (10/8, 172.16/12, 192.168/16, 169.254/16), 100.64/10 (Tailscale
+style VPNs) and IPv6 fc00::/7, checked when parsed and without DNS; local
+names (single label, `.local`, `.lan`, `.home.arpa`, `.internal`) are
+resolved only on the worker when a request starts, and every address they
+give must be local. Public addresses and names are refused before any
+connection. The probe checks the three known ports on 127.0.0.1 plus the
+configured endpoint; the network is never scanned. The TUI runs one answer at a time
 on a thread (`local_ai::Job`), reads updates over a channel in `poll_jobs`,
 appends them to a read-only answer tab once per poll and, when the answer
 ends, replaces the tab's document with one undo step of the full text

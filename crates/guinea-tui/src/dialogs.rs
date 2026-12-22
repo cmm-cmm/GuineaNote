@@ -2844,26 +2844,48 @@ fn settings_dialog(
     match section {
         3 if y < bottom => {
             // Local AI: the probe or test result, then its keys.
+            let elsewhere = guinea_llm::Endpoint::parse(&form.ai.endpoint)
+                .ok()
+                .filter(|e| !e.is_this_computer());
             let (note, ok) = match (&form.ai_note, form.probing) {
                 (_, true) => (
-                    tr(
-                        locale,
-                        "Looking for AI servers on this computer…",
-                        "Đang dò server AI trên máy này…",
-                    )
-                    .to_string(),
+                    match &elsewhere {
+                        Some(endpoint) => tr(
+                            locale,
+                            &format!("Looking for AI servers on this computer and at {endpoint}…"),
+                            &format!("Đang dò server AI trên máy này và ở {endpoint}…"),
+                        )
+                        .to_string(),
+                        None => tr(
+                            locale,
+                            "Looking for AI servers on this computer…",
+                            "Đang dò server AI trên máy này…",
+                        )
+                        .to_string(),
+                    },
                     true,
                 ),
                 (Some((note, ok)), false) => (note.clone(), *ok),
-                (None, false) => (
-                    tr(
-                        locale,
-                        "Only this computer (127.0.0.1) is ever called; nothing leaves it.",
-                        "Chỉ gọi tới chính máy này (127.0.0.1); dữ liệu không rời máy.",
-                    )
-                    .to_string(),
-                    true,
-                ),
+                (None, false) => match &elsewhere {
+                    Some(endpoint) => (
+                        tr(
+                            locale,
+                            &format!("Sent over your local network to {endpoint} as plain http (not encrypted): use a network you trust."),
+                            &format!("Gửi qua mạng nội bộ tới {endpoint} bằng http thường (không mã hóa): chỉ dùng trong mạng tin cậy."),
+                        )
+                        .to_string(),
+                        true,
+                    ),
+                    None => (
+                        tr(
+                            locale,
+                            "Only this computer (127.0.0.1) is called; press A for a server on your local network.",
+                            "Chỉ gọi tới máy này (127.0.0.1); bấm A nếu server ở máy khác trong mạng nội bộ.",
+                        )
+                        .to_string(),
+                        true,
+                    ),
+                },
             };
             text(
                 frame,
