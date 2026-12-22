@@ -427,7 +427,7 @@ impl App {
             return;
         };
         if let Err(error) = std::fs::create_dir_all(&folder) {
-            self.message = format!("{}: {error}", folder.display());
+            self.fail(format!("{}: {error}", folder.display()));
             return;
         }
         let open: Vec<PathBuf> = self

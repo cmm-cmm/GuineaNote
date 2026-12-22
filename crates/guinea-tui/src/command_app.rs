@@ -819,7 +819,7 @@ impl App {
                 .map_or(Ok(()), std::fs::create_dir_all)
                 .and_then(|()| std::fs::write(&path, template));
             if let Err(error) = written {
-                self.message = format!("{}: {error}", path.display());
+                self.fail(format!("{}: {error}", path.display()));
                 self.redraw = true;
                 return;
             }
@@ -848,7 +848,7 @@ impl App {
                     std::fs::write(&path, crate::ai_context::template(self.config.language))
                 });
             if let Err(error) = written {
-                self.message = format!("{}: {error}", path.display());
+                self.fail(format!("{}: {error}", path.display()));
                 self.redraw = true;
                 return;
             }

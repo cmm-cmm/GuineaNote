@@ -2115,22 +2115,36 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
     } else {
         app.message.as_str()
     };
-    let error = app.recovery.failed
+    // A failure (a file that could not be read or written, …) stands out:
+    // a red mark and a red, bold message, so it is not missed.
+    let failure = app.message_is_error()
         || message.contains("Cannot")
         || message.contains("denied")
-        || message.contains("outside")
-        || message.contains("unsupported");
-    let lead = Span::styled(
-        if app.busy() {
-            " ◌ "
-        } else if message.is_empty() && !app.recovery.failed {
-            // No message: no lone bullet.
-            "   "
-        } else {
-            " ● "
-        },
-        text_style(if error { theme.danger } else { theme.accent }),
-    );
+        || message.contains("unsupported")
+        || message.contains("No space")
+        || message.contains("destination already exists");
+    let error = failure || app.recovery.failed || message.contains("outside");
+    let lead = if failure && !app.busy() {
+        Span::styled(
+            " ! ",
+            Style::default()
+                .fg(theme.canvas)
+                .bg(theme.danger)
+                .add_modifier(Modifier::BOLD),
+        )
+    } else {
+        Span::styled(
+            if app.busy() {
+                " ◌ "
+            } else if message.is_empty() && !app.recovery.failed {
+                // No message: no lone bullet.
+                "   "
+            } else {
+                " ● "
+            },
+            text_style(if error { theme.danger } else { theme.accent }),
+        )
+    };
     let warning = Span::styled(
         if app.recovery.failed {
             format!("{} · ", locale.tr("Recovery warning"))
@@ -2161,7 +2175,18 @@ fn status(frame: &mut Frame<'_>, app: &mut App, areas: &[Rect], theme: Theme) {
     let message = Line::from(vec![
         lead,
         warning,
-        Span::styled(clipped(&body, room), text_style(theme.muted)),
+        Span::styled(
+            format!(
+                "{}{}",
+                if failure { " " } else { "" },
+                clipped(&body, room.saturating_sub(usize::from(failure)))
+            ),
+            if failure {
+                bold(theme.danger)
+            } else {
+                text_style(theme.muted)
+            },
+        ),
     ]);
     frame.render_widget(Paragraph::new(message), message_area);
     if app.tabs[app.active].large.is_some() {

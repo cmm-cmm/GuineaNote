@@ -541,6 +541,23 @@ pub(crate) const SCENES: &[Scene] = &[
         },
     },
     Scene {
+        name: "open-filtered",
+        files: &["main.rs"],
+        setup: |a, _, t| {
+            cmd(a, t, "open");
+            a.handle(Event::Paste("ghi chu".into()));
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "status-save-error",
+        files: &["main.rs"],
+        setup: |a, _, t| {
+            a.fail("Không lưu được main.rs: Permission denied (os error 13)".into());
+            settle(a, t);
+        },
+    },
+    Scene {
         name: "unsaved-close",
         files: &["main.rs"],
         setup: |a, _, t| {

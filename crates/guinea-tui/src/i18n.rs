@@ -251,6 +251,24 @@ impl Locale {
             "Loading files…" => "Đang đọc danh sách file…",
             "Opening path…" => "Đang mở đường dẫn…",
             "Checking path…" => "Đang kiểm tra đường dẫn…",
+            // The operating system's words for the usual read/write
+            // failures (Linux, then Windows).
+            "Permission denied (os error 13)" | "Access is denied. (os error 5)" => {
+                "không có quyền truy cập (hệ điều hành từ chối)"
+            }
+            "No such file or directory (os error 2)"
+            | "The system cannot find the file specified. (os error 2)" => {
+                "không tìm thấy file hoặc thư mục"
+            }
+            "The system cannot find the path specified. (os error 3)" => {
+                "không tìm thấy thư mục"
+            }
+            "No space left on device (os error 28)"
+            | "There is not enough space on the disk. (os error 112)" => "ổ đĩa đã hết chỗ",
+            "Read-only file system (os error 30)" => "ổ đĩa chỉ cho phép đọc",
+            "The process cannot access the file because it is being used by another process. (os error 32)" => {
+                "file đang bị chương trình khác dùng"
+            }
             "Type a file name" => "Hãy gõ tên file",
             "Checking recent files…" => "Đang kiểm tra file gần đây…",
             "No recent files yet" => "Chưa có file gần đây",

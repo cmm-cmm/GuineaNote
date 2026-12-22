@@ -2,13 +2,20 @@
 //! scan, no filesystem work in keyboard/filter handlers. The same picker
 //! chooses where to save (Save As, Save of an untitled tab): browse to a
 //! folder, type the file name, Enter.
+//!
+//! Typing filters as you go and ranks names that start with the text first,
+//! then words inside names, then any substring, then the letters in order;
+//! Vietnamese marks are optional (`ghi chu` finds `ghi-chú.md`). Each entry
+//! carries its size and change time, read with the listing on the worker.
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 use std::{
     fs, io,
+    ops::Range,
     path::{Path, PathBuf},
     sync::mpsc::{self, Receiver},
     thread,
+    time::SystemTime,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -16,11 +23,88 @@ const LIMIT: usize = 10_000;
 pub struct Entry {
     pub path: PathBuf,
     pub name: String,
+    /// `name` lower-cased without Vietnamese marks, one char per char.
     folded: String,
     pub directory: bool,
     pub symlink: bool,
     /// A recent file that no longer exists (shown dimmed, removable).
     pub missing: bool,
+    pub size: Option<u64>,
+    pub modified: Option<SystemTime>,
+}
+
+/// A letter without its Vietnamese marks, lower case (one char for one).
+fn fold_char(c: char) -> char {
+    let lower = {
+        let mut it = c.to_lowercase();
+        match (it.next(), it.next()) {
+            (Some(single), None) => single,
+            _ => c,
+        }
+    };
+    match lower {
+        'à' | 'á' | 'ả' | 'ã' | 'ạ' | 'ă' | 'ằ' | 'ắ' | 'ẳ' | 'ẵ' | 'ặ' | 'â' | 'ầ' | 'ấ' | 'ẩ'
+        | 'ẫ' | 'ậ' | 'ä' | 'å' => 'a',
+        'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' | 'ë' => {
+            'e'
+        }
+        'ì' | 'í' | 'ỉ' | 'ĩ' | 'ị' | 'ï' | 'î' => 'i',
+        'ò' | 'ó' | 'ỏ' | 'õ' | 'ọ' | 'ô' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'ơ' | 'ờ' | 'ớ' | 'ở'
+        | 'ỡ' | 'ợ' | 'ö' => 'o',
+        'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' | 'ü' | 'û' => {
+            'u'
+        }
+        'ỳ' | 'ý' | 'ỷ' | 'ỹ' | 'ỵ' | 'ÿ' => 'y',
+        'đ' => 'd',
+        'ç' => 'c',
+        'ñ' => 'n',
+        // Separators match each other, so "ghi chu" finds "ghi-chú".
+        '-' | '_' | ' ' => ' ',
+        other => other,
+    }
+}
+
+pub fn fold(text: &str) -> String {
+    text.chars().map(fold_char).collect()
+}
+
+/// How well `query` (folded) matches `name` (folded): lower is better.
+fn score(name: &str, query: &str) -> Option<(u8, usize)> {
+    if query.is_empty() {
+        return Some((0, 0));
+    }
+    if name.starts_with(query) {
+        return Some((0, 0));
+    }
+    if let Some(at) = name.find(query) {
+        let word = name[..at]
+            .chars()
+            .next_back()
+            .is_some_and(|c| matches!(c, ' ' | '.' | '/' | '\\' | '(' | '['));
+        return Some((if word { 1 } else { 2 }, at));
+    }
+    // The letters in order, anywhere.
+    let mut letters = name.chars();
+    query
+        .chars()
+        .filter(|c| *c != ' ')
+        .all(|q| letters.any(|c| c == q))
+        .then_some((3, 0))
+}
+
+fn entry(path: PathBuf, name: String, meta: Option<&fs::Metadata>) -> Entry {
+    let directory = meta.is_some_and(|m| m.is_dir());
+    let symlink = meta.is_some_and(|m| m.file_type().is_symlink());
+    Entry {
+        folded: fold(&name),
+        name,
+        directory,
+        symlink,
+        missing: false,
+        size: meta.filter(|m| m.is_file()).map(fs::Metadata::len),
+        modified: meta.and_then(|m| m.modified().ok()),
+        path,
+    }
 }
 enum Loaded {
     Directory {
@@ -72,6 +156,8 @@ pub struct FilePicker {
     pub list_focus: bool,
     /// Save mode: the name offered first, kept when a typed folder opens.
     default_name: String,
+    /// Save mode: the file the tab already has (its name is offered first).
+    pub current: Option<PathBuf>,
 }
 pub enum Action {
     Keep,
@@ -91,14 +177,13 @@ fn scan(path: &Path) -> io::Result<Loaded> {
         }
         let kind = entry.file_type()?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        entries.push(Entry {
-            path: entry.path(),
-            folded: name.to_lowercase(),
-            name,
-            directory: kind.is_dir() && !kind.is_symlink(),
-            symlink: kind.is_symlink(),
-            missing: false,
-        });
+        // Size and time come with the listing (no extra call on Windows;
+        // one stat per entry elsewhere), never from the UI thread.
+        let meta = entry.metadata().ok();
+        let mut item = self::entry(entry.path(), name, meta.as_ref());
+        item.directory = kind.is_dir() && !kind.is_symlink();
+        item.symlink = kind.is_symlink();
+        entries.push(item);
     }
     entries.sort_by(|a, b| {
         (!a.directory, &a.folded, &a.name).cmp(&(!b.directory, &b.folded, &b.name))
@@ -120,6 +205,30 @@ fn is_network_path(path: &Path) -> bool {
     )
 }
 
+/// The folders of recent files, newest first, each once (Ctrl+R when
+/// saving).
+fn recent_folders(paths: Vec<PathBuf>) -> Vec<Entry> {
+    let mut seen: Vec<PathBuf> = Vec::new();
+    for path in paths {
+        if let Some(folder) = path.parent().filter(|p| !p.as_os_str().is_empty())
+            && !seen.iter().any(|s| s == folder)
+        {
+            seen.push(folder.to_path_buf());
+        }
+    }
+    seen.into_iter()
+        .map(|folder| {
+            let name = crate::paths::text(&folder);
+            let network = is_network_path(&folder);
+            let meta = (!network).then(|| fs::metadata(&folder).ok()).flatten();
+            let mut item = entry(folder, name, meta.as_ref());
+            item.directory = true;
+            item.missing = !network && meta.is_none_or(|m| !m.is_dir());
+            item
+        })
+        .collect()
+}
+
 fn recent_entries(paths: Vec<PathBuf>) -> Vec<Entry> {
     paths
         .into_iter()
@@ -132,14 +241,12 @@ fn recent_entries(paths: Vec<PathBuf>) -> Vec<Entry> {
                 }
                 _ => crate::paths::text(&path),
             };
-            Entry {
-                missing: !is_network_path(&path) && !path.is_file(),
-                folded: name.to_lowercase(),
-                name,
-                directory: false,
-                symlink: false,
-                path,
-            }
+            let network = is_network_path(&path);
+            let meta = (!network).then(|| fs::metadata(&path).ok()).flatten();
+            let mut item = entry(path, name, meta.as_ref());
+            item.directory = false;
+            item.missing = !network && meta.is_none_or(|m| !m.is_file());
+            item
         })
         .collect()
 }
@@ -157,8 +264,8 @@ impl FilePicker {
         picker
     }
     /// Where to save: starts in `root` with `name` ready to edit.
-    pub fn save(root: PathBuf, name: String, mode: SaveMode) -> Self {
-        let mut picker = Self::blank(root, Vec::new());
+    pub fn save(root: PathBuf, name: String, mode: SaveMode, recent: Vec<PathBuf>) -> Self {
+        let mut picker = Self::blank(root, recent);
         picker.save = Some(mode);
         picker.query = name.clone();
         picker.default_name = name;
@@ -185,6 +292,7 @@ impl FilePicker {
             save: None,
             list_focus: false,
             default_name: String::new(),
+            current: None,
         }
     }
     /// Recent files, checked for existence on a worker (no filesystem work
@@ -194,15 +302,24 @@ impl FilePicker {
             return;
         }
         self.recent_mode = true;
-        self.query.clear();
+        if self.save.is_none() {
+            self.query.clear();
+        }
+        self.list_focus = false;
         self.entries.clear();
         self.refilter();
         self.status = "Checking recent files…".into();
         let paths = self.recent.clone();
+        let folders = self.save.is_some();
         let (tx, rx) = mpsc::channel();
         self.pending = Some(rx);
         thread::spawn(move || {
-            let _ = tx.send(Ok(Loaded::Recent(recent_entries(paths))));
+            let entries = if folders {
+                recent_folders(paths)
+            } else {
+                recent_entries(paths)
+            };
+            let _ = tx.send(Ok(Loaded::Recent(entries)));
         });
     }
     /// Ctrl+R: a folder list or check still loading is abandoned (its
@@ -303,17 +420,89 @@ impl FilePicker {
         let query = if self.save.is_some() {
             String::new()
         } else {
-            self.query.to_lowercase()
+            fold(self.query.trim())
         };
-        self.filtered = self
+        let mut ranked: Vec<((u8, usize), usize)> = self
             .entries
             .iter()
             .enumerate()
-            .filter(|(_, e)| e.folded.contains(&query))
-            .map(|(i, _)| i)
+            .filter_map(|(i, e)| score(&e.folded, &query).map(|s| (s, i)))
             .collect();
+        if !query.is_empty() {
+            // Best match first; the listing's order (folders first, then
+            // by name) breaks ties.
+            ranked.sort_by_key(|(score, index)| (*score, *index));
+        }
+        self.filtered = ranked.into_iter().map(|(_, i)| i).collect();
         self.selected = 0;
         self.top = 0;
+    }
+
+    /// The part of `entry`'s name the typed text matched, in chars.
+    pub fn highlight(&self, entry: &Entry) -> Option<Range<usize>> {
+        if self.save.is_some() {
+            return None;
+        }
+        let query = fold(self.query.trim());
+        if query.is_empty() {
+            return None;
+        }
+        let at = entry.folded.find(&query)?;
+        let start = entry.folded[..at].chars().count();
+        Some(start..start + query.chars().count())
+    }
+
+    pub fn selected_entry(&self) -> Option<&Entry> {
+        self.filtered
+            .get(self.selected)
+            .and_then(|&i| self.entries.get(i))
+    }
+
+    /// Folders and files listed (after filtering).
+    pub fn counts(&self) -> (usize, usize) {
+        let folders = self
+            .filtered
+            .iter()
+            .filter(|&&i| self.entries[i].directory)
+            .count();
+        (folders, self.filtered.len() - folders)
+    }
+
+    /// Saving: a file with the typed name is already in this folder (Save
+    /// As never overwrites another file).
+    pub fn name_taken(&self) -> bool {
+        self.taken_entry()
+            .is_some_and(|e| !self.is_current(&e.path))
+    }
+
+    /// Saving: the typed name is the tab's own file (Save As then only
+    /// needs another name or folder; no warning).
+    pub fn names_current_file(&self) -> bool {
+        self.taken_entry().is_some_and(|e| self.is_current(&e.path))
+    }
+
+    fn is_current(&self, path: &Path) -> bool {
+        self.current.as_deref().is_some_and(|current| {
+            current == path
+                || (current.file_name() == path.file_name()
+                    && current.parent().and_then(|p| p.canonicalize().ok())
+                        == Some(self.root.clone()))
+        })
+    }
+
+    fn taken_entry(&self) -> Option<&Entry> {
+        let name = self.query.trim();
+        if self.save.is_none() || self.recent_mode || name.is_empty() {
+            return None;
+        }
+        self.entries.iter().find(|e| {
+            !e.directory
+                && if cfg!(windows) {
+                    e.name.to_lowercase() == name.to_lowercase()
+                } else {
+                    e.name == name
+                }
+        })
     }
     pub fn paste(&mut self, text: &str) {
         self.activate_when_ready = false;
@@ -445,6 +634,10 @@ impl FilePicker {
             KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 self.query.clear();
                 self.list_focus = false;
+            }
+            KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.activate_when_ready = false;
+                self.toggle_recent();
             }
             KeyCode::Tab => {
                 if let Some(entry) = self
@@ -616,5 +809,72 @@ mod tests {
         assert!(is_network_path(Path::new(r"\\server\share\a.txt")));
         assert!(is_network_path(Path::new("//server/share/a.txt")));
         assert!(!is_network_path(&kept));
+    }
+
+    #[test]
+    fn typing_filters_without_marks_ranks_best_matches_and_shows_details() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("ghi-chú.md"), "12345").unwrap();
+        fs::write(dir.path().join("bản ghi chú cũ.txt"), "x").unwrap();
+        fs::write(dir.path().join("gh.txt"), "x").unwrap();
+        fs::create_dir(dir.path().join("Ảnh")).unwrap();
+        let mut p = FilePicker::new(dir.path().into(), Vec::new());
+        drain(&mut p);
+        let note = p.entries.iter().find(|e| e.name == "ghi-chú.md").unwrap();
+        assert_eq!(note.size, Some(5));
+        assert!(note.modified.is_some());
+        assert_eq!(p.counts(), (1, 3));
+        p.paste("ghi chu");
+        let names: Vec<_> = p
+            .filtered
+            .iter()
+            .map(|&i| p.entries[i].name.as_str())
+            .collect();
+        assert_eq!(names, ["ghi-chú.md", "bản ghi chú cũ.txt"], "prefix first");
+        let first = &p.entries[p.filtered[0]];
+        assert_eq!(p.highlight(first), Some(0..7));
+        assert_eq!(p.selected_entry().unwrap().name, "ghi-chú.md");
+        // Letters in order still find a name; "anh" finds "Ảnh".
+        p.query.clear();
+        p.paste("gcm");
+        assert!(
+            p.filtered
+                .iter()
+                .any(|&i| p.entries[i].name == "ghi-chú.md")
+        );
+        p.query.clear();
+        p.paste("anh");
+        assert_eq!(p.entries[p.filtered[0]].name, "Ảnh");
+    }
+
+    #[test]
+    fn saving_warns_about_a_taken_name_and_offers_recent_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let sub = dir.path().join("dự án");
+        fs::create_dir(&sub).unwrap();
+        fs::write(dir.path().join("a.md"), "x").unwrap();
+        let recent = vec![
+            sub.join("one.md"),
+            sub.join("two.md"),
+            dir.path().join("a.md"),
+        ];
+        let mut p = FilePicker::save(dir.path().into(), "a.md".into(), SaveMode::SaveAs, recent);
+        drain(&mut p);
+        assert!(p.name_taken());
+        p.paste("x");
+        assert!(!p.name_taken());
+        // Ctrl+R: the folders of recent files, each once; the name stays.
+        p.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        drain(&mut p);
+        assert!(p.recent_mode);
+        assert_eq!(p.entries.len(), 2);
+        assert!(p.entries.iter().all(|e| e.directory && !e.missing));
+        assert_eq!(p.query, "a.mdx");
+        p.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        p.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        drain(&mut p);
+        assert!(!p.recent_mode);
+        assert!(p.root.ends_with("dự án"), "{}", p.root.display());
+        assert_eq!(p.query, "a.mdx");
     }
 }

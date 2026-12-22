@@ -30,6 +30,20 @@ released.
   Save in the unsaved-changes dialog use it too. A whole path typed as the
   name still works, and F2 `save-as-path` keeps the old typed-path dialog.
 - F2 `ai-thinking` opens the kept thinking of an answer in its own tab.
+- **Smarter Open and Save dialogs.** The folder shows as a path you can
+  read (`dự án › ghi-chú`, the current folder bold); every entry shows its
+  kind, size and when it last changed (wide windows), and the line under
+  the list describes the chosen entry or counts folders and files. Typing
+  filters as you go and ranks names that start with the text first, then
+  words inside names, then any part, then the letters in order, with the
+  matched part highlighted; Vietnamese marks are optional (`ghi chu` finds
+  `ghi-chú.md`). When saving, Ctrl+R lists the folders of recent files, a
+  name that is already taken in that folder is pointed out in red before
+  you press Enter, and the tab's own file gets a plain hint instead.
+- **Read and write failures stand out:** a red `!` and a red, bold message
+  on the status bar that names the file and what failed ("Cannot save
+  main.rs: …"), with the usual system reasons (permission denied, no such
+  folder, disk full, file in use) in Vietnamese.
 
 ### Changed
 - **The model's thinking is never written into the answer tab.** Besides
