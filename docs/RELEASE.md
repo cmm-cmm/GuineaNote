@@ -37,11 +37,27 @@ are history.
 
 | Channel | Status |
 | --- | --- |
-| GitHub Releases | **v0.3.1 is Latest for Windows x64 and Linux x64 musl** (22/12/2026). The tag points to `ecb0a52`. The Linux archive matched `SHA256SUMS` after a download from the release session. [Release](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.3.1) · [Workflow](https://github.com/cmm-cmm/GuineaNote/actions/runs/50942265350) |
+| GitHub Releases | **v0.4.0 is Latest for Windows x64 and Linux x64 musl** (22/12/2026). The tag points to `9578dbf`. The Linux archive matched `SHA256SUMS` after a download from the release session. [Release](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.0) · [Workflow](https://github.com/cmm-cmm/GuineaNote/actions/runs/50977287086) |
 | `cargo install --git` | **Available from v0.1.1**: `cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.1 --locked guineanote` (plus `guinea-agent`); verified from the tag in a clean `rust:1.98-bookworm` container and from GitHub on Windows. Git installs use the user's toolchain defaults (dynamic VC runtime on Windows, glibc on Linux) |
 | winget | **Removed (owner, 13/12/2026).** The `release.yml` job, manifests and `winget.py` are gone. The submission [microsoft/winget-pkgs#480530](https://github.com/microsoft/winget-pkgs/pull/480530) from the `cmm-cmm` fork was never merged and is to be closed from that account |
-| npm / npx `guinea-note` | **0.3.1 for Windows x64 and Linux x64.** `@cmm_cmm/guinea-note-win32-x64`, `@cmm_cmm/guinea-note-linux-x64` and the `guinea-note` launcher were published through npm Trusted Publishing with signed provenance. The launcher pins both platform packages at 0.3.1. [Release run](https://github.com/cmm-cmm/GuineaNote/actions/runs/50942265350) |
+| npm / npx `guinea-note` | **0.4.0 for Windows x64 and Linux x64.** `@cmm_cmm/guinea-note-win32-x64`, `@cmm_cmm/guinea-note-linux-x64` and the `guinea-note` launcher were published through npm Trusted Publishing with signed provenance. The launcher pins both platform packages at 0.4.0. [Release run](https://github.com/cmm-cmm/GuineaNote/actions/runs/50977287086) |
 | Homebrew tap | Deferred (macOS is not released; few Homebrew users on Linux) |
+
+The 0.4.0 release run (22/12/2026) published both GitHub archives and all
+three npm packages in one pass, after Windows and Ubuntu CI passed on the
+release commit. It adds contexts for local AI, keeps the model's thinking
+out of the answer tab (which opens as a Markdown preview), gives Save As the
+folder browser, makes the Open and Save dialogs richer, and shows read and
+write failures in red. The first run for 0.4.0 (50974181257, on `9c387da`)
+stopped in `pty_smoke.py` on both platforms, which still waited for the old
+typed-path Save As dialog; nothing was published and no tag was made. The
+probes were updated (PR #51) and the second run published. From the release
+session (Linux cloud container), the Linux archive matched `SHA256SUMS`, its
+binary prints `guinea 0.4.0`, the registry serves `guinea-note@0.4.0`
+pinning both platform packages at 0.4.0 (it showed after a few minutes),
+and the website (`/` and `/vi/`) shows v0.4.0 with the contexts in the
+Local AI section. Local AI was tested only against scripted servers, not a
+real model.
 
 The 0.3.1 release run (22/12/2026) published both GitHub archives and all
 three npm packages in one pass, after Windows and Ubuntu CI passed on the
