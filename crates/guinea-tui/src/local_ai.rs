@@ -1248,6 +1248,39 @@ fn size_text(bytes: usize) -> String {
     }
 }
 
+/// Layout audit and tests: makes the active tab an answer that is still
+/// streaming (`phase`), with the loading bar `elapsed` into its run.
+#[cfg(test)]
+pub(crate) fn fake_streaming(app: &mut App, phase: AiPhase, elapsed: Duration) {
+    let (tx, rx) = mpsc::channel();
+    // No worker: the answer never ends (a dropped sender would end it).
+    std::mem::forget(tx);
+    let tab = &mut app.tabs[app.active];
+    tab.local_ai = Some(Box::new(AnswerTab {
+        source: None,
+        name: "p".into(),
+        running: true,
+        model: "qwen3-4b".into(),
+        thinking: None,
+    }));
+    app.ai_job = Some(Job {
+        tab: tab.id,
+        cancel: Arc::new(AtomicBool::new(false)),
+        rx,
+        started: Instant::now() - elapsed,
+        answering: (phase == AiPhase::Answering).then(Instant::now),
+        bytes: 2400,
+        model: "qwen3-4b".into(),
+        context: "Mặc định".into(),
+        tokens: 54,
+        keep_thinking: false,
+        thinking: String::new(),
+        thinking_bytes: usize::from(phase == AiPhase::Thinking) * 800,
+        last_note: Instant::now(),
+        step: 0,
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

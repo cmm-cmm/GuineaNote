@@ -1860,15 +1860,23 @@ fn review_panel(
             }
             let total = review.lines().len().max(1);
             let percent = (review.top + content.height as usize).min(total) * 100 / total;
-            let navigation = if vi {
-                format!(
-                    "{percent}% · Ctrl+C Chép tất cả · Alt+M Mục lục · Tab Chuyển vùng · Shift+F8 Đóng"
-                )
+            let mut navigation = if vi {
+                format!("{percent}% · Alt+M Mục lục · Tab Chuyển vùng · Shift+F8 Đóng")
             } else {
-                format!(
-                    "{percent}% · Ctrl+C Copy all · Alt+M Contents · Tab Focus outline · Shift+F8 Close"
-                )
+                format!("{percent}% · Alt+M Contents · Tab Focus outline · Shift+F8 Close")
             };
+            // The copy key goes last, and only when it fits whole: the keys
+            // that were there before keep their place on a narrow pane.
+            let copy = if vi {
+                " · Ctrl+C Chép tất cả"
+            } else {
+                " · Ctrl+C Copy all"
+            };
+            if Line::from(navigation.as_str()).width() + Line::from(copy).width()
+                <= text_width as usize
+            {
+                navigation.push_str(copy);
+            }
             frame.render_widget(
                 Paragraph::new(if !review.ready() || review.busy() || review.error() {
                     locale.tr(hint).into_owned()
