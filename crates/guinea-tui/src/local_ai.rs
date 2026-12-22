@@ -659,6 +659,7 @@ impl App {
         let mut tab = Tab::new(document);
         tab.title_override = Some(format!("AI · {name}"));
         tab.review.mode = crate::review::ViewMode::Review;
+        tab.review.follow_end = true;
         tab.local_ai = Some(Box::new(AnswerTab {
             source,
             name: name.clone(),
@@ -919,6 +920,7 @@ impl App {
         tab.document = document;
         tab.syntax = Default::default();
         tab.wrap_cache = Default::default();
+        tab.review.follow_end = false;
         let hidden = job.thinking_bytes;
         if let Some(answer) = &mut tab.local_ai {
             answer.running = false;

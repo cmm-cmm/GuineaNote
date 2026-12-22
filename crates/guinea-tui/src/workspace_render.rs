@@ -2013,7 +2013,13 @@ fn review_panel(
     if grid {
         app.hits.grid = crate::review::grid_view::draw(frame, content, review, theme, locale);
     } else {
-        review.top = review.top.min(review.lines().len().saturating_sub(height));
+        let total = review.lines().len();
+        let (shown, shown_height) = review.last_frame;
+        if review.follow_end && review.top + shown_height >= shown {
+            review.top = total.saturating_sub(height);
+        }
+        review.top = review.top.min(total.saturating_sub(height));
+        review.last_frame = (total, height);
     }
     for (offset, line) in review
         .lines()

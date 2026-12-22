@@ -206,6 +206,17 @@ impl Rendered {
     fn matches(&self, key: Key, markdown_path: Option<&Path>) -> bool {
         self.key == key && self.markdown_path.as_deref() == markdown_path
     }
+    /// An earlier revision of the same document, rendered the same way: it
+    /// is shown while the newer text renders, so text that keeps changing
+    /// (an AI answer streaming in) grows on screen instead of waiting.
+    fn earlier(&self, key: Key, markdown_path: Option<&Path>) -> bool {
+        self.key.revision < key.revision
+            && Key {
+                revision: key.revision,
+                ..self.key
+            } == key
+            && self.markdown_path.as_deref() == markdown_path
+    }
 }
 
 #[derive(Default)]
@@ -228,7 +239,14 @@ pub struct Review {
     pub grid_page: usize,
     /// Last editor viewport synced into Split view: `(doc_id, top, total, gen)`.
     synced_editor: Option<(u64, usize, usize, u64)>,
-    desired: Option<(Key, Instant)>,
+    /// Keeps the view on the last line while the text grows (an AI answer
+    /// streaming in), as long as the reader has not scrolled up.
+    pub follow_end: bool,
+    /// Lines and height of the last frame drawn: `(total, height)`.
+    pub(crate) last_frame: (usize, usize),
+    /// The key still to render, when it first went stale and when it last
+    /// changed.
+    desired: Option<(Key, Instant, Instant)>,
     pending: Option<Receiver<Rendered>>,
     cached: Option<Rendered>,
     order: Option<Order>,
@@ -437,6 +455,11 @@ impl Review {
     }
 
     fn clamp_cursor(&mut self) {
+        // Text views keep their scroll position across renders (the frame
+        // clamps it); only the data grid has a cell cursor to keep in view.
+        if self.grid().is_none() && self.current_order().is_none() {
+            return;
+        }
         let rows = self.view_rows();
         let cols = self.grid().map_or(0, grid::Grid::cols);
         self.cursor.row = self.cursor.row.min(rows.saturating_sub(1));
@@ -646,7 +669,8 @@ impl Review {
             match receiver.try_recv() {
                 Ok(rendered) => {
                     self.pending = None;
-                    if rendered.matches(key, markdown_path) {
+                    if rendered.matches(key, markdown_path) || rendered.earlier(key, markdown_path)
+                    {
                         self.cached = Some(rendered);
                         self.clamp_cursor();
                         redraw = true;
@@ -683,15 +707,25 @@ impl Review {
             self.desired = None;
             return redraw;
         }
-        if self.desired.is_none_or(|(old, _)| old != key) {
-            self.desired = Some((key, Instant::now()));
+        let now = Instant::now();
+        match &mut self.desired {
+            Some((old, _, last)) if *old != key => {
+                *old = key;
+                *last = now;
+            }
+            Some(_) => {}
+            None => self.desired = Some((key, now, now)),
         }
         let initial = self.cached.is_none();
+        // Waits for a pause in the edits (40 ms), but never longer than
+        // 200 ms after the first one: text that keeps changing, like an AI
+        // answer streaming in, is still shown as it grows.
         if self.pending.is_none()
             && (initial
-                || self
-                    .desired
-                    .is_some_and(|(_, since)| since.elapsed() >= Duration::from_millis(40)))
+                || self.desired.is_some_and(|(_, first, last)| {
+                    last.elapsed() >= Duration::from_millis(40)
+                        || first.elapsed() >= Duration::from_millis(200)
+                }))
         {
             let Some(permit) = crate::work::Permit::acquire() else {
                 return redraw;
@@ -700,6 +734,11 @@ impl Review {
             let path = review_path(document).map(Path::to_path_buf);
             let (sender, receiver) = mpsc::sync_channel(0);
             self.pending = Some(receiver);
+            // Text that changes again while this renders waits for its own
+            // pause, or 200 ms from now.
+            if let Some((_, first, _)) = &mut self.desired {
+                *first = Instant::now();
+            }
             thread::spawn(move || {
                 let _permit = permit;
                 let text = if buffer.len_bytes() <= MAX_PARSE_BYTES {
@@ -1634,6 +1673,42 @@ mod tests {
             "heading uses the light accent"
         );
         assert!(!colours.contains(&navy.accent));
+    }
+
+    #[test]
+    fn text_that_keeps_growing_is_shown_while_it_grows() {
+        // An AI answer streams a few characters every few milliseconds; the
+        // review must not wait for a pause that never comes.
+        let mut d = Document::from_text("");
+        d.name_hint = Some("answer.md".into());
+        let mut review = Review {
+            mode: ViewMode::Review,
+            width: 60,
+            ..Review::default()
+        };
+        let theme = Theme::new(false);
+        let start = Instant::now();
+        let mut shown_while_growing = 0;
+        let mut i = 0;
+        while start.elapsed() < Duration::from_millis(1500) {
+            let end = d.buffer().len_chars();
+            d.replace_range(end..end, &format!("word{i} ")).unwrap();
+            if i % 40 == 39 {
+                let end = d.buffer().len_chars();
+                d.replace_range(end..end, "\n\n").unwrap();
+            }
+            i += 1;
+            review.poll(&d, theme, Locale::En);
+            let lines = review.lines().len();
+            if lines > shown_while_growing {
+                shown_while_growing = lines;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            shown_while_growing > 3,
+            "the review showed {shown_while_growing} line(s) while the text grew"
+        );
     }
 
     #[test]
