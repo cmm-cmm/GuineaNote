@@ -6,6 +6,18 @@ released.
 
 ## [Unreleased]
 
+### Fixed
+- **The AI answer streams in the Markdown view again.** In 0.4.0 the answer
+  tab opened as a Markdown preview that showed nothing until the model
+  finished: the preview waited for a 40 ms pause that a streaming answer
+  never makes, and threw away each render that the next words had already
+  made stale. It now renders at least every 200 ms while text keeps
+  changing, shows a render of slightly older text until the newer one is
+  ready, and keeps the last line in view while the answer grows, unless you
+  scroll up.
+- A Markdown or text review no longer jumps back to the top when it renders
+  again (a window resize, a theme change).
+
 ## [0.4.0] - 2026-12-22
 
 ### Added
