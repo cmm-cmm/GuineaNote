@@ -49,9 +49,9 @@ def main():
             session.send("draft Việt 👩‍💻")
             session.wait("MODIFIED")
             capture(session, "tab-dirty-document")
-            action(session, "tabs:mouse-save-prompt", click(session, " Save ", "Tabs "), "Save to NEW path")
+            action(session, "tabs:mouse-save-prompt", click(session, " Save ", "Tabs "), "File name ›")
             saved = root / "draft.txt"
-            action(session, "tabs:save-feedback", str(saved)+"\r", lambda s: "Saving " in s or "● Saved" in s)
+            action(session, "tabs:save-feedback", "\x15"+str(saved)+"\r", lambda s: "Saving " in s or "● Saved" in s)
             session.wait_file(saved, "draft Việt 👩‍💻")
             session.wait("● Saved")
             action(session, "tabs:mouse-previous", click(session, " < ", "Tabs "), "Tabs 12/13")

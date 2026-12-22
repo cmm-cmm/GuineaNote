@@ -87,7 +87,7 @@ def main():
             assert alpha.read_bytes()==original.encode()
             action(ui,"mouse:open-from-toolbar",click(ui,"Open file","^O"),"OPEN FILE")
             ui.send("alpha")
-            ui.wait("1 entries")
+            ui.wait("alpha.txt · Text")
             p=click(ui,"alpha.txt","Text")
             action(ui,"mouse:double-open-file",p+p,"Tabs 2/2")
             ui.wait("alpha first line")
@@ -100,7 +100,12 @@ def main():
             # before the rows that held the closed tab manager.
             action(ui,"mouse:double-switch-tab",p+p,
                    lambda s:"Tabs 1/2" in s and "OPEN TABS" not in s)
-            ui.send("\x14draft\x13")
+            # Ctrl+S on an untitled tab opens the folder browser; the typed
+            # path dialog under test is F2 save-as-path.
+            ui.send("\x14draft")
+            ui.send("\x1bOQ")
+            ui.wait("Command (")
+            ui.send("save-as-path\r")
             ui.wait("Save to NEW path")
             saved=root/"saved.txt"
             ui.send(str(saved))

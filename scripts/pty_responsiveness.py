@@ -196,7 +196,7 @@ def workflow(root):
         action(session, "workflow:redo", "\x19", "Ln 1, Col 13 ")
         action(session, "workflow:dirty-close", "\x17", "If you don't save")
         action(session, "workflow:cancel-close", "n", lambda s: "UNSAVED CHANGES" not in s)
-        action(session, "workflow:open-prompt", "\x0f", "Choose a file to open")
+        action(session, "workflow:open-prompt", "\x0f", "OPEN FILE")
         action(session, "workflow:dismiss-prompt", "\x1b", lambda s: "OPEN FILE" not in s)
         action(session, "workflow:find-prompt", "\x06", "FIND / REPLACE")
         action(session, "workflow:find-response", "alpha", "alpha│")
