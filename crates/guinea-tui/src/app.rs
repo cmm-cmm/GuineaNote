@@ -244,6 +244,10 @@ impl Tab {
             local_ai: None,
         }
     }
+    /// Whether a local AI answer is still streaming into this tab.
+    pub(crate) fn ai_running(&self) -> bool {
+        self.local_ai.as_ref().is_some_and(|answer| answer.running)
+    }
     pub fn title(&self, locale: Locale) -> String {
         let name = self
             .document
@@ -736,7 +740,16 @@ impl App {
         }
     }
 
-    pub fn background_work(&self) -> bool {
+    /// A local AI answer streaming in, or F9 checking a server: the loop
+    /// wakes every 20 ms (the answer arrives in small pieces; the loading
+    /// bar steps every 40 ms), not every 8 ms.
+    pub fn ai_work(&self) -> bool {
+        self.ai_job.is_some() || self.ai_settings_job.is_some()
+    }
+
+    /// Work that wants the loop to wake every 8 ms: everything but a local
+    /// AI job, which polls at a calmer pace ([`App::ai_work`]).
+    pub fn fast_work(&self) -> bool {
         !self.agent_leases.is_empty()
             || !self.retired.is_empty()
             || self.layout.busy()
@@ -754,11 +767,10 @@ impl App {
             || self.compare_job.is_some()
             || self.large_busy()
             || self.prompt_stats_job.is_some()
-            || self.ai_job.is_some()
-            || self.ai_settings_job.is_some()
-            || self.tabs[self.active]
-                .review
-                .needs_poll(self.document(), self.config.language)
+            || (!self.tabs[self.active].ai_running()
+                && self.tabs[self.active]
+                    .review
+                    .needs_poll(self.document(), self.config.language))
     }
 
     pub fn busy(&self) -> bool {
@@ -1169,7 +1181,10 @@ impl App {
         }
         let theme = self.theme();
         let tab = &mut self.tabs[self.active];
-        if tab.review.poll(&tab.document, theme, self.config.language) {
+        // A streaming answer is rendered once, when it is done: rendering
+        // the growing text every few hundred ms redrew the whole view (and
+        // parsed the whole answer again each time).
+        if !tab.ai_running() && tab.review.poll(&tab.document, theme, self.config.language) {
             self.redraw = true;
         }
         if self.quit_after_settings && !self.preferences.busy() {
@@ -2039,6 +2054,19 @@ impl App {
             return;
         }
         if review && self.tabs[self.active].review.grid().is_some() && self.grid_key(key) {
+            return;
+        }
+        // Copy in a text review (a Markdown answer, a formatted file): the
+        // review has no selection of its own, so the key copies the whole
+        // source. It used to do nothing, so an AI answer read in its view
+        // could not be copied at all.
+        if review && crate::commands::lookup(key, true, false) == Some("copy") {
+            let text = self.document().text();
+            if text.is_empty() {
+                self.message = "Nothing to copy".into();
+            } else {
+                self.copy_text(text);
+            }
             return;
         }
         if review {

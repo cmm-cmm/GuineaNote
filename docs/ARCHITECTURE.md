@@ -104,7 +104,7 @@ size counts toward the review cache target. Cache eviction uses a bounded backgr
 consumer; overload keeps the cache for retry. Existing I/O, recovery and Agent
 workers have separate admission limits; two is not a global process-thread cap.
 
-The event loop polls active jobs at 8 ms, otherwise waits for events up to 250 ms.
+The event loop polls active jobs at 8 ms (20 ms while only a local AI job runs: the answer view shows a loading bar, not the growing text), otherwise waits for events up to 250 ms.
 Idle does not redraw. Input bursts coalesce for <=4 ms and <=128 events before a
 frame. Ratatui still builds the visible frame and diffs terminal cells; no claim
 of custom dirty-region rendering is made.
@@ -169,7 +169,12 @@ what was shown out of the tab) and a leading thinking heading
 to the answer document; it is held in the job and kept on the answer tab
 only when `show_thinking` is set. Answer tabs carry `Document::name_hint`
 (`answer.md`, language detection only, never a save destination) and open
-in `ViewMode::Review`.
+in `ViewMode::Review`. While an answer streams (`Tab::ai_running`) its review
+is never rendered: the panel draws a phase title and a back-and-forth
+loading bar (`workspace_render::ai_streaming_view`), the bar steps every
+40 ms (`local_ai::BAR_STEP`) and only the visible pane asks for a redraw;
+the finished document is rendered once. Answer documents keep one undo step
+while they grow. In a text review Ctrl+C copies the whole source.
 
 The directory explorer and folder workspaces were removed on 12/11/2026
 (folder arguments are rejected before the terminal starts; the Ctrl+O file

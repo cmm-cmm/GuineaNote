@@ -6,6 +6,31 @@ released.
 
 ## [Unreleased]
 
+### Changed
+- **The AI answer no longer flickers while it streams.** The Markdown view
+  of the answer tab re-rendered the growing text every 200 ms, so the page,
+  its header and its outline flashed the whole time. While the model works
+  the view now shows only a title that says what it is doing (starting,
+  thinking, answering) and a loading bar that runs back and forth; the
+  whole answer renders once, when it is done. Shift+F8 still shows the raw
+  text as it arrives.
+
+### Fixed
+- **Ctrl+C copies the AI answer from its view.** In a Markdown or text
+  review Ctrl+C did nothing, so a finished answer read in its view could
+  not be copied. It now copies the whole source text (the answer as
+  Markdown); the data grid keeps copying its cell.
+
+### Performance
+- A streaming answer is no longer parsed and laid out again and again (the
+  whole answer every 200 ms, so the cost grew with its length); it is
+  rendered once at the end.
+- While only a local AI job runs, the event loop wakes every 20 ms instead
+  of every 8 ms, and an answer streaming in another tab no longer redraws
+  the tab you are working in.
+- The streaming answer keeps one Undo step instead of up to 2,048 small
+  ones (the finished answer is still one clean, undoable draft).
+
 ## [0.4.1] - 2026-12-22
 
 ### Fixed
