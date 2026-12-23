@@ -205,23 +205,26 @@ pub fn plural(n: usize, one: &str) -> String {
     }
 }
 
+/// The file that makes a document a prompt: its own, or the one a recovered
+/// draft was made from (which it is never saved to without asking).
+fn prompt_file(document: &Document) -> Option<&Path> {
+    document
+        .path
+        .as_deref()
+        .or(document.recovery_source.as_deref())
+}
+
 impl App {
     pub(crate) fn is_prompt_tab(&self, index: usize) -> bool {
         self.tabs.get(index).is_some_and(|tab| {
             tab.review_source.is_none()
-                && tab
-                    .document
-                    .path
-                    .as_deref()
-                    .is_some_and(guinea_prompt::is_prompt_path)
+                && prompt_file(&tab.document).is_some_and(guinea_prompt::is_prompt_path)
         })
     }
 
     pub(super) fn prompt_of(&self, index: usize) -> guinea_prompt::Prompt {
         let document = &self.tabs[index].document;
-        let name = document
-            .path
-            .as_deref()
+        let name = prompt_file(document)
             .map(guinea_prompt::name_from_path)
             .unwrap_or_else(|| "prompt".into());
         guinea_prompt::parse(&document.text(), &name)
@@ -261,10 +264,7 @@ impl App {
         {
             return Some(stats);
         }
-        let name = tab
-            .document
-            .path
-            .as_deref()
+        let name = prompt_file(&tab.document)
             .map(guinea_prompt::name_from_path)
             .unwrap_or_else(|| "prompt".into());
         let values = self.prompt_values.get(&tab.id).cloned().unwrap_or_default();
@@ -433,11 +433,11 @@ impl App {
         let open: Vec<PathBuf> = self
             .tabs
             .iter()
-            .filter_map(|t| t.document.path.clone())
+            .filter_map(|t| prompt_file(&t.document).map(crate::session::key))
             .collect();
         let path = (1..10_000)
             .map(|n| folder.join(format!("prompt-{n}{}", guinea_prompt::SUFFIX)))
-            .find(|p| !p.exists() && !open.contains(p))
+            .find(|p| !p.exists() && !open.contains(&crate::session::key(p)))
             .unwrap_or_else(|| folder.join(format!("prompt{}", guinea_prompt::SUFFIX)));
         let mut document = Document::default();
         document.path = Some(path);
@@ -488,7 +488,7 @@ impl App {
     ) -> guinea_prompt::Rendered {
         let tab = &self.tabs[index];
         let values = self.prompt_values.get(&tab.id).cloned().unwrap_or_default();
-        let path = tab.document.path.clone();
+        let path = prompt_file(&tab.document).map(Path::to_path_buf);
         let mut roots: Vec<PathBuf> = Vec::new();
         if let Some(folder) = path.as_deref().and_then(Path::parent) {
             roots.push(folder.to_path_buf());

@@ -26,6 +26,34 @@ released.
   and nothing is downloaded until you choose to update. Turn it off with F9 ›
   About › Look for new versions, or `update_check = false`.
 
+### Fixed
+- **A new AI prompt survives closing.** A blank prompt (Alt+Shift+P, nothing
+  typed yet) was dropped on quitting; it now reopens as that prompt.
+- **A prompt reopens as a prompt.** After the terminal window was closed, a
+  crash, or when a second Guinea Note window quit last, an unsaved prompt came
+  back as a plain tab: no prompt bar, no Copy prompt or Run AI, and Ctrl+S
+  asked for a new name. It is a prompt tab again, on its file.
+- **Closing the terminal window no longer loses the tab list.** The session
+  was written only on a normal quit, so tabs opened since then were gone and
+  unsaved ones lost their file, place and caret. It is now kept current while
+  you work (a worker writes it, within about a second of a change).
+- **What belongs to a tab comes back with it:** the values filled in for a
+  prompt's variables, the Split or Review view, "Untitled N" numbers (every
+  restored one was "Untitled 1") and a caret moved after the last edit.
+- **AI answers come back as answers:** with their "AI · name" title, in the
+  Markdown view, linked to their prompt, so sending again reuses an untouched
+  answer and never overwrites an edited one. They were "Untitled 1" in plain
+  text.
+- Quitting before the previous session finished reopening no longer forgets
+  the tabs still on their way, nor deletes their unsaved text.
+- `--readonly` with unsaved tabs from before keeps them on quitting instead of
+  asking to discard them.
+- Two windows saving drafts at the same moment no longer show a recovery
+  warning (one waits for the other), and unsaved tabs open in another window
+  are not reported as missing.
+- A new prompt never takes the name of an unsaved prompt that was restored.
+- The empty start tab no longer stays beside recovered tabs.
+
 ## [0.4.3] - 2026-12-22
 
 ### Added

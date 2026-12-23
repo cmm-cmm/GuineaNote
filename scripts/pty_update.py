@@ -82,12 +82,13 @@ def update_in_editor(command, folder, new, before_enter, keeps_tabs=True):
         ui.wait("chưa lưu 漢字")
         ui.write(CTRL_Q)
         ui.wait("CHILD_EXIT=0")
-        # npm leaves Windows' escape-sequence output (bit 4) on, as after any
-        # `npm install`; keyboard input must be exactly as before.
+        # npm changes two console modes on Windows and leaves them so, as any
+        # `npm install` does: escape-sequence output on (4), mouse input off
+        # (16; the editor turns it on itself). The rest must be as before.
         changed = re.search(rb"TERM_STATE_MISMATCH \[(\d+), (\d+)\] \[(\d+), (\d+)\]", ui.output)
         if changed:
             before_in, before_out, after_in, after_out = map(int, changed.groups())
-            assert before_in == after_in and before_out | 4 == after_out, changed[0]
+            assert before_in & ~16 == after_in & ~16 and before_out | 4 == after_out | 4, changed[0]
         else:
             assert b"TERM_STATE_OK" in ui.output, ui.output[-300:]
     finally:
