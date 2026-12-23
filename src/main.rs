@@ -1,3 +1,5 @@
+mod update;
+
 use clap::Parser;
 use std::path::PathBuf;
 
@@ -37,6 +39,18 @@ struct Args {
     /// (default: the current folder).
     #[arg(long, value_name = "DIR", requires = "mcp")]
     root: Option<PathBuf>,
+    /// Say whether a newer version of Guinea Note is out, and end.
+    #[arg(long, conflicts_with_all = ["files", "agent", "readonly", "mcp"])]
+    check_update: bool,
+    /// Update Guinea Note to the latest version, and end.
+    #[arg(long, conflicts_with_all = ["files", "agent", "readonly", "mcp", "check_update"])]
+    update: bool,
+    /// From the npm launcher: npm has ended, the version was VERSION.
+    #[arg(long, hide = true, value_name = "VERSION", conflicts_with_all = ["files", "mcp", "update"])]
+    npm_updated: Option<String>,
+    /// With --npm-updated: the editor opens again after it.
+    #[arg(long, hide = true, requires = "npm_updated")]
+    reopens: bool,
 }
 
 fn main() -> std::process::ExitCode {
@@ -51,10 +65,20 @@ fn main() -> std::process::ExitCode {
             }
         };
     }
+    let vi = || guinea_tui::vietnamese(args.config.as_deref(), args.language.as_deref());
+    if args.check_update {
+        return update::check(vi());
+    }
+    if args.update {
+        return update::update(vi());
+    }
+    if let Some(before) = &args.npm_updated {
+        return update::npm_finished(vi(), before, args.reopens);
+    }
     match guinea_tui::run_with_agent(
         args.files,
         args.readonly,
-        args.config,
+        args.config.clone(),
         args.language.as_deref(),
         guinea_tui::AgentOptions {
             enabled: args.agent,
@@ -62,7 +86,12 @@ fn main() -> std::process::ExitCode {
             secrets: args.agent_secrets,
         },
     ) {
-        Ok(()) => std::process::ExitCode::SUCCESS,
+        Ok(guinea_tui::Exit::Quit) => std::process::ExitCode::SUCCESS,
+        // The language may have changed in Settings: read it again.
+        Ok(guinea_tui::Exit::Update) => update::after_editor(guinea_tui::vietnamese(
+            args.config.as_deref(),
+            args.language.as_deref(),
+        )),
         Err(error) => {
             eprintln!("Guinea Note: {error}");
             std::process::ExitCode::FAILURE

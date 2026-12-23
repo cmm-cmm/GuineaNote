@@ -109,8 +109,30 @@ pub fn run(
     config: Option<PathBuf>,
     language: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    run_with_agent(files, readonly, config, language, AgentOptions::default())
+    run_with_agent(files, readonly, config, language, AgentOptions::default()).map(|_| ())
 }
+
+/// Why the editor closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exit {
+    Quit,
+    /// "Update now" was chosen: update, then open the editor again.
+    Update,
+}
+
+/// Set for the editor an update opens again: the saved session, which holds
+/// every tab, comes back instead of the files on the command line.
+pub const REOPEN: &str = "GUINEANOTE_REOPEN";
+
+/// Whether messages outside the editor are in Vietnamese: `--language`, the
+/// config file, or the language chosen in Settings.
+pub fn vietnamese(config: Option<&std::path::Path>, language: Option<&str>) -> bool {
+    match language {
+        Some(language) => language == "vi",
+        None => config::Config::load(config).is_ok_and(|c| c.language == i18n::Locale::Vi),
+    }
+}
+
 #[derive(Default)]
 pub struct AgentOptions {
     pub enabled: bool,
@@ -123,7 +145,7 @@ pub fn run_with_agent(
     config: Option<PathBuf>,
     language: Option<&str>,
     agent: AgentOptions,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<Exit, Box<dyn std::error::Error>> {
     let mut config = config::Config::load(config.as_deref())?;
     if let Some(language) = language {
         config.language = match language {
@@ -164,6 +186,9 @@ pub fn run_with_agent(
     let mut restore = None;
     if let Some(path) = &session_path {
         let (queued, loaded, _) = session::Restore::load(path);
+        if std::env::var_os(REOPEN).is_some() && !(queued.is_empty() && loaded.is_empty()) {
+            files.clear();
+        }
         if files.is_empty() {
             files = queued;
             restore = Some(loaded);
@@ -200,6 +225,7 @@ pub fn run_with_agent(
         // Kept drafts can only come back through recovery.
         app.session_drafts_done();
     }
+    app.start_updates();
     let mut input = input::Input::new();
     if agent.enabled {
         app.enable_agent(agent.write, agent.secrets, input.waker())?;
@@ -290,6 +316,11 @@ pub fn run_with_agent(
             app.end_input(drained);
         }
     }
+    let exit = if app.updates.on_exit {
+        Exit::Update
+    } else {
+        Exit::Quit
+    };
     if let Some(path) = &session_path {
         let _span = trace::span("session_save");
         // Best effort: a failed session write must not lose the exit status
@@ -305,5 +336,5 @@ pub fn run_with_agent(
         let _span = trace::span("app_drop");
         drop(app);
     }
-    Ok(())
+    Ok(exit)
 }

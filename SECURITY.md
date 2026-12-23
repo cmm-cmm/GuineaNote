@@ -6,7 +6,7 @@ Guinea Note is in preview. Only the latest release receives fixes.
 
 | Version | Supported |
 | --- | --- |
-| 0.1.x (latest) | Yes |
+| The latest release | Yes |
 | Older | No |
 
 ## Reporting a vulnerability
@@ -37,6 +37,11 @@ Areas where a bug can affect security:
 - **Terminal output:** control sequences in a file that escape the editor
   and reach the host terminal, and OSC 52 clipboard writes.
 - **Release binaries:** archives that do not match `SHA256SUMS`.
+- **Updates** (`crates/guinea-update`, `packaging/npm`): a program replaced
+  by one that is not the published release, files written outside the
+  program's folder, or anything sent beyond the question which version is
+  out. The SHA-256 values come from the same GitHub release over https; the
+  binaries are not signed yet.
 
 Out of scope: problems that need an already compromised local account, and
 denial of service from opening extremely large files (limits and prompts are

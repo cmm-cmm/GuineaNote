@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-Guinea Note is a Rust terminal editor; its canonical executable is `guinea`. `src/main.rs` provides the application CLI. The `crates/` workspace separates `guinea-core` (text, coordinates, history), `guinea-io` (file safety and recovery), `guinea-tui` (application state and rendering), `guinea-syntax` (detection and highlighting), `guinea-service` (Agent contracts and IPC), and `guinea-agent` (JSON CLI and MCP binaries).
+Guinea Note is a Rust terminal editor; its canonical executable is `guinea`. `src/main.rs` provides the application CLI. The `crates/` workspace separates `guinea-core` (text, coordinates, history), `guinea-io` (file safety and recovery), `guinea-tui` (application state and rendering), `guinea-syntax` (detection and highlighting), `guinea-service` (Agent contracts and IPC), `guinea-agent` (JSON CLI and MCP binaries), and `guinea-update` (version check and self-update).
 
 Root `tests/` contains integration tests; crate modules also contain unit tests. `benches/editor.rs` provides microbenchmarks. `scripts/` holds Python terminal probes; `docs/` holds architecture, test plans, and diagnostic evidence. Start with `README.md` and `docs/ARCHITECTURE.md`.
 

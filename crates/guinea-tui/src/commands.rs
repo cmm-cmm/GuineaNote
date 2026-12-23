@@ -527,6 +527,13 @@ pub const COMMANDS: &[Command] = &[
         []
     ),
     command!(
+        "check-update",
+        "Check for a new version of Guinea Note and update",
+        "Kiểm tra bản mới của Guinea Note và cập nhật",
+        Global,
+        []
+    ),
+    command!(
         "prompt-template",
         "Insert a prompt template at the caret",
         "Chèn một mẫu prompt tại con trỏ",

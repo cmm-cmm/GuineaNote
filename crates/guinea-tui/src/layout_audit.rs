@@ -592,6 +592,60 @@ pub(crate) const SCENES: &[Scene] = &[
         },
     },
     Scene {
+        name: "settings-about",
+        files: &["main.rs"],
+        setup: |a, _, t| {
+            use crate::app::update_ui::fake_check;
+            fake_check(a, guinea_update::Install::NpmGlobal, Ok(NEWER));
+            a.open_settings(Some(crate::settings_form::SettingsForm::ABOUT));
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "update-archive",
+        files: &["ghi-chú.md"],
+        setup: |a, _, _| {
+            let program = guinea_update::Install::Archive("/home/an/guinea/guinea".into());
+            update_scene(a, program, Ok(NEWER));
+        },
+    },
+    Scene {
+        name: "update-npm",
+        files: &["ghi-chú.md"],
+        setup: |a, _, _| update_scene(a, guinea_update::Install::NpmGlobal, Ok(NEWER)),
+    },
+    Scene {
+        name: "update-source",
+        files: &["ghi-chú.md"],
+        setup: |a, _, _| update_scene(a, guinea_update::Install::Source, Ok(NEWER)),
+    },
+    Scene {
+        name: "update-latest",
+        files: &["ghi-chú.md"],
+        setup: |a, _, _| {
+            let latest = guinea_update::Version(0, 4, 3);
+            update_scene(a, guinea_update::Install::NpmGlobal, Ok(latest));
+        },
+    },
+    Scene {
+        name: "update-offline",
+        files: &["ghi-chú.md"],
+        setup: |a, _, _| {
+            let offline = Err(guinea_update::Error::Offline);
+            update_scene(a, guinea_update::Install::NpmGlobal, offline);
+        },
+    },
+    Scene {
+        name: "update-notice",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            use crate::app::update_ui::fake_check;
+            fake_check(a, guinea_update::Install::NpmGlobal, Ok(NEWER));
+            a.message = a.config.language.render(crate::i18n::Msg::UpdateOut(NEWER));
+            settle(a, t);
+        },
+    },
+    Scene {
         name: "save-as-untitled",
         files: &[],
         setup: |a, _, t| {
@@ -625,6 +679,19 @@ pub(crate) const SCENES: &[Scene] = &[
         },
     },
 ];
+
+const NEWER: guinea_update::Version = guinea_update::Version(0, 5, 0);
+
+/// The Update dialog with a finished check.
+fn update_scene(
+    a: &mut App,
+    install: guinea_update::Install,
+    latest: Result<guinea_update::Version, guinea_update::Error>,
+) {
+    crate::app::update_ui::fake_check(a, install, latest);
+    a.session_enabled = true;
+    a.modal = Some(crate::app::Modal::Update(Box::default()));
+}
 
 /// A finished Proofread answer for the first paragraph of the note, still
 /// able to go back in its place (Alt+Shift+A).

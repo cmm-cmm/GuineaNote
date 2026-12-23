@@ -103,7 +103,7 @@
         { "@type": "Question", "name": "Guinea Note dùng được model AI chạy ở máy khác không?",
           "acceptedAnswer": { "@type": "Answer", "text": "Được, trong mạng nội bộ. Trên máy chạy model, mở server cho mạng nội bộ (LM Studio: Serve on Local Network; Ollama: OLLAMA_HOST=0.0.0.0; llama.cpp: --host 0.0.0.0), rồi trong Guinea Note vào Thiết lập (F9) › AI local › Server, bấm A và gõ địa chỉ của máy đó, ví dụ http://192.168.1.20:11434. Nhận địa chỉ LAN, địa chỉ 100.64 kiểu Tailscale và tên như may-ban.local; Guinea Note không quét mạng." } },
         { "@type": "Question", "name": "Guinea Note có gửi nội dung của tôi lên internet không?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Không. AI local chỉ nói chuyện với server trên máy này hoặc trong mạng nội bộ bằng http thường; địa chỉ IP công khai, tên miền internet và https bị từ chối trước khi gửi gì, không có khóa API, không đọc thiết lập proxy. AI local tắt sẵn. Qua mạng, prompt không được mã hóa, nên chỉ dùng trong mạng bạn tin cậy." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "Không. AI local chỉ nói chuyện với server trên máy này hoặc trong mạng nội bộ bằng http thường; địa chỉ IP công khai, tên miền internet và https bị từ chối trước khi gửi gì, không có khóa API, không đọc thiết lập proxy. AI local tắt sẵn. Qua mạng, prompt không được mã hóa, nên chỉ dùng trong mạng bạn tin cậy. Kết nối duy nhất khác là mỗi ngày một lần hỏi GitHub (hoặc npm) bản Guinea Note mới nhất là bản nào; không kèm gì về bạn hay file của bạn, và tắt được trong Thiết lập (F9) › Thông tin." } },
         { "@type": "Question", "name": "Guinea Note mở được file rất lớn không?",
           "acceptedAnswer": { "@type": "Answer", "text": "Được. Với file vượt ngưỡng cảnh báo (mặc định 10 MiB), Guinea Note có lựa chọn Xem chỉ đọc: chỉ các dòng trên màn hình được đọc từ đĩa, chỉ mục dòng dựng ở luồng nền, nên log nhiều GB mở ngay và bộ nhớ chỉ khoảng 10 MB. Ctrl+F tìm trong cả file, Ctrl+G tới dòng, Ctrl+C chép các dòng đã chọn." } },
         { "@type": "Question", "name": "Cài Guinea Note trên Windows thế nào?",
@@ -236,7 +236,7 @@
             <dt>Phiên bản</dt><dd>0.4.3</dd>
             <dt>Gói</dt><dd><a href="https://www.npmjs.com/package/guinea-note">guinea-note</a> + <a href="https://www.npmjs.com/package/@cmm_cmm/guinea-note-win32-x64">@cmm_cmm/…-win32-x64</a> hoặc <a href="https://www.npmjs.com/package/@cmm_cmm/guinea-note-linux-x64">…-linux-x64</a></dd>
             <dt>Cần</dt><dd>Node.js 18+</dd>
-            <dt>Cập nhật</dt><dd><code>npm install -g guinea-note@latest</code></dd>
+            <dt>Cập nhật</dt><dd>F2 <code>check-update</code>, hoặc <code>guinea --update</code></dd>
             <dt>Gỡ</dt><dd><code>npm uninstall -g guinea-note</code></dd>
           </dl>
           <p class="note">Trên Linux x64, npm cài file chạy musl tĩnh, đúng file có trong <a href="#install-linux">bản tải cho Linux</a>.</p>
@@ -268,6 +268,7 @@
             <dt>Phiên bản</dt><dd>0.4.3</dd>
             <dt>Gồm</dt><dd>guinea.exe, guineanote-agent.exe, guineanote-mcp.exe</dd>
             <dt>Terminal</dt><dd>Windows Terminal, conhost</dd>
+            <dt>Cập nhật</dt><dd>F2 <code>check-update</code>, hoặc <code>guinea --update</code></dd>
             <dt>Gỡ</dt><dd>Xóa thư mục và mục PATH tương ứng</dd>
           </dl>
           <p class="note">File chưa được ký số, nên SmartScreen có thể cảnh báo khi tải bằng trình duyệt. Bước kiểm tra SHA-256 ở trên xác nhận đây đúng là file đã phát hành.</p>
@@ -298,6 +299,7 @@
             <dt>Phiên bản</dt><dd>0.4.3</dd>
             <dt>Đã thử trên</dt><dd>Debian 11/12, Ubuntu 22.04, Alpine 3.20</dd>
             <dt>Clipboard</dt><dd>wl-clipboard, xclip hoặc xsel (tùy chọn)</dd>
+            <dt>Cập nhật</dt><dd>F2 <code>check-update</code>, hoặc <code>guinea --update</code></dd>
             <dt>Gỡ</dt><dd><code>rm ~/.local/bin/guinea</code></dd>
           </dl>
         </aside>
@@ -552,7 +554,7 @@
       <details><summary>Guinea Note dùng được model AI chạy ở máy khác không?</summary>
         <p>Được, trong mạng nội bộ. Trên máy chạy model, mở server cho mạng nội bộ (LM Studio: <b>Serve on Local Network</b>; Ollama: <code>OLLAMA_HOST=0.0.0.0</code>; llama.cpp: <code>--host 0.0.0.0</code>), rồi trong Guinea Note vào Thiết lập (<kbd>F9</kbd>) › <b>AI local</b> › Server, bấm <kbd>A</kbd> và gõ địa chỉ của máy đó, ví dụ <code>http://192.168.1.20:11434</code> (<a href="#local-ai">các bước</a>). Nhận địa chỉ LAN, địa chỉ <code>100.64</code> kiểu Tailscale và tên như <code>may-ban.local</code>; Guinea Note không quét mạng.</p></details>
       <details><summary>Guinea Note có gửi nội dung của tôi lên internet không?</summary>
-        <p>Không. AI local chỉ nói chuyện với server trên máy này hoặc trong mạng nội bộ bằng http thường; địa chỉ IP công khai, tên miền internet và <code>https://</code> bị từ chối trước khi gửi gì, không có khóa API, không đọc thiết lập proxy. AI local tắt sẵn. Qua mạng, prompt không được mã hóa, nên chỉ dùng trong mạng bạn tin cậy.</p></details>
+        <p>Không. AI local chỉ nói chuyện với server trên máy này hoặc trong mạng nội bộ bằng http thường; địa chỉ IP công khai, tên miền internet và <code>https://</code> bị từ chối trước khi gửi gì, không có khóa API, không đọc thiết lập proxy. AI local tắt sẵn. Qua mạng, prompt không được mã hóa, nên chỉ dùng trong mạng bạn tin cậy. Kết nối duy nhất khác là mỗi ngày một lần hỏi GitHub (hoặc npm) bản Guinea Note mới nhất là bản nào; không kèm gì về bạn hay file của bạn, và tắt được trong Thiết lập (F9) › Thông tin.</p></details>
       <details><summary>Guinea Note mở được file rất lớn không?</summary>
         <p>Được. Với file vượt ngưỡng cảnh báo (mặc định 10 MiB), Guinea Note có lựa chọn <b>Xem chỉ đọc</b>: chỉ các dòng trên màn hình được đọc từ đĩa, chỉ mục dòng dựng ở luồng nền, nên log nhiều GB mở ngay và bộ nhớ chỉ khoảng 10 MB. Ctrl+F tìm trong cả file, Ctrl+G tới dòng, Ctrl+C chép các dòng đã chọn.</p></details>
       <details><summary>Cài Guinea Note trên Windows thế nào?</summary>

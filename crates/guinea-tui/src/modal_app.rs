@@ -12,6 +12,7 @@ impl App {
             Modal::PromptInsert(insert) => self.prompt_insert_key(insert, key),
             Modal::SendRows(send) => self.send_rows_key(send, key),
             Modal::PromptTemplates(list) => self.prompt_templates_key(list, key),
+            Modal::Update(dialog) => self.update_key(dialog, key),
             Modal::McpSetup(mut setup) => {
                 let count = crate::mcp_setup::CLIENTS.len();
                 match key.code {
@@ -198,6 +199,14 @@ impl App {
                     KeyCode::Left => form.change(false),
                     KeyCode::Right | KeyCode::Char(' ') if form.focus == SettingsForm::MCP => {
                         self.open_mcp_setup(Some(form));
+                        return;
+                    }
+                    KeyCode::Right | KeyCode::Char(' ') if form.focus == SettingsForm::ABOUT => {
+                        self.open_update(Some(form));
+                        return;
+                    }
+                    KeyCode::Char('u' | 'U') if !ctrl && !alt => {
+                        self.open_update(Some(form));
                         return;
                     }
                     KeyCode::Right | KeyCode::Char(' ') => form.change(true),

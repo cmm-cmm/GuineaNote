@@ -2,6 +2,10 @@
 // Launcher of the guinea-note npm package: runs the native `guinea` binary
 // from the platform package npm installed (@cmm_cmm/guinea-note-<platform>-<arch>).
 // The binary is the same file as in the GitHub Release archive.
+//
+// It also updates a global install: Windows cannot replace a running program,
+// so `guinea` ends with exit code 86 ("Update now", or --update) and npm runs
+// from here. Everything shown to the user comes from the binary (--npm-updated).
 "use strict";
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -41,10 +45,57 @@ if (process.platform !== "win32") {
     if ((fs.statSync(binary).mode & 0o111) === 0) fs.chmodSync(binary, 0o755);
   } catch {}
 }
-const result = spawnSync(binary, process.argv.slice(2), { stdio: "inherit", windowsHide: false });
+const UPDATE_EXIT = 86;
+const { kind, prefix } = install();
+const args = process.argv.slice(2);
+const result = spawnSync(binary, args, {
+  stdio: "inherit",
+  windowsHide: false,
+  env: { ...process.env, GUINEANOTE_NPM: kind },
+});
 if (result.error) {
   console.error(`guinea-note: cannot start ${binary}: ${result.error.message}`);
   process.exit(1);
 }
 if (result.signal) process.kill(process.pid, result.signal);
+if (result.status === UPDATE_EXIT && kind === "global") process.exit(update());
 process.exit(result.status ?? 1);
+
+// Where npm put this package. A global install is <prefix>/lib/node_modules
+// (Windows: <prefix>/node_modules beside guinea.cmd); npx uses its cache.
+// Any other place (a project, pnpm, Yarn, Bun) is not updated from here.
+function install() {
+  const modules = path.resolve(__dirname, "..", "..");
+  const parts = modules.split(path.sep);
+  if (path.basename(modules) !== "node_modules") return { kind: "local" };
+  if (parts.includes("_npx")) return { kind: "npx" };
+  if (parts.includes(".pnpm")) return { kind: "local" };
+  const above = path.dirname(modules);
+  if (process.platform === "win32") {
+    return fs.existsSync(path.join(above, "guinea.cmd")) ? { kind: "global", prefix: above } : { kind: "local" };
+  }
+  return path.basename(above) === "lib" ? { kind: "global", prefix: path.dirname(above) } : { kind: "local" };
+}
+
+function update() {
+  const line = "npm install --global guinea-note@latest --include=optional --no-audit --no-fund";
+  // npm.cmd needs a shell; every word is fixed, and the prefix, which may
+  // hold spaces, goes through the environment. The folder is node's own, so
+  // cmd.exe cannot find another npm in the folder the user is working in.
+  const options = {
+    stdio: "inherit",
+    cwd: path.dirname(process.execPath),
+    env: { ...process.env, npm_config_prefix: prefix },
+  };
+  const [npmName, ...npmArgs] = line.split(" ");
+  const npm = process.platform === "win32"
+    ? spawnSync(line, { ...options, shell: true })
+    : spawnSync(npmName, npmArgs, options);
+  if (npm.error) console.error(`guinea-note: cannot run npm: ${npm.error.message}`);
+  // This file as npm left it, in a new process: the new launcher and binary.
+  const again = (more, env = {}) =>
+    spawnSync(process.execPath, [__filename, ...more], { stdio: "inherit", env: { ...process.env, ...env } }).status ?? 1;
+  const reopens = !args.includes("--update");
+  const status = again(["--npm-updated", version, ...(reopens ? ["--reopens"] : [])]);
+  return reopens && status === 0 ? again(args, { GUINEANOTE_REOPEN: "1" }) : status;
+}

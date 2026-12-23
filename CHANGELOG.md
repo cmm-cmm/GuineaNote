@@ -6,6 +6,26 @@ released.
 
 ## [Unreleased]
 
+### Added
+- **Check for a new version and update from inside.** F2 `check-update`, F9
+  › About › **U** or a click on the version in the top bar shows this
+  version, the latest one and how this copy was installed. **Enter** then
+  closes Guinea Note, updates it and opens it again with your tabs, unsaved
+  ones too. On the command line: `guinea --check-update` and
+  `guinea --update`.
+  - *Downloaded release:* downloads the archive from GitHub, checks the
+    SHA-256 of the archive and of each file, starts the new program once and
+    only then replaces the old one (and `guineanote-agent` /
+    `guineanote-mcp` beside it). If any step fails, the old version stays.
+  - *`npm install -g`:* npm installs the new version.
+  - *`npx`, a project's `node_modules`, pnpm/Yarn/Bun, or a build from
+    source:* the dialog gives the command to run, and Enter copies it.
+- **A notice when a new version is out.** Once a day, two seconds after the
+  start, Guinea Note asks GitHub (npm installs: the npm registry) which
+  version is the latest. Nothing about you, your files or this copy is sent,
+  and nothing is downloaded until you choose to update. Turn it off with F9 ›
+  About › Look for new versions, or `update_check = false`.
+
 ## [0.4.3] - 2026-12-22
 
 ### Added

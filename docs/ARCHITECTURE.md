@@ -176,6 +176,24 @@ loading bar (`workspace_render::ai_streaming_view`), the bar steps every
 the finished document is rendered once. Answer documents keep one undo step
 while they grow. In a text review Ctrl+C copies the whole source.
 
+Updates: `guinea-update` asks which version is out and replaces an unpacked
+release; it is the only code that contacts the internet, and it does so by
+running the system `curl` (https only, also after redirects, no `.curlrc`).
+`update_app.rs` starts the daily check on a thread two seconds after the start
+(`update.toml` beside the preferences holds the time and the answer) and
+draws nothing unless a newer version exists. "Update now" only quits: it is
+refused while a job runs or while unsaved text could be lost, and otherwise
+goes through the normal quit (hot exit keeps unsaved tabs). `run_with_agent`
+then returns `Exit::Update`, and `src/update.rs` works in the restored
+terminal. A release archive is staged beside the program, checked (archive and
+file SHA-256 from `release-manifest.json`, then `--version` of the new file)
+and swapped by renames that are undone if one fails; Windows cannot delete the
+running program, so it stays as `guinea.exe.X.Y.Z.old` until the next start.
+For npm the program exits with code 86 and `bin/guinea.js`, whose program is
+not running any more, calls npm with the prefix it was installed in. The
+editor opened afterwards gets `GUINEANOTE_REOPEN`, so the saved session comes
+back rather than the files on the command line.
+
 The directory explorer and folder workspaces were removed on 12/11/2026
 (folder arguments are rejected before the terminal starts; the Ctrl+O file
 picker remains). Find in Files (12/12/2026) runs one worker job

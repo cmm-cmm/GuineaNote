@@ -526,6 +526,7 @@ impl App {
             "new-prompt" => self.new_prompt(),
             "prompt-template" => self.insert_prompt_template(),
             "mcp-setup" => self.open_mcp_setup(None),
+            "check-update" => self.open_update(None),
             "copy-prompt" => self.copy_prompt(),
             "prompt-variables" => self.open_prompt_vars(false),
             "prompt-insert" => self.open_prompt_insert(),

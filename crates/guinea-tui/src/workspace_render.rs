@@ -321,10 +321,15 @@ fn header_actions(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme
     let title = Line::from(vec![
         Span::styled("Guinea ", bold(theme.text)),
         Span::styled("Note", bold(theme.accent)),
-        Span::styled(
-            concat!(" v", env!("CARGO_PKG_VERSION")),
-            text_style(theme.faint),
-        ),
+        match app.updates.newer() {
+            // A newer version is out: the version names it, and a click
+            // opens the Update dialog.
+            Some(newer) => Span::styled(format!(" ↑ {newer}"), bold(theme.secondary)),
+            None => Span::styled(
+                concat!(" v", env!("CARGO_PKG_VERSION")),
+                text_style(theme.faint),
+            ),
+        },
     ]);
     let title_width = title.width() as u16;
     let choose = |width, variants| {
@@ -344,6 +349,9 @@ fn header_actions(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme
             Paragraph::new(title),
             Rect::new(title_x, area.y, title_width, 1),
         );
+        app.hits
+            .actions
+            .push((Rect::new(title_x, area.y, title_width, 1), "check-update"));
         title_x
     } else {
         area.right()

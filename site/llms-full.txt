@@ -32,7 +32,7 @@ guinea notes.md
 
 The registry serves 0.4.3 for Windows x64 and Linux x64 via `guinea-note`
 with `@cmm_cmm/guinea-note-win32-x64` or `@cmm_cmm/guinea-note-linux-x64`.
-Update with `npm install -g guinea-note@latest`. Remove with
+Update with `guinea --update` or F2 `check-update` in the editor (both run `npm install -g guinea-note@latest`; a downloaded release replaces itself after a SHA-256 check). Remove with
 `npm uninstall -g guinea-note`.
 
 ### Windows: portable zip (no Node.js, no administrator rights)
