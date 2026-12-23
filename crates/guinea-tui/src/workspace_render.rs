@@ -689,11 +689,70 @@ fn completion_popup(
     }
 }
 
-fn border_info(frame: &mut Frame<'_>, app: &App, area: Rect, title: &str, theme: Theme) {
+/// The switch on an AI answer's top border: its formatted view or its raw
+/// text, in the same place in both. Returns the cells it took.
+fn answer_switch(frame: &mut Frame<'_>, app: &mut App, end: u16, y: u16, room: usize) -> usize {
+    let theme = app.theme();
+    let vi = app.config.language == Locale::Vi;
+    let mode = app.tabs[app.active].review.mode;
+    let key = format!(" {} ", crate::commands::short_key("preview"));
+    let parts = [
+        (
+            if vi { " Xem " } else { " View " },
+            ViewMode::Review,
+            "answer-view",
+        ),
+        (
+            if vi { " Thô " } else { " Raw " },
+            ViewMode::Source,
+            "answer-raw",
+        ),
+    ];
+    let cells = |text: &str| Line::from(text).width();
+    let pills = parts.iter().map(|part| cells(part.0)).sum::<usize>();
+    let width = pills + cells(&key);
+    if width > room {
+        return 0;
+    }
+    let mut x = end - width as u16;
+    for (label, shows, action) in parts {
+        let style = if mode == shows {
+            Style::default()
+                .fg(theme.canvas)
+                .bg(theme.accent)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(theme.text).bg(theme.raised)
+        };
+        let rect = Rect::new(x, y, cells(label) as u16, 1);
+        frame.render_widget(Paragraph::new(label).style(style), rect);
+        if mode != shows {
+            app.hits.actions.push((rect, action));
+        }
+        x += rect.width;
+    }
+    frame.render_widget(
+        Paragraph::new(key.as_str()).style(Style::default().fg(theme.muted).bg(theme.panel)),
+        Rect::new(x, y, cells(&key) as u16, 1),
+    );
+    width
+}
+
+fn border_info(frame: &mut Frame<'_>, app: &mut App, area: Rect, title: &str, theme: Theme) {
     if area.width < 20 || app.welcome() {
         return;
     }
     let locale = app.config.language;
+    // Corner + " TITLE " + "─" on the left, "─" + corner on the right.
+    let start = area.x + 2 + Line::from(format!(" {title} ").as_str()).width() as u16;
+    let mut end = area.right().saturating_sub(2);
+    let answer = app.tabs[app.active].ai_answer();
+    if answer {
+        let room = end.saturating_sub(start + 1) as usize;
+        let taken = answer_switch(frame, app, end, area.y, room);
+        // One border cell stays between the switch and what is before it.
+        end -= if taken > 0 { taken as u16 + 1 } else { 0 };
+    }
     let tab = &app.tabs[app.active];
     let path = tab
         .document
@@ -742,21 +801,30 @@ fn border_info(frame: &mut Frame<'_>, app: &App, area: Rect, title: &str, theme:
             ViewMode::Split => "SPLIT",
             ViewMode::Review => "REVIEW",
         };
-        format!(
-            " {} · {} · {} ",
-            locale.tr(mode),
-            crate::app::document_kind(&tab.document),
-            crate::file_info::bytes(tab.document.buffer().len_bytes())
-        )
+        if tab.ai_running() {
+            // The status line counts what arrived; a size here would
+            // change with every word.
+            String::new()
+        } else if answer {
+            // The switch already names the mode.
+            format!(
+                " {} ",
+                crate::file_info::bytes(tab.document.buffer().len_bytes())
+            )
+        } else {
+            format!(
+                " {} · {} · {} ",
+                locale.tr(mode),
+                crate::app::document_kind(&tab.document),
+                crate::file_info::bytes(tab.document.buffer().len_bytes())
+            )
+        }
     };
     let unsaved = match (dirty, ai) {
         (0, 0) => String::new(),
         (dirty, 0) => format!(" ● {dirty} {} ", locale.tr("unsaved")),
         (dirty, ai) => format!(" AI {ai} · ● {dirty} {} ", locale.tr("unsaved")),
     };
-    // Corner + " TITLE " + "─" on the left, "─" + corner on the right.
-    let start = area.x + 2 + Line::from(format!(" {title} ").as_str()).width() as u16;
-    let end = area.right().saturating_sub(2);
     let available = end.saturating_sub(start) as usize;
     let context_width = Line::from(context.as_str()).width();
     let unsaved_width = Line::from(unsaved.as_str()).width();
@@ -857,9 +925,11 @@ fn editor(
         // The other tab draws as the active one would, then its hit regions
         // are dropped: clicks and keys belong to the focused pane.
         let active = app.active;
+        let actions = app.hits.actions.len();
         app.active = other;
         editor_pane(frame, app, other_area, theme, false);
         app.active = active;
+        app.hits.actions.truncate(actions);
         let other_syntax = app.syntax_pending;
         app.hits.rows.clear();
         app.hits.vscroll = Rect::default();
@@ -1546,35 +1616,31 @@ fn review_panel(
     let block = panel(&title, theme, review_focused);
     let body = block.inner(area);
     frame.render_widget(block, area);
-    if reading {
+    let answer = app.tabs[app.active].ai_answer();
+    let activity = app
+        .ai_activity()
+        .map(|(phase, started, model)| AiStatus::new(phase, started.elapsed(), model, locale));
+    // A short pane has no row to spare for the loading bar: it rides on the
+    // border then, in place of the file context.
+    let short = body.height < 4 + 6;
+    if reading && !(activity.is_some() && short) {
         // Full review has no editor panel: its border carries the file context.
         border_info(frame, app, area, &title, theme);
     }
     if body.width < 4 || body.height < 2 {
         return;
     }
-    if let Some((phase, started, model)) = app.ai_activity() {
-        let model = model.to_string();
-        if reading {
-            app.page_height = body.height.max(1) as usize;
-        }
-        ai_streaming_view(
-            frame,
-            area,
-            body,
-            &title,
-            reading,
-            AiStatus {
-                phase,
-                elapsed: started.elapsed(),
-                model: &model,
-            },
-            theme,
-            locale,
-        );
-        return;
-    }
     let can_put_back = app.ai_apply_ready();
+    if reading && activity.is_some() && short {
+        let start = area.x + 2 + Line::from(format!(" {title} ").as_str()).width() as u16;
+        let mut room = area.right().saturating_sub(start + 2) as usize;
+        // The switch between view and raw text, with room left for the bar.
+        let end = area.right().saturating_sub(2);
+        room -= answer_switch(frame, app, end, area.y, room.saturating_sub(8));
+        if let Some(status) = &activity {
+            status.on_border(frame, start, area.y, room, theme);
+        }
+    }
     let review = &mut app.tabs[app.active].review;
     let show_outline = (is_markdown || (is_structured && !review.outline().is_empty()))
         && review.outline_visible
@@ -1598,12 +1664,14 @@ fn review_panel(
     // A short pane keeps its rows for the content: the title and key hints
     // go first (the frame and status bar still name the view). At 40×12 a
     // data grid showed its hints and not one row.
-    let header_rows =
-        if reading && body.height < header_rows + 6 && review.ready() && !review.error() {
-            0
-        } else {
-            header_rows
-        };
+    let header_rows = if reading
+        && body.height < header_rows + 6
+        && (activity.is_some() || (review.ready() && !review.error()))
+    {
+        0
+    } else {
+        header_rows
+    };
     let content = Rect::new(
         body.x + 1,
         body.y + header_rows,
@@ -1741,7 +1809,12 @@ fn review_panel(
             app.hits.actions.push((rect, "source"));
         }
         let info_room = available.saturating_sub(close_w + usize::from(close_w > 0) + 1);
-        let (badge, badge_style) = if !review.ready() {
+        if let Some(status) = &activity {
+            status.on_border(frame, start, area.y, info_room, theme);
+        }
+        let (badge, badge_style) = if activity.is_some() {
+            (String::new(), Style::default())
+        } else if !review.ready() {
             (
                 locale.tr("Rendering review…").into_owned(),
                 Style::default().bg(theme.panel).fg(theme.muted),
@@ -1754,7 +1827,7 @@ fn review_panel(
                     .fg(theme.danger)
                     .add_modifier(Modifier::BOLD),
             )
-        } else if review.busy() && !review.ordering() {
+        } else if review.lagging() && !review.ordering() {
             (
                 locale.tr("Updating review…").into_owned(),
                 Style::default().bg(theme.panel).fg(theme.muted),
@@ -1793,7 +1866,7 @@ fn review_panel(
             "Rendering review… source remains editable in split view"
         } else if review.error() {
             "Invalid data · fix the source to refresh review"
-        } else if review.busy() && !review.ordering() {
+        } else if review.lagging() && !review.ordering() {
             "Updating review…"
         } else if grid && content.width < 70 {
             "Arrows Cell · s Sort · / Filter · Enter Row · Esc Source"
@@ -1804,7 +1877,11 @@ fn review_panel(
         } else {
             "↑↓ Scroll · F8 View · Esc Source"
         };
-        if is_markdown {
+        if let Some(status) = &activity {
+            // The same rows the finished answer's header takes, so the text
+            // under it stays where it is.
+            status.header(frame, body, theme);
+        } else if is_markdown {
             let text_width = body.width.saturating_sub(2);
             let stats = review.stats();
             let reader_title = if vi {
@@ -1869,10 +1946,19 @@ fn review_panel(
             }
             let total = review.lines().len().max(1);
             let percent = (review.top + content.height as usize).min(total) * 100 / total;
-            let mut navigation = if vi {
-                format!("{percent}% · Alt+M Mục lục · Tab Chuyển vùng · Shift+F8 Đóng")
-            } else {
-                format!("{percent}% · Alt+M Contents · Tab Focus outline · Shift+F8 Close")
+            let mut navigation = match (answer, vi) {
+                (true, true) => {
+                    format!("{percent}% · F8 Xem thô · Alt+M Mục lục · Tab Chuyển vùng")
+                }
+                (true, false) => {
+                    format!("{percent}% · F8 Raw text · Alt+M Contents · Tab Focus outline")
+                }
+                (false, true) => {
+                    format!("{percent}% · Alt+M Mục lục · Tab Chuyển vùng · Shift+F8 Đóng")
+                }
+                (false, false) => {
+                    format!("{percent}% · Alt+M Contents · Tab Focus outline · Shift+F8 Close")
+                }
             };
             // A quick action's answer can go back in place of what it read:
             // that key first (short form on a narrow pane), then the copy
@@ -1902,7 +1988,7 @@ fn review_panel(
                 navigation.push_str(copy);
             }
             frame.render_widget(
-                Paragraph::new(if !review.ready() || review.busy() || review.error() {
+                Paragraph::new(if !review.ready() || review.lagging() || review.error() {
                     locale.tr(hint).into_owned()
                 } else {
                     navigation
@@ -2020,7 +2106,12 @@ fn review_panel(
                 Paragraph::new(Line::from(header_spans)),
                 Rect::new(body.x + 1, body.y, body.width.saturating_sub(2), 1),
             );
-            let nav = if !review.ready() || review.busy() || review.error() || grid {
+            let nav = if !review.ready()
+                || review.lagging()
+                || (review.ordering() && review.busy())
+                || review.error()
+                || grid
+            {
                 locale.tr(hint).into_owned()
             } else {
                 let total = review.lines().len().max(1);
@@ -2070,7 +2161,14 @@ fn review_panel(
     if grid {
         app.hits.grid = crate::review::grid_view::draw(frame, content, review, theme, locale);
     } else {
-        review.top = review.top.min(review.lines().len().saturating_sub(height));
+        review.place(height);
+    }
+    if let Some(status) = &activity
+        && review.lines().is_empty()
+        && header_rows == 0
+    {
+        // No text yet and no header: say what is going on where it will be.
+        status.note(frame, content, theme);
     }
     for (offset, line) in review
         .lines()
@@ -2084,7 +2182,8 @@ fn review_panel(
             Rect::new(content.x, content.y + offset as u16, content.width, 1),
         );
     }
-    if show_outline {
+    // A streaming answer's contents panel appears with its first heading.
+    if show_outline && !(activity.is_some() && review.outline().is_empty()) {
         let rect = Rect::new(body.right() - 26, content.y, 25, content.height);
         let outline_title = if is_markdown {
             if locale == Locale::Vi {
@@ -2140,57 +2239,56 @@ fn review_panel(
     }
 }
 
-/// What the view of a streaming AI answer says about it.
-struct AiStatus<'a> {
-    phase: crate::app::local_ai::AiPhase,
+/// What the view of a streaming AI answer says over the text: what the model
+/// is doing, and a loading bar that runs back and forth.
+struct AiStatus {
+    label: &'static str,
+    /// What there is to know while no text shows yet.
+    detail: &'static str,
+    hint: &'static str,
     elapsed: std::time::Duration,
-    model: &'a str,
+    model: String,
 }
 
-/// The view of an AI answer while it streams: a title that says what the
-/// model is doing and a loading bar that runs back and forth. The growing
-/// text is not drawn (re-rendering it every few hundred ms flickered); the
-/// whole answer appears once it is done, and Shift+F8 shows the raw text as
-/// it arrives.
-#[allow(clippy::too_many_arguments)]
-fn ai_streaming_view(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    body: Rect,
-    title: &str,
-    reading: bool,
-    status: AiStatus<'_>,
-    theme: Theme,
-    locale: Locale,
-) {
-    use crate::app::local_ai::AiPhase;
-    let vi = locale == Locale::Vi;
-    let label = match (status.phase, vi) {
-        (AiPhase::Waiting, true) => "AI ĐANG BẮT ĐẦU",
-        (AiPhase::Waiting, false) => "AI IS STARTING",
-        (AiPhase::Thinking, true) => "AI ĐANG SUY NGHĨ",
-        (AiPhase::Thinking, false) => "AI IS THINKING",
-        (AiPhase::Answering, true) => "AI ĐANG TRẢ LỜI",
-        (AiPhase::Answering, false) => "AI IS ANSWERING",
-    };
-    let detail = match (status.phase, vi) {
-        (AiPhase::Waiting, true) => "model có thể đang nạp",
-        (AiPhase::Waiting, false) => "the model may be loading",
-        (AiPhase::Thinking, true) => "phần suy nghĩ được ẩn",
-        (AiPhase::Thinking, false) => "its thinking stays hidden",
-        (AiPhase::Answering, true) => "câu trả lời hiện đầy đủ khi xong",
-        (AiPhase::Answering, false) => "the whole answer shows when it is done",
-    };
-    let hint = if vi {
-        "Esc Hủy · Shift+F8 Xem chữ thô đang đến"
-    } else {
-        "Esc Cancel · Shift+F8 Raw text as it arrives"
-    };
-    let width = body.width.saturating_sub(2) as usize;
-    if reading {
-        let mut head = vec![Span::styled(label, bold(theme.accent))];
+impl AiStatus {
+    fn new(
+        phase: crate::app::local_ai::AiPhase,
+        elapsed: std::time::Duration,
+        model: &str,
+        locale: Locale,
+    ) -> Self {
+        use crate::app::local_ai::AiPhase;
+        let vi = locale == Locale::Vi;
+        let (label, detail) = match (phase, vi) {
+            (AiPhase::Waiting, true) => ("AI ĐANG BẮT ĐẦU", "model có thể đang nạp"),
+            (AiPhase::Waiting, false) => ("AI IS STARTING", "the model may be loading"),
+            (AiPhase::Thinking, true) => ("AI ĐANG SUY NGHĨ", "phần suy nghĩ được ẩn"),
+            (AiPhase::Thinking, false) => ("AI IS THINKING", "its thinking stays hidden"),
+            (AiPhase::Answering, true) => ("AI ĐANG TRẢ LỜI", ""),
+            (AiPhase::Answering, false) => ("AI IS ANSWERING", ""),
+        };
+        Self {
+            label,
+            detail,
+            hint: if vi {
+                "Esc Hủy · F8 Xem thô · ↑↓ Cuộn"
+            } else {
+                "Esc Cancel · F8 Raw text · ↑↓ Scroll"
+            },
+            elapsed,
+            model: model.to_string(),
+        }
+    }
+
+    /// The header rows of a full view: title, loading bar, keys.
+    fn header(&self, frame: &mut Frame<'_>, body: Rect, theme: Theme) {
+        let width = body.width.saturating_sub(2) as usize;
+        let mut head = vec![Span::styled(self.label, bold(theme.accent))];
         // Whole parts only, each when it fits.
-        for part in [detail, status.model].into_iter().filter(|p| !p.is_empty()) {
+        for part in [self.detail, &self.model] {
+            if part.is_empty() {
+                continue;
+            }
             let mut wider = head.clone();
             wider.push(Span::styled(format!(" · {part}"), text_style(theme.muted)));
             if Line::from(wider.clone()).width() <= width {
@@ -2199,47 +2297,53 @@ fn ai_streaming_view(
         }
         let rows = [
             Line::from(head),
-            loading_bar(width, status.elapsed, theme),
-            Line::styled(clipped(hint, width), text_style(theme.muted)),
+            loading_bar(width, self.elapsed, theme),
+            Line::styled(clipped(self.hint, width), text_style(theme.muted)),
         ];
         for (offset, line) in rows.into_iter().enumerate() {
-            if offset as u16 >= body.height {
-                break;
-            }
             frame.render_widget(
                 Paragraph::new(line),
                 Rect::new(body.x + 1, body.y + offset as u16, width as u16, 1),
             );
         }
-        return;
     }
-    // Split view: the label and the bar ride on the top border, like the
-    // review's own badge; the pane under it stays empty but for the hint.
-    let start = area.x + 2 + Line::from(format!(" {title} ").as_str()).width() as u16;
-    let end = area.right().saturating_sub(2);
-    let room = end.saturating_sub(start) as usize;
-    let badge = format!(" {label} ");
-    let badge_width = Line::from(badge.as_str()).width();
-    let mut x = start;
-    if badge_width + 6 <= room {
+
+    /// The label and the bar on a top border, from `start` on, for panes
+    /// whose rows all go to the text.
+    fn on_border(&self, frame: &mut Frame<'_>, start: u16, y: u16, room: usize, theme: Theme) {
+        let badge = format!(" {} ", self.label);
+        let badge_width = Line::from(badge.as_str()).width();
+        let mut x = start;
+        let mut left = room;
+        if badge_width + 6 <= room {
+            frame.render_widget(
+                Paragraph::new(Span::styled(badge, bold(theme.accent))),
+                Rect::new(x, y, badge_width as u16, 1),
+            );
+            x += badge_width as u16;
+            left -= badge_width;
+        }
+        let bar = left.saturating_sub(1);
+        if bar >= 4 {
+            frame.render_widget(
+                Paragraph::new(loading_bar(bar, self.elapsed, theme)),
+                Rect::new(x, y, bar as u16, 1),
+            );
+        }
+    }
+
+    /// One line where the text will come, for a view without a header.
+    fn note(&self, frame: &mut Frame<'_>, content: Rect, theme: Theme) {
+        let text = if self.detail.is_empty() {
+            self.hint.to_string()
+        } else {
+            format!("{} · {}", self.detail, self.hint)
+        };
         frame.render_widget(
-            Paragraph::new(Span::styled(badge, bold(theme.accent))),
-            Rect::new(x, area.y, badge_width as u16, 1),
-        );
-        x += badge_width as u16;
-    }
-    let bar = end.saturating_sub(x).saturating_sub(1) as usize;
-    if bar >= 4 {
-        frame.render_widget(
-            Paragraph::new(loading_bar(bar, status.elapsed, theme)),
-            Rect::new(x, area.y, bar as u16, 1),
+            Paragraph::new(clipped(&text, content.width as usize)).style(text_style(theme.muted)),
+            Rect::new(content.x, content.y, content.width, 1),
         );
     }
-    frame.render_widget(
-        Paragraph::new(clipped(&format!("{detail} · {hint}"), width))
-            .style(text_style(theme.muted)),
-        Rect::new(body.x + 1, body.y, width as u16, 1),
-    );
 }
 
 /// Where the moving part of the loading bar sits: `(start, length)` in a
