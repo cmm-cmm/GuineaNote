@@ -6,6 +6,8 @@ released.
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-23
+
 ### Added
 - **Check for a new version and update from inside.** F2 `check-update`, F9
   › About › **U** or a click on the version in the top bar shows this
@@ -1099,6 +1101,7 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.4.4]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.4
 [0.4.3]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.3
 [0.4.2]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.2
 [0.4.1]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.1
