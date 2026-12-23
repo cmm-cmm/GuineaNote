@@ -173,10 +173,14 @@ liệu thô đi thẳng vào luồng này: lọc bảng › **p** › Alt+Shift+
   và dung lượng đã nhận. Lần đầu gửi, Ollama có thể mất một lúc để nạp model
   (trạng thái ghi "đang chờ trả lời").
 - Tab mở ở **chế độ xem Markdown** (tiêu đề, danh sách, bảng hiện trực quan).
-  Khi AI đang chạy, phần xem chỉ hiện tiêu đề cho biết AI đang làm gì (bắt
-  đầu, suy nghĩ, trả lời) và một thanh loading chạy qua lại; câu trả lời hiện
-  đầy đủ một lần khi xong, không còn nhấp nháy. Shift+F8 xem chữ thô đang đến.
-  F8 chuyển sang mã nguồn để sửa; lần gửi lại giữ chế độ bạn chọn.
+  Khi AI đang trả lời, chữ **chảy dần ra đã định dạng sẵn**, dưới tiêu đề cho
+  biết AI đang làm gì (bắt đầu, suy nghĩ, trả lời) và một thanh loading chạy
+  qua lại. Chữ đã hiện thì đứng yên: hết trang mới lật nửa trang, bảng hiện
+  khi đã rõ các cột. Cuộn lên thì khung nhìn ở yên chỗ đó, bấm End để theo
+  tiếp.
+- **Đổi giữa xem và thô ngay trên tab:** bấm **F8** hoặc nút `Xem  Thô` ở góc
+  phải viền trên, cả khi AI đang trả lời; không mở thêm tab. Muốn xem hai bên
+  cùng lúc: F2 `split`. Lần gửi lại giữ chế độ bạn chọn.
 - Trong chế độ xem, **Ctrl+C chép toàn bộ câu trả lời** (dạng Markdown).
 - Tab chỉ đọc khi đang nhận chữ; xong thì thành **bản nháp chưa lưu** bình
   thường: sửa, chép, Ctrl+S lưu, và được giữ khi thoát (hot exit) hay khôi

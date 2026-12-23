@@ -248,6 +248,11 @@ impl Tab {
     pub(crate) fn ai_running(&self) -> bool {
         self.local_ai.as_ref().is_some_and(|answer| answer.running)
     }
+    /// Whether this tab is a local AI answer: F8 then switches between its
+    /// formatted view and its raw text in place.
+    pub(crate) fn ai_answer(&self) -> bool {
+        self.local_ai.is_some()
+    }
     pub fn title(&self, locale: Locale) -> String {
         let name = self
             .document
@@ -538,6 +543,8 @@ pub struct App {
     /// Your contexts from `ai-contexts.toml` (built-in ones are added
     /// where they are used; see `ai_context::all`).
     pub(crate) ai_contexts: Vec<crate::ai_context::AiContext>,
+    /// Models that sent their thinking as plain text in this run.
+    pub(crate) ai_plain_thinkers: Vec<String>,
     pub recovery: crate::recovery::Recovery,
     pub palette_index: usize,
     pub help_scroll: usize,
@@ -658,6 +665,7 @@ impl App {
             ai_job: None,
             ai_settings_job: None,
             ai_contexts: Vec::new(),
+            ai_plain_thinkers: Vec::new(),
             split: None,
             prompt_values: std::collections::HashMap::new(),
             prompt_values_revision: 0,
@@ -767,14 +775,27 @@ impl App {
             || self.compare_job.is_some()
             || self.large_busy()
             || self.prompt_stats_job.is_some()
-            || (!self.tabs[self.active].ai_running()
-                && self.tabs[self.active]
-                    .review
-                    .needs_poll(self.document(), self.config.language))
+            || std::iter::once(self.active)
+                .chain(self.shown_beside())
+                .map(|index| &self.tabs[index])
+                .any(|tab| {
+                    !tab.ai_running() && tab.review.needs_poll(&tab.document, self.config.language)
+                })
     }
 
     pub fn busy(&self) -> bool {
         self.pending.is_some()
+    }
+    /// The tab drawn in the pane beside the active one, when split.
+    pub(crate) fn shown_beside(&self) -> Option<usize> {
+        let split = self.split.as_ref()?;
+        if self.hits.other_pane.width == 0 {
+            return None;
+        }
+        self.tabs
+            .iter()
+            .position(|tab| tab.id == split.other)
+            .filter(|index| *index != self.active)
     }
     pub fn document(&self) -> &Document {
         &self.tabs[self.active].document
@@ -1160,8 +1181,11 @@ impl App {
             .iter()
             .map(|t| t.document.view_cache_bytes())
             .sum::<usize>();
+        let beside = self
+            .shown_beside()
+            .filter(|index| self.tabs[*index].ai_answer());
         for (index, tab) in self.tabs.iter_mut().enumerate() {
-            if index == self.active {
+            if index == self.active || Some(index) == beside {
                 continue;
             }
             tab.review.suspend();
@@ -1180,12 +1204,16 @@ impl App {
             manager.refresh(&self.tabs, self.active, self.config.language);
         }
         let theme = self.theme();
-        let tab = &mut self.tabs[self.active];
-        // A streaming answer is rendered once, when it is done: rendering
-        // the growing text every few hundred ms redrew the whole view (and
-        // parsed the whole answer again each time).
-        if !tab.ai_running() && tab.review.poll(&tab.document, theme, self.config.language) {
-            self.redraw = true;
+        let locale = self.config.language;
+        // An answer in the pane beside the tab being typed in streams on.
+        for index in std::iter::once(self.active).chain(beside) {
+            if self.ai_guarded(self.tabs[index].id) {
+                continue;
+            }
+            let tab = &mut self.tabs[index];
+            if tab.review.poll(&tab.document, theme, locale) {
+                self.redraw = true;
+            }
         }
         if self.quit_after_settings && !self.preferences.busy() {
             if std::mem::take(&mut self.keep_on_exit) {
@@ -2735,7 +2763,38 @@ impl App {
             self.active = index;
         }
     }
+    /// An AI answer tab shows its formatted view (`true`) or its raw text in
+    /// place: no second tab opens for it.
+    pub(crate) fn show_answer_view(&mut self, view: bool) {
+        let tab = &mut self.tabs[self.active];
+        let mode = if view {
+            ViewMode::Review
+        } else {
+            ViewMode::Source
+        };
+        if tab.review.mode == mode {
+            return;
+        }
+        // A complete answer keeps the reader's place; one still streaming
+        // follows its end in both.
+        let lines = tab.document.buffer().len_lines();
+        if !tab.ai_running() && tab.review.mode == ViewMode::Review {
+            if let Some(line) = tab.review.source_top(lines) {
+                (tab.top, tab.top_row) = (line, 0);
+                tab.follow_cursor = false;
+            }
+        } else if !tab.ai_running() && tab.review.mode == ViewMode::Source {
+            tab.review.show_source_line(tab.top, lines);
+        }
+        tab.review.mode = mode;
+        tab.review.reset_sync();
+        self.redraw = true;
+    }
     fn open_review_tab(&mut self) {
+        if self.tabs[self.active].ai_answer() {
+            self.show_answer_view(true);
+            return;
+        }
         self.source_tab();
         let id = self.document().id;
         if let Some(index) = self

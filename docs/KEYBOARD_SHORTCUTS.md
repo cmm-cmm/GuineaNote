@@ -190,6 +190,7 @@ trong thư mục mạng (UNC).
 | Hướng dẫn / danh sách thao tác | F1 / F2 | |
 | Tìm kết quả tiếp theo | F3 | |
 | Chọn bố cục xem trước | F8 | |
+| Tab trả lời AI: đổi giữa xem và thô ngay trên tab | F8 | nút `Xem  Thô` trên viền |
 | Đóng chế độ xem song song / xem trước (về nguồn) | **Shift+F8** | **Alt+F8** (hoặc nút `× Close`) |
 | Thiết lập (chủ đề màu, xuống dòng, lề thay đổi, ngôn ngữ) / Thông tin file | F9 / F10 | ↑↓ chọn dòng, ← → / Space đổi, 1–4 nhảy tới dòng, D mặc định, Enter áp dụng |
 | Chế độ tập trung | F11 | **Shift+F11** |
