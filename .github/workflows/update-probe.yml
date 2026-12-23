@@ -55,6 +55,18 @@ jobs:
             target/old
             target/new
           key: probe-${{ hashFiles('src/**', 'crates/**') }}
+      - name: What npm alone does to the console
+        run: |
+          cd scripts
+          python -X utf8 - <<'PY'
+          import re, shutil, tempfile
+          from pty_smoke import Session
+          for args in (["--version"], ["install", "--global", "--prefix", tempfile.mkdtemp(), "is-number"]):
+              ui = Session([shutil.which("npm"), *args])
+              ui.wait("CHILD_EXIT=", 60)
+              print(args[0], re.findall(rb"TERM_STATE[^\r\n]*", ui.output))
+              ui.close()
+          PY
       - run: |
           exe=$([ "$RUNNER_OS" = Windows ] && echo .exe || true)
           python -X utf8 scripts/pty_update.py --old target/old/guinea$exe --new target/new/guinea$exe
