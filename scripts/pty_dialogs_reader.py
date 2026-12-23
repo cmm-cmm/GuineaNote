@@ -25,8 +25,8 @@ def main():
         try:
             first.wait("Opened"); first.resize(42,148); first.wait("Open file ^O")
             first.send(F9); first.wait("SETTINGS · F9"); snapshot(first,"settings-en")
-            # Vietnamese, then row 3 (change margin) off.
-            first.send("v3 \r"); first.wait("SOẠN THẢO")
+            # Vietnamese, then the change margin (second row of section 2) off.
+            first.send("v2\x1b[B \r"); first.wait("SOẠN THẢO")
             first.wait_until(lambda lines: any("Mở file ^O" in line for line in lines[:3]))
             first.send("\x11"); first.wait("TERM_STATE_OK"); first.wait("CHILD_EXIT=0")
         finally: first.close()
@@ -38,7 +38,7 @@ def main():
             session.resize(42,148); session.wait("Đã mở")
             session.send(F9); session.wait("THIẾT LẬP · F9"); session.send("e"); session.send(F9)
             session.wait_until(lambda lines:"THIẾT LẬP · F9" not in "\n".join(lines)); assert "SOẠN THẢO" in "\n".join(session.screen.display)
-            session.send(F9); session.wait("THIẾT LẬP · F9"); session.send("e\t\t\t \r"); session.wait("EDITOR")
+            session.send(F9); session.wait("THIẾT LẬP · F9"); session.send("e2\x1b[B \r"); session.wait("EDITOR")
             session.send("\x0f"); session.wait("OPEN FILE"); session.wait("main.rs"); snapshot(session,"open-file-picker")
             session.send("main\r"); session.wait('println!("hello");'); session.send("\x17"); session.wait("Build something thoughtful")
             session.send(F10); session.wait("FILE DETAILS · F10"); session.wait("Characters"); snapshot(session,"file-details")

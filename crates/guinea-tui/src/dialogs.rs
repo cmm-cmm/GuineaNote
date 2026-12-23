@@ -962,8 +962,23 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 .tabs
                 .get(target)
                 .is_some_and(|t| t.document.path.is_none());
+            let answering = app.tabs.get(target).is_some_and(|t| t.ai_running());
             // Title, question, detail line and explanation for each action.
             let (title, question, detail, explain) = match action {
+                Action::Close | Action::CloseTab(_) if answering => (
+                    tr(locale, "AI IS ANSWERING", "AI ĐANG TRẢ LỜI"),
+                    if vi {
+                        format!("Đóng “{name}”?")
+                    } else {
+                        format!("Close “{name}”?")
+                    },
+                    String::new(),
+                    tr(
+                        locale,
+                        "The answer stops and what has arrived is lost. To keep it, cancel, wait until it is done, then save it.",
+                        "Câu trả lời sẽ dừng và phần đã nhận sẽ mất. Muốn giữ thì hủy, chờ AI trả lời xong rồi lưu.",
+                    ),
+                ),
                 Action::Close | Action::CloseTab(_) => (
                     tr(locale, "UNSAVED CHANGES", "CHƯA LƯU THAY ĐỔI"),
                     if vi {

@@ -66,6 +66,14 @@ released.
   start for that model's next answers.
 
 ### Fixed
+- **Closing one AI answer that is still arriving asks first.** The tab's own
+  x, F12 and the first row of its menu stopped the answer before asking, so
+  Esc left it cut short; and before the first word had arrived the tab closed
+  with no question at all, also with Ctrl+W. Now the answer goes on until you
+  choose to close it.
+- Alt+Shift+R works in the view of an AI answer (stop it, or send its prompt
+  again) as the guide says; it answered "Review is read-only".
+- The F1 guide names F2 `check-update` and the K key of the close question.
 - **A new AI prompt survives closing.** A blank prompt (Alt+Shift+P, nothing
   typed yet) was dropped on quitting; it now reopens as that prompt.
 - **A prompt reopens as a prompt.** After the terminal window was closed, a
