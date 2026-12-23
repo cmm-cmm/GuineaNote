@@ -381,8 +381,10 @@ The complete keymap, terminal conflicts and alternatives are in
   store about once per second (large files less often: up to every 30 s at
   64 MiB) and come back as drafts after a crash. Drafts
   never overwrite the source file. Set `recovery = false` to turn this off.
-- **Session restore.** A normal exit records the open file tabs, each caret
-  and the active tab. Running `guinea` without files reopens them. Ctrl+R in
+- **Session restore.** The open tabs, each caret and the active tab are
+  recorded as you work, so they come back after quitting, closing the
+  terminal window or a crash. AI prompts keep their variable values, AI
+  answers stay linked to their prompt. Running `guinea` without files reopens them. Ctrl+R in
   Open (Ctrl+O) lists the last 20 files opened or saved. Set
   `session = false` to turn both off.
 - **Keep unsaved tabs (hot exit).** Quitting with unsaved tabs asks nothing:

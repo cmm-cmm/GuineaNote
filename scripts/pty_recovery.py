@@ -19,9 +19,14 @@ def checkpoints(root):
 
 
 def wait_checkpoint(ui, root, payload, previous=()):
+    """Until a new checkpoint holds the draft and the session names it."""
+    session = root.parent / "session.toml"
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
-        if any(payload in path.read_bytes() for path in checkpoints(root) if path not in previous):
+        found = [path for path in checkpoints(root) if path not in previous and payload in path.read_bytes()]
+        if found and session.exists() and any(path.name in session.read_text(encoding="utf-8")
+                                              and path.parent.name in session.read_text(encoding="utf-8")
+                                              for path in found):
             return
         ui.read(.02)
     raise AssertionError("No committed checkpoint containing the exact draft")
@@ -79,9 +84,9 @@ def main():
                 # Crash a second time after the recovered draft has been handed off.
                 ui = Session(args, preferences_path=preferences, env=env)
                 ui.wait("draft original")
-                # The status line says drafts came back; the tab name has
-                # no recovery label.
-                ui.wait("Recovered drafts" if locale == "en" else "nháp khôi phục")
+                # The session was kept current while the editor ran, so the
+                # tab is back as it was, with no recovery label.
+                ui.wait("Previous session reopened" if locale == "en" else "Đã mở lại phiên trước")
                 wait_checkpoint(ui, recovery, payload, previous)
                 if has_source:
                     assert source.read_bytes() == changed

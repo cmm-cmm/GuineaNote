@@ -21,14 +21,19 @@ enum Request {
     Keep {
         drafts: Vec<Checkpoint>,
         open: Vec<u64>,
+        /// The first load was not shown yet: its drafts stay where they are.
+        unseen: bool,
     },
 }
 pub enum Outcome {
     Loaded(Vec<Recovered>, Vec<String>),
-    Saved,
+    /// Where each unsaved document's draft is now.
+    Saved(Vec<(u64, PathBuf)>),
     Error(String),
 }
 enum Reply {
+    /// The folder of this editor's own drafts; the first load follows.
+    Opened(PathBuf),
     Outcome(Outcome),
     Stopped(Result<(), String>),
     Kept(Result<Vec<(u64, PathBuf)>, String>),
@@ -72,6 +77,8 @@ pub struct Recovery {
     pending: bool,
     last: Instant,
     key: Vec<Key>,
+    /// Folder of this editor's own drafts, once known.
+    pub folder: Option<PathBuf>,
     pub enabled: bool,
     pub failed: bool,
 }
@@ -85,6 +92,7 @@ impl Default for Recovery {
             pending: false,
             last: Instant::now(),
             key: Vec::new(),
+            folder: None,
             enabled: false,
             failed: false,
         }
@@ -131,7 +139,8 @@ impl Recovery {
             };
             drop(load);
             if reply
-                .send(Reply::Outcome(Outcome::Loaded(recovered, warnings)))
+                .send(Reply::Opened(store.folder().to_path_buf()))
+                .and_then(|()| reply.send(Reply::Outcome(Outcome::Loaded(recovered, warnings))))
                 .is_err()
             {
                 return;
@@ -141,16 +150,20 @@ impl Recovery {
                     Request::Checkpoint { drafts, open } => {
                         let _span = crate::trace::span("recovery_checkpoint");
                         let outcome = match store.checkpoint(drafts, &open) {
-                            Ok(()) => Outcome::Saved,
+                            Ok(()) => Outcome::Saved(store.drafts()),
                             Err(error) => Outcome::Error(error.to_string()),
                         };
                         if reply.send(Reply::Outcome(outcome)).is_err() {
                             break;
                         }
                     }
-                    Request::Keep { drafts, open } => {
+                    Request::Keep {
+                        drafts,
+                        open,
+                        unseen,
+                    } => {
                         let _span = crate::trace::span("recovery_keep");
-                        let kept = store.keep(drafts, &open).map_err(|e| e.to_string());
+                        let kept = store.keep(drafts, &open, unseen).map_err(|e| e.to_string());
                         let done = kept.is_ok();
                         if reply.send(Reply::Kept(kept)).is_err() || done {
                             break;
@@ -182,6 +195,10 @@ impl Recovery {
     }
     pub fn poll(&mut self) -> Option<Outcome> {
         let result = match self.receiver.as_ref()?.try_recv() {
+            Ok(Reply::Opened(folder)) => {
+                self.folder = Some(folder);
+                return None;
+            }
             Ok(Reply::Outcome(outcome)) => Some(outcome),
             Ok(Reply::Stopped(_) | Reply::Kept(_)) => None,
             Err(mpsc::TryRecvError::Empty) => return None,
@@ -279,7 +296,11 @@ impl Recovery {
             .map(|t| Checkpoint::capture(&t.document))
             .collect();
         sender
-            .send(Request::Keep { drafts, open })
+            .send(Request::Keep {
+                drafts,
+                open,
+                unseen: !self.loaded,
+            })
             .map_err(|_| "Recovery worker stopped".to_string())?;
         loop {
             match receiver.recv() {
@@ -297,13 +318,23 @@ impl Recovery {
                     return Err(error);
                 }
                 // An earlier checkpoint's answer (or the first load) arriving
-                // now changes nothing: drafts not shown yet stay on disk.
+                // now changes nothing: drafts not shown yet stay on disk
+                // (`unseen`), where the session goes on naming them.
                 Ok(_) => continue,
                 Err(_) => {
                     self.sender = None;
                     return Err("Recovery worker stopped".into());
                 }
             }
+        }
+    }
+    /// Ends like a killed process: nothing is discarded, the locks go.
+    #[cfg(test)]
+    pub fn abandon(&mut self) {
+        self.sender = None;
+        self.receiver = None;
+        if let Some(worker) = self.worker.take() {
+            worker.join().unwrap();
         }
     }
     pub fn finish(&mut self) -> Result<(), String> {

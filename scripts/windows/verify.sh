@@ -51,6 +51,7 @@ run data-formats scripts/pty_data_formats.py
 run review-network scripts/pty_review_network.py
 run prompt-network scripts/pty_prompt_network.py
 run session scripts/pty_session.py
+run restore scripts/pty_restore.py
 run encodings scripts/pty_encodings.py
 run multi-caret scripts/pty_multi_caret.py
 run auto-pair scripts/pty_auto_pair.py

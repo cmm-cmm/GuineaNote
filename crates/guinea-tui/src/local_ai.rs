@@ -729,7 +729,19 @@ impl App {
             return Some("Not an AI answer tab; Alt+Shift+R on a selection starts one");
         };
         let Some(target) = &answer.apply else {
-            return Some("This answer came from a prompt tab; there is no text to replace");
+            // A quick action's answer after it was put back, or reopened
+            // from the previous session.
+            let prompt = answer.source.is_none_or(|id| {
+                self.tabs
+                    .iter()
+                    .position(|t| t.id == id)
+                    .is_none_or(|index| self.is_prompt_tab(index))
+            });
+            return Some(if prompt {
+                "This answer came from a prompt tab; there is no text to replace"
+            } else {
+                "This answer has no text to replace any more; send it again"
+            });
         };
         if answer.running {
             return Some("The local AI is still answering; Esc cancels");
@@ -1440,6 +1452,23 @@ fn answer_document() -> Document {
     document
 }
 
+/// Makes a tab the previous session kept an AI answer again: Markdown, and
+/// overwritten by the next send only while it is as it came. The text a quick
+/// action read may have changed since, so its answer is no longer put back.
+pub(super) fn restore_answer(tab: &mut Tab, answer: crate::session::Answer) {
+    tab.document.name_hint = Some(ANSWER_HINT.into());
+    let revision = tab.document.revision();
+    tab.local_ai = Some(Box::new(AnswerTab {
+        source: None,
+        name: answer.name,
+        running: false,
+        model: answer.model,
+        thinking: None,
+        apply: None,
+        finished: answer.untouched.then_some(revision),
+    }));
+}
+
 /// Appends `text` at the end of a read-only answer, keeping the caret
 /// where the reader put it (or following the end when it was there).
 fn append(document: &mut Document, text: &str) {
@@ -1695,7 +1724,7 @@ mod tests {
         // An answer tab with nothing to replace says so.
         app.tabs[answer].local_ai.as_mut().unwrap().apply = None;
         app.command("ai-apply");
-        assert!(app.message.contains("prompt tab"), "{}", app.message);
+        assert!(app.message.contains("send it again"), "{}", app.message);
     }
 
     #[test]
