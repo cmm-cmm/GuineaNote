@@ -347,6 +347,7 @@ size is 100×28 or larger, and the layout still works down to small windows.
 | Ctrl+N / Ctrl+O / Ctrl+S | New tab / open (file picker) / save |
 | Alt+S or Ctrl+Shift+S | Save to a new path |
 | Ctrl+W / Ctrl+Q | Close tab / quit (unsaved changes are confirmed) |
+| Alt+Shift+W, right-click a tab | Close the other tabs, those to the left or right, the saved ones or all (unsaved ones are asked about first) |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+A / Ctrl+C / Ctrl+X / Ctrl+V | Select all / copy / cut / paste (system clipboard) |
 | Ctrl+Left / Ctrl+Right, Ctrl+Backspace / Ctrl+Delete | Move / delete by word |

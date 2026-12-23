@@ -497,8 +497,33 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
         .iter()
         .filter_map(|c| app.unavailable(c.id).map(|reason| (c.id, reason)))
         .collect();
+    // What closing several tabs is about, read before borrowing hits.
+    let menu_rows = match &app.modal {
+        Some(Modal::TabMenu(menu)) => app.tab_menu_rows(menu.tab),
+        _ => None,
+    };
+    let closing_names = match &app.modal {
+        Some(Modal::Confirm {
+            action: Action::CloseMany(many),
+            ..
+        }) => app.unsaved_names(many),
+        _ => Vec::new(),
+    };
     let hits = &mut app.hits;
     match app.modal.as_mut() {
+        Some(Modal::TabMenu(menu)) => {
+            if let Some(rows) = menu_rows {
+                let index = app.tabs.iter().position(|t| t.id == menu.tab);
+                let title = index.map_or_else(String::new, |i| app.tabs[i].title(locale));
+                let strip = hits
+                    .tabs
+                    .iter()
+                    .find(|(_, i)| Some(*i) == index)
+                    .map(|(rect, _)| (rect.x, rect.y));
+                let at = menu.at.or(strip);
+                tab_menu(frame, (*menu, at), &rows, &title, area, theme, locale, hits);
+            }
+        }
         Some(Modal::FindFiles(form)) => {
             find_files_dialog(frame, form, area, theme, locale, hits);
         }
@@ -953,6 +978,32 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                         "Nếu không lưu, thay đổi trong thẻ này sẽ mất. File trên đĩa giữ nguyên.",
                     ),
                 ),
+                Action::CloseMany(many) => (
+                    tr(locale, "UNSAVED CHANGES", "CHƯA LƯU THAY ĐỔI"),
+                    close_question(many, locale),
+                    format!(
+                        "{} {}:",
+                        closing_names.len(),
+                        tr(locale, "unsaved", "thẻ chưa lưu")
+                    ),
+                    match (choices.contains(&Choice::Keep), can_save) {
+                        (true, _) => tr(
+                            locale,
+                            "“Keep open” closes only saved tabs. “Don't save” closes all and loses the changes.",
+                            "“Giữ lại” chỉ đóng thẻ đã lưu. “Không lưu” đóng hết và mất thay đổi.",
+                        ),
+                        (false, true) => tr(
+                            locale,
+                            "“Don't save” closes them and loses the changes.",
+                            "“Không lưu” đóng hết và mất thay đổi.",
+                        ),
+                        (false, false) => tr(
+                            locale,
+                            "“Don't save” closes them and loses the changes. To keep them, cancel and save each one.",
+                            "“Không lưu” đóng hết và mất thay đổi. Muốn giữ thì hủy rồi lưu từng thẻ.",
+                        ),
+                    },
+                ),
                 Action::Quit => (
                     tr(locale, "QUIT", "THOÁT"),
                     tr(
@@ -1027,27 +1078,44 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     message.split(" V ").next().unwrap_or(message),
                 ),
             };
+            // Four buttons need a wider dialog; the answers about several
+            // tabs take two rows where their labels do not fit in one.
+            let dialog_width = if choices.len() > 3 { 90 } else { 72 };
+            let labels: Vec<_> = choices
+                .iter()
+                .map(|choice| confirm_label(*choice, action, untitled, locale))
+                .collect();
+            let label_cells: usize = labels.iter().map(|l| Line::from(l.1).width() + 5).sum();
+            let two_rows = matches!(action, Action::CloseMany(_))
+                && labels.len() > 2
+                && label_cells > area.width.saturating_sub(4).min(dialog_width) as usize - 5;
             // Tall enough for the text, the buttons and the hints, no more.
             let text_width = area
                 .width
                 .saturating_sub(4)
-                .min(72)
+                .min(dialog_width)
                 .saturating_sub(6)
                 .max(1);
+            // The unsaved tabs a bulk close asks about, named in full rows.
+            let names = name_rows(&closing_names, text_width as usize, 3, locale);
             let wanted = 2 // borders
                 + 1 // top padding
                 + 2 // question and the gap below it
                 + u16::from(!detail.is_empty())
-                + (Line::from(explain).width() as u16).div_ceil(text_width)
+                + names.len() as u16
+                + u16::from(!names.is_empty())
+                + word_rows(explain, text_width)
                 + 1 // gap above the buttons
                 + 3 // buttons
                 + 1; // key hints
-            let body = surface_toned(frame, area, 72, wanted, title, theme, hits, true);
+            let body = surface_toned(frame, area, dialog_width, wanted, title, theme, hits, true);
             // Bottom up: key hints, buttons, then the text in what is left,
             // so the text can never run under the buttons.
             let footer = u16::from(body.height >= 9);
-            let button_height = if body.height >= 7 { 3 } else { 1 };
-            let buttons_y = body.bottom().saturating_sub(footer + button_height);
+            let button_height = if body.height >= 7 && !two_rows { 3 } else { 1 };
+            let buttons_y = body
+                .bottom()
+                .saturating_sub(footer + button_height + u16::from(two_rows));
             let text_end = buttons_y.saturating_sub(u16::from(body.height >= 9));
             let width = body.width.saturating_sub(4);
             // A top padding row only when the dialog got its full height.
@@ -1084,7 +1152,18 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                         .style(fg(theme.secondary)),
                 );
             }
-            let explain_rows = (Line::from(explain).width() as u16).div_ceil(width.max(1));
+            for names in &names {
+                line(
+                    frame,
+                    &mut y,
+                    1,
+                    Paragraph::new(names.clone()).style(bold(theme.warm)),
+                );
+            }
+            if !names.is_empty() && body.height >= 9 {
+                y += 1;
+            }
+            let explain_rows = word_rows(explain, width);
             line(
                 frame,
                 &mut y,
@@ -1094,16 +1173,30 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     .wrap(Wrap { trim: true }),
             );
             let count = choices.len().max(1) as u16;
-            let gap = if width >= count * 12 { 2 } else { 1 };
-            let labels: Vec<_> = choices
-                .iter()
-                .map(|choice| confirm_label(*choice, action, untitled, locale))
-                .collect();
-            let widths = button_widths(&labels, width, gap, button_height >= 3);
-            let mut x = body.x + 2;
+            let gap = if width >= count * if count > 3 { 16 } else { 12 } {
+                2
+            } else {
+                1
+            };
+            let widths = if two_rows {
+                let (top, bottom) = labels.split_at(2);
+                [top, bottom]
+                    .iter()
+                    .flat_map(|row| button_widths(row, width + 2, gap, false))
+                    .collect()
+            } else {
+                button_widths(&labels, width, gap, button_height >= 3)
+            };
+            // Two rows of short buttons use the margin too.
+            let left = body.x + if two_rows { 1 } else { 2 };
+            let mut x = left;
             for (index, choice) in choices.iter().enumerate() {
                 let w = widths[index];
-                let rect = Rect::new(x, buttons_y, w, button_height);
+                let second = two_rows && index >= 2;
+                if second && index == 2 {
+                    x = left;
+                }
+                let rect = Rect::new(x, buttons_y + u16::from(second), w, button_height);
                 x += w + gap;
                 let (key, label, id) = labels[index];
                 let inner = w.saturating_sub(if button_height >= 3 { 2 } else { 0 }) as usize;
@@ -1114,7 +1207,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     label.to_string()
                 };
                 let tone = match choice {
-                    Choice::Save | Choice::View => Tone::Primary,
+                    Choice::Save | Choice::View | Choice::Keep => Tone::Primary,
                     Choice::Accept if matches!(action, Action::OpenLarge { .. }) => Tone::Neutral,
                     Choice::Accept if matches!(action, Action::SaveUtf8) => Tone::Primary,
                     Choice::Accept => Tone::Danger,
@@ -1129,19 +1222,18 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     Action::Close | Action::CloseTab(_) => {
                         tr(locale, "D don't save", "D không lưu")
                     }
+                    Action::CloseMany(_) if choices.contains(&Choice::Keep) => {
+                        tr(locale, "K keep · D don't save", "K giữ lại · D không lưu")
+                    }
+                    Action::CloseMany(_) => tr(locale, "D don't save", "D không lưu"),
                     Action::Quit => tr(locale, "D discard", "D bỏ"),
                     Action::OpenLarge { .. } => tr(locale, "V view · Y open", "V xem · Y mở"),
                     Action::Reload | Action::ReopenWith(_) | Action::SaveUtf8 => {
                         tr(locale, "Y confirm", "Y xác nhận")
                     }
                 };
-                let hint = format!(
-                    "{}{} · {}",
-                    tr(
-                        locale,
-                        "Tab / ← → move · Enter choose · ",
-                        "Tab / ← → chọn · Enter thực hiện · "
-                    ),
+                let keys = format!(
+                    "{} · {}",
                     if can_save {
                         format!("{} · {accept}", tr(locale, "S save", "S lưu"))
                     } else {
@@ -1149,6 +1241,20 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                     },
                     tr(locale, "Esc cancel", "Esc hủy"),
                 );
+                let hint = format!(
+                    "{}{keys}",
+                    tr(
+                        locale,
+                        "Tab / ← → move · Enter choose · ",
+                        "Tab / ← → chọn · Enter thực hiện · "
+                    ),
+                );
+                // The keys of the answers come before how to move.
+                let hint = if Line::from(hint.as_str()).width() <= width as usize {
+                    hint
+                } else {
+                    keys
+                };
                 text(
                     frame,
                     row(body, body.height - 1, 1),
@@ -1715,6 +1821,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 ("Switch", "Chuyển", "tabs-switch"),
                 ("Save", "Lưu", "tabs-save"),
                 ("Close", "Đóng", "tabs-close"),
+                ("Close more…", "Đóng nhiều…", "tabs-more"),
                 ("Compare", "So sánh", "tabs-compare"),
                 ("New", "Mới", "tabs-new"),
                 ("Cancel", "Hủy", "cancel"),
@@ -2341,13 +2448,14 @@ fn confirm_label(
             "S",
             match action {
                 Action::Quit => tr(locale, "Save all & quit", "Lưu hết & thoát"),
+                Action::CloseMany(_) => tr(locale, "Save all", "Lưu & đóng"),
                 _ if untitled => tr(locale, "Save as…", "Lưu thành…"),
                 _ => tr(locale, "Save", "Lưu"),
             },
             "confirm-save",
         ),
         Choice::Accept => match action {
-            Action::Close | Action::CloseTab(_) => {
+            Action::Close | Action::CloseTab(_) | Action::CloseMany(_) => {
                 ("D", tr(locale, "Don't save", "Không lưu"), "confirm-accept")
             }
             Action::Quit => (
@@ -2366,12 +2474,207 @@ fn confirm_label(
                 "confirm-accept",
             ),
         },
+        Choice::Keep => ("K", tr(locale, "Keep open", "Giữ lại"), "confirm-keep"),
         Choice::Cancel => ("Esc", tr(locale, "Cancel", "Hủy"), "cancel"),
         Choice::View => (
             "V",
             tr(locale, "View read-only", "Xem chỉ đọc"),
             "confirm-view",
         ),
+    }
+}
+
+/// Rows `text` takes in `width` cells when lines break between words.
+fn word_rows(text: &str, width: u16) -> u16 {
+    let (mut rows, mut used) = (1, 0);
+    for word in text.split_whitespace() {
+        let cells = Line::from(word).width() as u16;
+        if used > 0 && used + 1 + cells > width {
+            rows += 1;
+            used = cells;
+        } else {
+            used += cells + u16::from(used > 0);
+        }
+    }
+    rows
+}
+
+/// The question before closing several tabs.
+fn close_question(many: &crate::app::close_tabs::CloseMany, locale: Locale) -> String {
+    use crate::app::close_tabs::CloseSet;
+    let n = many.tabs.len();
+    let tabs = crate::app::plural(n, "tab");
+    match (many.set, locale == Locale::Vi) {
+        (CloseSet::Others, true) => format!("Đóng {n} thẻ khác?"),
+        (CloseSet::Others, false) => format!("Close {}?", crate::app::plural(n, "other tab")),
+        (CloseSet::Left, true) => format!("Đóng {n} thẻ bên trái?"),
+        (CloseSet::Left, false) => format!("Close {tabs} to the left?"),
+        (CloseSet::Right, true) => format!("Đóng {n} thẻ bên phải?"),
+        (CloseSet::Right, false) => format!("Close {tabs} to the right?"),
+        (CloseSet::All, true) => format!("Đóng tất cả {n} thẻ?"),
+        (CloseSet::All, false) => format!("Close all {tabs}?"),
+        (CloseSet::Saved, true) => format!("Đóng {n} thẻ đã lưu?"),
+        (CloseSet::Saved, false) => format!("Close {}?", crate::app::plural(n, "saved tab")),
+    }
+}
+
+/// `names` joined with " · " into at most `rows` rows of `width` cells; the
+/// last row ends with how many more there are when they do not all fit.
+fn name_rows(names: &[String], width: usize, rows: usize, locale: Locale) -> Vec<String> {
+    let cells = |text: &str| Line::from(text).width();
+    let more = |left: usize| match locale {
+        Locale::Vi => format!("… và {left} thẻ nữa"),
+        Locale::En => format!("… and {left} more"),
+    };
+    let mut out: Vec<String> = Vec::new();
+    for (index, name) in names.iter().enumerate() {
+        let name = clipped(&safe(name), width);
+        let left = names.len() - index;
+        // Room for the note that ends the list, on the last row.
+        let note = if left > 1 && out.len() == rows {
+            cells(&more(left - 1)) + 3
+        } else {
+            0
+        };
+        let full = out.len() >= rows;
+        match out.last_mut() {
+            Some(row) if cells(row) + 3 + cells(&name) + note <= width => {
+                row.push_str(" · ");
+                row.push_str(&name);
+            }
+            Some(row) if full => {
+                let note = more(left);
+                let room = width.saturating_sub(cells(&note) + 1);
+                *row = format!("{} {note}", clipped(row, room));
+                break;
+            }
+            _ => out.push(name),
+        }
+    }
+    out
+}
+
+/// The menu of a tab: what it closes, how many tabs that is and how many of
+/// them are unsaved. It drops down from `at` (the pointer or the tab), or
+/// sits in the middle when the tab is not on screen.
+#[allow(clippy::too_many_arguments)]
+fn tab_menu(
+    frame: &mut Frame<'_>,
+    (menu, at): (crate::app::close_tabs::TabMenu, Option<(u16, u16)>),
+    rows: &[crate::app::close_tabs::MenuRow],
+    title: &str,
+    area: Rect,
+    theme: Theme,
+    locale: Locale,
+    hits: &mut HitRegions,
+) {
+    let vi = locale == Locale::Vi;
+    let notes: Vec<(String, String)> = rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| {
+            // The first row is this one tab: only its state matters.
+            let count = match (index, row.count) {
+                (0, _) => String::new(),
+                (_, n) if vi => format!("{n} thẻ"),
+                (_, n) => crate::app::plural(n, "tab"),
+            };
+            let unsaved = match (index, row.unsaved) {
+                (_, 0) => String::new(),
+                (0, _) => tr(locale, "unsaved", "chưa lưu").to_string(),
+                (_, n) => format!(" · {n} {}", tr(locale, "unsaved", "chưa lưu")),
+            };
+            (count, unsaved)
+        })
+        .collect();
+    let cells = |text: &str| Line::from(text).width();
+    let names: Vec<String> = rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| format!("{}  {}", index + 1, tr(locale, row.en, row.vi)))
+        .collect();
+    let name_width = names.iter().map(|n| cells(n)).max().unwrap_or(0);
+    let note_width = notes
+        .iter()
+        .map(|(count, unsaved)| cells(count) + cells(unsaved))
+        .max()
+        .unwrap_or(0);
+    let width = ((name_width + note_width + 3 + 4) as u16).min(area.width);
+    let height = (rows.len() as u16 + 2).min(area.height);
+    let (x, y) = match at {
+        Some((x, y)) => (x, y + 1),
+        None => (
+            area.x + (area.width - width) / 2,
+            area.y + (area.height - height) / 2,
+        ),
+    };
+    let rect = Rect::new(
+        x.min(area.right() - width).max(area.x),
+        y.min(area.bottom() - height).max(area.y),
+        width,
+        height,
+    );
+    // A blank column on each side keeps the text behind off the frame.
+    let around = Rect::new(rect.x.saturating_sub(1).max(area.x), rect.y, 0, rect.height);
+    let right = rect.right().saturating_add(1).min(area.right());
+    for y in around.top()..around.bottom() {
+        let buffer = frame.buffer_mut();
+        if around.x > area.x
+            && unicode_width::UnicodeWidthStr::width(buffer[(around.x - 1, y)].symbol()) > 1
+        {
+            buffer[(around.x - 1, y)].set_symbol(" ");
+        }
+        for x in (around.x..rect.x).chain(rect.right()..right) {
+            buffer[(x, y)].set_symbol(" ");
+        }
+    }
+    frame.render_widget(Clear, rect);
+    let block = Block::default()
+        .borders(ratatui::widgets::Borders::ALL)
+        .border_type(ratatui::widgets::BorderType::Rounded)
+        .border_style(fg(theme.accent))
+        .style(Style::default().bg(theme.raised).fg(theme.text))
+        .title(Line::styled(
+            format!(
+                " {} ",
+                clipped(&safe(title), width.saturating_sub(6) as usize)
+            ),
+            bold(theme.accent),
+        ));
+    let inner = block.inner(rect);
+    frame.render_widget(block, rect);
+    hits.modal = rect;
+    for (index, row) in rows.iter().enumerate().take(inner.height as usize) {
+        let line = Rect::new(inner.x, inner.y + index as u16, inner.width, 1);
+        let chosen = index == menu.selected && row.count > 0;
+        let base = if chosen {
+            bold(theme.canvas).bg(theme.accent)
+        } else if row.count == 0 {
+            fg(theme.faint).bg(theme.raised)
+        } else {
+            fg(theme.text).bg(theme.raised)
+        };
+        let room = line.width.saturating_sub(2) as usize;
+        let (count, unsaved) = &notes[index];
+        let note = cells(count) + cells(unsaved);
+        // A narrow screen drops the counts before it cuts the action.
+        let shown = note > 0 && cells(&names[index]) + 1 + note <= room;
+        let name = clipped(&names[index], room);
+        let gap = room - cells(&name) - if shown { note } else { 0 };
+        let mut spans = vec![Span::raw(format!(" {name}{}", " ".repeat(gap)))];
+        if shown {
+            let tone = |color| if chosen { base } else { base.fg(color) };
+            let faint = if row.count == 0 {
+                theme.faint
+            } else {
+                theme.muted
+            };
+            spans.push(Span::styled(count.clone(), tone(faint)));
+            spans.push(Span::styled(unsaved.clone(), tone(theme.warm)));
+        }
+        frame.render_widget(Paragraph::new(Line::from(spans)).style(base), line);
+        hits.modal_actions
+            .push((line, crate::app::close_tabs::MENU_CLICKS[index]));
     }
 }
 

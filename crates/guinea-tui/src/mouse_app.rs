@@ -273,6 +273,10 @@ impl App {
                     }
                     return;
                 }
+                MouseEventKind::Down(MouseButton::Right) => {
+                    self.right_click_tab(mouse.column, mouse.row);
+                    return;
+                }
                 MouseEventKind::ScrollDown => {
                     self.command("next");
                     return;
@@ -463,6 +467,10 @@ impl App {
 
     pub(super) fn modal_mouse(&mut self, mouse: MouseEvent) {
         self.redraw = true;
+        if let Some(Modal::TabMenu(menu)) = self.modal {
+            self.tab_menu_mouse(menu, mouse);
+            return;
+        }
         let point = (mouse.column, mouse.row).into();
         if mouse.kind == MouseEventKind::Down(MouseButton::Left)
             && self
@@ -567,6 +575,15 @@ impl App {
                         }
                     }
                 }
+                // The menu of that tab: close the others, left, right …
+                MouseEventKind::Down(MouseButton::Right) if manager.list.contains(point) => {
+                    let row = manager.top + (mouse.row - manager.list.y) as usize;
+                    if let Some(&entry) = manager.filtered.get(row) {
+                        let index = manager.entries[entry].index;
+                        self.open_tab_menu(index, Some((mouse.column, mouse.row)));
+                        return;
+                    }
+                }
                 _ => {}
             }
             self.modal = Some(Modal::Tabs(manager));
@@ -622,11 +639,12 @@ impl App {
             match action {
                 action if action.starts_with("search-") => self.search_action(action),
                 action if action.starts_with("files-") => self.find_files_action(action),
-                id @ ("confirm-accept" | "confirm-save" | "confirm-view") => {
+                id @ ("confirm-accept" | "confirm-save" | "confirm-view" | "confirm-keep") => {
                     if let Some(Modal::Confirm { action, .. }) = self.modal.take() {
                         let choice = match id {
                             "confirm-save" => Choice::Save,
                             "confirm-view" => Choice::View,
+                            "confirm-keep" => Choice::Keep,
                             _ => Choice::Accept,
                         };
                         self.confirm_choice(action, choice);
@@ -641,11 +659,13 @@ impl App {
                     self.modal = None;
                     self.command("new");
                 }
-                "tabs-switch" | "tabs-save" | "tabs-close" | "tabs-compare" => {
+                "tabs-switch" | "tabs-save" | "tabs-close" | "tabs-more" | "tabs-compare" => {
                     if let Some(Modal::Tabs(manager)) = self.modal.take() {
                         if let Some(index) = manager.current() {
                             if action == "tabs-close" {
                                 self.request_close_tab(index);
+                            } else if action == "tabs-more" {
+                                self.open_tab_menu(index, None);
                             } else if action == "tabs-compare" {
                                 self.compare_with(Some(index));
                             } else {

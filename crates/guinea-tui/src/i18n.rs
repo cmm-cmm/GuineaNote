@@ -366,6 +366,14 @@ impl Locale {
             "Saved" => "Đã lưu",
             "Reloaded" => "Đã tải lại",
             "Cancelled" => "Đã hủy",
+            "No other tabs to close" => "Không có thẻ khác để đóng",
+            "No tabs to close on the left" => "Không có thẻ nào bên trái để đóng",
+            "No tabs to close on the right" => "Không có thẻ nào bên phải để đóng",
+            "No saved tabs to close" => "Không có thẻ đã lưu để đóng",
+            "No tabs to close" => "Không có thẻ để đóng",
+            "Saving unsaved tabs, then closing; Esc cancels" => {
+                "Đang lưu các thẻ chưa lưu rồi đóng; Esc để hủy"
+            }
             "Document is read-only" | "document is read-only" => "Tài liệu chỉ cho phép đọc",
             "Contents need a review 94 columns wide; widen the window" => {
                 "Mục lục cần vùng xem rộng 94 cột; hãy nới rộng cửa sổ"
