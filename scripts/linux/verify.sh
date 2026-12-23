@@ -53,6 +53,7 @@ step find-files "${P[@]}" scripts/pty_find_files.py
 step productivity "${P[@]}" scripts/pty_productivity.py
 step data-formats "${P[@]}" scripts/pty_data_formats.py
 step session "${P[@]}" scripts/pty_session.py
+step restore "${P[@]}" scripts/pty_restore.py
 step encodings "${P[@]}" scripts/pty_encodings.py
 step multi-caret "${P[@]}" scripts/pty_multi_caret.py
 step auto-pair "${P[@]}" scripts/pty_auto_pair.py
