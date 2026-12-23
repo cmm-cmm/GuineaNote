@@ -101,6 +101,9 @@ pub(crate) struct Job {
     last_note: Instant,
     /// The loading bar's last animation step drawn.
     step: u128,
+    /// This model's thinking came as plain text before: what arrives stays
+    /// out of the view until its thinking ends or the answer is done.
+    guarded: bool,
 }
 
 pub(crate) enum SettingsJob {
@@ -847,6 +850,7 @@ impl App {
         let mut tab = Tab::new(answer_document());
         tab.title_override = Some(format!("AI · {name}"));
         tab.review.mode = crate::review::ViewMode::Review;
+        tab.review.start_growing();
         tab.local_ai = Some(Box::new(AnswerTab {
             source,
             name: name.clone(),
@@ -936,6 +940,7 @@ impl App {
             thinking_bytes: 0,
             last_note: Instant::now(),
             step: 0,
+            guarded: !context.no_thinking && self.ai_plain_thinkers.contains(&self.config.ai.model),
         });
         self.ai_progress_note();
         self.redraw = true;
@@ -960,14 +965,22 @@ impl App {
             .is_some_and(|job| job.tab == self.tabs[self.active].id)
     }
 
+    /// Whether the text arriving in tab `id` stays out of its view for now.
+    pub(super) fn ai_guarded(&self, id: u64) -> bool {
+        self.ai_job
+            .as_ref()
+            .is_some_and(|job| job.tab == id && job.guarded)
+    }
+
     /// What the answer streaming into the active tab is doing, and since
-    /// when: its view shows a loading bar instead of the growing text.
+    /// when: its view shows it over the text, with a loading bar.
     pub(crate) fn ai_activity(&self) -> Option<(AiPhase, Instant, &str)> {
         let job = self.ai_job.as_ref()?;
         if job.tab != self.tabs[self.active].id {
             return None;
         }
         let phase = match (job.answering.is_some(), job.thinking_bytes > 0) {
+            (true, _) if job.guarded => AiPhase::Thinking,
             (true, _) => AiPhase::Answering,
             (false, true) => AiPhase::Thinking,
             (false, false) => AiPhase::Waiting,
@@ -1027,6 +1040,11 @@ impl App {
             self.ai_job = None;
             return;
         };
+        let beside = self.hits.other_pane.width > 0
+            && self
+                .split
+                .as_ref()
+                .is_some_and(|split| split.other == job.tab);
         let phase = |job: &Job| {
             (
                 job.answering.is_some(),
@@ -1071,8 +1089,15 @@ impl App {
                         job.thinking.push_str(&shown);
                     }
                     *document = answer_document();
+                    self.tabs[index].review.start_growing();
                     job.bytes = 0;
                     job.answering = None;
+                    // Its next answers keep this out of the view from the
+                    // start (at most one entry per model used).
+                    if !self.ai_plain_thinkers.contains(&self.config.ai.model) {
+                        self.ai_plain_thinkers.push(self.config.ai.model.clone());
+                    }
+                    job.guarded = false;
                     changed = true;
                 }
                 Ok(Update::ThinkingWasAnswer) => {
@@ -1107,7 +1132,7 @@ impl App {
         // Redraw only what is on screen: the raw text when the editor shows
         // this tab, the loading bar when its view does. An answer in another
         // tab costs the tab being typed in nothing but the status note.
-        let here = index == self.active;
+        let here = index == self.active || beside;
         let mode = self.tabs[index].review.mode;
         let editor_shown = here && mode != crate::review::ViewMode::Review;
         let view_shown = here && mode != crate::review::ViewMode::Source;
@@ -1135,6 +1160,11 @@ impl App {
         let Some(job) = self.ai_job.take() else {
             return;
         };
+        if job.guarded {
+            // It did not think in plain text this time.
+            let model = &self.config.ai.model;
+            self.ai_plain_thinkers.retain(|m| m != model);
+        }
         let vi = self.config.language == Locale::Vi;
         let tab = &mut self.tabs[index];
         // One clean, editable draft: a single undo step holds the answer
@@ -1148,6 +1178,7 @@ impl App {
         document.name_hint = Some(ANSWER_HINT.into());
         let empty = text.is_empty();
         tab.document = document;
+        tab.review.stop_growing();
         tab.syntax = Default::default();
         tab.wrap_cache = Default::default();
         let hidden = job.thinking_bytes;
@@ -1465,17 +1496,17 @@ fn size_text(bytes: usize) -> String {
     }
 }
 
-/// Layout audit: makes `tab` a finished quick action answer that can go
-/// back in place of `target`.
+/// Layout audit: makes `tab` a finished answer, of a quick action that can
+/// go back in place of `target` when there is one.
 #[cfg(test)]
-pub(crate) fn fake_answer(tab: &mut Tab, target: ApplyTarget) {
+pub(crate) fn fake_answer(tab: &mut Tab, target: Option<ApplyTarget>) {
     tab.local_ai = Some(Box::new(AnswerTab {
-        source: Some(target.tab),
+        source: target.as_ref().map(|t| t.tab),
         name: "Sửa câu chữ".into(),
         running: false,
         model: "qwen3-4b".into(),
         thinking: None,
-        apply: Some(target),
+        apply: target,
         finished: None,
     }));
 }
@@ -1488,6 +1519,7 @@ pub(crate) fn fake_streaming(app: &mut App, phase: AiPhase, elapsed: Duration) {
     // No worker: the answer never ends (a dropped sender would end it).
     std::mem::forget(tx);
     let tab = &mut app.tabs[app.active];
+    tab.review.start_growing();
     tab.local_ai = Some(Box::new(AnswerTab {
         source: None,
         name: "p".into(),
@@ -1512,6 +1544,7 @@ pub(crate) fn fake_streaming(app: &mut App, phase: AiPhase, elapsed: Duration) {
         thinking_bytes: usize::from(phase == AiPhase::Thinking) * 800,
         last_note: Instant::now(),
         step: 0,
+        guarded: false,
     });
 }
 
@@ -1841,78 +1874,514 @@ mod tests {
             .join("\n")
     }
 
-    #[test]
-    fn the_view_shows_a_loading_bar_not_the_growing_text_then_the_whole_answer() {
+    /// Frames drawn while an answer streams in, as the event loop draws
+    /// them, and what changed between them.
+    struct Film {
+        frames: Vec<ratatui::buffer::Buffer>,
+        /// The frame at which the answer was complete.
+        done: usize,
+        /// Where the last frame drew the text of the view.
+        text: ratatui::layout::Rect,
+    }
+
+    /// Streams `text` in pieces of `piece` characters every `gap`, with the
+    /// answer tab on screen, until it is done and rendered.
+    fn film(
+        app: &mut App,
+        size: (u16, u16),
+        text: &str,
+        piece: usize,
+        gap: Duration,
+        mut at: impl FnMut(&mut App, usize),
+    ) -> Film {
         use ratatui::{Terminal, backend::TestBackend};
-        for (width, height, lang) in [
-            (100, 24, Locale::En),
-            (60, 14, Locale::Vi),
-            (40, 12, Locale::En),
-        ] {
-            let endpoint = server(vec![
-                r##"{"choices":[{"delta":{"content":"# Kết quả\n\nĐoạn một."}}]}"##,
-                "[DONE]",
-            ]);
-            let mut app = app_with_ai(endpoint);
-            app.config.language = lang;
-            app.start_ai("x".into(), "p".into(), None, &default_context());
-            // Hold the server's updates back, so the answer is still
-            // streaming while the frames below are drawn (a fast runner
-            // would otherwise finish it first).
-            let (hold, held) = mpsc::channel();
-            let real = std::mem::replace(&mut app.ai_job.as_mut().unwrap().rx, held);
-            hold.send(Update::Text("Partial streamed words".into()))
-                .unwrap();
-            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-            for _ in 0..3 {
-                app.poll_jobs();
-                terminal
-                    .draw(|frame| crate::render::draw(frame, &mut app))
-                    .unwrap();
-            }
-            let shown = screen(&terminal);
-            assert!(
-                shown.contains('━'),
-                "{width}x{height}: loading bar\n{shown}"
-            );
-            assert!(
-                shown.contains("AI IS ") || shown.contains("AI ĐANG "),
-                "{width}x{height}: title\n{shown}"
-            );
-            assert!(
-                !shown.contains("Partial"),
-                "{width}x{height}: no growing text\n{shown}"
-            );
-            assert!(
-                !app.tabs[app.active].review.ready(),
-                "the growing answer is never rendered"
-            );
-            // Done: the whole answer is rendered once.
-            app.tabs[app.active].document = answer_document();
-            app.ai_job.as_mut().unwrap().rx = real;
-            drop(hold);
-            wait(&mut app);
-            let deadline = Instant::now() + Duration::from_secs(5);
-            loop {
-                app.poll_jobs();
-                terminal
-                    .draw(|frame| crate::render::draw(frame, &mut app))
-                    .unwrap();
-                if app.tabs[app.active].review.ready() && !app.tabs[app.active].review.busy() {
-                    break;
+        let (tx, rx) = mpsc::channel();
+        app.ai_job.as_mut().unwrap().rx = rx;
+        let mut terminal = Terminal::new(TestBackend::new(size.0, size.1)).unwrap();
+        let chars: Vec<char> = text.chars().collect();
+        let mut pieces = chars.chunks(piece).map(|c| c.iter().collect::<String>());
+        let mut film = Film {
+            frames: Vec::new(),
+            done: 0,
+            text: Default::default(),
+        };
+        let started = Instant::now();
+        let mut next = started;
+        let (mut sent, mut finished) = (0, None::<Instant>);
+        app.redraw = true;
+        loop {
+            // From the last piece on, so a slow machine draws as many frames.
+            if finished.is_none() && Instant::now() >= next {
+                next = Instant::now() + gap;
+                at(app, sent);
+                match pieces.next() {
+                    Some(part) => drop(tx.send(Update::Text(part))),
+                    None => {
+                        let _ = tx.send(Update::Done(Ok(guinea_llm::Finish::default())));
+                        finished = Some(Instant::now());
+                    }
                 }
-                assert!(Instant::now() < deadline, "the answer never rendered");
-                std::thread::sleep(Duration::from_millis(2));
+                sent += 1;
             }
+            app.poll_jobs();
+            if app.ai_job.is_none() && film.done == 0 {
+                film.done = film.frames.len();
+            }
+            if app.redraw {
+                app.redraw = false;
+                terminal
+                    .draw(|frame| crate::render::draw(frame, app))
+                    .unwrap();
+                film.frames.push(terminal.backend().buffer().clone());
+                film.text = app.hits.review;
+            } else if finished.is_some_and(|at| at.elapsed() > Duration::from_millis(300))
+                && !app.tabs[app.active].review.busy()
+            {
+                return film;
+            }
+            assert!(started.elapsed() < Duration::from_secs(60));
+            std::thread::sleep(Duration::from_millis(4));
+        }
+    }
+
+    #[derive(Debug, Default)]
+    struct Change {
+        /// Cells whose text or colour was replaced (blank cells filled in
+        /// and moving frame lines do not count).
+        rewritten: usize,
+        /// Of those, cells that went back to what they showed before.
+        flashed: usize,
+        /// Frames that rewrote more than a third of the text on screen.
+        repaints: usize,
+    }
+
+    /// What changed inside `area` between the frames of `film`.
+    fn changes(frames: &[ratatui::buffer::Buffer], area: ratatui::layout::Rect) -> Change {
+        let ink = |cell: &ratatui::buffer::Cell| {
+            let ch = cell.symbol().chars().next().unwrap_or(' ');
+            !ch.is_whitespace() && !('\u{2500}'..='\u{257f}').contains(&ch)
+        };
+        let mut change = Change::default();
+        let mut before = std::collections::HashMap::new();
+        for pair in frames.windows(2) {
+            let (mut inked, mut rewritten) = (0, 0);
+            for y in area.top()..area.bottom() {
+                for x in area.left()..area.right() {
+                    let (old, new) = (&pair[0][(x, y)], &pair[1][(x, y)]);
+                    inked += usize::from(ink(old));
+                    if old == new {
+                        continue;
+                    }
+                    if ink(old) {
+                        rewritten += 1;
+                    }
+                    if before.insert((x, y), old.clone()).as_ref() == Some(new) && ink(new) {
+                        change.flashed += 1;
+                    }
+                }
+            }
+            change.rewritten += rewritten;
+            change.repaints += usize::from(rewritten * 3 > inked.max(30));
+        }
+        change
+    }
+
+    /// An answer that fits one page: headings, marks, a link, lists, code.
+    const SHORT: &str = "## Kế hoạch\n\nĐây là **đoạn mở đầu** của câu trả lời, có `mã lệnh` và một \
+        [liên kết](https://example.com/trang) trong câu.\n\n- **Bước một:** chuẩn bị dữ liệu.\n\
+        - *Bước hai:* chạy thử với mẫu nhỏ.\n- Bước ba: xem lại kết quả.\n\n\
+        ```rust\nfn main() {}\n```\n\nCâu kết thúc ngắn gọn.\n";
+
+    fn answering_app(language: Locale) -> App {
+        // Nothing listens there; `film` feeds the answer in itself.
+        let mut app = app_with_ai("http://127.0.0.1:9/v1".into());
+        app.config.language = language;
+        app.start_ai("x".into(), "p".into(), None, &default_context());
+        app
+    }
+
+    fn press(app: &mut App, code: KeyCode) {
+        app.handle(Event::Key(KeyEvent::new(code, KeyModifiers::NONE)));
+    }
+
+    fn rows(buffer: &ratatui::buffer::Buffer, area: ratatui::layout::Rect) -> String {
+        (area.top()..area.bottom())
+            .map(|y| {
+                let row: String = (area.left()..area.right())
+                    .map(|x| buffer[(x, y)].symbol())
+                    .collect();
+                row.trim_end().to_string() + "\n"
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_answer_streams_formatted_into_its_view_without_rewriting_what_is_shown() {
+        use ratatui::layout::Rect;
+        for (width, height, language) in [
+            (100, 32, Locale::Vi),
+            (80, 30, Locale::En),
+            (44, 40, Locale::Vi),
+        ] {
+            let size = format!("{width}x{height}");
+            let mut app = answering_app(language);
+            let film = film(
+                &mut app,
+                (width, height),
+                SHORT,
+                8,
+                Duration::from_millis(12),
+                |_, _| {},
+            );
+            // The text, under the title, the bar and the key hints.
+            let text = film.text;
+            let streaming = &film.frames[..film.done];
+            // It grows on screen, formatted, long before it is done.
+            let lengths: std::collections::BTreeSet<usize> = streaming
+                .iter()
+                .map(|f| rows(f, text).split_whitespace().count())
+                .collect();
+            assert!(lengths.len() >= 4, "{size}: grows in steps: {lengths:?}");
+            let some = streaming
+                .iter()
+                .map(|f| rows(f, text))
+                .find(|t| t.contains("mở đầu"))
+                .unwrap_or_else(|| panic!("{size}: no text while streaming"));
+            assert!(!some.contains("kết thúc"), "{size}: before it is done");
+            for frame in streaming {
+                let shown = rows(frame, text);
+                assert!(!shown.contains("**"), "{size}: raw marks\n{shown}");
+                assert!(!shown.contains("```"), "{size}: raw fence\n{shown}");
+                assert!(!shown.contains("]("), "{size}: raw link\n{shown}");
+            }
+            // Not one character on screen is replaced while it grows …
+            let row = |up: u16| Rect::new(1, text.y - up, width - 2, 1);
+            let (head, bar, hints) = (row(4), row(3), row(2));
+            let answering = streaming
+                .iter()
+                .position(|f| {
+                    rows(f, head).contains(if language == Locale::Vi {
+                        "TRẢ LỜI"
+                    } else {
+                        "ANSWERING"
+                    })
+                })
+                .expect("the title says it is answering");
+            for area in [head, hints] {
+                assert_eq!(
+                    changes(&streaming[answering..], area).rewritten,
+                    0,
+                    "{size}: {area:?}"
+                );
+            }
+            assert_eq!(changes(streaming, text).rewritten, 0, "{size}");
+            // … nor when it is complete: only the code block's title gets
+            // its line count.
+            let end = &film.frames[film.done.saturating_sub(1)..];
+            assert_eq!(changes(end, text).rewritten, 0, "{size}: at the end");
+            let last = rows(film.frames.last().unwrap(), text);
+            assert!(last.contains("kết thúc"), "{size}: whole\n{last}");
+            assert!(
+                streaming.iter().any(|f| rows(f, bar).contains('━')),
+                "{size}: the loading bar runs"
+            );
+        }
+    }
+
+    #[test]
+    fn a_long_answer_turns_the_page_by_halves_and_leaves_a_reader_who_scrolled_up() {
+        let long: String = (1..=60)
+            .map(|n| format!("Đoạn văn số {n} nhé.\n\n"))
+            .collect();
+        let mut app = answering_app(Locale::Vi);
+        let followed = film(
+            &mut app,
+            (80, 24),
+            &long,
+            16,
+            Duration::from_millis(12),
+            |_, _| {},
+        );
+        let text = followed.text;
+        assert!(text.height >= 10, "{text:?}");
+        let change = changes(&followed.frames[..followed.done], text);
+        // 120 rows: a page turn for every half page, not a repaint for
+        // every line.
+        let turns = 120 / (text.height as usize / 2) + 1;
+        assert!(change.repaints <= turns, "{change:?} for {turns} turns");
+        let last = rows(followed.frames.last().unwrap(), text);
+        assert!(last.contains("số 60 "), "follows the end\n{last}");
+        // Up, once the text is past the first page: the view stays there,
+        // through the rest of the answer and its end.
+        let mut app = answering_app(Locale::Vi);
+        let mut stayed = 0;
+        let read = film(
+            &mut app,
+            (80, 24),
+            &long,
+            16,
+            Duration::from_millis(12),
+            |app, sent| {
+                if sent == 45 {
+                    press(app, KeyCode::Up);
+                    stayed = app.tabs[app.active].review.top;
+                }
+            },
+        );
+        assert!(stayed > 0);
+        assert_eq!(app.tabs[app.active].review.top, stayed);
+        assert!(!rows(read.frames.last().unwrap(), text).contains("số 60 "));
+        // End goes to the end again.
+        press(&mut app, KeyCode::End);
+        assert!(app.tabs[app.active].review.top > stayed);
+    }
+
+    #[test]
+    fn the_split_view_streams_too_and_a_stopped_answer_keeps_what_came() {
+        let mut app = answering_app(Locale::Vi);
+        let active = app.active;
+        app.tabs[active].review.mode = crate::review::ViewMode::Split;
+        let mut tx = None;
+        let film = film(
+            &mut app,
+            (140, 36),
+            SHORT,
+            8,
+            Duration::from_millis(12),
+            |app, sent| {
+                if sent == 20 {
+                    // Stopped (Esc) or cut off half way.
+                    let (stop, rx) = mpsc::channel();
+                    stop.send(Update::Done(Err(guinea_llm::Error::Cancelled)))
+                        .unwrap();
+                    app.ai_job.as_mut().unwrap().rx = rx;
+                    tx = Some(stop);
+                }
+            },
+        );
+        let review = film.text;
+        assert!(
+            film.frames[..film.done]
+                .iter()
+                .any(|f| rows(f, review).contains("đoạn mở đầu")),
+            "streams beside the source"
+        );
+        // From the first text on (it takes the place of a note).
+        let first = film
+            .frames
+            .iter()
+            .position(|f| rows(f, review).contains("Kế hoạch"))
+            .unwrap();
+        assert_eq!(changes(&film.frames[first..], review).rewritten, 0);
+        let last = rows(film.frames.last().unwrap(), review);
+        assert!(last.contains("đoạn mở đầu"), "kept\n{last}");
+        assert!(!last.contains("kết thúc"), "{last}");
+        assert!(!app.document().readonly);
+    }
+
+    #[test]
+    fn an_answer_beside_the_tab_being_typed_in_streams_on() {
+        use ratatui::layout::Rect;
+        let mut app = answering_app(Locale::Vi);
+        let answer = app.tabs[app.active].id;
+        app.active = 0;
+        app.document_mut().insert("prompt").unwrap();
+        app.split = Some(SplitPanes {
+            other: answer,
+            other_left: false,
+            last_active: app.tabs[0].id,
+        });
+        let film = film(
+            &mut app,
+            (160, 36),
+            SHORT,
+            8,
+            Duration::from_millis(12),
+            |_, _| {},
+        );
+        let beside = Rect::new(81, 2, 78, 30);
+        assert!(
+            film.frames[..film.done]
+                .iter()
+                .any(|f| rows(f, beside).contains("đoạn mở đầu")),
+            "streams in the other pane"
+        );
+        assert!(
+            film.frames
+                .last()
+                .is_some_and(|f| rows(f, beside).contains("kết thúc")),
+            "and is whole at the end"
+        );
+        assert_eq!(app.active, 0);
+    }
+
+    #[test]
+    fn f8_and_the_switch_show_the_raw_text_in_the_same_tab_while_it_streams_and_after() {
+        use crate::review::ViewMode;
+        use ratatui::layout::Rect;
+        let click = |app: &mut App, action: &str| {
+            let (rect, _) = *app
+                .hits
+                .actions
+                .iter()
+                .find(|(_, a)| *a == action)
+                .unwrap_or_else(|| panic!("no {action} on the tab"));
+            app.handle(Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: rect.x + 1,
+                row: rect.y,
+                modifiers: KeyModifiers::NONE,
+            }));
+        };
+        let mut app = answering_app(Locale::Vi);
+        let tabs = app.tabs.len();
+        let film = film(
+            &mut app,
+            (100, 32),
+            SHORT,
+            8,
+            Duration::from_millis(12),
+            |app, sent| {
+                if sent == 15 {
+                    press(app, KeyCode::F(8));
+                    assert_eq!(app.tabs[app.active].review.mode, ViewMode::Source);
+                } else if sent == 25 {
+                    press(app, KeyCode::F(8));
+                    assert_eq!(app.tabs[app.active].review.mode, ViewMode::Review);
+                }
+                assert!(app.modal.is_none(), "no dialog");
+            },
+        );
+        let whole = Rect::new(0, 0, 100, 32);
+        assert!(
+            film.frames[..film.done]
+                .iter()
+                .any(|f| rows(f, whole).contains("**đoạn mở đầu**")),
+            "the raw text shows while it streams"
+        );
+        let last = rows(film.frames.last().unwrap(), whole);
+        assert!(last.contains(" Xem  Thô  F8 "), "the switch shows\n{last}");
+        // After: the switch on the border, both ways, at the same place.
+        click(&mut app, "answer-raw");
+        assert_eq!(app.tabs[app.active].review.mode, ViewMode::Source);
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 32)).unwrap();
+        terminal
+            .draw(|frame| crate::render::draw(frame, &mut app))
+            .unwrap();
+        let raw = screen(&terminal);
+        assert!(raw.contains("**đoạn mở đầu**"), "{raw}");
+        assert!(raw.contains(" Xem  Thô  F8 "), "{raw}");
+        click(&mut app, "answer-view");
+        assert_eq!(app.tabs[app.active].review.mode, ViewMode::Review);
+        // The review commands of other tabs open no second tab here either.
+        app.command("source");
+        app.command("review-tab");
+        assert_eq!(app.tabs[app.active].review.mode, ViewMode::Review);
+        assert_eq!(app.tabs.len(), tabs, "no tab was opened");
+    }
+
+    #[test]
+    fn switching_a_finished_answer_keeps_the_readers_place() {
+        let long: String = (1..=60)
+            .map(|n| format!("Đoạn văn số {n} nhé.\n\n"))
+            .collect();
+        let mut app = answering_app(Locale::Vi);
+        let film = film(
+            &mut app,
+            (80, 24),
+            &long,
+            400,
+            Duration::from_millis(12),
+            |_, _| {},
+        );
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+        let first = |frame: &ratatui::buffer::Buffer, area| {
+            let shown = rows(frame, area);
+            let at = shown.find("số ").unwrap() + "số ".len();
+            let number = shown[at..].split(' ').next().unwrap();
+            number.parse::<i32>().unwrap()
+        };
+        app.tabs[app.active].review.top = 50;
+        let mut seen = Vec::new();
+        for _ in 0..3 {
             terminal
                 .draw(|frame| crate::render::draw(frame, &mut app))
                 .unwrap();
-            let shown = screen(&terminal);
-            assert!(
-                shown.contains("Đoạn một."),
-                "{width}x{height}: the answer\n{shown}"
+            let area = match app.tabs[app.active].review.mode {
+                crate::review::ViewMode::Review => film.text,
+                _ => app.hits.editor_text,
+            };
+            seen.push(first(terminal.backend().buffer(), area));
+            press(&mut app, KeyCode::F(8));
+        }
+        assert!(seen[0] > 20, "{seen:?}");
+        assert!(seen.iter().all(|n| (n - seen[0]).abs() <= 1), "{seen:?}");
+    }
+
+    #[test]
+    fn plain_text_thinking_leaves_the_view_and_stays_out_of_it_next_time() {
+        let mut app = answering_app(Locale::Vi);
+        let (tx, rx) = mpsc::channel();
+        app.ai_job.as_mut().unwrap().rx = rx;
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 24)).unwrap();
+        let mut show = |app: &mut App| {
+            for _ in 0..40 {
+                app.poll_jobs();
+                terminal
+                    .draw(|frame| crate::render::draw(frame, app))
+                    .unwrap();
+                std::thread::sleep(Duration::from_millis(4));
+            }
+            screen(&terminal)
+        };
+        tx.send(Update::Text("Để tôi nghĩ xem đã nhé. ".into()))
+            .unwrap();
+        assert!(show(&mut app).contains("nghĩ xem"));
+        tx.send(Update::AnswerWasThinking).unwrap();
+        let shown = show(&mut app);
+        assert!(!shown.contains("nghĩ xem"), "taken out at once\n{shown}");
+        tx.send(Update::Text("Trả lời đây nhé. ".into())).unwrap();
+        assert!(show(&mut app).contains("Trả lời đây"));
+        tx.send(Update::Done(Ok(guinea_llm::Finish::default())))
+            .unwrap();
+        show(&mut app);
+        // The same model again: held until its thinking ends.
+        app.start_ai("y".into(), "p".into(), None, &default_context());
+        let (tx, rx) = mpsc::channel();
+        app.ai_job.as_mut().unwrap().rx = rx;
+        tx.send(Update::Text("Lại nghĩ thêm chút. ".into()))
+            .unwrap();
+        let shown = show(&mut app);
+        assert!(!shown.contains("nghĩ thêm"), "{shown}");
+        assert!(shown.contains("AI ĐANG SUY NGHĨ"), "{shown}");
+        tx.send(Update::AnswerWasThinking).unwrap();
+        tx.send(Update::Text("Xong rồi nhé. ".into())).unwrap();
+        assert!(show(&mut app).contains("Xong rồi"));
+    }
+
+    #[test]
+    fn a_short_pane_keeps_its_rows_for_the_text_and_the_bar_on_its_border() {
+        for (width, height) in [(60, 12), (40, 12), (30, 9)] {
+            let mut app = answering_app(Locale::En);
+            let film = film(
+                &mut app,
+                (width, height),
+                "Partial words come in here.",
+                6,
+                Duration::from_millis(40),
+                |_, _| {},
             );
-            assert!(!shown.contains('━'), "{width}x{height}: bar gone\n{shown}");
+            let whole = ratatui::layout::Rect::new(0, 0, width, height);
+            let shown = film.frames[..film.done]
+                .iter()
+                .map(|f| rows(f, whole))
+                .find(|t| t.contains("Partial"))
+                .unwrap_or_else(|| panic!("{width}x{height}: no text"));
+            assert!(shown.contains('━'), "{width}x{height}: bar\n{shown}");
+            assert!(!rows(film.frames.last().unwrap(), whole).contains("AI IS"));
         }
     }
 

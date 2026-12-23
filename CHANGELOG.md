@@ -6,6 +6,35 @@ released.
 
 ## [Unreleased]
 
+### Added
+- **View and raw text on the answer tab itself.** An AI answer has a switch
+  on its top border, `View  Raw  F8`: click it or press F8 to go between the
+  formatted view and the raw Markdown in the same tab, while the answer
+  streams and after. F8 used to open the layout dialog there, whose review
+  choice opened a second tab. A finished answer keeps your place when you
+  switch.
+
+### Changed
+- **The AI answer streams into its view again, formatted, without the
+  flicker.** 0.4.2 stopped the flicker by hiding the text until the answer
+  was done. The causes are fixed instead:
+  - The key hints flipped to "Updating review…" and back at every render,
+    about eight times a second. A view now says so only when it lags behind
+    for 0.4 s, or when you change its width or kind.
+  - The page moved up one row for every new line, which redrew all of it.
+    It now fills from the top and turns by half a page when it is full.
+  - Half-arrived Markdown was drawn and then replaced (`**bold` before the
+    bold text, a table's first line as a paragraph, the list of links
+    moving down). Only the settled part shows now, word by word, with open
+    marks closed; a table appears once its `|---|` line has arrived.
+  The title and the loading bar stay over the text, in the rows the
+  finished header takes, so nothing moves when the answer is complete.
+  Scroll up and the view stays where you are; End follows again.
+- An answer in the pane beside the tab you type in streams on too.
+- Thinking that a model sends as plain text (only a closing `</think>`)
+  leaves the view when its end arrives, and is kept out of the view from the
+  start for that model's next answers.
+
 ### Fixed
 - **A new AI prompt survives closing.** A blank prompt (Alt+Shift+P, nothing
   typed yet) was dropped on quitting; it now reopens as that prompt.

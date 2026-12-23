@@ -138,6 +138,7 @@ pub(super) fn error_content(
     );
     writer.newline();
     Content {
+        appendix: 0,
         lines: writer.finish(),
         outline: vec![],
         stats: None,
