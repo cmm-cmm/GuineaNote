@@ -24,6 +24,7 @@ Ctrl+PageDown / Ctrl+PageUp next / previous tab
 On the last tab next stays there unless F9 Settings wraps tab switching
 Alt+1 Alt+2 Alt+3 Alt+4 Alt+5 Alt+6 Alt+7 Alt+8 go to that tab · Alt+9 last tab
 Ctrl+N / Ctrl+T new · Ctrl+W close
+Alt+Shift+W or right-click a tab: close others, left, right, saved, all
 Manager opens on the tab you used before: Ctrl+P then Enter goes back
 Manager: type to filter · Ctrl+U clear
 Manager: arrows / Tab / Shift+Tab choose
@@ -155,6 +156,7 @@ Ctrl+PageDown / Ctrl+PageUp thẻ sau / thẻ trước
 Ở thẻ cuối, thẻ sau giữ nguyên trừ khi bật chuyển thẻ vòng tròn trong F9
 Alt+1 Alt+2 Alt+3 Alt+4 Alt+5 Alt+6 Alt+7 Alt+8 đến thẻ đó · Alt+9 thẻ cuối
 Ctrl+N / Ctrl+T tạo thẻ · Ctrl+W đóng thẻ
+Alt+Shift+W hoặc nhấp phải vào thẻ: đóng thẻ khác, trái, phải, đã lưu, tất cả
 Danh sách mở ở thẻ vừa dùng trước đó: Ctrl+P rồi Enter để quay lại
 Danh sách: gõ để lọc · Ctrl+U xóa lọc
 Danh sách: mũi tên / Tab / Shift+Tab chọn

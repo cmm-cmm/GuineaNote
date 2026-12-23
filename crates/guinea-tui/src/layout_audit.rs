@@ -158,6 +158,16 @@ fn cmd(app: &mut App, terminal: &mut Terminal<TestBackend>, command: &str) {
     settle(app, terminal);
 }
 
+/// Four files and an untitled draft, two of them unsaved, on the third.
+fn several_tabs(a: &mut App, t: &mut Terminal<TestBackend>) {
+    a.active = 1;
+    type_text(a, "sửa ");
+    cmd(a, t, "new");
+    type_text(a, "ghi nhanh");
+    a.active = 2;
+    settle(a, t);
+}
+
 pub(crate) const SCENES: &[Scene] = &[
     Scene {
         name: "welcome",
@@ -294,6 +304,56 @@ pub(crate) const SCENES: &[Scene] = &[
         name: "encoding",
         files: &["main.rs"],
         setup: |a, _, t| cmd(a, t, "encoding"),
+    },
+    Scene {
+        name: "tab-menu",
+        files: &["main.rs", "ghi-chú.md", "dữ-liệu.csv", "config.json"],
+        setup: |a, _, t| {
+            several_tabs(a, t);
+            let active = a.active;
+            match a.hits.tabs.iter().find(|(_, i)| *i == active).copied() {
+                Some((rect, _)) => a.handle(Event::Mouse(crossterm::event::MouseEvent {
+                    kind: crossterm::event::MouseEventKind::Down(
+                        crossterm::event::MouseButton::Right,
+                    ),
+                    column: rect.x + 2,
+                    row: rect.y,
+                    modifiers: KeyModifiers::NONE,
+                })),
+                // The smallest screen has no room for tabs in its strip.
+                None => a.command("close-tabs"),
+            }
+            a.handle(key(KeyCode::Down, KeyModifiers::NONE));
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "close-others-unsaved",
+        files: &["main.rs", "ghi-chú.md", "dữ-liệu.csv", "config.json"],
+        setup: |a, _, t| {
+            several_tabs(a, t);
+            cmd(a, t, "close-others");
+        },
+    },
+    Scene {
+        name: "close-left-unsaved-files",
+        files: &["main.rs", "ghi-chú.md", "dữ-liệu.csv", "config.json"],
+        setup: |a, _, t| {
+            for index in [0, 1] {
+                a.active = index;
+                type_text(a, "sửa ");
+            }
+            a.active = 3;
+            cmd(a, t, "close-left");
+        },
+    },
+    Scene {
+        name: "close-left-done",
+        files: &["main.rs", "ghi-chú.md", "dữ-liệu.csv", "config.json"],
+        setup: |a, _, t| {
+            a.active = 2;
+            cmd(a, t, "close-left");
+        },
     },
     Scene {
         name: "help",
