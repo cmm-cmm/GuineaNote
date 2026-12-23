@@ -25,6 +25,18 @@ released.
   version is the latest. Nothing about you, your files or this copy is sent,
   and nothing is downloaded until you choose to update. Turn it off with F9 ›
   About › Look for new versions, or `update_check = false`.
+- **Close several tabs at once.** Right-click a tab, or press Alt+Shift+W,
+  for its menu: close this tab, the others, those to the left, those to the
+  right, the saved ones, or all. Each row shows how many tabs it closes and
+  how many of them are unsaved. The menu also opens from the tab manager
+  (F12 › Close more…, or right-click a row), and each command is in F2
+  (`close-others`, `close-left`, `close-right`, `close-saved`, `close-all`)
+  and can have its own key.
+- **Unsaved tabs are asked about before any tab closes.** The question names
+  them: save them all and close, keep them open and close only the saved
+  ones, close without saving, or cancel. If a save fails nothing closes. An
+  AI answer still streaming counts as unsaved, a tab that changes while the
+  question is open is kept, and a tab an AI Agent works in always stays.
 - **View and raw text on the answer tab itself.** An AI answer has a switch
   on its top border, `View  Raw  F8`: click it or press F8 to go between the
   formatted view and the raw Markdown in the same tab, while the answer

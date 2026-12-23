@@ -6,6 +6,7 @@ impl App {
         let modal = self.modal.take().expect("modal exists");
         match modal {
             Modal::Search(search) => self.search_key(search, key),
+            Modal::TabMenu(menu) => self.tab_menu_key(menu, key),
             Modal::FindFiles(form) => self.find_files_key(form, key),
             Modal::PromptVars(vars) => self.prompt_vars_key(vars, key),
             Modal::AiQuick(quick) => self.quick_action_key(quick, key),
@@ -91,6 +92,13 @@ impl App {
                     KeyCode::Char('w') if ctrl => {
                         if let Some(index) = manager.current() {
                             self.request_close_tab(index);
+                            return;
+                        }
+                    }
+                    // The menu of the chosen tab: close the others, left …
+                    _ if crate::commands::lookup(key, true, false) == Some("close-tabs") => {
+                        if let Some(index) = manager.current() {
+                            self.open_tab_menu(index, None);
                             return;
                         }
                     }
@@ -362,6 +370,9 @@ impl App {
                     KeyCode::Char('y' | 'Y' | 'd' | 'D') if plain => Some(Choice::Accept),
                     KeyCode::Char('v' | 'V') if plain && choices.contains(&Choice::View) => {
                         Some(Choice::View)
+                    }
+                    KeyCode::Char('k' | 'K') if plain && choices.contains(&Choice::Keep) => {
+                        Some(Choice::Keep)
                     }
                     KeyCode::Char('s' | 'S') if plain && choices.contains(&Choice::Save) => {
                         Some(Choice::Save)

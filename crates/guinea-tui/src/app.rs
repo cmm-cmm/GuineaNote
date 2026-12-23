@@ -16,6 +16,8 @@ use crate::config::Config;
 use crate::review::{Review, ViewMode};
 #[path = "agent.rs"]
 mod agent;
+#[path = "close_tabs.rs"]
+pub(crate) mod close_tabs;
 #[path = "command_app.rs"]
 mod command_ui;
 #[path = "compare_app.rs"]
@@ -322,6 +324,9 @@ pub(crate) enum AfterSave {
     SaveAllQuit,
     /// Tab key: document id and whether it is a review tab.
     Close(u64, bool),
+    /// "Save & close" of several tabs (`App::closing`): save the next
+    /// unsaved one, then repeat; close them once each is saved.
+    SaveAllClose,
 }
 
 /// A button of the confirmation dialog.
@@ -331,6 +336,8 @@ pub enum Choice {
     Save,
     /// Perform the action: discard, reload or open.
     Accept,
+    /// Closing several tabs: close the saved ones, keep the unsaved open.
+    Keep,
     /// Large file: show it read-only without loading it.
     View,
     Cancel,
@@ -340,6 +347,8 @@ pub enum Choice {
 pub enum Action {
     Close,
     CloseTab(usize),
+    /// Close several tabs, some of them unsaved.
+    CloseMany(close_tabs::CloseMany),
     Quit,
     Reload,
     OpenLarge {
@@ -385,6 +394,9 @@ pub enum Modal {
     FilePicker(Box<FilePicker>),
     FileInfo(FileInfo),
     Tabs(TabManager),
+    /// Close this tab, the others, those to the left … (right-click a tab,
+    /// Alt+Shift+W).
+    TabMenu(close_tabs::TabMenu),
     Search(crate::search::Search),
     FindFiles(Box<crate::find_files::Form>),
     /// Reopen with / save with an encoding (F2 `encoding`, or a click on
@@ -570,6 +582,8 @@ pub struct App {
     editor_clicks: Option<EditorClick>,
     saving: bool,
     after_save: Option<AfterSave>,
+    /// The tabs `AfterSave::SaveAllClose` closes, and the tab to return to.
+    closing: Option<(close_tabs::CloseMany, u64)>,
     quit_after_settings: bool,
     readonly: bool,
     next_untitled: usize,
@@ -724,6 +738,7 @@ impl App {
             next_untitled: 2,
             saving: false,
             after_save: None,
+            closing: None,
             quit_after_settings: false,
             clipboard,
             paste_target: None,
@@ -1840,6 +1855,7 @@ impl App {
                 && key.kind != KeyEventKind::Release && key.modifiers.is_empty())
         {
             self.after_save = None;
+            self.closing = None;
             self.message = "Cancelled".into();
             self.redraw = true;
             return;
@@ -2567,6 +2583,7 @@ impl App {
             Action::Quit => self.request_quit(),
             Action::Close => self.close(),
             Action::CloseTab(index) => self.close_at(index),
+            Action::CloseMany(many) => self.close_many(&many, true),
             Action::Reload => {
                 if let Some(path) = self.document().path.clone() {
                     // A file reopened with a chosen encoding reloads with it.
@@ -2623,12 +2640,19 @@ impl App {
             Action::Quit => self.tabs.iter().filter(|t| unsaved(t)).all(|tab| {
                 tab.document.path.is_some() && !tab.document.readonly && tab.ai_action.is_none()
             }),
+            Action::CloseMany(many) => self.can_save_many(many),
             Action::Reload
             | Action::OpenLarge { .. }
             | Action::ReopenWith(_)
             | Action::SaveUtf8 => false,
         };
-        let choices = if can_save {
+        // Keeping the unsaved tabs is a choice only beside saved ones.
+        let keep = matches!(&action, Action::CloseMany(m) if m.unsaved.len() < m.tabs.len());
+        let choices = if keep && can_save {
+            vec![Choice::Save, Choice::Keep, Choice::Accept, Choice::Cancel]
+        } else if keep {
+            vec![Choice::Keep, Choice::Accept, Choice::Cancel]
+        } else if can_save {
             vec![Choice::Save, Choice::Accept, Choice::Cancel]
         } else if matches!(action, Action::OpenLarge { .. }) {
             vec![Choice::View, Choice::Accept, Choice::Cancel]
@@ -2636,12 +2660,12 @@ impl App {
             vec![Choice::Accept, Choice::Cancel]
         };
         // Saving as UTF-8 is the safe answer, so Enter takes it.
-        let selected = if can_save || matches!(action, Action::SaveUtf8 | Action::OpenLarge { .. })
-        {
-            0
-        } else {
-            choices.len() - 1
-        };
+        let selected =
+            if can_save || keep || matches!(action, Action::SaveUtf8 | Action::OpenLarge { .. }) {
+                0
+            } else {
+                choices.len() - 1
+            };
         Modal::Confirm {
             action,
             message,
@@ -2655,6 +2679,11 @@ impl App {
         match choice {
             Choice::Cancel => self.message = "Cancelled".into(),
             Choice::Accept => self.confirm(action),
+            Choice::Keep => {
+                if let Action::CloseMany(many) = action {
+                    self.close_many(&many, false);
+                }
+            }
             Choice::View => {
                 if let Action::OpenLarge { path, replace, .. } = action {
                     self.open_large_view(path, replace);
@@ -2679,6 +2708,10 @@ impl App {
                     }
                 }
                 Action::Quit => self.save_all_then_quit(),
+                Action::CloseMany(many) => {
+                    self.closing = None;
+                    self.save_then_close_many(many);
+                }
                 Action::Reload
                 | Action::OpenLarge { .. }
                 | Action::ReopenWith(_)
@@ -2830,6 +2863,7 @@ impl App {
             AfterSave::Quit => "Quits when the save completes; Esc cancels",
             AfterSave::SaveAllQuit => "Saving unsaved tabs, then quitting; Esc cancels",
             AfterSave::Close(..) => "Closes the tab when the save completes; Esc cancels",
+            AfterSave::SaveAllClose => "Saving unsaved tabs, then closing; Esc cancels",
         }
         .into();
         self.redraw = true;
@@ -2842,6 +2876,7 @@ impl App {
             return;
         };
         if !saved {
+            self.closing = None;
             let quit = matches!(action, AfterSave::Quit | AfterSave::SaveAllQuit);
             self.message = self.config.language.render(Msg::AfterSaveCancelled {
                 error: &self.message,
@@ -2852,6 +2887,11 @@ impl App {
         match action {
             AfterSave::Quit => self.command("quit"),
             AfterSave::SaveAllQuit => self.save_all_then_quit(),
+            AfterSave::SaveAllClose => {
+                if let Some(many) = self.closing.as_ref().map(|(many, _)| many.clone()) {
+                    self.save_then_close_many(many);
+                }
+            }
             AfterSave::Close(id, review) => {
                 if let Some(index) = self
                     .tabs

@@ -739,8 +739,9 @@ Markdown features at narrow widths, semantic spans and modal resize safety.
 
 ## Visible tab management
 
-`python -X utf8 scripts/pty_tabs.py` uses twelve temporary files, mouse actions
-and a filtered All tabs dialog. It checks blank creation, exact Unicode save,
+`python -X utf8 scripts/pty_tabs.py` uses twelve temporary files (and seven for
+the tab menu and closing several tabs), mouse actions and a filtered All tabs
+dialog. It checks blank creation, exact Unicode save,
 previous/next, individual close, dirty cancel/discard, inactive selection,
 hidden tabs, linked review close, the last blank, VI/EN and normal terminal
 cleanup. It fails at any measured response >=100 ms, writing raw evidence to
