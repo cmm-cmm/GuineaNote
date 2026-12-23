@@ -189,6 +189,8 @@ def npm(old, new, builds, results):
         server = registry(packages, builds)
         env = {"npm_config_registry": f"http://127.0.0.1:{server.server_port}/",
                "npm_config_cache": str(root / "cache"), "npm_config_userconfig": str(root / "npmrc"),
+               # A prefix of the user's own must not send the update elsewhere.
+               "NPM_CONFIG_PREFIX": str(root / "elsewhere"),
                "no_proxy": "127.0.0.1", "GUINEANOTE_PREFERENCES": str(data / "en.toml")}
         install = [NPM, "install", "--global", "--prefix", prefix, f"guinea-note@{old}"]
         program = prefix / "guinea.cmd" if os.name == "nt" else prefix / "bin" / "guinea"

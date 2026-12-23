@@ -82,10 +82,13 @@ function update() {
   // npm.cmd needs a shell; every word is fixed, and the prefix, which may
   // hold spaces, goes through the environment. The folder is node's own, so
   // cmd.exe cannot find another npm in the folder the user is working in.
+  // Names are compared without case (npm and Windows do): a NPM_CONFIG_PREFIX
+  // set by the user would otherwise win and the new version go elsewhere.
+  const others = Object.entries(process.env).filter(([name]) => name.toLowerCase() !== "npm_config_prefix");
   const options = {
     stdio: "inherit",
     cwd: path.dirname(process.execPath),
-    env: { ...process.env, npm_config_prefix: prefix },
+    env: { ...Object.fromEntries(others), npm_config_prefix: prefix },
   };
   const [npmName, ...npmArgs] = line.split(" ");
   const npm = process.platform === "win32"
