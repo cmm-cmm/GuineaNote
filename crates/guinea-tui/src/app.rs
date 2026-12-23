@@ -606,6 +606,15 @@ pub struct App {
     pub session_enabled: bool,
     /// Hot exit: each unsaved tab's kept draft, written into the session.
     pub kept: std::collections::HashMap<u64, PathBuf>,
+    /// The empty tab the editor started on, until everything it was started
+    /// with is open: it then gives way.
+    pub(crate) start_tab: Option<u64>,
+    /// Keeps the session file current while the editor runs.
+    pub session_file: Option<crate::session::Live>,
+    /// Crash recovery's draft of each unsaved document right now, by
+    /// document id, and every draft it loaded at the start.
+    drafts: std::collections::HashMap<u64, PathBuf>,
+    loaded_drafts: std::collections::HashSet<PathBuf>,
     /// Quit waits for a settings save, then keeps the unsaved tabs.
     keep_on_exit: bool,
     /// Recently opened or saved files (F2 `open-recent`, Ctrl+R in Open).
@@ -732,6 +741,10 @@ impl App {
             session: None,
             session_enabled: false,
             kept: std::collections::HashMap::new(),
+            start_tab: None,
+            session_file: None,
+            drafts: std::collections::HashMap::new(),
+            loaded_drafts: std::collections::HashSet::new(),
             keep_on_exit: false,
             recent: crate::recent::Recent::default(),
             queued_moves: Vec::new(),
@@ -1052,6 +1065,10 @@ impl App {
         }
         self.reap_retired();
         self.poll_recovery();
+        if let Some(mut live) = self.session_file.take() {
+            live.poll(self);
+            self.session_file = Some(live);
+        }
         self.poll_agent();
         self.poll_search();
         self.poll_find_files();
@@ -1210,15 +1227,21 @@ impl App {
             match outcome {
                 crate::recovery::Outcome::Loaded(drafts, warnings) => {
                     let mut count = 0;
+                    let mut unwritten = 0;
                     for mut recovered in drafts {
                         recovered.document.readonly = self.readonly;
-                        // Hot exit kept this unsaved tab: it reopens as it was,
-                        // on its file and without a "Recovered" title.
-                        if let Some(target) = self
-                            .session
-                            .as_mut()
-                            .and_then(|s| s.draft(&recovered.checkpoint, recovered.document.id))
-                        {
+                        self.drafts
+                            .insert(recovered.document.id, recovered.checkpoint.clone());
+                        self.loaded_drafts.insert(recovered.checkpoint.clone());
+                        // The session names this unsaved tab: it reopens as it
+                        // was, on its file and without a "Recovered" title.
+                        if let Some(target) = self.session.as_mut().and_then(|s| {
+                            s.draft(
+                                &recovered.checkpoint,
+                                recovered.source.as_deref(),
+                                recovered.document.id,
+                            )
+                        }) {
                             let mut document = recovered.document;
                             if let Some(path) = target.path {
                                 // The session keeps the display form (`C:\…`);
@@ -1232,6 +1255,28 @@ impl App {
                             }
                             self.tabs.push(Tab::new(document));
                             self.active = self.tabs.len() - 1;
+                            if let Some((line, column)) = target.caret {
+                                self.restore_caret(self.active, line, column);
+                            }
+                            self.restore_tab_state(self.active, target.tab);
+                            continue;
+                        }
+                        // A file that was never written (a new prompt): the
+                        // draft is all there is of it, so it goes on as that
+                        // unsaved file. Saving still refuses to overwrite one
+                        // that appears there meanwhile.
+                        if let Some(path) = recovered
+                            .source
+                            .as_deref()
+                            .filter(|p| !crate::file_picker::is_network_path(p))
+                            .filter(|p| matches!(p.try_exists(), Ok(false)))
+                            .and_then(|p| guinea_io::absolute_path(p).ok())
+                        {
+                            recovered.document.path = Some(path);
+                            recovered.document.recovery_source = None;
+                            self.tabs.push(Tab::new(recovered.document));
+                            self.active = self.tabs.len() - 1;
+                            unwritten += 1;
                             continue;
                         }
                         count += 1;
@@ -1251,6 +1296,13 @@ impl App {
                         tab.title_override = name;
                         self.tabs.push(tab);
                         self.active = self.tabs.len() - 1;
+                    }
+                    if unwritten > 0 && self.session.is_none() {
+                        self.message = self.config.language.render(Msg::SessionRestored {
+                            files: unwritten,
+                            unsaved: unwritten,
+                            missing: 0,
+                        });
                     }
                     if count > 0 {
                         self.message = self
@@ -1273,10 +1325,19 @@ impl App {
                     self.message =
                         format!("{}: {error}", self.config.language.tr("Recovery warning"));
                 }
-                crate::recovery::Outcome::Saved => {}
+                crate::recovery::Outcome::Saved(drafts) => {
+                    let drafts = drafts.into_iter().collect();
+                    if self.drafts != drafts {
+                        self.drafts = drafts;
+                        if let Some(live) = &mut self.session_file {
+                            live.hurry();
+                        }
+                    }
+                }
             }
             self.redraw = true;
         }
+        self.drop_start_tab();
         self.recovery.checkpoint(&self.tabs);
     }
 
@@ -1498,20 +1559,142 @@ impl App {
         match opened {
             Some(index) => {
                 let id = self.tabs[index].document.id;
-                if let Some((line, column)) = session.opened(path, id) {
-                    let document = &self.tabs[index].document;
-                    let at = modal_ui::grapheme_column_to_char(document, line, column)
-                        .or_else(|| document.line_bounds(line).ok().map(|b| b.start));
-                    if let Some(at) = at
-                        && self.tabs[index].document.select(at, at).is_ok()
-                    {
-                        self.tabs[index].follow_cursor = true;
-                    }
+                if let Some(entry) = session.opened(path, id) {
+                    self.restore_caret(index, entry.line, entry.column);
+                    self.restore_tab_state(index, entry.tab);
                 }
             }
             None => session.failed(path),
         }
         self.finish_session();
+    }
+
+    /// Once the named files and the recovered drafts are open, the empty
+    /// start tab beside them goes (a session drops it itself).
+    fn drop_start_tab(&mut self) {
+        if self.recovery.busy()
+            || self.busy()
+            || !self.queued.is_empty()
+            || self.session.is_some()
+            || self.modal.is_some()
+        {
+            return;
+        }
+        let Some(id) = self.start_tab.take() else {
+            return;
+        };
+        let Some(index) = self.tabs.iter().position(|t| {
+            t.document.id == id
+                && t.document.path.is_none()
+                && t.large.is_none()
+                && !t.document.is_dirty()
+                && t.document.buffer().len_chars() == 0
+        }) else {
+            return;
+        };
+        if self.tabs.len() > 1 {
+            self.tabs.remove(index);
+            if self.active > index {
+                self.active -= 1;
+            }
+            self.active = self.active.min(self.tabs.len() - 1);
+            self.redraw = true;
+        }
+    }
+
+    /// Puts the caret of tab `index` at a stored line and grapheme column.
+    fn restore_caret(&mut self, index: usize, line: usize, column: usize) {
+        let document = &self.tabs[index].document;
+        let at = modal_ui::grapheme_column_to_char(document, line, column)
+            .or_else(|| document.line_bounds(line).ok().map(|b| b.start));
+        // A draft already has its selection; only a moved caret replaces it.
+        if let Some(at) = at
+            && document.cursor() != at
+            && self.tabs[index].document.select(at, at).is_ok()
+        {
+            self.tabs[index].follow_cursor = true;
+        }
+    }
+
+    /// Makes tab `index` again what it was: an AI prompt with its values, an
+    /// AI answer, the view it was read in, its name or number.
+    fn restore_tab_state(&mut self, index: usize, state: crate::session::TabState) {
+        let tab = &mut self.tabs[index];
+        tab.review.mode = state.view();
+        if tab.document.path.is_none() {
+            // Sessions written by 0.4.3 and earlier name neither.
+            tab.title_override = state.title.or_else(|| {
+                let source = tab.document.recovery_source.as_deref()?;
+                Some(source.file_name()?.to_string_lossy().into_owned())
+            });
+            if tab.title_override.is_none() {
+                tab.untitled = state.untitled.unwrap_or(self.next_untitled);
+                self.next_untitled = self.next_untitled.max(tab.untitled.saturating_add(1));
+            }
+        }
+        if !state.values.is_empty() {
+            self.prompt_values.insert(tab.id, state.values);
+            self.prompt_values_revision += 1;
+        }
+        if let Some(answer) = state.answer {
+            if let (Some(session), Some(prompt)) = (self.session.as_mut(), answer.prompt) {
+                session.answers(tab.document.id, prompt);
+            }
+            local_ai::restore_answer(tab, answer);
+        }
+    }
+
+    /// Starts reopening the previous session: blank new files (a prompt
+    /// nothing was typed in yet) are back at once, the others follow.
+    pub(crate) fn restore_session(&mut self, mut restore: crate::session::Restore) {
+        let blanks = restore.take_blanks();
+        for entry in &blanks {
+            let mut document = Document::default();
+            document.readonly = self.readonly;
+            document.path =
+                Some(guinea_io::absolute_path(&entry.path).unwrap_or_else(|_| entry.path.clone()));
+            restore.placed(document.id, entry.at);
+            self.tabs.push(Tab::new(document));
+        }
+        let first = self.tabs.len() - blanks.len();
+        self.session = Some(restore);
+        for (offset, entry) in blanks.into_iter().enumerate() {
+            self.restore_tab_state(first + offset, entry.tab);
+        }
+        self.finish_session();
+    }
+
+    /// The draft holding document `id`'s unsaved text right now.
+    pub(crate) fn draft_of(&self, id: u64) -> Option<PathBuf> {
+        self.drafts.get(&id).cloned()
+    }
+
+    /// The open tabs for the session file: on exit (`leaving`) the unsaved
+    /// ones are those hot exit kept, before that those crash recovery holds.
+    pub(crate) fn session_snapshot(&self, leaving: bool) -> crate::session::Snapshot {
+        let drafts = |id| {
+            if leaving {
+                return self.kept.get(&id).cloned();
+            }
+            // The draft of a document saved a moment ago is about to go.
+            self.tabs
+                .iter()
+                .any(|t| t.document.id == id && t.document.is_dirty())
+                .then(|| self.draft_of(id))
+                .flatten()
+        };
+        let snapshot = crate::session::Snapshot::of(
+            &self.tabs,
+            self.active,
+            drafts,
+            &self.prompt_values,
+            leaving,
+        )
+        .with_own(self.loaded_drafts.clone(), self.recovery.folder.clone());
+        match &self.session {
+            Some(restore) => snapshot.with_waiting(restore),
+            None => snapshot,
+        }
     }
 
     /// Crash recovery's first load finished (or failed, or recovery is off):
@@ -1532,6 +1715,21 @@ impl App {
             return;
         }
         let mut session = self.session.take().expect("checked above");
+        for (answer, prompt) in session.take_answers() {
+            let prompt = self
+                .tabs
+                .iter()
+                .find(|t| t.review_source.is_none() && t.document.id == prompt)
+                .map(|t| t.id);
+            if let Some(tab) = self
+                .tabs
+                .iter_mut()
+                .find(|t| t.review_source.is_none() && t.document.id == answer)
+                && let Some(answer) = &mut tab.local_ai
+            {
+                answer.source = prompt;
+            }
+        }
         let (slots, active_at) = session.take_order();
         let legacy_active = session.take_active();
         if session.ordered && !slots.is_empty() {
@@ -2561,7 +2759,6 @@ impl App {
             && self.session_enabled
             && self.recovery.enabled
             && !self.recovery.failed
-            && !self.readonly
     }
 
     /// Quit with unsaved tabs and hot exit on: no question, the tabs are
@@ -2905,6 +3102,10 @@ impl App {
         self.redraw = true;
     }
 }
+
+#[cfg(test)]
+#[path = "restore_tests.rs"]
+mod restore_tests;
 
 #[cfg(test)]
 mod tests {

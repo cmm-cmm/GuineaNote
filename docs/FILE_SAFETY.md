@@ -94,11 +94,32 @@ for recovery sessions, not an exclusion lock against every external file writer.
 
 ## Session
 
-A normal exit writes `session.toml` (format version 2): absolute UTF-8 paths of
+`session.toml` (format version 2) holds: absolute UTF-8 paths of
 the open file tabs (at most 64), each caret as 0-based line and grapheme column,
 each tab's place and the active tab. It never contains document text; dirty
 content is protected only by recovery drafts. Version 1 readers (0.1.11 and
 earlier) still read the `files` list and ignore the rest.
+
+It is written on exit and also while the editor runs, on a worker: within
+about a second of a tab opening, closing, being saved or getting its first
+draft, and at most every 10 s when only carets moved. A closed terminal
+window, a killed process or a crash therefore reopens the same tabs as a
+normal exit, with the text of the last recovery checkpoint. Nothing is written
+while the previous session is still reopening; quitting then keeps what had
+not arrived yet in its place.
+
+What makes a tab more than its text is stored with it (`[files.tab]`,
+`[drafts.tab]`, absent when there is nothing to say): the view (split or
+review), the number or name of a tab without a file, the variable values of an
+AI prompt tab (as plain text, up to 256 KiB a tab, else none) and, for an AI
+answer, its name, model, prompt tab and whether it was edited since it came.
+The model's thinking is never stored. A new file nothing was typed in yet (a
+blank prompt) is stored with `new = true` and reopens as that blank tab; one
+whose text was discarded on quitting does not come back.
+
+With several windows the last one to write decides which clean files reopen.
+Every other window's unsaved tabs stay named (as long as their drafts exist),
+so they come back on their files whichever window quits last.
 
 Hot exit (`hot_exit = true`, the default; F9 Settings): quitting with unsaved
 tabs writes every unsaved tab as a recovery draft (the same private,
@@ -112,11 +133,11 @@ keeps the save conflict check: Ctrl+S refuses to overwrite a file changed
 since. If any draft cannot be written (quota, size above 64 MiB, I/O error)
 nothing is stopped and the save question appears with the reason. Drafts not
 named by the session (a lost or damaged session) still come back as
-Recovered drafts. Hot exit needs `session` and `recovery`. The file is replaced atomically (temporary file in the
+recovered drafts (see Crash recovery). Hot exit needs `session` and `recovery`. The file is replaced atomically (temporary file in the
 same folder, sync, rename). Location: GUINEANOTE_SESSION; else a sibling of an
 explicit GUINEANOTE_PREFERENCES; else %LOCALAPPDATA%/GuineaNote/session.toml on
 Windows and $XDG_STATE_HOME/GuineaNote/session.toml (or
-~/.local/state/GuineaNote/session.toml) on Unix. A crash does not update it.
+~/.local/state/GuineaNote/session.toml) on Unix.
 
 `recent.toml` beside it (format version 1) lists the last 20 files opened or
 saved, newest first: absolute UTF-8 paths only, never text. It is written the
@@ -160,9 +181,14 @@ a live editor's records. Inactive sessions are claimed until checkpoint handoff.
 Each record preserves strict UTF-8 content, BOM, selection, native source-path
 provenance and optional original fingerprint. Checksum/schema/size validation
 precedes recovery. Original files are never automatically overwritten or merged,
-even if externally changed: recovery opens an independent dirty tab with no save
-destination. Ctrl+S asks for a new path; deliberate Save As is required. F10 shows
-provenance. Agent policy applies to recovered secret/out-of-workspace provenance,
+even if externally changed. A draft the session names reopens on its file with
+the fingerprint from when its edits began, so Ctrl+S refuses a file changed
+since. A draft the session does not name opens as an independent dirty tab with
+no save destination: Ctrl+S asks for a new path; deliberate Save As is required,
+and F10 shows provenance. The exception is a draft whose file does not exist
+(it was never written): it reopens on that path, and saving refuses to
+overwrite a file that appears there meanwhile. A draft of a `*.prompt.md` file
+is a prompt tab either way. Agent policy applies to recovered secret/out-of-workspace provenance,
 including across repeated crashes and Save As metadata changes.
 
 Limits: 64 MiB payload per draft, 256 MiB aggregate store, 128 managed records /
@@ -181,6 +207,6 @@ quit after deliberate save/discard removes acknowledged drafts. A quick quit
 before recovered tabs are delivered retains unseen drafts. Panic/disconnect/
 process kill preserves the last committed checkpoint. Checkpoints are periodic,
 not every keystroke: changes since the last completed checkpoint can be lost.
-They do not guarantee physical power-loss durability, encrypted storage, backups,
-source autosave or session/tab-layout restoration. A killed save/checkpoint may
+They do not guarantee physical power-loss durability, encrypted storage, backups
+or source autosave. A killed save/checkpoint may
 leave a temporary file; unsupported/corrupt records are not silently erased.

@@ -384,6 +384,16 @@ replace the record; a vanished file is skipped and reported; `session = false`
 neither restores nor rewrites the record. Rust tests cover damaged/absent
 records, duplicate entries, positions past a changed file and atomic rewrite.
 
+## Every tab comes back — 2026-12-23
+
+`crates/guinea-tui/src/restore_tests.rs` starts and ends editors on one set of
+private folders: quit, killed after the last checkpoint, a second window that
+quits last, a window still open, a quit before the session is back, a named
+file, `--readonly`, a lost or damaged session, a discarded prompt. It checks
+order, titles, prompt tabs, variable values, carets, views, AI answers and the
+save conflict check. `python -X utf8 scripts/pty_restore.py` (after a release
+build) repeats the prompt cases in a real terminal.
+
 ## UI separation polish — 2026-11-12
 
 Keys are drawn as accent keycaps in the menu, tab controls and footer (same

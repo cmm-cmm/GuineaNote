@@ -252,6 +252,9 @@ impl Locale {
             "This answer came from a prompt tab; there is no text to replace" => {
                 "Câu trả lời này từ tab prompt; không có đoạn văn bản nào để thay"
             }
+            "This answer has no text to replace any more; send it again" => {
+                "Câu trả lời này không còn gắn với đoạn gốc; hãy gửi lại"
+            }
             "The answer is empty" => "Câu trả lời trống",
             "The tab this answer was made from is closed" => "Tab tạo ra câu trả lời này đã đóng",
             "The original text changed after it was sent; send it again" => {
