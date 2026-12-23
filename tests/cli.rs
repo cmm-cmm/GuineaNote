@@ -14,6 +14,9 @@ fn help_and_version_need_no_terminal() {
     assert!(text.contains("--language"));
     assert!(text.contains("Usage: guinea"));
     assert!(text.contains("guinea a.txt b.txt"));
+    assert!(text.contains("--check-update") && text.contains("--update"));
+    // Between the npm launcher and the program only.
+    assert!(!text.contains("npm-updated"));
     let version = binary().arg("--version").output().unwrap();
     assert!(version.status.success());
     assert_eq!(
@@ -73,4 +76,32 @@ fn invalid_config_reports_error_before_touching_terminal() {
             .contains("tab_width")
     );
     assert!(!output.stdout.contains(&0x1b));
+}
+
+/// What the npm launcher prints through the program after npm has ended.
+#[test]
+fn the_npm_launcher_hears_whether_the_version_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = |before: &str| {
+        binary()
+            .args(["--npm-updated", before, "--language", "vi"])
+            .env(
+                "GUINEANOTE_PREFERENCES",
+                dir.path().join("preferences.toml"),
+            )
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    };
+    let updated = run("0.0.1");
+    assert!(updated.status.success());
+    let text = String::from_utf8(updated.stdout).unwrap();
+    assert!(
+        text.contains(concat!("0.0.1 → ", env!("CARGO_PKG_VERSION"))),
+        "{text}"
+    );
+    let same = run(env!("CARGO_PKG_VERSION"));
+    assert!(!same.status.success());
+    let text = String::from_utf8(same.stderr).unwrap();
+    assert!(text.contains("npm install -g guinea-note@latest"), "{text}");
 }

@@ -239,6 +239,12 @@ impl Locale {
             "The local AI is still answering; Esc cancels" => {
                 "AI local vẫn đang trả lời; Esc để hủy"
             }
+            "Something is still running; update when it is done" => {
+                "Còn việc đang chạy; cập nhật khi việc đó xong"
+            }
+            "Save or close the unsaved tabs first, then update" => {
+                "Lưu hoặc đóng các thẻ chưa lưu trước, rồi cập nhật"
+            }
             "No AI answer is running" => "Không có câu trả lời AI nào đang chạy",
             "Not an AI answer tab; Alt+Shift+R on a selection starts one" => {
                 "Không phải tab câu trả lời AI; Alt+Shift+R trên vùng chọn để bắt đầu"
@@ -696,6 +702,12 @@ impl Locale {
             Msg::HotExitFailed(error) => {
                 format!("Unsaved tabs could not be kept ({error}). Save before quitting?")
             }
+            Msg::UpdateOut(version) if vi => {
+                format!("Đã có Guinea Note {version} · F2 check-update để cập nhật")
+            }
+            Msg::UpdateOut(version) => {
+                format!("Guinea Note {version} is out · F2 check-update to update")
+            }
             Msg::OpenedEncoding(name) if vi => {
                 format!("Đã mở bằng {name} · lưu giữ nguyên mã hóa · F2 Mã hóa để đổi")
             }
@@ -906,6 +918,8 @@ pub enum Msg<'a> {
     Malformed(&'a str),
     /// A file was opened (or reloaded) in an encoding other than UTF-8.
     OpenedEncoding(&'a str),
+    /// The daily check found a newer version.
+    UpdateOut(guinea_update::Version),
     /// The tab will be saved in this encoding.
     SaveEncoding(&'a str),
     /// Reopening with this encoding drops the tab's unsaved edits.

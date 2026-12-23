@@ -1608,6 +1608,19 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
         Some(Modal::McpSetup(setup)) => {
             mcp_setup_dialog(frame, setup, area, theme, locale, hits);
         }
+        Some(Modal::Update(dialog)) => {
+            let keeps = app.session_enabled;
+            update_dialog(
+                frame,
+                dialog,
+                &app.updates,
+                keeps,
+                area,
+                theme,
+                locale,
+                hits,
+            );
+        }
         Some(Modal::PromptTemplates(list)) => {
             prompt_templates_dialog(frame, list, area, theme, locale, hits);
         }
@@ -1835,7 +1848,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
             );
         }
         Some(Modal::Settings(form)) => {
-            settings_dialog(frame, form, area, locale, theme, hits);
+            settings_dialog(frame, form, &app.updates, area, locale, theme, hits);
         }
         Some(Modal::AiQuick(quick)) => {
             quick_actions_dialog(frame, quick, area, locale, theme, hits);
@@ -2977,9 +2990,11 @@ fn chip_row(
 /// Local AI, AI apps, About), the focused section's options on the right,
 /// a live theme preview and Apply / Defaults / Cancel. Small screens get
 /// one line per option of the section, cycling on click.
+#[allow(clippy::too_many_arguments)]
 fn settings_dialog(
     frame: &mut Frame<'_>,
     form: &crate::app::SettingsForm,
+    updates: &crate::app::update_ui::Updates,
     area: Rect,
     locale: Locale,
     theme: Theme,
@@ -3026,7 +3041,10 @@ fn settings_dialog(
             let focused = form.focus == index;
             let value = match index {
                 F::MCP => "M ›".to_string(),
-                F::ABOUT => format!("v{}", form.info.version),
+                F::ABOUT => match updates.newer() {
+                    Some(newer) => format!("{} → {newer} ›", form.info.version),
+                    None => format!("{} ›", form.info.version),
+                },
                 _ => form
                     .choices(index, locale)
                     .into_iter()
@@ -3167,12 +3185,40 @@ fn settings_dialog(
                 hits.modal_actions.push((rect, "settings-mcp"));
             }
             F::ABOUT => {
-                info_line(
+                let version = format!("{} ", form.info.version);
+                let w = (Line::from(version.as_str()).width() as u16).min(right.saturating_sub(cx));
+                text(
                     frame,
-                    y,
-                    texts.label,
-                    &format!("Guinea Note {}", form.info.version),
+                    Rect::new(cx, y, w, 1),
+                    Line::from(version),
+                    fg(theme.text).bg(back),
                 );
+                let newer = updates.newer();
+                let chip = match newer {
+                    Some(newer) => {
+                        format!(" U  {} {newer} ", tr(locale, "Update to", "Cập nhật lên"))
+                    }
+                    None => tr(locale, " U  Check now ", " U  Kiểm tra ngay ").to_string(),
+                };
+                let x = cx + w + 1;
+                let room = right.saturating_sub(x);
+                let rect = Rect::new(
+                    x,
+                    y,
+                    (Line::from(chip.as_str()).width() as u16).min(room),
+                    1,
+                );
+                text(
+                    frame,
+                    rect,
+                    Line::from(chip),
+                    if newer.is_some() {
+                        bold(theme.canvas).bg(theme.accent)
+                    } else {
+                        fg(theme.accent).bg(theme.raised)
+                    },
+                );
+                hits.modal_actions.push((rect, "settings-update"));
             }
             F::AI_SERVER if form.editing.is_some() => {
                 let value = form.editing.as_deref().unwrap_or("");
@@ -3408,12 +3454,16 @@ fn settings_dialog(
             let none = tr(locale, "(none)", "(không có)").to_string();
             let lines = [
                 (
+                    tr(locale, "Installed with", "Cách cài"),
+                    updates.install.name(vi).to_string(),
+                ),
+                (
                     tr(locale, "Settings folder", "Thư mục thiết lập"),
                     folder.clone().unwrap_or_else(|| none.clone()),
                 ),
                 (
                     tr(locale, "Files there", "Các file trong đó"),
-                    "preferences.toml · view.toml · ai.toml".to_string(),
+                    "preferences.toml · view.toml · ai.toml · update.toml".to_string(),
                 ),
                 (
                     tr(locale, "Config file", "File cấu hình"),
@@ -4463,6 +4513,225 @@ fn mcp_setup_dialog(
         Line::from(clipped(keys, footer.width.saturating_sub(w + 2) as usize)),
         fg(theme.muted),
     );
+}
+
+/// F2 `check-update`: this version, the latest one, and how this copy gets
+/// it. `keeps`: the tabs come back when the editor opens again.
+#[allow(clippy::too_many_arguments)]
+fn update_dialog(
+    frame: &mut Frame<'_>,
+    dialog: &crate::app::update_ui::UpdateDialog,
+    updates: &crate::app::update_ui::Updates,
+    keeps: bool,
+    area: Rect,
+    theme: Theme,
+    locale: Locale,
+    hits: &mut HitRegions,
+) {
+    use guinea_update::Install;
+    let vi = locale == Locale::Vi;
+    let newer = updates.newer().filter(|_| !updates.asked());
+    let itself = updates.install.updates_itself();
+    // What happens, wrapped to the width the dialog will have.
+    let mut about = Vec::new();
+    let mut command = None;
+    let width = area.width.saturating_sub(4).min(80).saturating_sub(6) as usize;
+    if let Some(version) = newer {
+        let mut say = match (&updates.install, vi) {
+            (Install::Archive(_), true) => format!(
+                "Guinea Note đóng lại, tải bản {version} từ GitHub, kiểm tra mã SHA-256, thay file chương trình rồi tự mở lại."
+            ),
+            (Install::Archive(_), false) => format!(
+                "Guinea Note closes, downloads {version} from GitHub, checks its SHA-256, replaces the program and opens again."
+            ),
+            (Install::NpmGlobal, true) => {
+                format!("Guinea Note đóng lại, npm cài bản {version}, rồi tự mở lại.")
+            }
+            (Install::NpmGlobal, false) => {
+                format!("Guinea Note closes, npm installs {version}, and it opens again.")
+            }
+            (Install::Npx, true) => "npx giữ bản đã tải. Chạy lệnh này để dùng bản mới:".into(),
+            (Install::Npx, false) => "npx keeps the copy it has. This command runs the new one:".into(),
+            (Install::NpmOther, true) => {
+                "Bản này nằm trong node_modules của một dự án hoặc trình quản lý gói khác. Cập nhật ở đó, ví dụ:".into()
+            }
+            (Install::NpmOther, false) => {
+                "This copy belongs to a project's node_modules or another package manager. Update it there, for example:".into()
+            }
+            (Install::Source, true) => "Bản này được tự build từ mã nguồn. Cập nhật bằng cách build lại:".into(),
+            (Install::Source, false) => "This copy was built from source. Update it by building again:".into(),
+        };
+        if itself && keeps {
+            say.push_str(tr(
+                locale,
+                " Your tabs come back, unsaved ones too.",
+                " Các thẻ mở lại như cũ, kể cả thẻ chưa lưu.",
+            ));
+        }
+        about = wrap_value(&say, width);
+        command = Some(if itself {
+            // What is new in it, for those who look before updating.
+            version.page()
+        } else {
+            updates.install.command(version)
+        });
+    } else if let Some(error) = updates.error.as_ref().filter(|_| !updates.asked()) {
+        about = wrap_value(&error.describe(vi), width);
+    }
+    let command_rows: Vec<String> = command
+        .iter()
+        .flat_map(|text| wrap_value(text, width.saturating_sub(2)))
+        .collect();
+    // Borders, a blank row, the three facts, the text and the link or
+    // command with a blank row before each, a blank row, note and buttons.
+    let part = |rows: usize| if rows == 0 { 0 } else { rows as u16 + 1 };
+    let height = 2 + 1 + 3 + part(about.len()) + part(command_rows.len()) + 3;
+    let body = surface(
+        frame,
+        area,
+        80,
+        height,
+        tr(locale, "UPDATE GUINEA NOTE", "CẬP NHẬT GUINEA NOTE"),
+        theme,
+        hits,
+    );
+    let room = row(body, 0, 1).width as usize;
+    let last = body.height.saturating_sub(1);
+    // A short screen gives up the blank rows first.
+    let gap = u16::from(body.height >= height - 2);
+    let mut y = gap;
+    let line = |frame: &mut Frame<'_>, y: &mut u16, content: Line<'static>, style: Style| {
+        // The last two rows are the note and the buttons.
+        if *y + 1 < last {
+            text(frame, row(body, *y, 1), content, style);
+        }
+        *y += 1;
+    };
+    let label_width = 16usize.min(room / 2);
+    let (state, good) = updates.line(vi);
+    let state_color = if !good {
+        theme.warm
+    } else if newer.is_some() {
+        theme.accent
+    } else {
+        theme.text
+    };
+    for (label, value, color) in [
+        (
+            tr(locale, "This version", "Bản đang dùng"),
+            updates.current.to_string(),
+            theme.text,
+        ),
+        (tr(locale, "Latest", "Bản mới nhất"), state, state_color),
+        (
+            tr(locale, "Installed with", "Cách cài"),
+            updates.install.name(vi).to_string(),
+            theme.text,
+        ),
+    ] {
+        let label = clipped(label, label_width.saturating_sub(1));
+        let pad = label_width.saturating_sub(Line::from(label.as_str()).width());
+        let content = Line::from(vec![
+            Span::styled(format!("{label}{}", " ".repeat(pad)), fg(theme.muted)),
+            Span::styled(
+                clipped(&value, room.saturating_sub(label_width)),
+                bold(color),
+            ),
+        ]);
+        line(frame, &mut y, content, Style::default());
+    }
+    if !about.is_empty() {
+        y += gap;
+        let style = fg(if good { theme.text } else { theme.warm });
+        for part in about {
+            line(frame, &mut y, Line::from(part), style);
+        }
+    }
+    if !command_rows.is_empty() {
+        y += gap;
+        for part in command_rows {
+            line(
+                frame,
+                &mut y,
+                Line::from(format!(" {part} ")),
+                fg(theme.accent).bg(theme.raised),
+            );
+        }
+    }
+    if let Some((note, ok)) = &dialog.note {
+        text(
+            frame,
+            row(body, last.saturating_sub(1), 1),
+            Line::from(clipped(note, room)),
+            fg(if *ok { theme.secondary } else { theme.warm }),
+        );
+    }
+    let close = (tr(locale, "Esc Later", "Esc Để sau"), "update-close", false);
+    let back = (tr(locale, "Esc Close", "Esc Đóng"), "update-close", false);
+    let again = (
+        tr(locale, "R Check again", "R Kiểm tra lại"),
+        "update-again",
+        false,
+    );
+    let buttons = if updates.asked() {
+        vec![back]
+    } else if newer.is_none() {
+        vec![
+            (
+                tr(locale, "Enter Close", "Enter Đóng"),
+                "update-primary",
+                true,
+            ),
+            again,
+        ]
+    } else if itself {
+        vec![
+            (
+                tr(locale, "Enter Update now", "Enter Cập nhật ngay"),
+                "update-primary",
+                true,
+            ),
+            (
+                tr(locale, "C Copy link", "C Chép liên kết"),
+                "update-copy",
+                false,
+            ),
+            close,
+        ]
+    } else {
+        vec![
+            (
+                tr(locale, "Enter Copy command", "Enter Chép lệnh"),
+                "update-primary",
+                true,
+            ),
+            close,
+        ]
+    };
+    let footer = row(body, last, 1);
+    let mut x = footer.x;
+    for (label, action, primary) in buttons {
+        let w = Line::from(label).width() as u16 + 4;
+        if x + w > footer.right() {
+            if primary {
+                // Too narrow for a key and its label: the label alone, cut.
+                let rect = Rect::new(x, footer.y, footer.right().saturating_sub(x), 1);
+                button(
+                    frame,
+                    rect,
+                    &clipped(label, rect.width as usize),
+                    theme,
+                    primary,
+                );
+                hits.modal_actions.push((rect, action));
+            }
+            break;
+        }
+        let rect = Rect::new(x, footer.y, w, 1);
+        button(frame, rect, label, theme, primary);
+        hits.modal_actions.push((rect, action));
+        x += w + 1;
+    }
 }
 
 fn prompt_templates_dialog(

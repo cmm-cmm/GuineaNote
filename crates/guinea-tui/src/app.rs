@@ -41,6 +41,8 @@ pub use prompt_ui::{
 };
 #[path = "search_app.rs"]
 mod search_ui;
+#[path = "update_app.rs"]
+pub(crate) mod update_ui;
 #[path = "view_app.rs"]
 mod view_ui;
 use crate::{
@@ -415,6 +417,8 @@ pub enum Modal {
     PromptTemplates(Box<PromptTemplates>),
     /// How to connect AI apps to `guinea --mcp` (F9 › M, F2 `mcp-setup`).
     McpSetup(Box<crate::mcp_setup::McpSetup>),
+    /// Is there a newer version, and updating to it (F2 `check-update`).
+    Update(Box<update_ui::UpdateDialog>),
 }
 
 /// The encodings the Encoding dialog lists, with UTF-8 BOM as its own row.
@@ -555,6 +559,8 @@ pub struct App {
     /// Your contexts from `ai-contexts.toml` (built-in ones are added
     /// where they are used; see `ai_context::all`).
     pub(crate) ai_contexts: Vec<crate::ai_context::AiContext>,
+    /// Newer versions of Guinea Note.
+    pub updates: update_ui::Updates,
     /// Models that sent their thinking as plain text in this run.
     pub(crate) ai_plain_thinkers: Vec<String>,
     pub recovery: crate::recovery::Recovery,
@@ -688,6 +694,7 @@ impl App {
             ai_job: None,
             ai_settings_job: None,
             ai_contexts: Vec::new(),
+            updates: update_ui::Updates::default(),
             ai_plain_thinkers: Vec::new(),
             split: None,
             prompt_values: std::collections::HashMap::new(),
@@ -780,7 +787,7 @@ impl App {
     /// wakes every 20 ms (the answer arrives in small pieces; the loading
     /// bar steps every 40 ms), not every 8 ms.
     pub fn ai_work(&self) -> bool {
-        self.ai_job.is_some() || self.ai_settings_job.is_some()
+        self.ai_job.is_some() || self.ai_settings_job.is_some() || self.updates.asked()
     }
 
     /// Work that wants the loop to wake every 8 ms: everything but a local
@@ -1106,6 +1113,7 @@ impl App {
         self.poll_large();
         self.poll_prompt_stats();
         self.poll_local_ai();
+        self.poll_updates();
         self.note_active();
         if self.layout.poll(&self.tabs) {
             self.redraw = true;
@@ -1993,6 +2001,7 @@ impl App {
             if matches!(event, Event::Key(key) if key.code == KeyCode::Esc) {
                 self.quit_after_settings = false;
                 self.keep_on_exit = false;
+                self.updates.on_exit = false;
                 self.message = "Cancelled".into();
                 self.redraw = true;
             }
@@ -2838,6 +2847,7 @@ impl App {
                 self.exit = true;
             }
             Err(error) => {
+                self.updates.on_exit = false;
                 let message = self.config.language.render(Msg::HotExitFailed(&error));
                 self.modal = Some(self.confirm_modal(Action::Quit, message));
                 self.redraw = true;
@@ -3094,6 +3104,7 @@ impl App {
             || tab_wrap != self.config.tab_wrap
             || hot_exit != self.config.hot_exit
             || auto_pair != self.config.auto_pair
+            || form.update_check != self.config.update_check
             || syntax != self.config.syntax
             || large_file != self.config.large_file_warning_bytes
             || next != self.next_launch;
@@ -3102,6 +3113,7 @@ impl App {
         self.config.tab_wrap = tab_wrap;
         self.config.hot_exit = hot_exit;
         self.config.auto_pair = auto_pair;
+        self.config.update_check = form.update_check;
         if syntax != self.config.syntax {
             self.config.syntax = syntax;
             for tab in &mut self.tabs {

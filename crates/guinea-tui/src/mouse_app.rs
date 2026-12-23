@@ -3,7 +3,7 @@ use super::*;
 
 /// F9 Settings clicks handled by `settings_click` (Apply and MCP have
 /// their own arms).
-const SETTINGS_CLICKS: [&str; 109] = [
+const SETTINGS_CLICKS: [&str; 112] = [
     "settings-section-0",
     "settings-section-1",
     "settings-section-2",
@@ -31,6 +31,9 @@ const SETTINGS_CLICKS: [&str; 109] = [
     "settings-row-18",
     "settings-row-19",
     "settings-row-20",
+    "settings-row-21",
+    "settings-updates-on",
+    "settings-updates-off",
     "settings-theme-navy",
     "settings-theme-graphite",
     "settings-theme-light",
@@ -687,6 +690,12 @@ impl App {
                         self.open_mcp_setup(Some(form));
                     }
                 }
+                "settings-update" => {
+                    if let Some(Modal::Settings(form)) = self.modal.take() {
+                        self.open_update(Some(form));
+                    }
+                }
+                action if action.starts_with("update-") => self.update_click(action),
                 "mcp-copy" => {
                     if let Some(Modal::McpSetup(setup)) = &self.modal {
                         let setup = setup.clone();

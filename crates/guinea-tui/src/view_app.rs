@@ -15,6 +15,7 @@ impl App {
                 tab_wrap: self.config.tab_wrap.then_some(true),
                 hot_exit: (!self.config.hot_exit).then_some(false),
                 auto_pair: (!self.config.auto_pair).then_some(false),
+                update_check: (!self.config.update_check).then_some(false),
                 syntax: (!self.config.syntax).then_some(false),
                 large_file_warning_bytes: (self.config.large_file_warning_bytes
                     != DEFAULT_LARGE_FILE)

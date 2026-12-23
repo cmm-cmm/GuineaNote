@@ -41,6 +41,10 @@ session = true
 # drafts and reopen next time as they were (needs session and recovery).
 # On by default; F9 Settings changes it.
 hot_exit = true
+# Once a day, ask GitHub (npm installs: the npm registry) which version is
+# the latest and name a newer one. Nothing else is sent, and nothing is
+# downloaded until you choose to update. F9 Settings › About changes it.
+update_check = true
 # NO_COLOR is honored by default. Set explicitly to override it.
 # no_color = true
 

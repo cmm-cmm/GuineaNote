@@ -1280,6 +1280,10 @@ impl App {
                 self.open_mcp_setup(Some(form));
                 return;
             }
+            if row as u8 == SettingsForm::ABOUT {
+                self.open_update(Some(form));
+                return;
+            }
             form.change(true);
         } else {
             match action {

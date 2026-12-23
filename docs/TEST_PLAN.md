@@ -1,5 +1,25 @@
 # Test plan and reproduction
 
+## Updates — 2026-12-23
+
+`cargo test -p guinea-update` covers the version and manifest checks, both
+archive kinds, damaged downloads, a program that does not start, the rollback
+and replacing a program while it runs (on Windows too). The real thing needs
+the internet and an older build, so it is run by hand before a release that
+touches updates:
+
+```sh
+# OLD: a copy of the tree with a lower version in Cargo.toml and Cargo.lock.
+# NEW: this tree, at the version npm serves. Both with the release marker.
+GUINEANOTE_OFFICIAL_BUILD=1 cargo build --release --bin guinea
+python -X utf8 scripts/pty_update.py --old OLD/guinea --new NEW/guinea
+```
+
+It updates from the editor with an unsaved tab open and with `--update`, for
+an unpacked release (from GitHub) and for a global npm install (from a local
+registry), and checks a failing npm, `npx` and a project install. Other
+probes set `GUINEANOTE_UPDATE_CHECK=0` and never use the network for this.
+
 ## Windows suite after the 19/12 features — 2026-12-21
 
 Eight steps added on Linux on 19/12 had not run on Windows and failed

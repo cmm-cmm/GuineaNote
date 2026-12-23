@@ -136,7 +136,7 @@
         { "@type": "Question", "name": "Can Guinea Note use an AI model running on another computer?",
           "acceptedAnswer": { "@type": "Answer", "text": "Yes, on your local network. Share the server on the network on that computer (LM Studio: Serve on Local Network; Ollama: OLLAMA_HOST=0.0.0.0; llama.cpp: --host 0.0.0.0), then in Guinea Note open Settings (F9) › Local AI › Server, press A and type its address, for example http://192.168.1.20:11434. LAN addresses, Tailscale-style 100.64 addresses and names such as desktop.local are accepted; the network is never scanned." } },
         { "@type": "Question", "name": "Does Guinea Note send my text to the internet?",
-          "acceptedAnswer": { "@type": "Answer", "text": "No. Local AI talks only to a server on this computer or on your local network over plain http; public addresses, internet domain names and https are refused before anything is sent, there are no API keys, and proxy settings are ignored. Local AI is off by default. On the network, prompts are not encrypted, so use it on a network you trust." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "No. Local AI talks only to a server on this computer or on your local network over plain http; public addresses, internet domain names and https are refused before anything is sent, there are no API keys, and proxy settings are ignored. Local AI is off by default. On the network, prompts are not encrypted, so use it on a network you trust. The only other connection is a daily question to GitHub (or npm) which version of Guinea Note is the latest; it carries nothing about you or your files, and Settings (F9) › About turns it off." } },
         { "@type": "Question", "name": "Can Guinea Note open very large files?",
           "acceptedAnswer": { "@type": "Answer", "text": "Yes. Above the large-file warning (10 MiB by default) Guinea Note offers View read-only: only the lines on screen are read from disk while a line index builds in the background, so a multi-GB log opens at once and memory stays around 10 MB. Ctrl+F searches the whole file, Ctrl+G goes to a line and Ctrl+C copies the selected lines." } },
         { "@type": "Question", "name": "How do I install Guinea Note on Windows?",
@@ -269,7 +269,7 @@
             <dt>Version</dt><dd>0.4.3</dd>
             <dt>Packages</dt><dd><a href="https://www.npmjs.com/package/guinea-note">guinea-note</a> + <a href="https://www.npmjs.com/package/@cmm_cmm/guinea-note-win32-x64">@cmm_cmm/…-win32-x64</a> or <a href="https://www.npmjs.com/package/@cmm_cmm/guinea-note-linux-x64">…-linux-x64</a></dd>
             <dt>Needs</dt><dd>Node.js 18+</dd>
-            <dt>Update</dt><dd><code>npm install -g guinea-note@latest</code></dd>
+            <dt>Update</dt><dd>F2 <code>check-update</code>, or <code>guinea --update</code></dd>
             <dt>Remove</dt><dd><code>npm uninstall -g guinea-note</code></dd>
           </dl>
           <p class="note">On Linux x64, npm installs the static musl binary, the same file as the <a href="#install-linux">Linux archive</a>.</p>
@@ -301,6 +301,7 @@
             <dt>Version</dt><dd>0.4.3</dd>
             <dt>Contains</dt><dd>guinea.exe, guineanote-agent.exe, guineanote-mcp.exe</dd>
             <dt>Terminals</dt><dd>Windows Terminal, conhost</dd>
+            <dt>Update</dt><dd>F2 <code>check-update</code>, or <code>guinea --update</code></dd>
             <dt>Remove</dt><dd>Delete the folder and its PATH entry</dd>
           </dl>
           <p class="note">The binaries are not code-signed yet, so SmartScreen may warn about a browser download. The SHA-256 check above proves the file is the published one.</p>
@@ -331,6 +332,7 @@
             <dt>Version</dt><dd>0.4.3</dd>
             <dt>Tested on</dt><dd>Debian 11/12, Ubuntu 22.04, Alpine 3.20</dd>
             <dt>Clipboard</dt><dd>wl-clipboard, xclip or xsel (optional)</dd>
+            <dt>Update</dt><dd>F2 <code>check-update</code>, or <code>guinea --update</code></dd>
             <dt>Remove</dt><dd><code>rm ~/.local/bin/guinea</code></dd>
           </dl>
         </aside>
@@ -585,7 +587,7 @@
       <details><summary>Can Guinea Note use an AI model running on another computer?</summary>
         <p>Yes, on your local network. On that computer, share the server on the network (LM Studio: <b>Serve on Local Network</b>; Ollama: <code>OLLAMA_HOST=0.0.0.0</code>; llama.cpp: <code>--host 0.0.0.0</code>), then in Guinea Note open Settings (<kbd>F9</kbd>) › <b>Local AI</b> › Server, press <kbd>A</kbd> and type its address, for example <code>http://192.168.1.20:11434</code> (<a href="#local-ai">steps</a>). LAN addresses, Tailscale-style <code>100.64</code> addresses and names such as <code>desktop.local</code> are accepted; the network is never scanned.</p></details>
       <details><summary>Does Guinea Note send my text to the internet?</summary>
-        <p>No. Local AI talks only to a server on this computer or on your local network over plain http; public addresses, internet domain names and <code>https://</code> are refused before anything is sent, there are no API keys, and proxy settings are ignored. Local AI is off by default. On the network, prompts are not encrypted, so use it on a network you trust.</p></details>
+        <p>No. Local AI talks only to a server on this computer or on your local network over plain http; public addresses, internet domain names and <code>https://</code> are refused before anything is sent, there are no API keys, and proxy settings are ignored. Local AI is off by default. On the network, prompts are not encrypted, so use it on a network you trust. The only other connection is a daily question to GitHub (or npm) which version of Guinea Note is the latest; it carries nothing about you or your files, and Settings (F9) › About turns it off.</p></details>
       <details><summary>Can Guinea Note open very large files?</summary>
         <p>Yes. Above the large-file warning (10 MiB by default) Guinea Note offers <b>View read-only</b>: only the lines on screen are read from disk while a line index builds in the background, so a multi-GB log opens at once and memory stays around 10 MB. Ctrl+F searches the whole file, Ctrl+G goes to a line and Ctrl+C copies the selected lines.</p></details>
       <details><summary>How do I install Guinea Note on Windows?</summary>

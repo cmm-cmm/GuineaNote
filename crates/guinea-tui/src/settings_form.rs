@@ -38,6 +38,7 @@ pub struct SettingsForm {
     pub large_file: u64,
     pub clipboard: Mode,
     pub ai: AiConfig,
+    pub update_check: bool,
     /// The contexts on offer: id and name in this language.
     pub contexts: Vec<(String, String)>,
     /// Servers found by the last probe (F9 opens with one running).
@@ -63,7 +64,7 @@ pub const MAX_MODELS: usize = 12;
 pub const MAX_SERVERS: usize = 6;
 
 impl SettingsForm {
-    pub const ROWS: u8 = 21;
+    pub const ROWS: u8 = 22;
     pub const THEME: u8 = 0;
     pub const LANGUAGE: u8 = 1;
     pub const SYNTAX: u8 = 2;
@@ -85,9 +86,10 @@ impl SettingsForm {
     pub const AI_THINKING: u8 = 18;
     pub const MCP: u8 = 19;
     pub const ABOUT: u8 = 20;
+    pub const UPDATE_CHECK: u8 = 21;
 
     /// Sections: first row and end (exclusive).
-    pub const SECTIONS: [(u8, u8); 6] = [(0, 4), (4, 9), (9, 14), (14, 19), (19, 20), (20, 21)];
+    pub const SECTIONS: [(u8, u8); 6] = [(0, 4), (4, 9), (9, 14), (14, 19), (19, 20), (20, 22)];
 
     pub fn section_names(locale: Locale) -> [&'static str; 6] {
         let t = |en, vi| if locale == Locale::Vi { vi } else { en };
@@ -131,6 +133,7 @@ impl SettingsForm {
             large_file: config.large_file_warning_bytes,
             clipboard: next.clipboard,
             ai: config.ai.clone(),
+            update_check: config.update_check,
             contexts: app
                 .contexts()
                 .iter()
@@ -203,6 +206,7 @@ impl SettingsForm {
             | Self::AI_MODEL
             | Self::AI_CONTEXT
             | Self::AI_THINKING => "ai",
+            Self::UPDATE_CHECK => "update_check",
             _ => return None,
         })
     }
@@ -227,6 +231,7 @@ impl SettingsForm {
         self.session = true;
         self.large_file = 10 * MB;
         self.clipboard = Mode::Auto;
+        self.update_check = true;
     }
 
     /// Server choices: those found, then the configured address when the
@@ -463,6 +468,7 @@ impl SettingsForm {
                 }
             }
             Self::AI_THINKING => self.ai.show_thinking = !self.ai.show_thinking,
+            Self::UPDATE_CHECK => self.update_check = !self.update_check,
             _ => {}
         }
     }
@@ -477,7 +483,7 @@ impl SettingsForm {
 }
 
 /// Mouse action ids (they must be `'static`).
-pub const ROW_ACTIONS: [&str; 21] = [
+pub const ROW_ACTIONS: [&str; 22] = [
     "settings-row-0",
     "settings-row-1",
     "settings-row-2",
@@ -499,6 +505,7 @@ pub const ROW_ACTIONS: [&str; 21] = [
     "settings-row-18",
     "settings-row-19",
     "settings-row-20",
+    "settings-row-21",
 ];
 pub const SECTION_ACTIONS: [&str; 6] = [
     "settings-section-0",
@@ -701,11 +708,18 @@ impl SettingsForm {
                     "Claude, Codex, opencode, Antigravity … đọc prompt qua guinea --mcp · M hoặc → xem cách kết nối.",
                 ),
             ),
-            _ => (
-                t("About", "Thông tin"),
+            Self::UPDATE_CHECK => (
+                t("Look for new versions", "Tự tìm bản mới"),
                 t(
-                    "Where Guinea Note keeps its settings.",
-                    "Nơi Guinea Note lưu thiết lập.",
+                    "Once a day, asks only which version is out; nothing about you or your files is sent.",
+                    "Mỗi ngày một lần, chỉ hỏi bản mới nhất là bản nào; không gửi gì về bạn hay file của bạn.",
+                ),
+            ),
+            _ => (
+                t("Version", "Phiên bản"),
+                t(
+                    "U or → checks for a new version now and updates to it.",
+                    "U hoặc → kiểm tra bản mới ngay và cập nhật.",
                 ),
             ),
         };
@@ -871,6 +885,11 @@ impl SettingsForm {
                     self.ai.show_thinking,
                 ),
             ],
+            Self::UPDATE_CHECK => on_off(
+                self.update_check,
+                "settings-updates-on",
+                "settings-updates-off",
+            ),
             _ => Vec::new(),
         }
     }
@@ -923,6 +942,7 @@ impl SettingsForm {
                 }
             }
             Self::AI_THINKING => self.ai.show_thinking = on,
+            Self::UPDATE_CHECK => self.update_check = on,
             _ => {}
         }
     }

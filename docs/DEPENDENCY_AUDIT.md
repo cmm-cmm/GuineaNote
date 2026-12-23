@@ -147,3 +147,12 @@ workspace). Its HTTP/1.1 client is written on `std::net::TcpStream`, so no
 HTTP or TLS crate was added. Measured 21/12/2026 for comparison: `ureq` 3
 without TLS would add about 0.4 MB to a release binary, and with rustls
 about 3.9 MB plus `ring`/`aws-lc-rs` (CMake on Windows).
+
+## Updates (guinea-update)
+
+No crate was added to the build. `guinea-update` uses `sha2`, `serde_json`
+and `tempfile` (already in the workspace) and `flate2` (already there through
+the PNG decoder of `image`); the zip and tar readers cover only what
+`package.py` writes. https is the system's `curl` (Windows 10 1803+ ships
+`System32\curl.exe`), so no TLS crate, C compiler or certificate store came
+in; the figures above for `rustls` still apply.

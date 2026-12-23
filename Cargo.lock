@@ -897,6 +897,7 @@ dependencies = [
  "guinea-prompt",
  "guinea-service",
  "guinea-syntax",
+ "guinea-update",
  "image",
  "json5",
  "memchr",
@@ -915,6 +916,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "guinea-update"
+version = "0.4.3"
+dependencies = [
+ "flate2",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+]
+
+[[package]]
 name = "guineanote"
 version = "0.4.3"
 dependencies = [
@@ -923,6 +934,7 @@ dependencies = [
  "guinea-core",
  "guinea-io",
  "guinea-tui",
+ "guinea-update",
  "tempfile",
 ]
 

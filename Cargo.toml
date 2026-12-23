@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/guinea-core", "crates/guinea-io", "crates/guinea-tui", "crates/guinea-syntax", "crates/guinea-service", "crates/guinea-agent", "crates/guinea-prompt", "crates/guinea-llm"]
+members = ["crates/guinea-core", "crates/guinea-io", "crates/guinea-tui", "crates/guinea-syntax", "crates/guinea-service", "crates/guinea-agent", "crates/guinea-prompt", "crates/guinea-llm", "crates/guinea-update"]
 resolver = "2"
 
 [workspace.package]
@@ -17,6 +17,7 @@ guinea-service = { version = "0.4.3", path = "crates/guinea-service" }
 guinea-prompt = { version = "0.4.3", path = "crates/guinea-prompt" }
 guinea-agent = { version = "0.4.3", path = "crates/guinea-agent" }
 guinea-llm = { version = "0.4.3", path = "crates/guinea-llm" }
+guinea-update = { version = "0.4.3", path = "crates/guinea-update" }
 thiserror = "2"
 unicode-segmentation = "1.12"
 unicode-width = "0.2"
@@ -47,6 +48,7 @@ path = "src/main.rs"
 clap = { version = "4", features = ["derive"] }
 guinea-tui.workspace = true
 guinea-agent.workspace = true
+guinea-update.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

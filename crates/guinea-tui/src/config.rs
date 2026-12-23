@@ -77,6 +77,9 @@ pub struct Config {
     /// quote in code); typing a closer steps over one; Backspace in an empty
     /// pair deletes both. On by default; F9 Settings changes it.
     pub auto_pair: bool,
+    /// Ask once a day whether a newer version is out (only that question is
+    /// sent). On by default; F9 Settings › About changes it.
+    pub update_check: bool,
     /// Accepted so configs from releases with Page Map still load.
     #[serde(rename = "page_map")]
     pub _page_map: Option<bool>,
@@ -117,6 +120,9 @@ impl Default for Config {
             // exercise the quit question); a config file or Settings wins.
             hot_exit: std::env::var_os("GUINEANOTE_HOT_EXIT").is_none_or(|value| value != "0"),
             auto_pair: true,
+            // GUINEANOTE_UPDATE_CHECK=0 (PTY probes): no network by default.
+            update_check: std::env::var_os("GUINEANOTE_UPDATE_CHECK")
+                .is_none_or(|value| value != "0"),
             _page_map: None,
             ai: AiConfig::default(),
             explicit: Vec::new(),
@@ -162,6 +168,7 @@ impl Config {
             "tab_wrap" => tab_wrap <- tab_wrap,
             "hot_exit" => hot_exit <- hot_exit,
             "auto_pair" => auto_pair <- auto_pair,
+            "update_check" => update_check <- update_check,
             "syntax" => syntax <- syntax,
             "mouse" => mouse <- mouse,
             "tab_width" => tab_width <- tab_width,

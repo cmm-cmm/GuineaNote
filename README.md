@@ -279,6 +279,29 @@ on Windows the Visual C++ runtime is linked dynamically (the release archives
 link it statically). Upgrade by running the same command with a newer tag and
 `--force`; remove with `cargo uninstall guineanote guinea-agent`.
 
+### Update
+
+F2 `check-update` (or F9 › About › **U**) shows whether a newer version is
+out; **Enter** closes Guinea Note, updates it and opens it again with your
+tabs. The same from a terminal:
+
+```sh
+guinea --check-update
+guinea --update
+```
+
+| Installed with | What the update does |
+| --- | --- |
+| A downloaded release | Downloads the new archive from GitHub, checks its SHA-256 and replaces the program where it is (a folder named after the old version keeps its name). The old version stays if anything fails. |
+| `npm install -g` | Runs `npm install -g guinea-note@latest`. Close other Guinea Note windows first on Windows. |
+| `npx`, a project's `node_modules`, pnpm, Yarn, Bun, Cargo | Shows the command to run. |
+
+Guinea Note looks for a new version by itself once a day and names it in the
+top bar. It only asks GitHub (or npm) which version is the latest, through
+the system's `curl`; nothing about you or your files is sent. F9 › About ›
+Look for new versions, or `update_check = false`, turns it off. Versions up
+to 0.4.3 have no update of their own: update them once as you installed them.
+
 ### Build from source
 
 You need Rust 1.98 or newer; Windows also needs the MSVC build tools.
@@ -473,6 +496,7 @@ wrap = false                     # word wrap (Alt+Z)
 change_history = true            # changed-line margin (F9 Settings too)
 tab_wrap = false                 # F7 on the last tab goes to the first (F9 too)
 hot_exit = true                  # keep unsaved tabs on quit (F9 too)
+update_check = true              # look for a new version once a day (F9 too)
 ```
 
 - **Word wrap.** Alt+Z toggles it and remembers the choice in `view.toml`

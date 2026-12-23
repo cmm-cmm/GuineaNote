@@ -204,6 +204,7 @@ trong thư mục mạng (UNC).
 | Tab trả lời AI: đổi giữa xem và thô ngay trên tab | F8 | nút `Xem  Thô` trên viền |
 | Đóng chế độ xem song song / xem trước (về nguồn) | **Shift+F8** | **Alt+F8** (hoặc nút `× Close`) |
 | Thiết lập (chủ đề màu, xuống dòng, lề thay đổi, ngôn ngữ) / Thông tin file | F9 / F10 | ↑↓ chọn dòng, ← → / Space đổi, 1–4 nhảy tới dòng, D mặc định, Enter áp dụng |
+| Kiểm tra bản mới và cập nhật (`check-update`) | F2 | F9 › Thông tin › **U**, hoặc bấm vào số phiên bản ở thanh trên |
 | Chế độ tập trung | F11 | **Shift+F11** |
 | Mục lục Markdown | Alt+M | |
 | Bật/tắt tự xuống dòng (`word-wrap`) | Alt+Z | F2 |

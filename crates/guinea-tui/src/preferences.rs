@@ -30,6 +30,8 @@ pub struct ViewPrefs {
     pub hot_exit: Option<bool>,
     /// Auto-close brackets and quotes; written only when turned off.
     pub auto_pair: Option<bool>,
+    /// The daily version check; written only when turned off.
+    pub update_check: Option<bool>,
     /// The rest of F9 Settings (since 0.3.0): written only when changed
     /// there, so a config file or the defaults otherwise decide.
     pub syntax: Option<bool>,
@@ -152,6 +154,7 @@ fn view_file(view: ViewPrefs) -> String {
         ("mouse", view.mouse),
         ("recovery", view.recovery),
         ("session", view.session),
+        ("update_check", view.update_check),
     ] {
         if let Some(value) = value {
             text.push_str(&format!("{key} = {value}\n"));
@@ -170,7 +173,7 @@ fn view_file(view: ViewPrefs) -> String {
 }
 
 /// Atomic replace: a crash leaves the previous file or the new one.
-fn save(path: &Path, contents: &str) -> io::Result<()> {
+pub(crate) fn save(path: &Path, contents: &str) -> io::Result<()> {
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -374,6 +377,7 @@ mod tests {
             tab_width: Some(2),
             recovery: Some(false),
             session: Some(false),
+            update_check: Some(false),
             large_file_warning_bytes: Some(5 * 1024 * 1024),
             clipboard: Some(crate::clipboard::Mode::Osc52),
             ..ViewPrefs::default()

@@ -374,6 +374,13 @@ release merge updates https://guineanote.konexforge.com/ too. No Cloudflare
 token is stored in GitHub. Build history: Cloudflare dashboard, Workers &
 Pages, `guinea-note`, Deployments.
 
+Installed copies update from what this workflow publishes: unpacked releases
+read `releases/latest/download/release-manifest.json` (names, SHA-256 of the
+archives and of the files in them) and npm installs read
+`registry.npmjs.org/guinea-note/latest`. Keep the asset names, the manifest
+fields and the archive layout, or older copies cannot update. The build jobs
+set `GUINEANOTE_OFFICIAL_BUILD=1`; without it a program never replaces itself.
+
 Every publish step skips what already exists, so "Re-run failed jobs" is
 safe. **Run workflow** with `dry_run` (the default) builds and checks any
 branch without tagging or publishing.

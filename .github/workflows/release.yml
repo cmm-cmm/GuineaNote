@@ -52,6 +52,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUST_TOOLCHAIN: "1.98.1"
+  # Release programs check for updates and replace themselves; others do not.
+  GUINEANOTE_OFFICIAL_BUILD: "1"
 
 jobs:
   plan:

@@ -50,7 +50,7 @@ def probe_child(arguments):
     before = terminal_state()
     result = subprocess.run(arguments, check=False)
     after = terminal_state()
-    print("\nTERM_STATE_OK" if before == after else "\nTERM_STATE_MISMATCH", flush=True)
+    print("\nTERM_STATE_OK" if before == after else f"\nTERM_STATE_MISMATCH {before} {after}", flush=True)
     print("CHILD_EXIT=" + str(result.returncode), flush=True)
     return 0 if before == after else 1
 
@@ -63,6 +63,8 @@ class Session:
         environment["GUINEANOTE_PREFERENCES"] = str(preferences_path or (Path(self.preference_directory.name) / "preferences.toml"))
         # Probes never replace the developer's system clipboard.
         environment.setdefault("GUINEANOTE_CLIPBOARD", "internal")
+        # Probes do not ask GitHub or npm for a newer version.
+        environment.setdefault("GUINEANOTE_UPDATE_CHECK", "0")
         # Probes check the quit question unless they test hot exit itself.
         if not hot_exit:
             environment.setdefault("GUINEANOTE_HOT_EXIT", "0")

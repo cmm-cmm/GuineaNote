@@ -3,6 +3,8 @@
 # build static x86_64-unknown-linux-musl release binaries and check they load
 # without glibc (release plan R0.3). Output: target/x86_64-unknown-linux-musl/release.
 set -eu
+# Release programs update themselves (crates/guinea-update).
+export GUINEANOTE_OFFICIAL_BUILD=1
 TARGET=x86_64-unknown-linux-musl
 cargo build --workspace --release --locked --target "$TARGET"
 DIR="target/$TARGET/release"
