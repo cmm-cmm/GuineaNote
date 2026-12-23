@@ -122,6 +122,48 @@ pub const COMMANDS: &[Command] = &[
         [key(Char('w'), CTRL, "Ctrl+W")]
     ),
     command!(
+        "close-tabs",
+        "Close several tabs: a menu for the others, left, right, saved, all",
+        "Đóng nhiều thẻ: menu chọn thẻ khác, bên trái, bên phải, đã lưu, tất cả",
+        Global,
+        [key(Char('w'), ALT.union(SHIFT), "Alt+Shift+W")]
+    ),
+    command!(
+        "close-others",
+        "Close every tab but this one (asks about unsaved ones first)",
+        "Đóng các thẻ khác thẻ này (hỏi trước nếu có thẻ chưa lưu)",
+        Global,
+        []
+    ),
+    command!(
+        "close-left",
+        "Close the tabs to the left (asks about unsaved ones first)",
+        "Đóng các thẻ bên trái (hỏi trước nếu có thẻ chưa lưu)",
+        Global,
+        []
+    ),
+    command!(
+        "close-right",
+        "Close the tabs to the right (asks about unsaved ones first)",
+        "Đóng các thẻ bên phải (hỏi trước nếu có thẻ chưa lưu)",
+        Global,
+        []
+    ),
+    command!(
+        "close-saved",
+        "Close the tabs with nothing unsaved",
+        "Đóng các thẻ đã lưu, giữ thẻ chưa lưu",
+        Global,
+        []
+    ),
+    command!(
+        "close-all",
+        "Close all tabs (asks about unsaved ones first)",
+        "Đóng tất cả thẻ (hỏi trước nếu có thẻ chưa lưu)",
+        Global,
+        []
+    ),
+    command!(
         "quit",
         "Quit with unsaved-change protection",
         "Thoát, bảo vệ thay đổi chưa lưu",

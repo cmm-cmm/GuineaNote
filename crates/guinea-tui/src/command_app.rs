@@ -84,6 +84,11 @@ impl App {
             "open",
             "reload",
             "close",
+            "close-others",
+            "close-left",
+            "close-right",
+            "close-saved",
+            "close-all",
             "quit",
             "find",
             "find-next",
@@ -103,6 +108,9 @@ impl App {
             "delete-word-right",
             "complete-word",
         ];
+        if let Some(reason) = self.close_set_unavailable(command) {
+            return Some(reason);
+        }
         let tab = &self.tabs[self.active];
         if (command == "quit" && !self.agent_leases.is_empty())
             || (tab.ai_action.is_some()
@@ -350,6 +358,12 @@ impl App {
                 self.modal = Some(self.confirm_modal(Action::Close, String::new()))
             }
             "close" => self.close(),
+            "close-tabs" => self.open_tab_menu(self.active, None),
+            "close-others" | "close-left" | "close-right" | "close-saved" | "close-all" => {
+                if let Some(set) = close_tabs::CloseSet::of(command) {
+                    self.close_set(set, self.active);
+                }
+            }
             "quit"
                 if self
                     .tabs

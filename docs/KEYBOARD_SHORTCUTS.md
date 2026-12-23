@@ -32,6 +32,7 @@ xử lý, thẻ xem trước, tác vụ nền).
 | Mở file / thư mục | Ctrl+O | |
 | Lưu / lưu thành | Ctrl+S / **Alt+S** | Ctrl+Shift+S |
 | Đóng thẻ / thoát | Ctrl+W / Ctrl+Q | |
+| Đóng nhiều thẻ: menu của thẻ | **Alt+Shift+W** | Nhấp phải vào thẻ; F2 `close-others`, `close-left`, `close-right`, `close-saved`, `close-all` |
 | Quản lý toàn bộ thẻ | **F12** | Ctrl+P |
 | Thẻ trước / sau | **F6 / F7** | Shift+F6; Alt+← / Alt+→; Ctrl+PageUp / Ctrl+PageDown; Ctrl+Shift+Tab / Ctrl+Tab |
 | Đến thẻ 1–8 / thẻ cuối | **Alt+1 … Alt+8 / Alt+9** | F2 `tab-1` … `tab-8`, `tab-last` |
@@ -39,6 +40,16 @@ xử lý, thẻ xem trước, tác vụ nền).
 Ở thẻ cuối, F7 giữ nguyên thẻ (ở thẻ đầu, F6 cũng vậy); bật **Chuyển thẻ vòng
 tròn** trong F9 Thiết lập (`tab_wrap = true`) để đi vòng từ thẻ cuối về thẻ đầu.
 Mặc định tắt.
+
+**Đóng nhiều thẻ** (Alt+Shift+W, hoặc nhấp phải vào một thẻ trên thanh thẻ hay
+trong danh sách F12): `1` thẻ này, `2` các thẻ khác, `3` các thẻ bên trái, `4`
+các thẻ bên phải, `5` các thẻ đã lưu, `6` tất cả. Mỗi dòng ghi số thẻ sẽ đóng và
+bao nhiêu thẻ chưa lưu. Nếu có thẻ chưa lưu (kể cả câu trả lời AI đang chạy),
+Guinea Note hỏi trước khi đóng bất kỳ thẻ nào và nêu tên các thẻ đó: **S** lưu rồi
+đóng hết (khi mọi thẻ chưa lưu đều có file), **K** giữ lại các thẻ chưa lưu, chỉ
+đóng thẻ đã lưu, **D** không lưu, **Esc** hủy. Lưu lỗi thì không đóng thẻ nào.
+Thẻ Agent đang xử lý luôn được giữ lại. Gán phím riêng cho từng lệnh bằng F2
+`edit-keybindings`.
 
 Quản lý thẻ (Ctrl+P / F12) mở sẵn ở thẻ vừa dùng trước đó, nên Ctrl+P rồi Enter
 quay lại thẻ đó. Trong danh sách: gõ để lọc, Ctrl+U xóa lọc; ↑↓ hoặc
