@@ -196,7 +196,7 @@ fn scan(path: &Path) -> io::Result<Loaded> {
 }
 /// Two leading separators start a UNC or device path on Windows: checking
 /// it could contact another machine, so such entries are never checked.
-fn is_network_path(path: &Path) -> bool {
+pub(crate) fn is_network_path(path: &Path) -> bool {
     let text = crate::paths::text(path);
     let mut chars = text.chars();
     matches!(

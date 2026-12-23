@@ -315,9 +315,33 @@ impl Store {
         }
         kept
     }
+    /// The folder of this editor's own checkpoints.
+    pub fn folder(&self) -> &Path {
+        &self.session
+    }
+    /// Where each checkpointed document's draft is.
+    pub fn drafts(&self) -> Vec<(u64, PathBuf)> {
+        self.records
+            .iter()
+            .map(|id| (*id, self.session.join(format!("{id}.gnr"))))
+            .collect()
+    }
     pub fn checkpoint(&mut self, snapshots: Vec<Checkpoint>, open: &[u64]) -> io::Result<()> {
+        self.commit(snapshots, open, false)
+    }
+    fn commit(&mut self, snapshots: Vec<Checkpoint>, open: &[u64], unseen: bool) -> io::Result<()> {
         let quota = lock_file(&self.root.join("quota.lock"), true)?;
-        quota.try_lock().map_err(io::Error::from)?;
+        // Another window checkpointing at this moment holds it briefly.
+        let mut attempt = 0;
+        loop {
+            match quota.try_lock() {
+                Err(fs::TryLockError::WouldBlock) if attempt < 50 => {
+                    attempt += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                other => break other.map_err(io::Error::from)?,
+            }
+        }
         let dirty: HashSet<u64> = snapshots.iter().map(|s| s.id).collect();
         let mut errors = Vec::new();
         // Reclaim only explicitly clean/closed records before evaluating quota.
@@ -384,6 +408,7 @@ impl Store {
             .origins
             .keys()
             .copied()
+            .filter(|_| !unseen)
             .filter(|id| !open.contains(id) || !dirty.contains(id))
             .collect();
         for id in closed {
@@ -406,14 +431,16 @@ impl Store {
     /// returns where each document's draft lives. The caller then stops
     /// without [`Self::discard`], so the drafts wait for the next launch. An
     /// error means some draft could not be written; the caller keeps the
-    /// store running and asks the user instead.
+    /// store running and asks the user instead. With `unseen`, the drafts
+    /// [`Self::open`] recovered were not shown yet and stay as they are.
     pub fn keep(
         &mut self,
         snapshots: Vec<Checkpoint>,
         open: &[u64],
+        unseen: bool,
     ) -> io::Result<Vec<(u64, PathBuf)>> {
         let ids: Vec<u64> = snapshots.iter().map(|s| s.id).collect();
-        self.checkpoint(snapshots, open)?;
+        self.commit(snapshots, open, unseen)?;
         let kept = ids
             .into_iter()
             .map(|id| (id, self.session.join(format!("{id}.gnr"))))
@@ -694,7 +721,11 @@ mod tests {
         let (mut store, found, _) = Store::open(&root).unwrap();
         assert!(found.is_empty());
         let kept = store
-            .keep(vec![Checkpoint::capture(&dirty)], &[dirty.id, clean.id])
+            .keep(
+                vec![Checkpoint::capture(&dirty)],
+                &[dirty.id, clean.id],
+                false,
+            )
             .unwrap();
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].0, dirty.id);
