@@ -2578,6 +2578,32 @@ mod tests {
     }
 
     #[test]
+    fn alt_shift_r_in_the_answer_view_stops_it_and_later_sends_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = answering_app(Locale::En);
+        let source = app.tabs[0].id;
+        app.tabs[0].document.path = Some(dir.path().join("a.prompt.md"));
+        app.tabs[0].document.insert("Hi").unwrap();
+        app.tabs[1].local_ai.as_mut().unwrap().source = Some(source);
+        let again = |app: &mut App| {
+            let modifiers = KeyModifiers::ALT | KeyModifiers::SHIFT;
+            app.handle(Event::Key(KeyEvent::new(KeyCode::Char('R'), modifiers)));
+        };
+        assert!(app.reading(), "the view, not the raw text");
+        again(&mut app);
+        let job = app.ai_job.as_ref().unwrap();
+        assert!(job.cancel.load(Ordering::Acquire), "{}", app.message);
+        wait(&mut app);
+        assert!(app.reading() && !app.tabs[1].ai_running());
+        again(&mut app);
+        assert!(app.ai_job.is_some(), "{}", app.message);
+        assert_eq!(
+            app.tabs[app.active].local_ai.as_ref().unwrap().source,
+            Some(source)
+        );
+    }
+
+    #[test]
     fn fences_outgrow_backticks_inside_the_text() {
         assert_eq!(fenced("a"), "```\na\n```");
         assert_eq!(fenced("x ```` y"), "`````\nx ```` y\n`````");

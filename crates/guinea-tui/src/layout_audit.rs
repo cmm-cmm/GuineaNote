@@ -682,6 +682,26 @@ pub(crate) const SCENES: &[Scene] = &[
         },
     },
     Scene {
+        name: "ai-answer-close",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            let mut document = guinea_core::Document::from_text(STREAMED);
+            document.name_hint = Some("answer.md".into());
+            let mut tab = crate::app::Tab::new(document);
+            tab.title_override = Some("AI · Hỏi đáp".into());
+            tab.review.mode = crate::review::ViewMode::Review;
+            a.tabs.push(tab);
+            a.active = a.tabs.len() - 1;
+            crate::app::local_ai::fake_streaming(
+                a,
+                crate::app::local_ai::AiPhase::Answering,
+                Duration::from_millis(500),
+            );
+            settle(a, t);
+            cmd(a, t, "close");
+        },
+    },
+    Scene {
         name: "settings-local-ai",
         files: &["main.rs"],
         setup: |a, _, t| {

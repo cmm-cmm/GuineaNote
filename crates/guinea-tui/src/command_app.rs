@@ -352,9 +352,7 @@ impl App {
                     self.open_save_picker(SaveMode::SaveAs);
                 }
             }
-            "close"
-                if self.tabs[self.active].review_source.is_none() && self.document().is_dirty() =>
-            {
+            "close" if self.unsaved_tab(self.active) => {
                 self.modal = Some(self.confirm_modal(Action::Close, String::new()))
             }
             "close" => self.close(),

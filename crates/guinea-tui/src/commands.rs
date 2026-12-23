@@ -593,7 +593,7 @@ pub const COMMANDS: &[Command] = &[
         "ai-run",
         "Send this prompt (or a quick action on the selection) to the local AI; again cancels",
         "Gửi prompt này (hoặc thao tác nhanh trên vùng chọn) tới AI local; bấm lại để hủy",
-        Editor,
+        Global,
         [key(Char('r'), ALT.union(SHIFT), "Alt+Shift+R")]
     ),
     command!(
