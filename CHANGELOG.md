@@ -68,6 +68,10 @@ released.
   start for that model's next answers.
 
 ### Fixed
+- **Save As: a cleared name stays cleared.** Emptying the offered name (Ctrl+U
+  or Backspace) while the folder list still loaded brought it back in front of
+  what was typed next, so the file was saved under both names run together, or
+  not at all on Windows when a full path was typed.
 - **Closing one AI answer that is still arriving asks first.** The tab's own
   x, F12 and the first row of its menu stopped the answer before asking, so
   Esc left it cut short; and before the first word had arrived the tab closed
