@@ -107,6 +107,7 @@ File picker: arrows choose · Tab complete · Alt+Up parent
 File picker: Ctrl+R recent files (F2 open-recent) · Delete forgets one
 F11 / Shift+F11 focus mode · F9 settings · F10 file details
 F8 split/review chooser: arrows or Tab, Enter apply
+F8 in an AI answer: view / raw text, same tab
 Shift+F8 / Alt+F8 close split or review and return to source
 Review: arrows / PgUp/PgDn / Home/End · Space page · u/d half page · ] / [ next/previous heading · Esc source
 Alt+M Markdown contents · Tab focus outline
@@ -237,6 +238,7 @@ Chọn file: mũi tên chọn · Tab điền · Alt+Up thư mục cha
 Chọn file: Ctrl+R file gần đây (F2 open-recent) · Delete bỏ một mục
 F11 / Shift+F11 tập trung · F9 thiết lập · F10 thông tin file
 F8 chọn xem: mũi tên hoặc Tab, Enter áp dụng
+F8 trong tab trả lời AI: xem / thô, cùng tab
 Shift+F8 / Alt+F8 đóng xem song song hoặc xem trước, về nguồn
 Xem trước: mũi tên / PgUp/PgDn / Home/End · Space trang · u/d nửa trang · ] / [ tiêu đề sau/trước · Esc nguồn
 Alt+M mục lục Markdown · Tab chuyển vùng mục lục

@@ -241,6 +241,14 @@ impl App {
                     self.config.language,
                 )))
             }
+            // F8 in an AI answer switches between its view and its raw text
+            // on the tab itself; elsewhere it asks which layout to show.
+            "preview" if self.tabs[self.active].ai_answer() => {
+                let view = self.tabs[self.active].review.mode != ViewMode::Review;
+                self.show_answer_view(view);
+            }
+            "answer-view" => self.show_answer_view(true),
+            "answer-raw" => self.show_answer_view(false),
             "preview" => self.modal = Some(Modal::ReviewOptions { selected: 0 }),
             "encoding" => self.open_encoding_dialog(),
             "review" | "review-tab" => self.open_review_tab(),

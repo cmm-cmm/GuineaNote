@@ -27,6 +27,7 @@ mod diagnostic;
 mod diagram;
 pub mod grid;
 pub mod grid_view;
+mod growing;
 mod json_pretty;
 mod log;
 mod markdown;
@@ -162,6 +163,8 @@ struct Key {
     json_lines: bool,
     data_view: DataView,
     table: TableOptions,
+    /// Markdown still arriving: only its settled part is rendered.
+    growing: bool,
 }
 #[derive(Default)]
 pub struct OutlineEntry {
@@ -184,6 +187,9 @@ pub struct MarkdownStats {
 }
 struct Content {
     lines: Vec<Line<'static>>,
+    /// Rows at the end that are not the text itself (Markdown's list of
+    /// link addresses).
+    appendix: usize,
     outline: Vec<OutlineEntry>,
     stats: Option<MarkdownStats>,
     grid: Option<grid::Grid>,
@@ -200,6 +206,9 @@ struct Rendered {
     grid: Option<Arc<grid::Grid>>,
     source_map: Vec<(usize, usize)>,
     generation: u64,
+    /// How long it took to render.
+    took: Duration,
+    appendix: usize,
 }
 
 impl Rendered {
@@ -217,7 +226,22 @@ impl Rendered {
             } == key
             && self.markdown_path.as_deref() == markdown_path
     }
+    /// Another text in the same view: only the words are behind, not the
+    /// width, the colours or the kind of view.
+    fn same_view(&self, key: Key) -> bool {
+        Key {
+            id: key.id,
+            revision: key.revision,
+            growing: key.growing,
+            ..self.key
+        } == key
+    }
 }
+
+/// How long the view may lag behind the text before it says so: text that
+/// changes all the time would otherwise flip the key hints to "Updating…"
+/// and back at every render.
+const LAG: Duration = Duration::from_millis(400);
 
 #[derive(Default)]
 pub struct Review {
@@ -239,6 +263,21 @@ pub struct Review {
     pub grid_page: usize,
     /// Last editor viewport synced into Split view: `(doc_id, top, total, gen)`.
     synced_editor: Option<(u64, usize, usize, u64)>,
+    /// The text is still arriving (a streaming AI answer).
+    pub growing: bool,
+    /// The view moves on when arriving text passes its last row. Off once
+    /// the reader scrolls up, on again when they reach the end.
+    follow: bool,
+    /// Where [`Review::place`] left the view while the text was arriving. A
+    /// different `top` means the reader scrolled.
+    placed: Option<usize>,
+    /// Split view: the editor position at which arriving text, not the
+    /// editor, places the review.
+    held_sync: Option<usize>,
+    /// When the cached render first fell behind the text, and whether the
+    /// view says so ([`Review::lagging`]).
+    behind: Option<Instant>,
+    lagging: bool,
     /// The key still to render, when it first went stale and when it last
     /// changed.
     desired: Option<(Key, Instant, Instant)>,
@@ -288,7 +327,94 @@ impl Review {
             json_lines: json_lines(document),
             data_view: self.data_view,
             table: self.table,
+            growing: self.growing && language == Language::Markdown && !self.table.as_table,
         }
+    }
+
+    /// Starts (or starts over) showing text as it arrives.
+    pub fn start_growing(&mut self) {
+        self.release_cache();
+        self.suspend();
+        self.growing = true;
+        self.follow = true;
+        self.top = 0;
+        self.placed = Some(0);
+        self.outline_selected = 0;
+        self.outline_focus = false;
+        self.held_sync = None;
+    }
+
+    /// The text is complete: it renders once more, whole.
+    pub fn stop_growing(&mut self) {
+        self.growing = false;
+        self.caught_up();
+    }
+
+    /// Places a text view of `height` rows before it is drawn.
+    ///
+    /// While text arrives, rows already on screen stay where they are: the
+    /// view fills from the top, and when it is full it moves on by half a
+    /// page at once instead of shifting every row for each new line. What is on
+    /// screen then stays put when the text is complete, too.
+    pub(crate) fn place(&mut self, height: usize) {
+        let total = self.lines().len();
+        let limit = total.saturating_sub(height);
+        if self.growing || (self.placed.is_some() && self.follow) {
+            let text = total - self.cached.as_ref().map_or(0, |c| c.appendix.min(total));
+            let used = text
+                - self.lines()[..text]
+                    .iter()
+                    .rev()
+                    .take_while(|line| line.spans.iter().all(|s| s.content.trim().is_empty()))
+                    .count();
+            if let Some(placed) = self.placed
+                && self.top != placed
+            {
+                self.follow = self.top > placed && self.top + height >= used;
+            }
+            if self.follow && used > self.top + height {
+                let room = if self.growing { (height / 2).max(1) } else { 0 };
+                self.top = (used + room).saturating_sub(height);
+            }
+            self.top = self.top.min(used.saturating_sub(1));
+            self.placed = Some(self.top);
+            // The whole text is in place: from here on only the reader
+            // moves the view.
+            if !self.growing && self.cached.as_ref().is_some_and(|c| !c.key.growing) {
+                self.follow = false;
+            }
+        } else if self.placed == Some(self.top) && self.top > limit {
+            self.top = self.top.min(total.saturating_sub(1));
+        } else {
+            self.placed = None;
+            self.top = self.top.min(limit);
+        }
+    }
+
+    /// The source line at the top of a complete text view of `lines` source
+    /// lines, for showing the source at the same place.
+    pub(crate) fn source_top(&self, lines: usize) -> Option<usize> {
+        let cached = self.cached.as_ref().filter(|c| !c.key.growing)?;
+        let rows: Vec<_> = cached.source_map.iter().map(|&(l, r)| (r, l)).collect();
+        (!rows.is_empty()).then(|| {
+            interpolate_source_map(&rows, self.top, cached.lines.len(), lines)
+                .min(lines.saturating_sub(1))
+        })
+    }
+
+    /// Moves a complete text view to source line `line` of `lines`.
+    pub(crate) fn show_source_line(&mut self, line: usize, lines: usize) {
+        if let Some(cached) = self.cached.as_ref().filter(|c| !c.key.growing)
+            && !cached.source_map.is_empty()
+        {
+            let total = cached.lines.len();
+            self.top = interpolate_source_map(&cached.source_map, line, lines, total);
+        }
+    }
+
+    /// Whether the view has been behind the text long enough to say so.
+    pub fn lagging(&self) -> bool {
+        self.lagging
     }
 
     pub fn suspend(&mut self) {
@@ -302,6 +428,7 @@ impl Review {
 
     pub fn reset_sync(&mut self) {
         self.synced_editor = None;
+        self.held_sync = None;
     }
 
     /// Synchronizes the Split review viewport to the editor's scroll position.
@@ -319,10 +446,29 @@ impl Review {
         if self.mode != ViewMode::Split {
             return;
         }
+        // Arriving text with the editor at its end: the review follows the
+        // text by itself, and stays there when the text is complete, until
+        // the editor moves.
+        if self.growing && editor_top + editor_visible >= editor_total {
+            if self.held_sync.is_none() {
+                self.follow = true;
+                self.placed = Some(self.top);
+            }
+            self.held_sync = Some(editor_top);
+            self.synced_editor = None;
+            return;
+        }
+        if self.growing || self.held_sync != Some(editor_top) {
+            self.held_sync = None;
+        }
         let Some(cached) = self.cached.as_ref() else {
             return;
         };
         let key = (doc_id, editor_top, editor_total, cached.generation);
+        if self.held_sync.is_some() {
+            self.synced_editor = Some(key);
+            return;
+        }
         if self.synced_editor == Some(key) {
             return;
         }
@@ -647,10 +793,12 @@ impl Review {
         } else {
             (self.lines().len(), height)
         };
+        // A view resting below its last full page (text that was arriving)
+        // is not pulled back by scrolling down.
         self.top = self
             .top
             .saturating_add_signed(delta)
-            .min(total.saturating_sub(height));
+            .min(total.saturating_sub(height).max(self.top));
     }
     pub fn poll(&mut self, document: &Document, theme: Theme, locale: Locale) -> bool {
         let mut redraw = false;
@@ -668,6 +816,7 @@ impl Review {
                     {
                         self.cached = Some(rendered);
                         self.clamp_cursor();
+                        self.caught_up();
                         redraw = true;
                     }
                 }
@@ -684,6 +833,8 @@ impl Review {
                         grid: None,
                         source_map: Vec::new(),
                         generation: 0,
+                        took: Duration::ZERO,
+                        appendix: 0,
                     });
                     redraw = true;
                 }
@@ -692,6 +843,7 @@ impl Review {
         }
         if self.mode == ViewMode::Source || self.width == 0 {
             self.desired = None;
+            self.caught_up();
             return redraw;
         }
         if self
@@ -700,9 +852,21 @@ impl Review {
             .is_some_and(|cache| cache.matches(key, markdown_path))
         {
             self.desired = None;
+            self.caught_up();
             return redraw;
         }
         let now = Instant::now();
+        // A new width or kind of view says at once that it is on its way;
+        // new words only when they take long.
+        let since = *self.behind.get_or_insert(now);
+        if !self.lagging
+            && !key.growing
+            && (now.duration_since(since) >= LAG
+                || self.cached.as_ref().is_some_and(|c| !c.same_view(key)))
+        {
+            self.lagging = true;
+            redraw = true;
+        }
         match &mut self.desired {
             Some((old, _, last)) if *old != key => {
                 *old = key;
@@ -718,6 +882,9 @@ impl Review {
         if self.pending.is_none()
             && (initial
                 || self.desired.is_some_and(|(_, first, last)| {
+                    if key.growing {
+                        return first.elapsed() >= self.growing_pause();
+                    }
                     last.elapsed() >= Duration::from_millis(40)
                         || first.elapsed() >= Duration::from_millis(200)
                 }))
@@ -736,6 +903,7 @@ impl Review {
             }
             thread::spawn(move || {
                 let _permit = permit;
+                let started = Instant::now();
                 let text = if buffer.len_bytes() <= MAX_PARSE_BYTES {
                     buffer.text()
                 } else {
@@ -743,6 +911,8 @@ impl Review {
                 };
                 let result = if buffer.len_bytes() > MAX_PARSE_BYTES {
                     Err("Review input exceeds 16 MiB; source remains complete".into())
+                } else if key.growing {
+                    Ok(render_growing(&text, key.width, theme, locale))
                 } else {
                     render_content(
                         &text,
@@ -793,10 +963,25 @@ impl Review {
                     grid: content.grid.map(Arc::new),
                     source_map: content.source_map,
                     generation: GENERATION.fetch_add(1, Ordering::Relaxed),
+                    took: started.elapsed(),
+                    appendix: content.appendix,
                 });
             });
         }
         redraw
+    }
+
+    fn caught_up(&mut self) {
+        self.behind = None;
+        self.lagging = false;
+    }
+
+    /// The pause between two renders of arriving text: 80 ms, longer as the
+    /// text grows, so rendering it again and again takes at most about a
+    /// tenth of one core.
+    fn growing_pause(&self) -> Duration {
+        let took = self.cached.as_ref().map_or(Duration::ZERO, |c| c.took);
+        (took * 10).clamp(Duration::from_millis(80), Duration::from_secs(3))
     }
 }
 
@@ -813,6 +998,11 @@ struct Writer {
     stats: Option<MarkdownStats>,
     images: media::ImageBudget,
     source_map: Vec<(usize, usize)>,
+    /// The text is still arriving: nothing is drawn that the next words
+    /// would move or replace.
+    growing: bool,
+    /// The rows of the text itself, when a list of links follows it.
+    text_rows: Option<usize>,
 }
 impl Writer {
     fn new(width: usize, locale: Locale) -> Self {
@@ -823,6 +1013,8 @@ impl Writer {
             stats: None,
             images: Default::default(),
             source_map: vec![],
+            growing: false,
+            text_rows: None,
             lines: vec![],
             spans: vec![],
             cell: 0,
@@ -1240,13 +1432,31 @@ fn render_content(
         None
     };
     let source_map = std::mem::take(&mut writer.source_map);
+    let text_rows = writer.text_rows;
+    let lines = writer.finish();
     Ok(Content {
-        lines: writer.finish(),
+        appendix: text_rows.map_or(0, |rows| lines.len() - rows),
+        lines,
         outline,
         stats,
         grid,
         source_map,
     })
+}
+
+/// Markdown that is still arriving, as far as it is settled.
+fn render_growing(text: &str, width: usize, theme: Theme, locale: Locale) -> Content {
+    let mut writer = Writer::new(width, locale);
+    writer.growing = true;
+    markdown(&mut writer, &growing::settled(text), None, theme);
+    Content {
+        outline: std::mem::take(&mut writer.outline),
+        stats: writer.stats.take(),
+        grid: None,
+        source_map: std::mem::take(&mut writer.source_map),
+        appendix: 0,
+        lines: writer.finish(),
+    }
 }
 
 /// Piecewise-linear interpolation on monotonic `(source_line, review_row)` anchors.

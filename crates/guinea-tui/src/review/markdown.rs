@@ -594,15 +594,20 @@ fn border(writer: &mut Writer, top: bool, title: &str, color: ratatui::style::Co
     writer.row(Line::styled(text, fg(color)));
 }
 
-fn code_card(writer: &mut Writer, text: &str, alias: &str, theme: Theme) {
+/// `open`: more lines are still arriving, so the title does not count them.
+fn code_card(writer: &mut Writer, text: &str, alias: &str, open: bool, theme: Theme) {
     writer.blank();
     let language = Language::from_alias(alias);
     let count = text.lines().count();
-    let title = format!(
-        "{}  ·  {count} {}",
-        if alias.is_empty() { "CODE" } else { alias },
-        label(writer.locale, "lines", "dòng")
-    );
+    let name = if alias.is_empty() { "CODE" } else { alias };
+    let title = if open {
+        name.to_string()
+    } else {
+        format!(
+            "{name}  ·  {count} {}",
+            label(writer.locale, "lines", "dòng")
+        )
+    };
     if writer.width < 16 {
         code(writer, text, language, theme);
         return;
@@ -932,12 +937,15 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
                         }
                     })
                     .collect::<String>();
-                if diagram::is_diagram_fence(&alias, &raw) {
+                // The last block of text still arriving: a diagram would be
+                // laid out anew for every line, so its source shows first.
+                let open = writer.growing && events.peek().is_none();
+                if !open && diagram::is_diagram_fence(&alias, &raw) {
                     meta.stats.code_blocks = meta.stats.code_blocks.saturating_sub(1);
                     meta.stats.diagrams += 1;
                     diagram_card(writer, &alias, &raw, theme);
                 } else {
-                    code_card(writer, &raw, &alias, theme);
+                    code_card(writer, &raw, &alias, open, theme);
                 }
             }
             Event::Start(Tag::Table(alignments)) => {
@@ -1064,8 +1072,10 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
             _ => {}
         }
     }
-    if !meta.links.is_empty() && !writer.full() {
+    // The list of links would move down with every new line.
+    if !meta.links.is_empty() && !writer.full() && !writer.growing {
         writer.blank();
+        writer.text_rows = Some(writer.lines.len());
         writer.row(Line::styled(
             label(writer.locale, "LINK REFERENCES", "THAM CHIẾU LIÊN KẾT"),
             bold(theme.secondary),

@@ -51,11 +51,8 @@ fn settle(app: &mut App, terminal: &mut Terminal<TestBackend>) {
     }
 }
 
-/// Draws without polling jobs: a fake streaming answer has no worker.
-fn terminal_draw(app: &mut App, terminal: &mut Terminal<TestBackend>) {
-    terminal.draw(|f| crate::render::draw(f, app)).unwrap();
-    terminal.draw(|f| crate::render::draw(f, app)).unwrap();
-}
+/// An AI answer cut off in the middle of a bold phrase.
+const STREAMED: &str = "## Tính ngày âm lịch\n\nChào bạn, đây là **ba cách** phổ biến, xếp từ dễ đến khó:\n\n- **Cách nhanh:** dùng công cụ `lunar-date`.\n- **Tra bảng:** xem lịch giấy rồi đối chiếu.\n\n| Thành phần | Mục đích |\n| --- | --- |\n| Vai trò | AI đóng vai gì |\n\nCách thứ ba cần **tính số ngày trong ";
 
 pub(crate) struct Fixtures {
     _dir: tempfile::TempDir,
@@ -525,6 +522,7 @@ pub(crate) const SCENES: &[Scene] = &[
             let mut tab = crate::app::Tab::new(document);
             tab.title_override = Some("AI · Hỏi đáp".into());
             tab.review.mode = crate::review::ViewMode::Review;
+            crate::app::local_ai::fake_answer(&mut tab, None);
             a.tabs.push(tab);
             a.active = a.tabs.len() - 1;
             settle(a, t);
@@ -547,7 +545,7 @@ pub(crate) const SCENES: &[Scene] = &[
         name: "ai-answer-streaming",
         files: &["ghi-chú.md"],
         setup: |a, _, t| {
-            let mut document = guinea_core::Document::from_text("Chào bạn, đây là phần đầu");
+            let mut document = guinea_core::Document::from_text(STREAMED);
             document.name_hint = Some("answer.md".into());
             document.readonly = true;
             let mut tab = crate::app::Tab::new(document);
@@ -560,14 +558,34 @@ pub(crate) const SCENES: &[Scene] = &[
                 crate::app::local_ai::AiPhase::Answering,
                 Duration::from_millis(500),
             );
-            terminal_draw(a, t);
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "ai-answer-streaming-raw",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            let mut document = guinea_core::Document::from_text(STREAMED);
+            document.name_hint = Some("answer.md".into());
+            document.readonly = true;
+            let mut tab = crate::app::Tab::new(document);
+            tab.title_override = Some("AI · Hỏi đáp".into());
+            tab.review.mode = crate::review::ViewMode::Source;
+            a.tabs.push(tab);
+            a.active = a.tabs.len() - 1;
+            crate::app::local_ai::fake_streaming(
+                a,
+                crate::app::local_ai::AiPhase::Answering,
+                Duration::from_millis(500),
+            );
+            settle(a, t);
         },
     },
     Scene {
         name: "ai-answer-streaming-split",
         files: &["ghi-chú.md"],
         setup: |a, _, t| {
-            let mut document = guinea_core::Document::from_text("Chào bạn, đây là phần đầu");
+            let mut document = guinea_core::Document::from_text(STREAMED);
             document.name_hint = Some("answer.md".into());
             document.readonly = true;
             let mut tab = crate::app::Tab::new(document);
@@ -577,10 +595,30 @@ pub(crate) const SCENES: &[Scene] = &[
             a.active = a.tabs.len() - 1;
             crate::app::local_ai::fake_streaming(
                 a,
+                crate::app::local_ai::AiPhase::Answering,
+                Duration::from_millis(500),
+            );
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "ai-answer-thinking",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            let mut document = guinea_core::Document::from_text("");
+            document.name_hint = Some("answer.md".into());
+            document.readonly = true;
+            let mut tab = crate::app::Tab::new(document);
+            tab.title_override = Some("AI · Hỏi đáp".into());
+            tab.review.mode = crate::review::ViewMode::Review;
+            a.tabs.push(tab);
+            a.active = a.tabs.len() - 1;
+            crate::app::local_ai::fake_streaming(
+                a,
                 crate::app::local_ai::AiPhase::Thinking,
                 Duration::from_millis(500),
             );
-            terminal_draw(a, t);
+            settle(a, t);
         },
     },
     Scene {
@@ -717,7 +755,7 @@ fn put_back_answer(a: &mut App, t: &mut Terminal<TestBackend>) {
     let mut tab = crate::app::Tab::new(document);
     tab.title_override = Some("AI · Sửa câu chữ · ghi-chú.md".into());
     tab.review.mode = crate::review::ViewMode::Review;
-    crate::app::local_ai::fake_answer(&mut tab, target);
+    crate::app::local_ai::fake_answer(&mut tab, Some(target));
     a.tabs.push(tab);
     a.active = a.tabs.len() - 1;
     a.message = "AI local · xong · Alt+Shift+A thay vào bản gốc · qwen3-4b · Sửa câu chữ · 2.1 giây · 128 B".into();
