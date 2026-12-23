@@ -81,8 +81,15 @@ def update_in_editor(command, folder, new, before_enter, keeps_tabs=True):
             ui.write("\x1b[17~")  # F6: 0.4.3 opens on the file named again.
         ui.wait("chưa lưu 漢字")
         ui.write(CTRL_Q)
-        ui.wait("TERM_STATE_OK")
         ui.wait("CHILD_EXIT=0")
+        # npm leaves Windows' escape-sequence output (bit 4) on, as after any
+        # `npm install`; keyboard input must be exactly as before.
+        changed = re.search(rb"TERM_STATE_MISMATCH \[(\d+), (\d+)\] \[(\d+), (\d+)\]", ui.output)
+        if changed:
+            before_in, before_out, after_in, after_out = map(int, changed.groups())
+            assert before_in == after_in and before_out | 4 == after_out, changed[0]
+        else:
+            assert b"TERM_STATE_OK" in ui.output, ui.output[-300:]
     finally:
         (ROOT / "target" / "pty-update.log").write_bytes(ui.output)
         ui.close()
