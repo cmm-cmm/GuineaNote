@@ -1,0 +1,48 @@
+# Temporary: runs scripts/pty_update.py on real systems, then goes away.
+name: Update probe
+on:
+  push:
+    branches: [update-probe-tmp]
+permissions:
+  contents: read
+env:
+  GUINEANOTE_OFFICIAL_BUILD: "1"
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          rustup toolchain install 1.98.1 --profile minimal
+          rustup default 1.98.1
+          python -m pip install --quiet --target target/pty-tools psutil==7.2.2 pyte==0.8.2 $([ "$RUNNER_OS" = Windows ] && echo pywinpty==3.1.2)
+      - run: |
+          exe=$([ "$RUNNER_OS" = Windows ] && echo .exe || true)
+          mkdir -p target/new target/old
+          cargo build --release --locked --bin guinea
+          cp target/release/guinea$exe target/new/
+          python - <<'PY'
+          import re
+          s = open("Cargo.toml", encoding="utf-8").read().replace('"0.4.3"', '"0.4.2"')
+          open("Cargo.toml", "w", encoding="utf-8", newline="\n").write(s)
+          s = open("Cargo.lock", encoding="utf-8").read()
+          s = re.sub(r'(name = "guinea[a-z-]*"\nversion = )"0\.4\.3"', r'\1"0.4.2"', s)
+          open("Cargo.lock", "w", encoding="utf-8", newline="\n").write(s)
+          PY
+          cargo build --release --locked --bin guinea
+          cp target/release/guinea$exe target/old/
+      - run: |
+          exe=$([ "$RUNNER_OS" = Windows ] && echo .exe || true)
+          python -X utf8 scripts/pty_update.py --old target/old/guinea$exe --new target/new/guinea$exe
+      - if: always()
+        run: tail -c 3000 target/pty-update.log | cat -v || true
