@@ -40,8 +40,8 @@ jobs:
       - name: The whole unpacked 0.4.4 folder, guinea --update
         run: |
           exe=$([ "$RUNNER_OS" = Windows ] && echo .exe || true)
-          mkdir -p target/whole && cp -r target/dl/$OLD/guinea-$OLD-* target/whole/
-          cd target/whole/guinea-$OLD-*; ls -la; ./guinea$exe --version
+          mkdir -p target/whole && cp -r target/dl/$OLD/guinea-$OLD-*/ target/whole/
+          cd target/whole/guinea-$OLD-*/; ls -la; ./guinea$exe --version
           ./guinea$exe --check-update; ./guinea$exe --update; ls -la
           for p in guinea guineanote-agent guineanote-mcp; do got=$(./$p$exe --version | tr -d '\r'); echo "$got"; [ "$got" = "$p $NEW" ]; done
       - name: From the editor with unsaved text, the command line, and npm (local registry)
