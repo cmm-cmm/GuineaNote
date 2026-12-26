@@ -1,4 +1,5 @@
-# Temporary: runs scripts/pty_update.py on real systems, then goes away.
+# Temporary, never merged: the published 0.4.4 updates itself to the published
+# 0.5.0 on real systems.
 name: Update probe
 on:
   push:
@@ -6,15 +7,16 @@ on:
 permissions:
   contents: read
 env:
-  GUINEANOTE_OFFICIAL_BUILD: "1"
+  OLD: "0.4.4"
+  NEW: "0.5.0"
 jobs:
   probe:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -22,53 +24,35 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/cache/restore@v4
-        with:
-          path: |
-            target/old
-            target/new
-          key: probe-${{ hashFiles('src/**', 'crates/**') }}
-      - run: |
-          rustup toolchain install 1.98.1 --profile minimal
-          rustup default 1.98.1
-          python -m pip install --quiet --target target/pty-tools psutil==7.2.2 pyte==0.8.2 $([ "$RUNNER_OS" = Windows ] && echo pywinpty==3.1.2)
-      - run: |
-          exe=$([ "$RUNNER_OS" = Windows ] && echo .exe || true)
-          [ -e target/old/guinea$exe ] && exit 0
-          mkdir -p target/new target/old
-          cargo build --release --locked --bin guinea
-          cp target/release/guinea$exe target/new/
-          python - <<'PY'
-          import re
-          s = open("Cargo.toml", encoding="utf-8").read().replace('"0.4.3"', '"0.4.2"')
-          open("Cargo.toml", "w", encoding="utf-8", newline="\n").write(s)
-          s = open("Cargo.lock", encoding="utf-8").read()
-          s = re.sub(r'(name = "guinea[a-z-]*"\nversion = )"0\.4\.3"', r'\1"0.4.2"', s)
-          open("Cargo.lock", "w", encoding="utf-8", newline="\n").write(s)
-          PY
-          cargo build --release --locked --bin guinea
-          cp target/release/guinea$exe target/old/
-      - uses: actions/cache/save@v4
-        continue-on-error: true
-        with:
-          path: |
-            target/old
-            target/new
-          key: probe-${{ hashFiles('src/**', 'crates/**') }}
-      - name: What npm alone does to the console
+      - run: python -m pip install --quiet --target target/pty-tools psutil==7.2.2 pyte==0.8.2 $([ "$RUNNER_OS" = Windows ] && echo pywinpty==3.1.2)
+      - name: Download both published releases and check them
         run: |
-          cd scripts
-          python -X utf8 - <<'PY'
-          import re, shutil, tempfile
-          from pty_smoke import Session
-          for args in (["--version"], ["install", "--global", "--prefix", tempfile.mkdtemp(), "is-number"]):
-              ui = Session([shutil.which("npm"), *args])
-              ui.wait("CHILD_EXIT=", 60)
-              print(args[0], re.findall(rb"TERM_STATE[^\r\n]*", ui.output))
-              ui.close()
-          PY
-      - run: |
+          for v in $OLD $NEW; do
+            mkdir -p target/dl/$v && cd target/dl/$v
+            if [ "$RUNNER_OS" = Windows ]; then f=guinea-$v-x86_64-pc-windows-msvc.zip; else f=guinea-$v-x86_64-unknown-linux-musl.tar.gz; fi
+            base=https://github.com/cmm-cmm/GuineaNote/releases/download/v$v
+            curl -fsSLO --retry 3 $base/$f; curl -fsSLO --retry 3 $base/SHA256SUMS
+            tr -d '\r' < SHA256SUMS > sums; sha256sum --ignore-missing -c sums
+            if [ "$RUNNER_OS" = Windows ]; then 7z x -y $f > /dev/null; else tar -xzf $f; fi
+            cd - > /dev/null
+          done
+          find target/dl -name 'guinea*' -type f
+      - name: The whole unpacked 0.4.4 folder, guinea --update
+        run: |
           exe=$([ "$RUNNER_OS" = Windows ] && echo .exe || true)
-          python -X utf8 scripts/pty_update.py --old target/old/guinea$exe --new target/new/guinea$exe
+          mkdir -p target/whole && cp -r target/dl/$OLD/guinea-$OLD-* target/whole/
+          cd target/whole/guinea-$OLD-*; ls -la; ./guinea$exe --version
+          ./guinea$exe --check-update; ./guinea$exe --update; ls -la
+          for p in guinea guineanote-agent guineanote-mcp; do got=$(./$p$exe --version | tr -d '\r'); echo "$got"; [ "$got" = "$p $NEW" ]; done
+      - name: From the editor with unsaved text, the command line, and npm (local registry)
+        if: always()
+        run: |
+          exe=$([ "$RUNNER_OS" = Windows ] && echo .exe || true)
+          python -X utf8 scripts/pty_update.py --old $(ls target/dl/$OLD/guinea-$OLD-*/guinea$exe) --new $(ls target/dl/$NEW/guinea-$NEW-*/guinea$exe)
+      - name: The real npm registry, guinea --update
+        if: always()
+        run: |
+          npm install -g guinea-note@$OLD; guinea --version
+          guinea --update; got=$(guinea --version | tr -d '\r'); echo "$got"; [ "$got" = "guinea $NEW" ]
       - if: always()
         run: tail -c 3000 target/pty-update.log | cat -v || true
