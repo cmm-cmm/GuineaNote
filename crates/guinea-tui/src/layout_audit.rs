@@ -599,6 +599,20 @@ pub(crate) const SCENES: &[Scene] = &[
         setup: |a, _, t| linked_answer(a, t),
     },
     Scene {
+        name: "ai-failed",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            linked_answer(a, t);
+            let tab = &mut a.tabs[a.active];
+            tab.document = guinea_core::Document::from_text(
+                "Không thấy server AI ở 127.0.0.1:1234. Đã mở LM Studio hoặc Ollama chưa?\n\n- **Alt+Shift+R** gửi lại\n- **Alt+Shift+G** về prompt để sửa\n- **F9 › 4 AI local** chọn server hoặc model khác\n",
+            );
+            tab.document.name_hint = Some("answer.md".into());
+            tab.local_ai.as_mut().unwrap().failed = true;
+            settle(a, t);
+        },
+    },
+    Scene {
         name: "ai-linked-prompt",
         files: &["ghi-chú.md"],
         setup: |a, _, t| {

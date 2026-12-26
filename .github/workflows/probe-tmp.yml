@@ -26,7 +26,7 @@ jobs:
           python -m pip install --quiet --target target/pty-tools psutil==7.2.2 pyte==0.8.2
           if [ "$RUNNER_OS" = Windows ]; then
             python -m pip install --quiet --target target/pty-tools pywinpty==3.1.2
-            gh release download v0.4.4 -p '*.zip' -D old && (cd old && unzip -q *.zip)
+            gh release download v0.4.4 -p '*.zip' -D old && python -m zipfile -e old/*.zip old
             exe=guinea.exe
           else
             gh release download v0.4.4 -p '*.tar.gz' -D old && (cd old && tar xzf *.tar.gz)

@@ -158,7 +158,7 @@ def seconds_shown(frames):
     seen = set()
     for _, frame in frames:
         text = "\n".join("".join(c[0] for c in row) for row in frame)
-        seen.update(int(n) for n in re.findall(r"· (\d+) (?:s|giây)\b", text))
+        seen.update(int(n) for n in re.findall(r"(?:· |  )(\d+) (?:s|giây)\b", text))
     return sorted(seen)
 
 
@@ -223,9 +223,9 @@ if __name__ == "__main__":
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release" / ("guinea.exe" if os.name == "nt" else "guinea"))
     parser.add_argument("--cols", type=int, default=120)
     parser.add_argument("--rows", type=int, default=36)
-    parser.add_argument("--wait", type=float, default=5)
-    parser.add_argument("--think", type=float, default=5)
-    parser.add_argument("--answer", type=float, default=5)
+    parser.add_argument("--wait", type=float, default=4)
+    parser.add_argument("--think", type=float, default=4)
+    parser.add_argument("--answer", type=float, default=4)
     parser.add_argument("--language", default="vi")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--cast")

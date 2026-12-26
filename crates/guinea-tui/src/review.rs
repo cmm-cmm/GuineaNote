@@ -1697,6 +1697,121 @@ mod tests {
     }
 
     #[test]
+    fn a_quote_keeps_its_paragraphs_and_lists_and_a_heading_its_words() {
+        let text = "### Tiêu đề khá dài không cắt giữa một từ\n\n> **Lưu ý:** đoạn một.\n>\n> Đoạn hai.\n>\n> - mục một\n> - mục hai\n>\n>> lồng nhau\n";
+        assert_eq!(
+            markdown(text, 30),
+            [
+                "H3  Tiêu đề khá dài không cắt",
+                "    giữa một từ",
+                "",
+                "╭─ QUOTE ────────────────────╮",
+                "│ Lưu ý: đoạn một.           │",
+                "│                            │",
+                "│ Đoạn hai.                  │",
+                "│                            │",
+                "│ • mục một                  │",
+                "│ • mục hai                  │",
+                "│                            │",
+                "│ ╭─ QUOTE ────────────────╮ │",
+                "│ │ lồng nhau              │ │",
+                "│ ╰────────────────────────╯ │",
+                "╰────────────────────────────╯",
+                "",
+            ]
+        );
+        // Quotes in quotes without end stay within bounds.
+        let deep = format!("{} sâu\n", ">".repeat(200));
+        assert!(markdown(&deep, 40).iter().any(|row| row.contains("sâu")));
+    }
+
+    #[test]
+    fn a_front_matter_is_a_small_card_and_rules_stay_rules() {
+        let rows = markdown("---\nname: dich\ncontext: translate\n---\n# Việc\n", 30);
+        assert_eq!(
+            rows[..5],
+            [
+                "╭─ ABOUT THIS FILE ──────────╮",
+                "│ name: dich                 │",
+                "│ context: translate         │",
+                "╰────────────────────────────╯",
+                "",
+            ]
+        );
+        assert!(rows.iter().any(|row| row.contains("Việc")));
+        for text in [
+            "---\nlời dẫn\n---\n",
+            "---\nname: chưa đóng\n",
+            "a\n\n---\nb: c\n\n---\n",
+        ] {
+            let rows = markdown(text, 30);
+            assert!(!rows.iter().any(|r| r.contains("ABOUT")), "{rows:#?}");
+        }
+    }
+
+    #[test]
+    fn any_markdown_fits_its_width_and_keeps_its_words() {
+        const PIECES: &[&str] = &[
+            "từ ",
+            "nghiêng",
+            "**đậm**",
+            "*x*, ",
+            "`mã lệnh`",
+            " ",
+            "\n",
+            "\n\n",
+            "- ",
+            "  - ",
+            "1. ",
+            "   ",
+            "> ",
+            ">> ",
+            "# ",
+            "### ",
+            "---\n",
+            "name: a\n",
+            "| a | b |\n",
+            "| --- | --- |\n",
+            "```\n",
+            "中文字",
+            "，",
+            "e\u{301}",
+            "👩\u{200d}💻",
+            "(",
+            ").",
+            "https://example.com/a/b?c=d",
+            "[liên kết](u)",
+            "<b>",
+            "</b>",
+            "<br>",
+            "- [x] ",
+            "[^1]",
+            "\t",
+            "\r\n",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        ];
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut next = move |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        for _ in 0..4000 {
+            let text: String = (0..1 + next(30))
+                .map(|_| PIECES[next(PIECES.len())])
+                .collect();
+            let width = 22 + next(60);
+            for row in markdown(&text, width) {
+                assert!(
+                    Line::from(row.as_str()).width() <= width,
+                    "{width}: {row:?}\n{text:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn no_row_starts_with_a_space_or_the_punctuation_of_the_row_before() {
         let text =
             "Một câu có **chữ đậm**, `mã`, (ngoặc) và \"trích dẫn\"; rồi *nghiêng*. Hết câu!";

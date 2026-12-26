@@ -158,6 +158,27 @@ fn collect<'a>(
     }
     collected
 }
+/// The events up to the end of a block quote, still to be laid out.
+fn quoted<'a>(events: &mut Events<'a>, end: TagEnd) -> Vec<(Event<'a>, std::ops::Range<usize>)> {
+    let mut inside = Vec::new();
+    let mut depth = 0;
+    for (event, range) in events.by_ref() {
+        match &event {
+            Event::Start(tag) if tag.to_end() == end => depth += 1,
+            Event::End(tag) if *tag == end => {
+                if depth == 0 {
+                    break;
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
+        if inside.len() < 100_000 {
+            inside.push((event, range));
+        }
+    }
+    inside
+}
 fn inline(events: &[Event<'_>], theme: Theme, meta: &Metadata) -> Line<'static> {
     let mut spans = Vec::new();
     let mut style = fg(theme.text);
@@ -898,14 +919,127 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
             line_starts.push(idx + 1);
         }
     }
+    let page = Page {
+        text,
+        line_starts,
+        doc_path,
+        theme,
+    };
+    let mut meta = Metadata::default();
+    meta.stats.words = guinea_core::coordinates::word_count(text);
+    // What a file says about itself (a prompt's name and context, a page's
+    // title …) is a small table, not a paragraph between two rules.
+    let skip = front_matter(text);
+    if skip > 0 {
+        writer.mark_source(0);
+        front_card(writer, &text[..skip], theme);
+    }
+    let parser: Box<dyn Iterator<Item = _>> = Box::new(
+        Parser::new_ext(&text[skip..], options)
+            .into_offset_iter()
+            .map(move |(event, range)| (event, range.start + skip..range.end + skip)),
+    );
+    blocks(writer, &mut parser.peekable(), &mut meta, &page, 0);
+    // The list of links would move down with every new line.
+    if !meta.links.is_empty() && !writer.full() && !writer.growing {
+        writer.blank();
+        writer.text_rows = Some(writer.lines.len());
+        writer.row(Line::styled(
+            label(writer.locale, "LINK REFERENCES", "THAM CHIẾU LIÊN KẾT"),
+            bold(theme.secondary),
+        ));
+        for (index, url) in meta.links.iter().enumerate() {
+            writer.push(&format!("[{}] {url}\n", index + 1), fg(theme.muted));
+        }
+    }
+    writer.stats = Some(meta.stats);
+}
+
+/// The bytes of `text` taken by a front matter: `---`, `key: value` lines and
+/// a closing `---` (or `...`) at the very top; 0 without one.
+fn front_matter(text: &str) -> usize {
+    let mark = usize::from(text.starts_with('\u{feff}')) * '\u{feff}'.len_utf8();
+    let mut end = mark;
+    let mut keys = false;
+    for (index, line) in text[mark..].split_inclusive('\n').enumerate() {
+        end += line.len();
+        let shown = line.trim_end();
+        match (index, shown) {
+            (0, "---") => {}
+            (0, _) => return 0,
+            (_, "---" | "...") => return if keys { end } else { 0 },
+            // A long one is no longer a heading of the file.
+            _ if index > 400 => return 0,
+            _ => {
+                keys |= !shown.starts_with([' ', '\t', '-', '#'])
+                    && shown.split_once(':').is_some_and(|(key, value)| {
+                        !key.is_empty()
+                            && !key.contains(' ')
+                            && (value.is_empty() || value.starts_with(' '))
+                    });
+            }
+        }
+    }
+    0
+}
+
+/// The front matter as rows of names and values in a quiet box.
+fn front_card(writer: &mut Writer, front: &str, theme: Theme) {
+    let lines: Vec<&str> = front
+        .lines()
+        .skip(1)
+        .map(str::trim_end)
+        .filter(|line| !matches!(*line, "" | "---" | "..."))
+        .collect();
+    border(
+        writer,
+        true,
+        label(writer.locale, "ABOUT THIS FILE", "THÔNG TIN FILE"),
+        theme.line,
+    );
+    for line in lines {
+        let line = safe(line);
+        let spans = match line.split_once(':') {
+            Some((key, value)) => vec![
+                Span::styled(format!("{key}:"), fg(theme.muted)),
+                Span::styled(value.to_string(), fg(theme.text)),
+            ],
+            None => vec![Span::styled(line, fg(theme.muted))],
+        };
+        box_line(writer, Line::from(spans), theme.line, theme);
+    }
+    border(writer, false, "", theme.line);
+    writer.blank();
+}
+
+/// What every block of one document is laid out with.
+struct Page<'a> {
+    text: &'a str,
+    line_starts: Vec<usize>,
+    doc_path: Option<&'a Path>,
+    theme: Theme,
+}
+
+type Events<'a> =
+    std::iter::Peekable<Box<dyn Iterator<Item = (Event<'a>, std::ops::Range<usize>)> + 'a>>;
+
+/// Quotes inside quotes are laid out as documents of their own this deep.
+const MAX_QUOTES: usize = 6;
+
+/// Lays out `events` as rows: a document, or what a block quote holds.
+fn blocks<'a>(
+    writer: &mut Writer,
+    events: &mut Events<'a>,
+    meta: &mut Metadata,
+    page: &Page<'a>,
+    quotes: usize,
+) {
+    let (theme, doc_path) = (page.theme, page.doc_path);
     let line_of = |byte: usize| -> usize {
-        line_starts
+        page.line_starts
             .partition_point(|&start| start <= byte)
             .saturating_sub(1)
     };
-    let mut events = Parser::new_ext(text, options).into_offset_iter().peekable();
-    let mut meta = Metadata::default();
-    meta.stats.words = guinea_core::coordinates::word_count(text);
     let mut style = fg(theme.text);
     let mut stack = Vec::new();
     let mut lists: Vec<Option<u64>> = Vec::new();
@@ -944,8 +1078,8 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
             || (after_bullet && matches!(event, Event::TaskListMarker(_)));
         match event {
             Event::Start(Tag::Heading { level, .. }) => {
-                let contents = collect(&mut events, TagEnd::Heading(level), &mut meta);
-                let line = inline(&contents, theme, &meta);
+                let contents = collect(events, TagEnd::Heading(level), meta);
+                let line = inline(&contents, theme, meta);
                 let title = line
                     .spans
                     .iter()
@@ -978,7 +1112,10 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
                 } else {
                     let prefix = format!("H{}  ", level as usize);
                     writer.push(&prefix, bold(theme.secondary));
-                    writer.push(
+                    // A long heading goes on under its first word.
+                    writer.indent = if writer.width >= 24 { writer.cell } else { 0 };
+                    prose(
+                        writer,
                         &title,
                         bold(if level as usize == 2 {
                             theme.accent
@@ -987,6 +1124,7 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
                         }),
                     );
                     writer.newline();
+                    writer.indent = 0;
                     if level as usize == 2 {
                         writer.row(Line::styled("─".repeat(writer.width), fg(theme.line)));
                     }
@@ -999,7 +1137,7 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
                     CodeBlockKind::Indented => "",
                 }
                 .to_string();
-                let contents = collect(&mut events, TagEnd::CodeBlock, &mut meta);
+                let contents = collect(events, TagEnd::CodeBlock, meta);
                 let raw = contents
                     .iter()
                     .filter_map(|event| {
@@ -1022,11 +1160,11 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
                 }
             }
             Event::Start(Tag::Table(alignments)) => {
-                let contents = collect(&mut events, TagEnd::Table, &mut meta);
-                table(writer, &contents, &alignments, theme, &meta);
+                let contents = collect(events, TagEnd::Table, meta);
+                table(writer, &contents, &alignments, theme, meta);
             }
             Event::Start(Tag::BlockQuote(kind)) => {
-                let contents = collect(&mut events, TagEnd::BlockQuote(kind), &mut meta);
+                let contents = quoted(events, TagEnd::BlockQuote(kind));
                 // GitHub alerts get their own name and color.
                 use pulldown_cmark::BlockQuoteKind as Kind;
                 let locale = writer.locale;
@@ -1042,19 +1180,33 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
                 };
                 writer.blank();
                 border(writer, true, title, color);
-                for line in wrapped(
-                    inline(&contents, theme, &meta),
-                    writer.width.saturating_sub(4),
-                    writer.locale,
-                ) {
+                // A quote holds paragraphs, lists, code … like the page.
+                let mut inner = Writer::new(writer.width.saturating_sub(4), writer.locale);
+                inner.growing = writer.growing && events.peek().is_none();
+                inner.allocated = writer.allocated;
+                if quotes < MAX_QUOTES {
+                    let inside: Box<dyn Iterator<Item = _>> = Box::new(contents.into_iter());
+                    blocks(&mut inner, &mut inside.peekable(), meta, page, quotes + 1);
+                } else {
+                    let events: Vec<_> = contents.into_iter().map(|(event, _)| event).collect();
+                    for span in inline(&events, theme, meta).spans {
+                        prose(&mut inner, &span.content, span.style);
+                    }
+                }
+                while inner.spans.is_empty()
+                    && inner.lines.last().is_some_and(|line| line.width() == 0)
+                {
+                    inner.lines.pop();
+                }
+                for line in inner.finish() {
                     box_line(writer, line, color, theme);
                 }
                 border(writer, false, "", color);
                 writer.blank();
             }
             Event::Start(Tag::Image { dest_url, .. }) => {
-                let contents = collect(&mut events, TagEnd::Image, &mut meta);
-                let alt = inline(&contents, theme, &meta);
+                let contents = collect(events, TagEnd::Image, meta);
+                let alt = inline(&contents, theme, meta);
                 // A remote image alone in its paragraph keeps its card (which
                 // says why it is not drawn); badges in a link or a row of
                 // images become chips.
@@ -1095,7 +1247,7 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
                         }
                         // Items written apart stay apart (not the first one,
                         // which the list's own blank row precedes).
-                        let before = text[..range.start].trim_end_matches([' ', '\t']);
+                        let before = page.text[..range.start].trim_end_matches([' ', '\t']);
                         let apart = before.ends_with("\n\n") || before.ends_with("\n\r\n");
                         if apart && !first_item {
                             writer.blank();
@@ -1179,17 +1331,4 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
             _ => {}
         }
     }
-    // The list of links would move down with every new line.
-    if !meta.links.is_empty() && !writer.full() && !writer.growing {
-        writer.blank();
-        writer.text_rows = Some(writer.lines.len());
-        writer.row(Line::styled(
-            label(writer.locale, "LINK REFERENCES", "THAM CHIẾU LIÊN KẾT"),
-            bold(theme.secondary),
-        ));
-        for (index, url) in meta.links.iter().enumerate() {
-            writer.push(&format!("[{}] {url}\n", index + 1), fg(theme.muted));
-        }
-    }
-    writer.stats = Some(meta.stats);
 }

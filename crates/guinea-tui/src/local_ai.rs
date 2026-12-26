@@ -53,6 +53,8 @@ pub(crate) struct AnswerTab {
     pub context: String,
     /// How long the whole answer took, in seconds.
     pub took: Option<f32>,
+    /// No answer came: the tab says why instead.
+    pub failed: bool,
 }
 
 /// The text a quick action read: the answer replaces it on Alt+Shift+A,
@@ -510,6 +512,16 @@ impl App {
         if self.answer_source_prompt() {
             self.send_prompt_to_ai(None);
             return;
+        }
+        // A quick action that got no answer: back to its text, not to the
+        // words that say why.
+        if self.tabs[self.active]
+            .local_ai
+            .as_deref()
+            .is_some_and(|answer| answer.failed)
+            && let Some(source) = self.ai_link_target()
+        {
+            self.active = source;
         }
         if self.is_prompt_tab(self.active) {
             self.send_prompt_to_ai(None);
@@ -989,6 +1001,7 @@ impl App {
             finished: None,
             context: context.id.clone(),
             took: None,
+            failed: false,
         }));
         // Only an answer left as it came: one you edited or saved stays.
         let reuse = source.and_then(|source| {
@@ -1359,6 +1372,23 @@ impl App {
         }
     }
 
+    /// Says in answer tab `index` why there is no answer and what to do.
+    fn no_answer(&mut self, index: usize, why: &str) {
+        let next = if self.config.language == Locale::Vi {
+            "- **Alt+Shift+R** gửi lại\n- **Alt+Shift+G** về prompt để sửa\n- **F9 › 4 AI local** chọn server hoặc model khác\n"
+        } else {
+            "- **Alt+Shift+R** sends it again\n- **Alt+Shift+G** goes to the prompt to edit it\n- **F9 › 4 Local AI** has the server and the model\n"
+        };
+        let tab = &mut self.tabs[index];
+        let _ = tab.document.insert(&format!("{why}\n\n{next}"));
+        let _ = tab.document.select(0, 0);
+        tab.document.mark_saved();
+        if let Some(answer) = &mut tab.local_ai {
+            answer.failed = true;
+            answer.apply = None;
+        }
+    }
+
     fn finish_ai(&mut self, index: usize, result: Result<guinea_llm::Finish, guinea_llm::Error>) {
         let Some(job) = self.ai_job.take() else {
             return;
@@ -1443,6 +1473,15 @@ impl App {
                     ),
                 }
             }
+            Err(guinea_llm::Error::Cancelled) if empty => {
+                let message = if vi {
+                    "Đã hủy trước khi có câu trả lời"
+                } else {
+                    "Cancelled before an answer came"
+                };
+                self.no_answer(index, message);
+                message.into()
+            }
             Err(guinea_llm::Error::Cancelled) => {
                 if vi {
                     "Đã hủy; phần đã nhận vẫn ở trong tab".into()
@@ -1453,10 +1492,10 @@ impl App {
             Err(error) => {
                 let message = error.describe(vi);
                 if empty {
-                    let tab = &mut self.tabs[index];
-                    let _ = tab.document.insert(&message);
-                    tab.document.mark_saved();
+                    self.no_answer(index, &message);
                 }
+                // Red on the status bar, wherever you are by now.
+                self.error_message = Some(message.clone());
                 message
             }
         };
@@ -1679,6 +1718,7 @@ pub(super) fn restore_answer(tab: &mut Tab, answer: crate::session::Answer) {
         finished: answer.untouched.then_some(revision),
         context: answer.context,
         took: answer.took,
+        failed: false,
     }));
 }
 
@@ -1723,6 +1763,7 @@ pub(crate) fn fake_answer(tab: &mut Tab, target: Option<ApplyTarget>) {
         finished: None,
         context: "proofread".into(),
         took: Some(12.4),
+        failed: false,
     }));
 }
 
@@ -1745,6 +1786,7 @@ pub(crate) fn fake_streaming(app: &mut App, phase: AiPhase, elapsed: Duration) {
         finished: None,
         context: ai_context::DEFAULT.into(),
         took: None,
+        failed: false,
     }));
     app.ai_job = Some(Job {
         tab: tab.id,
@@ -2690,6 +2732,35 @@ mod tests {
         alt_shift(&mut app, 'X');
         assert_eq!(app.active, prompt);
         assert!(matches!(&app.modal, Some(Modal::AiQuick(q)) if q.prompt.is_some()));
+    }
+
+    #[test]
+    fn a_failed_answer_says_what_to_do_and_leads_back_to_its_text() {
+        // Nothing listens on a port that was just given back.
+        let port = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let mut app = app_with_ai(format!("http://127.0.0.1:{port}/v1"));
+        app.document_mut().insert("dữ liệu thô").unwrap();
+        let source = app.active;
+        app.command("ai-run");
+        press(&mut app, KeyCode::Enter);
+        wait(&mut app);
+        let answer = app.active;
+        assert_ne!(answer, source);
+        let text = app.document().text();
+        assert!(
+            text.contains("No AI server") && text.contains("Alt+Shift+R"),
+            "{text}"
+        );
+        assert!(!app.document().is_dirty(), "nothing worth keeping");
+        assert!(app.message_is_error(), "{}", app.message);
+        assert!(!app.ai_apply_ready());
+        app.command("ai-run");
+        assert_eq!(app.active, source);
+        assert!(matches!(&app.modal, Some(Modal::AiQuick(q)) if q.prompt.is_none()));
     }
 
     #[test]
