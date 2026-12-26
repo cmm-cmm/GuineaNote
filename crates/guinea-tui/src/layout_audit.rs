@@ -613,6 +613,27 @@ pub(crate) const SCENES: &[Scene] = &[
         },
     },
     Scene {
+        name: "ai-partial",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            linked_answer(a, t);
+            a.tabs[a.active].local_ai.as_mut().unwrap().partial =
+                Some(crate::app::local_ai::Partial::Stopped);
+        },
+    },
+    Scene {
+        name: "ai-prompt-cut",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            linked_answer(a, t);
+            a.tabs[a.active].local_ai.as_mut().unwrap().partial =
+                Some(crate::app::local_ai::Partial::PromptCut {
+                    read: 4096,
+                    sent: 30_250,
+                });
+        },
+    },
+    Scene {
         name: "ai-linked-prompt",
         files: &["ghi-chú.md"],
         setup: |a, _, t| {

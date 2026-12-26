@@ -14,7 +14,9 @@ guinea-llm.workspace = true
 guinea-update.workspace = true
 guinea-service.workspace = true
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
-crossterm = "0.29"
+# use-dev-tty: input is waited for with poll(2). The default source hears only
+# of new input, so what a burst left over 1 KiB stayed until the next key.
+crossterm = { version = "0.29", features = ["use-dev-tty"] }
 serde = { version = "1", features = ["derive"] }
 toml = { version = "0.8", features = ["preserve_order"] }
 pulldown-cmark = { version = "0.13", default-features = false }

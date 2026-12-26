@@ -35,8 +35,27 @@ released.
   front of the text, as prompts have, and do not translate or correct it.
 - The Summary prompt template names its context.
 - Every quick action shows the context it uses.
+- F2 finds an action by its words: a space counts as a hyphen ("save as") and
+  Vietnamese works without marks ("tai lai").
+- The contexts marked fast turn thinking off in Ollama too, which has a field
+  of its own for it.
+- With no model chosen, models that only make embeddings are passed over.
+- The Agent and MCP tools ask for the secrets grant for more kinds of files
+  that hold logins.
+- Updated libraries with published security fixes (serde_json).
 
 ### Fixed
+- **Half an answer never replaces the whole text.** An answer that was cut at
+  the length limit, cancelled or broken off now says so in its header, and
+  Alt+Shift+A does not put it back.
+- **A prompt longer than the model's context is told.** Ollama cuts it without
+  a word (to 4,096 tokens on most computers), so the answer covered only a
+  part; the header now shows how many tokens the model read.
+- An AI answer without a word says why instead of "done".
+- Linux and macOS: a burst of more than 1 KiB of plain input (a paste without
+  bracketed paste) showed only its first part until the next key.
+- Saving a file that was changed or deleted outside names the keys that solve
+  it.
 - **Markdown views: list items keep their paragraphs apart.** The second
   paragraph of an item ran into the first ("1. **Title**Explanation"), which
   most numbered AI answers showed. Wrapped text now stays under the item's

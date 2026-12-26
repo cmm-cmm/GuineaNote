@@ -319,6 +319,52 @@ fn says_how_much_of_the_prompt_was_read_when_the_server_does() {
 }
 
 #[test]
+fn says_what_the_model_was_given_and_whether_the_answer_is_whole() {
+    let asked = Request {
+        usage: true,
+        ..request()
+    };
+    // Refuses the field, then answers with it left out.
+    let endpoint = serve_each(2, |mut s, request| {
+        if request.contains("stream_options") {
+            let body = r#"{"error":"unknown field stream_options"}"#;
+            write!(
+                s,
+                "HTTP/1.1 400 Bad Request\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+            return;
+        }
+        sse_head(&mut s);
+        content(&mut s, "nửa");
+        // Neither a reason nor [DONE]: it stopped in the middle.
+        s.write_all(b"0\r\n\r\n").unwrap();
+    });
+    let (result, text, _) = run_request(&endpoint, &asked, Timeouts::default());
+    let finish = result.unwrap();
+    assert_eq!(text, "nửa");
+    assert!(finish.broken);
+    assert_eq!(finish.prompt_tokens, None);
+
+    let endpoint = serve(|mut s, request| {
+        assert!(request.contains(r#""stream_options":{"include_usage":true}"#));
+        sse_head(&mut s);
+        content(&mut s, "cả");
+        chunk(
+            &mut s,
+            "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":4096}}\n\n",
+        );
+        chunk(&mut s, "data: [DONE]\n\n");
+        s.write_all(b"0\r\n\r\n").unwrap();
+    });
+    let (result, ..) = run_request(&endpoint, &asked, Timeouts::default());
+    let finish = result.unwrap();
+    assert!(!finish.broken);
+    assert_eq!(finish.prompt_tokens, Some(4096));
+}
+
+#[test]
 fn reads_a_single_json_answer_from_a_server_that_ignores_stream() {
     let endpoint = serve(|mut s, _| {
         let body = r#"{"choices":[{"message":{"content":"một lần"},"finish_reason":"stop"}]}"#;

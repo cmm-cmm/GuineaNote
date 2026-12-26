@@ -191,6 +191,13 @@ liệu thô đi thẳng vào luồng này: lọc bảng › **p** › Alt+Shift+
 - **Đổi giữa xem và thô ngay trên tab:** bấm **F8** hoặc nút `Xem  Thô` ở góc
   phải viền trên, cả khi AI đang trả lời; không mở thêm tab. Muốn xem hai bên
   cùng lúc: F2 `split`. Lần gửi lại giữ chế độ bạn chọn.
+- Câu trả lời bị cắt, bị hủy hoặc server dừng giữa chừng có tiêu đề đỏ **TRẢ
+  LỜI CHƯA TRỌN** và không thay được vào bản gốc; Alt+Shift+R gửi lại.
+- Tiêu đề **MODEL CHỈ ĐỌC …/… TOKEN**: prompt dài hơn ngữ cảnh của model và
+  server đã lặng lẽ cắt bớt (Ollama mặc định 4.096 token khi card đồ
+  họa có dưới 24 GB). Tăng ngữ cảnh ở
+  server (Ollama: Settings › Context length hoặc `OLLAMA_CONTEXT_LENGTH`; LM
+  Studio: Context Length khi nạp model; llama.cpp: `-c`) hoặc gửi ít hơn.
 - Xong thì tiêu đề ghi ngữ cảnh, model và thời gian của câu trả lời;
   **Alt+Shift+G** về prompt, **Alt+Shift+X** hỏi lại với ngữ cảnh khác.
 - Trong chế độ xem, **Ctrl+C chép toàn bộ câu trả lời** (dạng Markdown).
