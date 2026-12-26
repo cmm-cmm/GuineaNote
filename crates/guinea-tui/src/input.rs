@@ -16,7 +16,9 @@ impl Input {
         None
     }
     pub fn read(&mut self, timeout: Duration) -> io::Result<Option<Event>> {
-        if crossterm::event::poll(timeout)? {
+        // With no time at all crossterm does not even look at the events it
+        // has read already, and a burst would take a frame for each key.
+        if crossterm::event::poll(timeout.max(Duration::from_micros(200)))? {
             crossterm::event::read().map(Some)
         } else {
             Ok(None)

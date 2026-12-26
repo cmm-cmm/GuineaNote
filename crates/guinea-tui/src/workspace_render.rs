@@ -1716,6 +1716,10 @@ fn review_panel(
         .local_ai
         .as_deref()
         .is_some_and(|answer| answer.failed);
+    let partial = app.tabs[app.active]
+        .local_ai
+        .as_deref()
+        .and_then(|answer| answer.partial);
     let from_prompt = answer
         && app
             .ai_link_target()
@@ -1978,13 +1982,18 @@ fn review_panel(
                 // An answer names what it was asked with, as its loading
                 // header did; whole parts only.
                 reader = vec![Span::styled(
-                    match (failed, vi) {
-                        (false, true) => "TRẢ LỜI AI",
-                        (false, false) => "AI ANSWER",
-                        (true, true) => "CHƯA CÓ TRẢ LỜI",
-                        (true, false) => "NO ANSWER",
+                    match (failed, partial, vi) {
+                        (true, _, true) => "CHƯA CÓ TRẢ LỜI".into(),
+                        (true, _, false) => "NO ANSWER".into(),
+                        (_, Some(partial), _) => partial.title(vi),
+                        (.., true) => "TRẢ LỜI AI".into(),
+                        (.., false) => "AI ANSWER".into(),
                     },
-                    bold(if failed { theme.danger } else { theme.accent }),
+                    bold(if failed || partial.is_some() {
+                        theme.danger
+                    } else {
+                        theme.accent
+                    }),
                 )];
                 for (index, part) in asked.into_iter().enumerate() {
                     let gap = if index == 0 { "  " } else { " · " };

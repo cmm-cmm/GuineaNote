@@ -48,7 +48,8 @@ def main():
             bulk_ms = round((time.perf_counter()-start)*1000,3)
             # Bulk typing is throughput, not one interactive sample.
             action(ui, "history:next-key", "y", "Ln 1, Col 2402 ")
-            action(ui, "history:undo", "\x1a", "Ln 1, Col 2401 ")
+            # One run of typing is one Undo step.
+            action(ui, "history:undo", "\x1a", "Ln 1, Col 1 ")
             action(ui, "history:redo", "\x19", "Ln 1, Col 2402 ")
             action(ui, "history:details-open", "\x1b[21~", "FILE DETAILS · F10")
             action(ui, "history:details-close", "\x1b", lambda s: "FILE DETAILS · F10" not in s)

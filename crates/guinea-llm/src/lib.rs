@@ -205,10 +205,17 @@ pub struct Request {
     /// Put the system prompt in front of the user's message, for models
     /// whose chat template has no system role.
     pub merge_system: bool,
+    /// Ask how many tokens of prompt the model was given (`stream_options`):
+    /// Ollama cuts a prompt longer than its context without a word.
+    pub usage: bool,
 }
 
 impl Request {
     pub fn body(&self) -> Vec<u8> {
+        serde_json::to_vec(&self.json()).unwrap_or_default()
+    }
+
+    fn json(&self) -> Value {
         let mut messages = Vec::new();
         let system = self.system.as_deref().filter(|s| !s.trim().is_empty());
         match system {
@@ -240,7 +247,10 @@ impl Request {
         if self.progress {
             body["return_progress"] = json!(true);
         }
-        serde_json::to_vec(&body).unwrap_or_default()
+        if self.usage {
+            body["stream_options"] = json!({"include_usage": true});
+        }
+        body
     }
 }
 
@@ -276,6 +286,11 @@ pub struct Finish {
     pub truncated: bool,
     /// Bytes of answer text (not counting thinking).
     pub bytes: usize,
+    /// Tokens of prompt the model was given, if the server says.
+    pub prompt_tokens: Option<u64>,
+    /// The stream ended with neither a reason nor `[DONE]`: the server
+    /// stopped in the middle.
+    pub broken: bool,
 }
 
 /// Sends one prompt and streams the answer to `on_event`. Returns when the
@@ -290,12 +305,17 @@ pub fn chat(
     on_event: &mut dyn FnMut(Event),
 ) -> Result<Finish, Error> {
     let mut request = request.clone();
+    // Ollama takes no `chat_template_kwargs`; there this field turns the
+    // thinking off. Others may know only some of its values, so only Ollama
+    // (by its port) gets it.
+    let mut no_effort = request.no_thinking && endpoint.port == OLLAMA_PORT;
     // Each refusal drops the one thing it names, so this ends.
     loop {
         let heard = std::cell::Cell::new(false);
         let result = chat_once(
             endpoint,
             &request,
+            no_effort,
             timeouts,
             max_output,
             cancel,
@@ -310,7 +330,13 @@ pub fn chat(
             }
             _ => return result,
         };
-        if request.no_thinking
+        if no_effort && (message.contains("effort") || message.contains("think")) {
+            no_effort = false;
+        } else if request.usage
+            && (message.contains("stream_options") || message.contains("include_usage"))
+        {
+            request.usage = false;
+        } else if request.no_thinking
             && (message.contains("chat_template_kwargs") || message.contains("enable_thinking"))
         {
             request.no_thinking = false;
@@ -333,9 +359,13 @@ fn refuses_system(message: &str) -> bool {
         || message.contains("roles must alternate")
 }
 
+/// Where Ollama listens unless told otherwise.
+const OLLAMA_PORT: u16 = 11434;
+
 fn chat_once(
     endpoint: &Endpoint,
     request: &Request,
+    no_effort: bool,
     timeouts: Timeouts,
     max_output: usize,
     cancel: &AtomicBool,
@@ -348,13 +378,18 @@ fn chat_once(
         first: timeouts.first,
         idle: timeouts.idle,
     };
+    let mut body = request.json();
+    if no_effort {
+        body["reasoning_effort"] = json!("none");
+    }
     let mut conn = Conn::open(endpoint, timeouts.connect, cancel)?;
     conn.send(
         endpoint,
         "POST",
         &endpoint.url("/chat/completions"),
-        Some(&request.body()),
+        Some(&serde_json::to_vec(&body).unwrap_or_default()),
     )?;
+    drop(body);
     let head = conn.head(wait, cancel).map_err(|e| e.with_wait(wait))?;
     if head.status >= 400 {
         let message = error_body(&mut conn, head.framing, wait, cancel);
@@ -367,6 +402,7 @@ fn chat_once(
     // The last word that the prompt is still being read: a long one on a
     // slow computer may take longer than the wait for the first token.
     let reading = std::cell::Cell::new(None);
+    let done = std::cell::Cell::new(false);
     let mut finish = Finish::default();
     let mut think = ThinkFilter::default();
     let mut lines = SseLines::default();
@@ -393,6 +429,9 @@ fn chat_once(
         if delta.finish.is_some() {
             finish.reason = delta.finish;
         }
+        if delta.prompt_tokens.is_some() {
+            finish.prompt_tokens = delta.prompt_tokens;
+        }
         !finish.truncated
     };
     let result = conn.body(
@@ -416,6 +455,7 @@ fn chat_once(
             }
             lines.push(bytes, &mut |data| {
                 if data.trim() == "[DONE]" {
+                    done.set(true);
                     return Ok(false);
                 }
                 Ok(emit(
@@ -431,6 +471,7 @@ fn chat_once(
     if sse {
         lines.finish(&mut |data| {
             if data.trim() == "[DONE]" {
+                done.set(true);
                 return Ok(false);
             }
             Ok(emit(
@@ -449,6 +490,7 @@ fn chat_once(
             on_event,
         );
     }
+    finish.broken = sse && !done.get() && finish.reason.is_none() && !finish.truncated;
     if !finish.truncated {
         let pieces = think.finish();
         sort_pieces(pieces, &think, &mut finish, max_output, on_event);
@@ -563,6 +605,9 @@ pub fn list_models(
         })
         .unwrap_or_default();
     models.dedup();
+    // Models that only make embeddings cannot answer: keep them out of the
+    // way of "the first one".
+    models.sort_by_key(|name| name.to_ascii_lowercase().contains("embed"));
     Ok(models)
 }
 

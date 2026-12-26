@@ -259,6 +259,9 @@ impl Locale {
                 "Câu trả lời này không còn gắn với đoạn gốc; hãy gửi lại"
             }
             "The answer is empty" => "Câu trả lời trống",
+            "The answer is not complete; send it again" => {
+                "Câu trả lời chưa trọn; hãy gửi lại (Alt+Shift+R)"
+            }
             "The tab this answer was made from is closed" => "Tab tạo ra câu trả lời này đã đóng",
             "The original text changed after it was sent; send it again" => {
                 "Văn bản gốc đã đổi sau khi gửi; hãy gửi lại"

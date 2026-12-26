@@ -1,0 +1,18 @@
+# Temporary: known advisories in the dependencies, and the npm launcher's. Removed before merging.
+name: Audit (temporary)
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          rustup toolchain install stable --profile minimal
+          cargo +stable install cargo-audit --locked
+          cargo +stable audit || true

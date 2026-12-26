@@ -55,6 +55,71 @@ pub(crate) struct AnswerTab {
     pub took: Option<f32>,
     /// No answer came: the tab says why instead.
     pub failed: bool,
+    /// Something is missing from it.
+    pub partial: Option<Partial>,
+}
+
+/// What is missing from an answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Partial {
+    /// It was cut at the length limit.
+    Length,
+    /// It was cancelled, or the server stopped in the middle.
+    Stopped,
+    /// The model was given only `read` of about `sent` tokens: the prompt is
+    /// longer than its context, and the server cut it without a word.
+    PromptCut { read: u64, sent: u64 },
+}
+
+impl Partial {
+    /// `sent` is an estimate (a little high), so only a wide gap counts.
+    fn of(finish: &guinea_llm::Finish, sent: usize) -> Option<Self> {
+        let sent = sent as u64;
+        if finish.truncated || finish.reason.as_deref() == Some("length") {
+            Some(Self::Length)
+        } else if finish.broken {
+            Some(Self::Stopped)
+        } else {
+            finish
+                .prompt_tokens
+                .filter(|read| sent >= 1000 && read * 10 < sent * 6)
+                .map(|read| Self::PromptCut { read, sent })
+        }
+    }
+
+    /// The answer's header.
+    pub(crate) fn title(self, vi: bool) -> String {
+        match (self, vi) {
+            (Self::PromptCut { read, sent }, true) => format!(
+                "MODEL CHỈ ĐỌC {}/{} TOKEN",
+                group_digits(read as usize, true),
+                group_digits(sent as usize, true)
+            ),
+            (Self::PromptCut { read, sent }, false) => format!(
+                "THE MODEL READ ONLY {}/{} TOKENS",
+                group_digits(read as usize, false),
+                group_digits(sent as usize, false)
+            ),
+            (_, true) => "TRẢ LỜI CHƯA TRỌN".into(),
+            (_, false) => "ANSWER NOT COMPLETE".into(),
+        }
+    }
+
+    /// The status bar's words when it ends.
+    fn note(self, vi: bool) -> &'static str {
+        match (self, vi) {
+            (Self::Length, true) => "câu trả lời bị cắt ở giới hạn độ dài",
+            (Self::Length, false) => "the answer was cut at the length limit",
+            (Self::Stopped, true) => "server dừng giữa chừng, câu trả lời chưa trọn",
+            (Self::Stopped, false) => "the server stopped in the middle of the answer",
+            (Self::PromptCut { .. }, true) => {
+                "prompt dài hơn ngữ cảnh của model: tăng context length của server hoặc gửi ít hơn"
+            }
+            (Self::PromptCut { .. }, false) => {
+                "the prompt is longer than the model's context: raise the server's context length or send less"
+            }
+        }
+    }
 }
 
 /// The text a quick action read: the answer replaces it on Alt+Shift+A,
@@ -883,6 +948,9 @@ impl App {
         if tab.document.buffer().len_chars() == 0 {
             return Some("The answer is empty");
         }
+        if matches!(answer.partial, Some(Partial::Length | Partial::Stopped)) {
+            return Some("The answer is not complete; send it again");
+        }
         let Some(source) = self.tabs.iter().find(|t| t.id == target.tab) else {
             return Some("The tab this answer was made from is closed");
         };
@@ -978,6 +1046,7 @@ impl App {
             no_thinking: context.no_thinking,
             progress: true,
             merge_system: false,
+            usage: true,
         };
         let tokens = (
             guinea_prompt::estimate_tokens(&request.prompt),
@@ -1002,6 +1071,7 @@ impl App {
             context: context.id.clone(),
             took: None,
             failed: false,
+            partial: None,
         }));
         // Only an answer left as it came: one you edited or saved stays.
         let reuse = source.and_then(|source| {
@@ -1421,6 +1491,14 @@ impl App {
             answer.thinking =
                 (job.keep_thinking && !job.thinking.is_empty()).then(|| job.thinking.clone());
         }
+        let partial = match &result {
+            Ok(finish) if !empty => Partial::of(finish, job.tokens.0 + job.tokens.1),
+            Err(_) if !empty => Some(Partial::Stopped),
+            _ => None,
+        };
+        if let Some(answer) = &mut self.tabs[index].local_ai {
+            answer.partial = partial;
+        }
         let seconds = job.started.elapsed().as_secs_f32();
         let model = format!("{} · {}", job.model, job.context.name(self.config.language));
         let apply = self.tabs[index]
@@ -1442,33 +1520,47 @@ impl App {
             (true, false, false) => format!(" · {} of thinking left out", size_text(hidden)),
         };
         self.message = match result {
+            Ok(finish) if empty => {
+                let limit = finish.truncated || finish.reason.as_deref() == Some("length");
+                let message = match (limit && hidden > 0, vi) {
+                    (true, true) => "Model dùng hết giới hạn độ dài để suy nghĩ, chưa kịp trả lời",
+                    (true, false) => {
+                        "The model used up its length limit thinking, before an answer"
+                    }
+                    (false, true) => "Model không trả lời chữ nào",
+                    (false, false) => "The model gave no answer",
+                };
+                self.no_answer(index, message);
+                self.error_message = Some(message.into());
+                message.into()
+            }
             Ok(finish) => {
-                let cut = finish.truncated || finish.reason.as_deref() == Some("length");
+                let cut = partial.map(|partial| partial.note(vi));
                 match (vi, cut) {
                     // The key to put it back comes early: a narrow status
                     // line cuts the end.
-                    (true, false) if apply => format!(
+                    (true, None) if apply => format!(
                         "AI local · xong · Alt+Shift+A thay vào bản gốc · {model} · {seconds:.1} giây · {}{thinking_note}",
                         size_text(finish.bytes)
                     ),
-                    (false, false) if apply => format!(
+                    (false, None) if apply => format!(
                         "Local AI · done · Alt+Shift+A puts it back in place · {model} · {seconds:.1} s · {}{thinking_note}",
                         size_text(finish.bytes)
                     ),
-                    (true, false) => format!(
+                    (true, None) => format!(
                         "AI local · {model} · xong sau {seconds:.1} giây · {}{thinking_note} · Ctrl+S để lưu",
                         size_text(finish.bytes)
                     ),
-                    (false, false) => format!(
+                    (false, None) => format!(
                         "Local AI · {model} · done in {seconds:.1} s · {}{thinking_note} · Ctrl+S saves",
                         size_text(finish.bytes)
                     ),
-                    (true, true) => format!(
-                        "AI local · {model} · câu trả lời bị cắt ở giới hạn độ dài · {}{thinking_note}",
+                    (true, Some(note)) => format!(
+                        "AI local · {note} · {model} · {}{thinking_note}",
                         size_text(finish.bytes)
                     ),
-                    (false, true) => format!(
-                        "Local AI · {model} · the answer was cut at the length limit · {}{thinking_note}",
+                    (false, Some(note)) => format!(
+                        "Local AI · {note} · {model} · {}{thinking_note}",
                         size_text(finish.bytes)
                     ),
                 }
@@ -1719,6 +1811,7 @@ pub(super) fn restore_answer(tab: &mut Tab, answer: crate::session::Answer) {
         context: answer.context,
         took: answer.took,
         failed: false,
+        partial: None,
     }));
 }
 
@@ -1764,6 +1857,7 @@ pub(crate) fn fake_answer(tab: &mut Tab, target: Option<ApplyTarget>) {
         context: "proofread".into(),
         took: Some(12.4),
         failed: false,
+        partial: None,
     }));
 }
 
@@ -1787,6 +1881,7 @@ pub(crate) fn fake_streaming(app: &mut App, phase: AiPhase, elapsed: Duration) {
         context: ai_context::DEFAULT.into(),
         took: None,
         failed: false,
+        partial: None,
     }));
     app.ai_job = Some(Job {
         tab: tab.id,
@@ -1963,6 +2058,100 @@ mod tests {
         let answer = app.tabs.iter().position(|t| t.local_ai.is_some()).unwrap();
         app.active = answer;
         assert!(!app.ai_apply_ready());
+    }
+
+    /// The screen, once the view over the active tab is ready.
+    fn shown(app: &mut App) -> String {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 24)).unwrap();
+        for _ in 0..100 {
+            app.poll_jobs();
+            terminal.draw(|f| crate::render::draw(f, app)).unwrap();
+            app.start_workers();
+            if app.tabs[app.active].review.ready() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        terminal.draw(|f| crate::render::draw(f, app)).unwrap();
+        screen(&terminal)
+    }
+
+    /// Runs the first quick action on `text` against `events`.
+    fn answered(events: Vec<&'static str>, text: &str) -> App {
+        let mut app = app_with_ai(server(events));
+        app.document_mut().insert(text).unwrap();
+        app.command("ai-run");
+        app.handle(Event::Key(KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )));
+        wait(&mut app);
+        app
+    }
+
+    #[test]
+    fn half_an_answer_says_so_and_never_replaces_the_whole_text() {
+        let part = r#"{"choices":[{"delta":{"content":"Nửa đầu"}}]}"#;
+        let length = r#"{"choices":[{"delta":{},"finish_reason":"length"}]}"#;
+        for (events, partial) in [
+            (vec![part, length, "[DONE]"], Partial::Length),
+            // The server went away: no reason and no [DONE].
+            (vec![part], Partial::Stopped),
+            (
+                vec![part, r#"{"error":{"message":"out of memory"}}"#],
+                Partial::Stopped,
+            ),
+        ] {
+            let mut app = answered(events, "cả bài dài");
+            let answer = app.active;
+            assert_eq!(
+                app.tabs[answer].local_ai.as_ref().unwrap().partial,
+                Some(partial)
+            );
+            assert!(!app.ai_apply_ready());
+            app.command("ai-apply");
+            assert_eq!(app.active, answer);
+            assert_eq!(app.tabs[0].document.text(), "cả bài dài");
+            assert!(app.message.contains("not complete"), "{}", app.message);
+            assert!(shown(&mut app).contains("ANSWER NOT COMPLETE"));
+        }
+    }
+
+    #[test]
+    fn an_answer_without_a_word_says_why_instead_of_done() {
+        let thought = r#"{"choices":[{"delta":{"reasoning_content":"hmm"}}]}"#;
+        let length = r#"{"choices":[{"delta":{},"finish_reason":"length"}]}"#;
+        let stop = r#"{"choices":[{"delta":{},"finish_reason":"stop"}]}"#;
+        for (events, why) in [
+            (vec![thought, length, "[DONE]"], "used up its length limit"),
+            (vec![stop, "[DONE]"], "gave no answer"),
+        ] {
+            let app = answered(events, "văn bản");
+            assert!(app.tabs[app.active].local_ai.as_ref().unwrap().failed);
+            assert!(app.document().text().contains(why), "{why}");
+            assert!(app.document().text().contains("Alt+Shift+R"));
+        }
+    }
+
+    #[test]
+    fn a_prompt_the_server_cut_to_its_context_is_told() {
+        let answer = r#"{"choices":[{"delta":{"content":"Xong"},"finish_reason":"stop"}]}"#;
+        let few = r#"{"choices":[],"usage":{"prompt_tokens":4096,"completion_tokens":1}}"#;
+        let long = "một câu dài hơn ngữ cảnh. ".repeat(3000);
+        let mut app = answered(vec![answer, few, "[DONE]"], &long);
+        assert!(matches!(
+            app.tabs[app.active].local_ai.as_ref().unwrap().partial,
+            Some(Partial::PromptCut { read: 4096, .. })
+        ));
+        assert!(app.message.contains("context length"), "{}", app.message);
+        assert!(shown(&mut app).contains("THE MODEL READ ONLY 4,096/"));
+        // A short prompt read whole says nothing.
+        let app = answered(vec![answer, few, "[DONE]"], "ngắn");
+        assert_eq!(
+            app.tabs[app.active].local_ai.as_ref().unwrap().partial,
+            None
+        );
     }
 
     #[test]

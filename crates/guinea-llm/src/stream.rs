@@ -61,6 +61,8 @@ pub(crate) struct Delta {
     /// How much of the prompt the server has read, in tokens: `(read,
     /// total)`. The llama.cpp server says so when asked (`return_progress`).
     pub read: Option<(u64, u64)>,
+    /// Tokens of prompt the model was given (`usage`, in the last chunk).
+    pub prompt_tokens: Option<u64>,
 }
 
 pub(crate) fn parse_chunk(data: &str) -> Result<Delta, Error> {
@@ -78,6 +80,11 @@ pub(crate) fn parse_chunk(data: &str) -> Result<Delta, Error> {
             delta.read = Some((read.min(total), total));
         }
     }
+    delta.prompt_tokens = value
+        .get("usage")
+        .and_then(|usage| usage.get("prompt_tokens"))
+        .and_then(Value::as_u64)
+        .filter(|n| *n > 0);
     let Some(choice) = value.get("choices").and_then(|c| c.get(0)) else {
         return Ok(delta);
     };
@@ -360,7 +367,13 @@ mod tests {
         let d = parse_chunk(r#"{"choices":[{"message":{"content":"once"}}]}"#).unwrap();
         assert_eq!(d.content, "once");
         let d = parse_chunk(r#"{"usage":{"prompt_tokens":3}}"#).unwrap();
-        assert_eq!(d, Delta::default());
+        assert_eq!(
+            d,
+            Delta {
+                prompt_tokens: Some(3),
+                ..Delta::default()
+            }
+        );
         assert!(matches!(
             parse_chunk(r#"{"error":{"message":"model crashed"}}"#),
             Err(Error::Server(m)) if m == "model crashed"
