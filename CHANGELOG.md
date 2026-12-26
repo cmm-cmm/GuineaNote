@@ -6,6 +6,8 @@ released.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-26
+
 ### Added
 - **A prompt keeps its context.** Alt+Shift+X (or the `Context: …` button)
   chooses it, from the prompt or from its answer: Enter chooses and runs,
@@ -1171,6 +1173,7 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.5.0]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.5.0
 [0.4.4]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.4
 [0.4.3]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.3
 [0.4.2]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.2
