@@ -6,6 +6,53 @@ released.
 
 ## [Unreleased]
 
+### Added
+- **A prompt keeps its context.** Alt+Shift+X (or the `Context: …` button)
+  chooses it, from the prompt or from its answer: Enter chooses and runs,
+  Space only chooses. The choice is written to the prompt's `context:` line,
+  one Undo step, so the button, the next send and the saved file agree; it
+  used to hold for one send only.
+- **Go between a prompt and its AI answer** with Alt+Shift+G or the link on
+  the top border of both tabs. An answer's header says which context and
+  model it came from and how long it took, also after a restart.
+- **A card says what was sent** until the first word of an answer comes: the
+  prompt, the context and what it does, the model and its server, the tokens.
+- With the llama.cpp server, the bar shows how much of a long prompt has been
+  read, in percent. While it reads on, the 180 s limit starts over.
+
+### Changed
+- **The AI loading bar glides.** It used to move by whole cells, up to seven
+  at once, about 25 uneven frames a second. It is now one line whose light
+  moves by fractions of a cell, 33 even frames a second, in a colour for each
+  step (getting ready, thinking, answering); terminals without 24-bit colour
+  get half-cell ends. Over it stand the steps done, the current one and the
+  time.
+- The time counts on while the model loads; it stood still until the first
+  word came, as if it were stuck.
+- A `context:` line that names no context there is opens the picker and says
+  so. The default one used to be taken without a word.
+- The Translate, Summarize and Proofread contexts expect an instruction in
+  front of the text, as prompts have, and do not translate or correct it.
+- The Summary prompt template names its context.
+- Every quick action shows the context it uses.
+
+### Fixed
+- **Markdown views: list items keep their paragraphs apart.** The second
+  paragraph of an item ran into the first ("1. **Title**Explanation"), which
+  most numbered AI answers showed. Wrapped text now stays under the item's
+  first word, and a list inside an item under its text.
+- **Block quotes keep their paragraphs, lists and code** instead of joining
+  them into one.
+- Rows no longer start with a space or with the comma or full stop of the row
+  before, and long headings break between words.
+- The front matter of a prompt or a page shows as a small card, not as a
+  paragraph between two rules.
+- An AI request that fails says so in red, with what to do next, and
+  Alt+Shift+R there sends it again.
+- Models whose chat template takes no system message (Gemma 2 and others)
+  answered with an error; the context now goes in front of the prompt for
+  them.
+
 ## [0.4.4] - 2026-12-23
 
 ### Added

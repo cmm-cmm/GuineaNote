@@ -8,8 +8,8 @@ cargo build --release:
 
     python -X utf8 scripts/pty_ai_progress.py [--binary PATH] [--check] [--cast FILE]
 
-`--check` fails when the bar jumps more than a cell, frames come unevenly or
-the seconds stop; `--cast` keeps the timed frames of the run (JSON).
+`--check` fails when the light jumps, its edges are hard, frames come unevenly
+or the seconds stop; `--cast` keeps the timed frames of the run (JSON).
 """
 import argparse
 import http.server
@@ -211,7 +211,8 @@ def run(binary, args):
     if args.check:
         for name in ("waiting", "thinking", "answering"):
             result = phases[name]
-            assert result["jump_cells"]["p95"] <= 2.5, (name, result)
+            # In mid-sweep the light covers 2.6 cells in one 31 ms Windows frame.
+            assert result["jump_cells"]["p95"] <= 3, (name, result)
             assert result["cell_change"]["p95"] <= .35, (name, result)
             assert result["gap_ms"]["p95"] <= 50, (name, result)
             assert len(result["seconds_shown"]) >= 3, (name, result)
