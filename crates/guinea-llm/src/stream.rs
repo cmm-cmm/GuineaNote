@@ -58,6 +58,9 @@ pub(crate) struct Delta {
     pub content: String,
     pub reasoning: String,
     pub finish: Option<String>,
+    /// How much of the prompt the server has read, in tokens: `(read,
+    /// total)`. The llama.cpp server says so when asked (`return_progress`).
+    pub read: Option<(u64, u64)>,
 }
 
 pub(crate) fn parse_chunk(data: &str) -> Result<Delta, Error> {
@@ -67,6 +70,14 @@ pub(crate) fn parse_chunk(data: &str) -> Result<Delta, Error> {
         return Err(Error::Server(message));
     }
     let mut delta = Delta::default();
+    if let Some(progress) = value.get("prompt_progress") {
+        let count = |key| progress.get(key).and_then(Value::as_u64);
+        if let (Some(read), Some(total)) = (count("processed"), count("total"))
+            && total > 0
+        {
+            delta.read = Some((read.min(total), total));
+        }
+    }
     let Some(choice) = value.get("choices").and_then(|c| c.get(0)) else {
         return Ok(delta);
     };

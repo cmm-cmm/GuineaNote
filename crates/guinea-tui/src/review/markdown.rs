@@ -18,24 +18,85 @@ fn bold(color: ratatui::style::Color) -> Style {
 fn label<'a>(locale: Locale, en: &'a str, vi: &'a str) -> &'a str {
     if locale == Locale::Vi { vi } else { en }
 }
+/// Running text, broken between words: punctuation stays with its word, and
+/// no row starts with a space.
 fn prose(writer: &mut Writer, text: &str, style: Style) {
-    for word in text.split_word_bounds() {
+    let mut rest = text;
+    while let Some(first) = rest.chars().next() {
         if writer.full() {
-            break;
+            return;
         }
-        let whitespace = word.trim().is_empty();
-        if whitespace && writer.cell == 0 {
+        if first == '\n' {
+            writer.newline();
+            rest = &rest[1..];
             continue;
         }
-        let cells = Line::from(word).width();
-        if !whitespace
-            && cells <= writer.width
-            && writer.cell > 0
-            && writer.cell + cells > writer.width
-        {
-            writer.newline();
+        let space = |c: char| c != '\n' && c.is_whitespace() && c != '\u{a0}';
+        let blank = space(first);
+        let end = rest
+            .find(|c: char| c == '\n' || space(c) != blank)
+            .unwrap_or(rest.len());
+        let (run, after) = rest.split_at(end);
+        rest = after;
+        if blank {
+            writer.space(run, style);
+        } else {
+            word(writer, run, style);
         }
-        writer.push(word, style);
+    }
+}
+
+/// One run of text without spaces: whole when a row can hold it. Chinese and
+/// Japanese, written without spaces, may break between any two characters
+/// (but not before closing punctuation); a longer run breaks where it can.
+fn word(writer: &mut Writer, run: &str, style: Style) {
+    use unicode_width::UnicodeWidthStr;
+    let wide = |token: &str| {
+        token
+            .chars()
+            .next()
+            .is_some_and(|c| matches!(c, '\u{2e80}'..='\u{9fff}' | '\u{ac00}'..='\u{d7af}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{3ffff}'))
+    };
+    let closing = |token: &str| {
+        token
+            .chars()
+            .next()
+            .is_some_and(|c| "、。，．・：；？！）」』】〉》”’,.:;?!)]}…".contains(c))
+    };
+    if run.is_ascii() || !run.split_word_bounds().any(wide) {
+        let room = writer.width.saturating_sub(writer.indent).max(1);
+        if run.width() <= room {
+            writer.piece(run, style);
+            return;
+        }
+        for token in run.split_word_bounds() {
+            if writer.full() {
+                return;
+            }
+            writer.piece(token, style);
+        }
+        return;
+    }
+    let mut held = String::new();
+    let mut before_wide = false;
+    for token in run.split_word_bounds() {
+        if writer.full() {
+            return;
+        }
+        let now = wide(token);
+        if !held.is_empty()
+            && (now || before_wide)
+            && !closing(token)
+            && !held.ends_with(['「', '『', '（', '【', '《', '“', '(', '['])
+        {
+            writer.piece(&held, style);
+            held.clear();
+        }
+        held.push_str(token);
+        before_wide = now || (before_wide && closing(token));
+    }
+    if !held.is_empty() {
+        writer.piece(&held, style);
     }
 }
 
@@ -848,6 +909,10 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
     let mut style = fg(theme.text);
     let mut stack = Vec::new();
     let mut lists: Vec<Option<u64>> = Vec::new();
+    // The indent of the text around each open list.
+    let mut indents: Vec<usize> = Vec::new();
+    let mut after_bullet = false;
+    let mut list_opened = false;
     let mut link_ids = Vec::new();
     while let Some((event, range)) = events.next() {
         if writer.full() {
@@ -869,6 +934,14 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
             writer.mark_source(line_of(range.start));
         }
         meta.observe(&event);
+        // Right after its bullet an item's first paragraph goes on the row.
+        let fresh_item = after_bullet;
+        let first_item = std::mem::replace(
+            &mut list_opened,
+            matches!(event, Event::Start(Tag::List(_))),
+        );
+        after_bullet = matches!(event, Event::Start(Tag::Item))
+            || (after_bullet && matches!(event, Event::TaskListMarker(_)));
         match event {
             Event::Start(Tag::Heading { level, .. }) => {
                 let contents = collect(&mut events, TagEnd::Heading(level), &mut meta);
@@ -1001,14 +1074,35 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
                     Tag::Emphasis => style = style.add_modifier(Modifier::ITALIC),
                     Tag::Strikethrough => style = style.add_modifier(Modifier::CROSSED_OUT),
                     Tag::List(start) => {
-                        writer.blank();
+                        // A list inside an item follows it closely.
+                        if lists.is_empty() {
+                            writer.blank();
+                        } else if !writer.spans.is_empty() {
+                            writer.newline();
+                        }
                         lists.push(start);
+                        indents.push(writer.indent);
+                    }
+                    // The next paragraph of an item starts its own row.
+                    Tag::Paragraph if !lists.is_empty() && !fresh_item => {
+                        if !writer.spans.is_empty() {
+                            writer.newline();
+                        }
                     }
                     Tag::Item => {
                         if !writer.spans.is_empty() {
                             writer.newline();
                         }
-                        let indent = "  ".repeat(lists.len().saturating_sub(1).min(20));
+                        // Items written apart stay apart (not the first one,
+                        // which the list's own blank row precedes).
+                        let before = text[..range.start].trim_end_matches([' ', '\t']);
+                        let apart = before.ends_with("\n\n") || before.ends_with("\n\r\n");
+                        if apart && !first_item {
+                            writer.blank();
+                        }
+                        writer.indent = 0;
+                        // Under the text of the item it belongs to.
+                        let indent = " ".repeat(indents.last().copied().unwrap_or(0));
                         let bullet = if let Some(Some(n)) = lists.last_mut() {
                             let s = format!("{n}. ");
                             *n += 1;
@@ -1016,7 +1110,11 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
                         } else {
                             "• ".into()
                         };
-                        writer.push(&format!("{indent}{bullet}"), fg(theme.secondary));
+                        let lead = format!("{indent}{bullet}");
+                        let cells = Line::from(lead.as_str()).width();
+                        writer.push(&lead, fg(theme.secondary));
+                        // On a very narrow pane the text needs the room.
+                        writer.indent = if cells * 3 <= writer.width { cells } else { 0 };
                     }
                     Tag::Link { dest_url, .. } => {
                         style = style.fg(theme.secondary).add_modifier(Modifier::UNDERLINED);
@@ -1032,14 +1130,21 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
             Event::End(tag) => {
                 match tag {
                     TagEnd::Paragraph if lists.is_empty() => writer.blank(),
+                    // (A list inside the item ended its row already.)
+                    TagEnd::Item if writer.spans.is_empty() => {}
                     TagEnd::Item => writer.newline(),
                     TagEnd::List(_) => {
                         lists.pop();
-                        writer.blank();
+                        writer.indent = indents.pop().unwrap_or(0);
+                        if lists.is_empty() {
+                            writer.blank();
+                        } else if !writer.spans.is_empty() {
+                            writer.newline();
+                        }
                     }
                     TagEnd::Link => {
                         if let Some(Some(index)) = link_ids.pop() {
-                            writer.push(&format!(" [{index}]"), fg(theme.muted));
+                            writer.piece(&format!(" [{index}]"), fg(theme.muted));
                         }
                     }
                     _ => {}
@@ -1047,7 +1152,9 @@ pub(super) fn render(writer: &mut Writer, text: &str, doc_path: Option<&Path>, t
                 style = stack.pop().unwrap_or(fg(theme.text));
             }
             Event::Text(text) => prose(writer, &text, style),
-            Event::Code(text) => writer.push(&format!(" {text} "), fg(theme.warm).bg(theme.raised)),
+            Event::Code(text) => {
+                writer.piece(&format!(" {text} "), fg(theme.warm).bg(theme.raised));
+            }
             Event::SoftBreak => prose(writer, " ", style),
             Event::HardBreak => writer.newline(),
             Event::Rule => {

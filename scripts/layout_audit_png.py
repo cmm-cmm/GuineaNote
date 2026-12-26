@@ -4,6 +4,11 @@
       cargo test -p guinea-tui layout_audit_dump -- --ignored --nocapture
     python scripts/layout_audit_png.py target/layout-audit [name-filter ...]
 
+A moving screen, from the frames a PTY probe kept:
+
+    python scripts/pty_ai_progress.py --cast target/ai.json
+    python scripts/layout_audit_png.py --gif target/ai.json out.gif 0 12 20
+
 Needs Pillow (python -m pip install --target target/pty-tools Pillow).
 Dev-only evidence for UI reviews; never changes a project file.
 """
@@ -54,9 +59,7 @@ def font(bold):
     return ImageFont.truetype(f"/usr/share/fonts/truetype/dejavu/{name}", 18)
 
 
-def draw(path):
-    data = json.loads(path.read_text(encoding="utf-8"))
-    width, height, cells = data["width"], data["height"], data["cells"]
+def paint(width, height, cells):
     regular, strong = font(False), font(True)
     cw = round(regular.getlength("M"))
     ch = sum(regular.getmetrics())
@@ -70,12 +73,40 @@ def draw(path):
         if symbol.strip():
             x, y = pad + (i % width) * cw, pad + (i // width) * ch
             pen.text((x, y), symbol, font=strong if bold else regular, fill=color(fg, "#f8f5ec"))
+    return image
+
+
+def draw(path):
+    data = json.loads(path.read_text(encoding="utf-8"))
     out = path.with_suffix(".png")
-    image.save(out)
+    paint(data["width"], data["height"], data["cells"]).save(out)
+    return out
+
+
+def animate(cast, out, start, end, rows):
+    """The frames `pty_ai_progress.py --cast` kept between `start` and `end`
+    seconds, at the pace they reached the terminal."""
+    frames = [f for f in json.loads(Path(cast).read_text(encoding="utf-8")) if start <= f[0] < end]
+    images, delays, now = [], [], 0
+    for (at, frame), (later, _) in zip(frames, frames[1:]):
+        frame = frame[:rows]
+        cells = [(symbol or " ", *(f"#{c}" if len(c) == 6 and c not in ("yellow",) else "" for c in (fg, bg)), bold)
+                 for row in frame for symbol, fg, bg, bold in row]
+        images.append(paint(len(frame[0]), len(frame), cells).quantize(128, dither=Image.Dither.NONE))
+        # GIF counts hundredths of a second: carry the rest over.
+        until = round((later - start) * 100)
+        delays.append(max(2, until - now) * 10)
+        now += delays[-1] // 10
+    images[0].save(out, save_all=True, append_images=images[1:], duration=delays, loop=0, optimize=False)
     return out
 
 
 def main():
+    if sys.argv[1] == "--gif":
+        # --gif CAST OUT START END ROWS
+        cast, out, start, end, rows = sys.argv[2:7]
+        print(animate(cast, out, float(start), float(end), int(rows)))
+        return
     folder = Path(sys.argv[1])
     filters = sys.argv[2:]
     for path in sorted(folder.glob("*.json")):

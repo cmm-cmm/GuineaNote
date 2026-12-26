@@ -117,6 +117,8 @@ impl TabState {
                 model: answer.model.clone(),
                 prompt: None,
                 untouched: answer.finished == Some(tab.document.revision()),
+                context: answer.context.clone(),
+                took: answer.took,
             }),
         }
     }
@@ -133,6 +135,11 @@ pub struct Answer {
     pub prompt: Option<usize>,
     /// Left as it came: sending again may overwrite it.
     pub untouched: bool,
+    /// The context it was asked with, and the seconds it took.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub context: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub took: Option<f32>,
 }
 
 /// An unsaved tab kept by hot exit: its recovery draft, the file it edits

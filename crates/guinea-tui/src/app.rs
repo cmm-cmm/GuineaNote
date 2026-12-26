@@ -784,8 +784,8 @@ impl App {
     }
 
     /// A local AI answer streaming in, or F9 checking a server: the loop
-    /// wakes every 20 ms (the answer arrives in small pieces; the loading
-    /// bar steps every 40 ms), not every 8 ms.
+    /// wakes for the loading bar's frames ([`App::ai_pause`]), not every
+    /// 8 ms.
     pub fn ai_work(&self) -> bool {
         self.ai_job.is_some() || self.ai_settings_job.is_some() || self.updates.asked()
     }

@@ -220,6 +220,7 @@ impl App {
             "ai-settings" => self.open_settings(Some(SettingsForm::AI_ENABLED)),
             "ai-run" => self.ai_run(),
             "ai-run-with" => self.ai_run_with(),
+            "ai-link" => self.ai_link(),
             "ai-thinking" => self.show_ai_thinking(),
             "ai-apply" => self.ai_apply(),
             "edit-ai-contexts" => self.edit_ai_contexts(),

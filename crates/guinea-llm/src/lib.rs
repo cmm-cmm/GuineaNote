@@ -12,7 +12,7 @@ mod stream;
 
 pub use endpoint::{Endpoint, Host, is_local_ip};
 
-use http::{Conn, Wait};
+use http::{Conn, Wait, Waiting};
 use serde_json::{Value, json};
 use std::{
     sync::atomic::{AtomicBool, Ordering},
@@ -199,15 +199,30 @@ pub struct Request {
     /// server and vLLM honor and other servers ignore. A server that
     /// refuses the field gets the request again without it.
     pub no_thinking: bool,
+    /// Ask how much of the prompt has been read while it is
+    /// (`return_progress`, llama.cpp server; others ignore it).
+    pub progress: bool,
+    /// Put the system prompt in front of the user's message, for models
+    /// whose chat template has no system role.
+    pub merge_system: bool,
 }
 
 impl Request {
     pub fn body(&self) -> Vec<u8> {
         let mut messages = Vec::new();
-        if let Some(system) = self.system.as_deref().filter(|s| !s.trim().is_empty()) {
-            messages.push(json!({"role": "system", "content": system}));
+        let system = self.system.as_deref().filter(|s| !s.trim().is_empty());
+        match system {
+            Some(system) if self.merge_system => {
+                let joined = format!("{system}\n\n{}", self.prompt);
+                messages.push(json!({"role": "user", "content": joined}));
+            }
+            _ => {
+                if let Some(system) = system {
+                    messages.push(json!({"role": "system", "content": system}));
+                }
+                messages.push(json!({"role": "user", "content": self.prompt}));
+            }
         }
-        messages.push(json!({"role": "user", "content": self.prompt}));
         let mut body = json!({
             "model": self.model,
             "messages": messages,
@@ -222,6 +237,9 @@ impl Request {
         if self.no_thinking {
             body["chat_template_kwargs"] = json!({"enable_thinking": false});
         }
+        if self.progress {
+            body["return_progress"] = json!(true);
+        }
         serde_json::to_vec(&body).unwrap_or_default()
     }
 }
@@ -231,6 +249,11 @@ impl Request {
 pub enum Event {
     /// The server accepted the request and started answering.
     Started,
+    /// Tokens of the prompt read so far, and all of them.
+    Reading {
+        read: u64,
+        total: u64,
+    },
     Text(String),
     /// Reasoning text (`reasoning_content`, `<think>` blocks, thinking
     /// that starts with a heading such as "Thinking Process:").
@@ -266,24 +289,48 @@ pub fn chat(
     cancel: &AtomicBool,
     on_event: &mut dyn FnMut(Event),
 ) -> Result<Finish, Error> {
-    match chat_once(endpoint, request, timeouts, max_output, cancel, on_event) {
-        Err(Error::Http { status, message })
-            if request.no_thinking && (400..500).contains(&status) && refuses_kwargs(&message) =>
+    let mut request = request.clone();
+    // Each refusal drops the one thing it names, so this ends.
+    loop {
+        let heard = std::cell::Cell::new(false);
+        let result = chat_once(
+            endpoint,
+            &request,
+            timeouts,
+            max_output,
+            cancel,
+            &mut |event| {
+                heard.set(heard.get() || !matches!(event, Event::Started));
+                on_event(event);
+            },
+        );
+        let message = match &result {
+            Err(Error::Http { message, .. } | Error::Server(message)) if !heard.get() => {
+                message.to_ascii_lowercase()
+            }
+            _ => return result,
+        };
+        if request.no_thinking
+            && (message.contains("chat_template_kwargs") || message.contains("enable_thinking"))
         {
-            let plain = Request {
-                no_thinking: false,
-                ..request.clone()
-            };
-            chat_once(endpoint, &plain, timeouts, max_output, cancel, on_event)
+            request.no_thinking = false;
+        } else if request.progress && message.contains("return_progress") {
+            request.progress = false;
+        } else if !request.merge_system && request.system.is_some() && refuses_system(&message) {
+            request.merge_system = true;
+        } else {
+            return result;
         }
-        other => other,
     }
 }
 
-/// A server error about the field that turns thinking off.
-fn refuses_kwargs(message: &str) -> bool {
-    let lower = message.to_ascii_lowercase();
-    lower.contains("chat_template_kwargs") || lower.contains("enable_thinking")
+/// A chat template that takes no system message (Gemma 2, some Mistral and
+/// community models): "System role not supported", "Only user and assistant
+/// roles are supported!", "Conversation roles must alternate user/assistant".
+fn refuses_system(message: &str) -> bool {
+    message.contains("system role")
+        || message.contains("only user and assistant roles")
+        || message.contains("roles must alternate")
 }
 
 fn chat_once(
@@ -317,6 +364,9 @@ fn chat_once(
     on_event(Event::Started);
     let sse = head.content_type.contains("text/event-stream");
     let seen = std::cell::Cell::new(false);
+    // The last word that the prompt is still being read: a long one on a
+    // slow computer may take longer than the wait for the first token.
+    let reading = std::cell::Cell::new(None);
     let mut finish = Finish::default();
     let mut think = ThinkFilter::default();
     let mut lines = SseLines::default();
@@ -326,6 +376,10 @@ fn chat_once(
                 think: &mut ThinkFilter,
                 on_event: &mut dyn FnMut(Event)|
      -> bool {
+        if let Some((read, total)) = delta.read {
+            reading.set(Some(std::time::Instant::now()));
+            on_event(Event::Reading { read, total });
+        }
         if !delta.reasoning.is_empty() {
             seen.set(true);
             think.reasoning_seen();
@@ -341,26 +395,38 @@ fn chat_once(
         }
         !finish.truncated
     };
-    let result = conn.body(head.framing, wait, cancel, &|| seen.get(), &mut |bytes| {
-        if !sse {
-            if whole.len() + bytes.len() > max_output.saturating_mul(2) + MAX_JSON_SLACK {
-                return Err(Error::Protocol("answer too large".into()));
+    let result = conn.body(
+        head.framing,
+        wait,
+        cancel,
+        &|| {
+            if seen.get() {
+                Waiting::Next
+            } else {
+                Waiting::First(reading.get())
             }
-            whole.extend_from_slice(bytes);
-            return Ok(true);
-        }
-        lines.push(bytes, &mut |data| {
-            if data.trim() == "[DONE]" {
-                return Ok(false);
+        },
+        &mut |bytes| {
+            if !sse {
+                if whole.len() + bytes.len() > max_output.saturating_mul(2) + MAX_JSON_SLACK {
+                    return Err(Error::Protocol("answer too large".into()));
+                }
+                whole.extend_from_slice(bytes);
+                return Ok(true);
             }
-            Ok(emit(
-                stream::parse_chunk(data)?,
-                &mut finish,
-                &mut think,
-                on_event,
-            ))
-        })
-    });
+            lines.push(bytes, &mut |data| {
+                if data.trim() == "[DONE]" {
+                    return Ok(false);
+                }
+                Ok(emit(
+                    stream::parse_chunk(data)?,
+                    &mut finish,
+                    &mut think,
+                    on_event,
+                ))
+            })
+        },
+    );
     result.map_err(|e| e.with_wait(wait))?;
     if sse {
         lines.finish(&mut |data| {
@@ -455,13 +521,19 @@ pub fn list_models(
     conn.send(endpoint, "GET", &endpoint.url("/models"), None)?;
     let head = conn.head(wait, cancel).map_err(|e| e.with_wait(wait))?;
     let mut body = Vec::new();
-    let read = conn.body(head.framing, wait, cancel, &|| true, &mut |bytes| {
-        if body.len() + bytes.len() > 4 * 1024 * 1024 {
-            return Err(Error::Protocol("model list too large".into()));
-        }
-        body.extend_from_slice(bytes);
-        Ok(true)
-    });
+    let read = conn.body(
+        head.framing,
+        wait,
+        cancel,
+        &|| Waiting::Next,
+        &mut |bytes| {
+            if body.len() + bytes.len() > 4 * 1024 * 1024 {
+                return Err(Error::Protocol("model list too large".into()));
+            }
+            body.extend_from_slice(bytes);
+            Ok(true)
+        },
+    );
     conn.close();
     read.map_err(|e| e.with_wait(wait))?;
     if head.status >= 400 {
@@ -556,7 +628,7 @@ fn error_body(conn: &mut Conn, framing: http::Framing, wait: Wait, cancel: &Atom
         idle: Duration::from_secs(5),
     };
     let mut body = Vec::new();
-    let _ = conn.body(framing, short, cancel, &|| true, &mut |bytes| {
+    let _ = conn.body(framing, short, cancel, &|| Waiting::Next, &mut |bytes| {
         body.extend_from_slice(bytes);
         Ok(body.len() < http::MAX_ERROR_BODY)
     });

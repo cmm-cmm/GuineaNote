@@ -598,10 +598,17 @@ pub const COMMANDS: &[Command] = &[
     ),
     command!(
         "ai-run-with",
-        "Send this prompt with a context you choose (translate, write a prompt …)",
-        "Gửi prompt này với ngữ cảnh tự chọn (dịch, viết prompt …)",
-        Editor,
-        []
+        "Choose this prompt's AI context (translate, summarize …), from the prompt or its answer",
+        "Chọn ngữ cảnh AI cho prompt này (dịch, tóm tắt …), ở tab prompt hoặc tab trả lời",
+        Global,
+        [key(Char('x'), ALT.union(SHIFT), "Alt+Shift+X")]
+    ),
+    command!(
+        "ai-link",
+        "Go between a prompt and its AI answer",
+        "Chuyển qua lại giữa prompt và câu trả lời AI của nó",
+        Global,
+        [key(Char('g'), ALT.union(SHIFT), "Alt+Shift+G")]
     ),
     command!(
         "ai-apply",
