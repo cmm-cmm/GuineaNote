@@ -738,6 +738,59 @@ fn answer_switch(frame: &mut Frame<'_>, app: &mut App, end: u16, y: u16, room: u
     width
 }
 
+/// What the active AI answer was asked with, for its header: the context,
+/// the model and the time it took (those that are known).
+fn asked_with(app: &App) -> Vec<String> {
+    let locale = app.config.language;
+    let vi = locale == Locale::Vi;
+    let Some(answer) = app.tabs[app.active].local_ai.as_deref() else {
+        return Vec::new();
+    };
+    let mut parts = Vec::new();
+    if !answer.context.is_empty() {
+        let contexts = app.contexts();
+        let name = crate::ai_context::find(&contexts, &answer.context)
+            .map_or(answer.context.as_str(), |context| context.name(locale));
+        parts.push(if vi {
+            format!("Ngữ cảnh {name}")
+        } else {
+            format!("Context {name}")
+        });
+    }
+    if !answer.model.is_empty() {
+        parts.push(answer.model.clone());
+    }
+    if let Some(took) = answer.took {
+        parts.push(if took < 60.0 {
+            format!("{took:.1} {}", if vi { "giây" } else { "s" })
+        } else {
+            crate::ai_progress::clock(took as u64, vi)
+        });
+    }
+    parts
+}
+
+/// What the link on the top border of a prompt or an AI answer says; `None`
+/// where there is nothing at its other end.
+fn link_label(app: &App, answer: bool) -> Option<String> {
+    let vi = app.config.language == Locale::Vi;
+    if !answer && !app.is_prompt_tab(app.active) {
+        return None;
+    }
+    let target = app.ai_link_target()?;
+    Some(
+        match (answer, app.is_prompt_tab(target), vi) {
+            (true, true, true) => " ‹ Về prompt ",
+            (true, true, false) => " ‹ To the prompt ",
+            (true, false, true) => " ‹ Về bản gốc ",
+            (true, false, false) => " ‹ To the original ",
+            (false, _, true) => " Câu trả lời AI › ",
+            (false, _, false) => " AI answer › ",
+        }
+        .into(),
+    )
+}
+
 fn border_info(frame: &mut Frame<'_>, app: &mut App, area: Rect, title: &str, theme: Theme) {
     if area.width < 20 || app.welcome() {
         return;
@@ -752,6 +805,24 @@ fn border_info(frame: &mut Frame<'_>, app: &mut App, area: Rect, title: &str, th
         let taken = answer_switch(frame, app, end, area.y, room);
         // One border cell stays between the switch and what is before it.
         end -= if taken > 0 { taken as u16 + 1 } else { 0 };
+    }
+    // The way between a prompt and its answer, at the same place in both.
+    if let Some(label) = link_label(app, answer) {
+        let key = format!("{label}{} ", crate::commands::short_key("ai-link"));
+        let room = end.saturating_sub(start) as usize;
+        let shown = [key, label]
+            .into_iter()
+            .find(|label| Line::from(label.as_str()).width() + 24 <= room);
+        if let Some(label) = shown {
+            let w = Line::from(label.as_str()).width() as u16;
+            let rect = Rect::new(end - w, area.y, w, 1);
+            frame.render_widget(
+                Paragraph::new(label).style(bold(theme.secondary).bg(theme.raised)),
+                rect,
+            );
+            app.hits.actions.push((rect, "ai-link"));
+            end -= w + 1;
+        }
     }
     let tab = &app.tabs[app.active];
     let path = tab
@@ -1617,9 +1688,8 @@ fn review_panel(
     let body = block.inner(area);
     frame.render_widget(block, area);
     let answer = app.tabs[app.active].ai_answer();
-    let activity = app
-        .ai_activity()
-        .map(|(phase, started, model)| AiStatus::new(phase, started.elapsed(), model, locale));
+    let look = crate::ai_progress::Look::of(&app.config, theme);
+    let activity = app.ai_activity();
     // A short pane has no row to spare for the loading bar: it rides on the
     // border then, in place of the file context.
     let short = body.height < 4 + 6;
@@ -1638,9 +1708,22 @@ fn review_panel(
         let end = area.right().saturating_sub(2);
         room -= answer_switch(frame, app, end, area.y, room.saturating_sub(8));
         if let Some(status) = &activity {
-            status.on_border(frame, start, area.y, room, theme);
+            status.on_border(frame, (start, area.y), room, look, locale);
         }
     }
+    let asked = asked_with(app);
+    let failed = app.tabs[app.active]
+        .local_ai
+        .as_deref()
+        .is_some_and(|answer| answer.failed);
+    let partial = app.tabs[app.active]
+        .local_ai
+        .as_deref()
+        .and_then(|answer| answer.partial);
+    let from_prompt = answer
+        && app
+            .ai_link_target()
+            .is_some_and(|index| app.is_prompt_tab(index));
     let review = &mut app.tabs[app.active].review;
     let show_outline = (is_markdown || (is_structured && !review.outline().is_empty()))
         && review.outline_visible
@@ -1810,7 +1893,7 @@ fn review_panel(
         }
         let info_room = available.saturating_sub(close_w + usize::from(close_w > 0) + 1);
         if let Some(status) = &activity {
-            status.on_border(frame, start, area.y, info_room, theme);
+            status.on_border(frame, (start, area.y), info_room, look, locale);
         }
         let (badge, badge_style) = if activity.is_some() {
             (String::new(), Style::default())
@@ -1880,7 +1963,7 @@ fn review_panel(
         if let Some(status) = &activity {
             // The same rows the finished answer's header takes, so the text
             // under it stays where it is.
-            status.header(frame, body, theme);
+            status.header(frame, body, look, locale);
         } else if is_markdown {
             let text_width = body.width.saturating_sub(2);
             let stats = review.stats();
@@ -1894,6 +1977,37 @@ fn review_panel(
             // The live badge goes only when it fits whole.
             if Line::from(reader_title).width() + Line::from(live).width() <= text_width as usize {
                 reader.push(Span::styled(live, text_style(theme.muted)));
+            }
+            if answer {
+                // An answer names what it was asked with, as its loading
+                // header did; whole parts only.
+                reader = vec![Span::styled(
+                    match (failed, partial, vi) {
+                        (true, _, true) => "CHƯA CÓ TRẢ LỜI".into(),
+                        (true, _, false) => "NO ANSWER".into(),
+                        (_, Some(partial), _) => partial.title(vi),
+                        (.., true) => "TRẢ LỜI AI".into(),
+                        (.., false) => "AI ANSWER".into(),
+                    },
+                    bold(if failed || partial.is_some() {
+                        theme.danger
+                    } else {
+                        theme.accent
+                    }),
+                )];
+                for (index, part) in asked.into_iter().enumerate() {
+                    let gap = if index == 0 { "  " } else { " · " };
+                    let color = if index == 0 {
+                        theme.secondary
+                    } else {
+                        theme.muted
+                    };
+                    let part = Span::styled(format!("{gap}{part}"), text_style(color));
+                    let used: usize = reader.iter().map(Span::width).sum();
+                    if used + part.width() <= text_width as usize {
+                        reader.push(part);
+                    }
+                }
             }
             frame.render_widget(
                 Paragraph::new(Line::from(reader)),
@@ -1986,6 +2100,14 @@ fn review_panel(
             };
             if fits(&navigation, copy) {
                 navigation.push_str(copy);
+            }
+            let other = if vi {
+                " · Alt+Shift+X Đổi ngữ cảnh"
+            } else {
+                " · Alt+Shift+X Other context"
+            };
+            if from_prompt && fits(&navigation, other) {
+                navigation.push_str(other);
             }
             frame.render_widget(
                 Paragraph::new(if !review.ready() || review.lagging() || review.error() {
@@ -2165,10 +2287,10 @@ fn review_panel(
     }
     if let Some(status) = &activity
         && review.lines().is_empty()
-        && header_rows == 0
     {
-        // No text yet and no header: say what is going on where it will be.
-        status.note(frame, content, theme);
+        // No text yet: what was sent and what the wait is for, where the
+        // answer will be.
+        status.card(frame, content, look, locale);
     }
     for (offset, line) in review
         .lines()
@@ -2237,140 +2359,6 @@ fn review_panel(
             );
         }
     }
-}
-
-/// What the view of a streaming AI answer says over the text: what the model
-/// is doing, and a loading bar that runs back and forth.
-struct AiStatus {
-    label: &'static str,
-    /// What there is to know while no text shows yet.
-    detail: &'static str,
-    hint: &'static str,
-    elapsed: std::time::Duration,
-    model: String,
-}
-
-impl AiStatus {
-    fn new(
-        phase: crate::app::local_ai::AiPhase,
-        elapsed: std::time::Duration,
-        model: &str,
-        locale: Locale,
-    ) -> Self {
-        use crate::app::local_ai::AiPhase;
-        let vi = locale == Locale::Vi;
-        let (label, detail) = match (phase, vi) {
-            (AiPhase::Waiting, true) => ("AI ĐANG BẮT ĐẦU", "model có thể đang nạp"),
-            (AiPhase::Waiting, false) => ("AI IS STARTING", "the model may be loading"),
-            (AiPhase::Thinking, true) => ("AI ĐANG SUY NGHĨ", "phần suy nghĩ được ẩn"),
-            (AiPhase::Thinking, false) => ("AI IS THINKING", "its thinking stays hidden"),
-            (AiPhase::Answering, true) => ("AI ĐANG TRẢ LỜI", ""),
-            (AiPhase::Answering, false) => ("AI IS ANSWERING", ""),
-        };
-        Self {
-            label,
-            detail,
-            hint: if vi {
-                "Esc Hủy · F8 Xem thô · ↑↓ Cuộn"
-            } else {
-                "Esc Cancel · F8 Raw text · ↑↓ Scroll"
-            },
-            elapsed,
-            model: model.to_string(),
-        }
-    }
-
-    /// The header rows of a full view: title, loading bar, keys.
-    fn header(&self, frame: &mut Frame<'_>, body: Rect, theme: Theme) {
-        let width = body.width.saturating_sub(2) as usize;
-        let mut head = vec![Span::styled(self.label, bold(theme.accent))];
-        // Whole parts only, each when it fits.
-        for part in [self.detail, &self.model] {
-            if part.is_empty() {
-                continue;
-            }
-            let mut wider = head.clone();
-            wider.push(Span::styled(format!(" · {part}"), text_style(theme.muted)));
-            if Line::from(wider.clone()).width() <= width {
-                head = wider;
-            }
-        }
-        let rows = [
-            Line::from(head),
-            loading_bar(width, self.elapsed, theme),
-            Line::styled(clipped(self.hint, width), text_style(theme.muted)),
-        ];
-        for (offset, line) in rows.into_iter().enumerate() {
-            frame.render_widget(
-                Paragraph::new(line),
-                Rect::new(body.x + 1, body.y + offset as u16, width as u16, 1),
-            );
-        }
-    }
-
-    /// The label and the bar on a top border, from `start` on, for panes
-    /// whose rows all go to the text.
-    fn on_border(&self, frame: &mut Frame<'_>, start: u16, y: u16, room: usize, theme: Theme) {
-        let badge = format!(" {} ", self.label);
-        let badge_width = Line::from(badge.as_str()).width();
-        let mut x = start;
-        let mut left = room;
-        if badge_width + 6 <= room {
-            frame.render_widget(
-                Paragraph::new(Span::styled(badge, bold(theme.accent))),
-                Rect::new(x, y, badge_width as u16, 1),
-            );
-            x += badge_width as u16;
-            left -= badge_width;
-        }
-        let bar = left.saturating_sub(1);
-        if bar >= 4 {
-            frame.render_widget(
-                Paragraph::new(loading_bar(bar, self.elapsed, theme)),
-                Rect::new(x, y, bar as u16, 1),
-            );
-        }
-    }
-
-    /// One line where the text will come, for a view without a header.
-    fn note(&self, frame: &mut Frame<'_>, content: Rect, theme: Theme) {
-        let text = if self.detail.is_empty() {
-            self.hint.to_string()
-        } else {
-            format!("{} · {}", self.detail, self.hint)
-        };
-        frame.render_widget(
-            Paragraph::new(clipped(&text, content.width as usize)).style(text_style(theme.muted)),
-            Rect::new(content.x, content.y, content.width, 1),
-        );
-    }
-}
-
-/// Where the moving part of the loading bar sits: `(start, length)` in a
-/// track `width` cells wide. It runs to one end and back every 1.8 s,
-/// slowing at the ends.
-pub(crate) fn loading_bar_span(width: usize, elapsed: std::time::Duration) -> (usize, usize) {
-    if width == 0 {
-        return (0, 0);
-    }
-    let length = (width / 5).clamp(3, 18).min(width);
-    let travel = width - length;
-    const CYCLE: u128 = 1800;
-    let t = elapsed.as_millis() % CYCLE;
-    let half = CYCLE / 2;
-    let x = if t < half { t } else { CYCLE - t } as f64 / half as f64;
-    let eased = x * x * (3.0 - 2.0 * x);
-    ((eased * travel as f64).round() as usize, length)
-}
-
-fn loading_bar(width: usize, elapsed: std::time::Duration, theme: Theme) -> Line<'static> {
-    let (start, length) = loading_bar_span(width, elapsed);
-    let track = text_style(theme.line);
-    Line::from(vec![
-        Span::styled("─".repeat(start), track),
-        Span::styled("━".repeat(length), bold(theme.accent)),
-        Span::styled("─".repeat(width - start - length), track),
-    ])
 }
 
 fn footer_shortcuts(app: &App, available: usize, theme: Theme) -> Line<'static> {
@@ -2874,10 +2862,11 @@ fn prompt_bar(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     };
     let vi = app.config.language == Locale::Vi;
     let running = app.ai_job.is_some();
-    let context = app
-        .prompt_context(app.active)
-        .name(app.config.language)
-        .to_string();
+    let (context, known) = match app.named_context(app.active) {
+        Ok(context) => (context.name(app.config.language).to_string(), true),
+        // Named on the `context:` line, but there is none by that name.
+        Err(name) => (format!("{}?", clipped(&name, 16)), false),
+    };
     let context_label = if vi {
         format!("Ngữ cảnh: {context}")
     } else {
@@ -2906,9 +2895,13 @@ fn prompt_bar(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
         ),
         (
             context_label.as_str(),
-            "",
+            if area.width >= if stats.variables > 0 { 132 } else { 110 } {
+                "Alt+Shift+X"
+            } else {
+                ""
+            },
             "ai-run-with",
-            bold(theme.secondary).bg(theme.raised),
+            bold(if known { theme.secondary } else { theme.danger }).bg(theme.raised),
         ),
         (
             if vi { "Biến" } else { "Variables" },
@@ -2920,6 +2913,10 @@ fn prompt_bar(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) {
     let mut right = area.right();
     let mut drawn = Vec::new();
     for (label, key, action, style) in buttons.iter() {
+        // Nothing to fill in: its room goes to the context's shortcut.
+        if *action == "prompt-variables" && stats.variables == 0 {
+            continue;
+        }
         let text = if area.width >= 100 && !key.is_empty() {
             format!(" {label} {key} ")
         } else {

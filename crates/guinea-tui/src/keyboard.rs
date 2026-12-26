@@ -94,7 +94,9 @@ Alt+Shift+P new prompt: blank or from a template · Alt+Shift+T insert a templat
 Alt+Shift+C copy the finished prompt (asks for empty {{variables}} first)
 Alt+Shift+R send the prompt (or the selection) to the local AI; again cancels
 Alt+Shift+A put a quick action's AI answer back in place of the text it read
-F2 ai-run-with send with a chosen context (translate, write a prompt …) · context: in the front matter
+Alt+Shift+X choose the prompt's AI context (Enter runs it · Space only chooses)
+  the choice is kept as the prompt's own context: line (translate, summarize …)
+Alt+Shift+G go between a prompt and its AI answer
 Alt+Shift+V fill in the {{variables}} · Alt+Shift+I insert another tab's text
 {{file:data.csv}} includes a file when copying · guinea --mcp serves prompts to AI apps
 
@@ -107,6 +109,7 @@ Drag the scrollbars on the panel border
 File picker: arrows choose · Tab complete · Alt+Up parent
 File picker: Ctrl+R recent files (F2 open-recent) · Delete forgets one
 F11 / Shift+F11 focus mode · F9 settings · F10 file details
+F2 check-update (or the version in the top bar) look for a new version and update
 F8 split/review chooser: arrows or Tab, Enter apply
 F8 in an AI answer: view / raw text, same tab
 Shift+F8 / Alt+F8 close split or review and return to source
@@ -129,7 +132,7 @@ DIALOGS
 Settings: ↑↓ / Tab / Shift+Tab choose language or word wrap
 Settings: ← → / Space change · Enter apply · Esc cancel
 Confirm: Tab / arrows choose · Enter the focused button · Esc cancel
-S save · D don't save / discard · Y reload / open · V view read-only · N cancels
+S save · D don't save / discard · K keep unsaved tabs open · Y reload / open · V view read-only · N cancels
 Input: Ctrl+U clear · Enter submit · Esc cancel
 Help: arrows / PgUp/PgDn scroll · Home/End jump
 
@@ -226,7 +229,9 @@ Alt+Shift+P prompt mới: trống hoặc từ mẫu · Alt+Shift+T chèn mẫu
 Alt+Shift+C chép prompt hoàn chỉnh (hỏi các {{biến}} còn trống trước)
 Alt+Shift+R gửi prompt (hoặc vùng chọn) tới AI local; bấm lại để hủy
 Alt+Shift+A thay đoạn thao tác nhanh đã đọc bằng câu trả lời AI
-F2 ai-run-with gửi với ngữ cảnh tự chọn (dịch, viết prompt …) · context: trong phần đầu
+Alt+Shift+X chọn ngữ cảnh AI cho prompt (Enter chạy · Space chỉ chọn)
+  lựa chọn được ghi vào dòng context: của prompt (dịch, tóm tắt …)
+Alt+Shift+G qua lại giữa prompt và câu trả lời AI của nó
 Alt+Shift+V điền {{biến}} · Alt+Shift+I chèn nội dung của tab khác
 {{file:du_lieu.csv}} chèn file khi chép · guinea --mcp đưa prompt cho các ứng dụng AI
 
@@ -239,6 +244,7 @@ Kéo thanh cuộn trên viền khung
 Chọn file: mũi tên chọn · Tab điền · Alt+Up thư mục cha
 Chọn file: Ctrl+R file gần đây (F2 open-recent) · Delete bỏ một mục
 F11 / Shift+F11 tập trung · F9 thiết lập · F10 thông tin file
+F2 check-update (hoặc bấm số phiên bản ở thanh trên) tìm bản mới và cập nhật
 F8 chọn xem: mũi tên hoặc Tab, Enter áp dụng
 F8 trong tab trả lời AI: xem / thô, cùng tab
 Shift+F8 / Alt+F8 đóng xem song song hoặc xem trước, về nguồn
@@ -261,7 +267,7 @@ HỘP THOẠI
 Thiết lập: ↑↓ / Tab / Shift+Tab chọn ngôn ngữ hoặc tự xuống dòng
 Thiết lập: ← → / Space đổi · Enter áp dụng · Esc hủy
 Xác nhận: Tab / mũi tên chọn · Enter bấm nút đang chọn · Esc hủy
-S lưu · D không lưu / bỏ · Y tải lại / mở · V xem chỉ đọc · N hủy
+S lưu · D không lưu / bỏ · K giữ lại thẻ chưa lưu · Y tải lại / mở · V xem chỉ đọc · N hủy
 Ô nhập: Ctrl+U xóa · Enter gửi · Esc hủy
 Trợ giúp: mũi tên / PgUp/PgDn cuộn · Home/End đầu/cuối
 

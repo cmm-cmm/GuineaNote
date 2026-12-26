@@ -156,6 +156,9 @@ pub struct FilePicker {
     pub list_focus: bool,
     /// Save mode: the name offered first, kept when a typed folder opens.
     default_name: String,
+    /// Save mode: a typed path is being checked; the name offered first
+    /// comes back if it is a folder (never after the user cleared it).
+    name_due: bool,
     /// Save mode: the file the tab already has (its name is offered first).
     pub current: Option<PathBuf>,
 }
@@ -292,6 +295,7 @@ impl FilePicker {
             save: None,
             list_focus: false,
             default_name: String::new(),
+            name_due: false,
             current: None,
         }
     }
@@ -390,7 +394,7 @@ impl FilePicker {
                 self.capped = capped;
                 self.refilter();
                 self.status.clear();
-                if self.save.is_some() && self.query.is_empty() {
+                if std::mem::take(&mut self.name_due) && self.query.is_empty() {
                     self.query = self.default_name.clone();
                 }
             }
@@ -594,6 +598,7 @@ impl FilePicker {
         // Checked on a worker, like an opened path: a folder opens, any
         // other path is where to save.
         self.query.clear();
+        self.name_due = true;
         self.status = "Checking path…".into();
         let (tx, rx) = mpsc::channel();
         self.pending = Some(rx);
@@ -633,6 +638,7 @@ impl FilePicker {
             }
             KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 self.query.clear();
+                self.name_due = false;
                 self.list_focus = false;
             }
             KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -876,5 +882,45 @@ mod tests {
         assert!(!p.recent_mode);
         assert!(p.root.ends_with("dự án"), "{}", p.root.display());
         assert_eq!(p.query, "a.mdx");
+    }
+    /// The name was emptied while the folder still loaded: the offered name
+    /// must not come back in front of what is typed next.
+    #[test]
+    fn a_name_cleared_while_the_folder_loads_stays_cleared() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("a.md"), "x").unwrap();
+        let save = || FilePicker::save(dir.path().into(), "a.md".into(), SaveMode::SaveAs, vec![]);
+        let clear = KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL);
+        let mut p = save();
+        p.key(clear);
+        drain(&mut p);
+        assert_eq!(p.query, "");
+        p.paste("new.txt");
+        p.activate();
+        assert!(drain(&mut p).unwrap().ends_with("new.txt"));
+
+        let mut p = save();
+        for _ in 0.."a.md".len() {
+            p.key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
+        }
+        drain(&mut p);
+        assert_eq!(p.query, "");
+
+        // A typed folder opens with the offered name, unless it is cleared
+        // meanwhile.
+        for cleared in [false, true] {
+            fs::create_dir_all(dir.path().join("sub")).unwrap();
+            let mut p = save();
+            drain(&mut p);
+            p.key(clear);
+            p.paste("sub");
+            p.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            if cleared {
+                p.key(clear);
+            }
+            drain(&mut p);
+            assert!(p.root.ends_with("sub"));
+            assert_eq!(p.query, if cleared { "" } else { "a.md" });
+        }
     }
 }

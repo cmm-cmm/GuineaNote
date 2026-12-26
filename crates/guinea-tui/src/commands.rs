@@ -593,15 +593,22 @@ pub const COMMANDS: &[Command] = &[
         "ai-run",
         "Send this prompt (or a quick action on the selection) to the local AI; again cancels",
         "Gửi prompt này (hoặc thao tác nhanh trên vùng chọn) tới AI local; bấm lại để hủy",
-        Editor,
+        Global,
         [key(Char('r'), ALT.union(SHIFT), "Alt+Shift+R")]
     ),
     command!(
         "ai-run-with",
-        "Send this prompt with a context you choose (translate, write a prompt …)",
-        "Gửi prompt này với ngữ cảnh tự chọn (dịch, viết prompt …)",
-        Editor,
-        []
+        "Choose this prompt's AI context (translate, summarize …), from the prompt or its answer",
+        "Chọn ngữ cảnh AI cho prompt này (dịch, tóm tắt …), ở tab prompt hoặc tab trả lời",
+        Global,
+        [key(Char('x'), ALT.union(SHIFT), "Alt+Shift+X")]
+    ),
+    command!(
+        "ai-link",
+        "Go between a prompt and its AI answer",
+        "Chuyển qua lại giữa prompt và câu trả lời AI của nó",
+        Global,
+        [key(Char('g'), ALT.union(SHIFT), "Alt+Shift+G")]
     ),
     command!(
         "ai-apply",
@@ -1105,24 +1112,36 @@ pub fn hint_parts(items: &[(&str, &str)], locale: Locale) -> Vec<(String, String
 }
 
 /// Actions matching the F2 filter, best match first: the typed name itself,
-/// then names starting with it, names containing it, and descriptions. The
+/// then names starting with it, names containing it, and descriptions, last
+/// those that hold every typed word. Case and Vietnamese marks do not count,
+/// nor does a space for a hyphen ("save as", "tai lai"). The
 /// first row is the highlighted one, so a typed name runs what it names.
 /// Equal ranks keep the keymap order (an empty filter lists every action).
 pub fn suggestions(query: &str, locale: Locale) -> Vec<&'static Command> {
-    let query = query.trim().to_lowercase();
+    let query = crate::file_picker::fold(query.trim());
+    let words: Vec<&str> = query.split_whitespace().collect();
     let mut matches = COMMANDS
         .iter()
         .filter_map(|command| {
-            let rank = if command.id == query {
+            let id = crate::file_picker::fold(command.id);
+            let rank = if id == query {
                 0
-            } else if command.id.starts_with(&query) {
+            } else if id.starts_with(&query) {
                 1
-            } else if command.id.contains(&query) {
+            } else if id.contains(&query) {
                 2
-            } else if description(command, locale).to_lowercase().contains(&query) {
-                3
             } else {
-                return None;
+                let about = crate::file_picker::fold(&description(command, locale));
+                if about.contains(&query) {
+                    3
+                } else if words
+                    .iter()
+                    .all(|word| id.contains(word) || about.contains(word))
+                {
+                    4
+                } else {
+                    return None;
+                }
             };
             Some((rank, command))
         })
@@ -1147,6 +1166,16 @@ pub fn description(command: &'static Command, locale: Locale) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn actions_are_found_by_words_without_marks_or_hyphens() {
+        let first = |query, locale| suggestions(query, locale).first().map(|c| c.id);
+        assert_eq!(first("save as", Locale::En), Some("save-as"));
+        assert_eq!(first("Tải lại", Locale::Vi), Some("reload"));
+        assert_eq!(first("tai lai tu dia", Locale::Vi), Some("reload"));
+        assert_eq!(first("disk reload", Locale::En), Some("reload"));
+        assert_eq!(first("no such words", Locale::En), None);
+    }
 
     #[test]
     fn keymap_has_unique_ids_and_no_conflicting_bindings() {

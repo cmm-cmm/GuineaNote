@@ -784,8 +784,8 @@ impl App {
     }
 
     /// A local AI answer streaming in, or F9 checking a server: the loop
-    /// wakes every 20 ms (the answer arrives in small pieces; the loading
-    /// bar steps every 40 ms), not every 8 ms.
+    /// wakes for the loading bar's frames ([`App::ai_pause`]), not every
+    /// 8 ms.
     pub fn ai_work(&self) -> bool {
         self.ai_job.is_some() || self.ai_settings_job.is_some() || self.updates.asked()
     }
@@ -2633,9 +2633,9 @@ impl App {
                     Action::CloseTab(index) => index,
                     _ => self.active,
                 };
-                self.tabs
-                    .get(index)
-                    .is_some_and(|tab| !tab.document.readonly && tab.ai_action.is_none())
+                self.tabs.get(index).is_some_and(|tab| {
+                    !tab.document.readonly && tab.ai_action.is_none() && !tab.ai_running()
+                })
             }
             Action::Quit => self.tabs.iter().filter(|t| unsaved(t)).all(|tab| {
                 tab.document.path.is_some() && !tab.document.readonly && tab.ai_action.is_none()
@@ -2923,13 +2923,6 @@ impl App {
             self.message = "AI is working in this tab; read-only until it finishes".into();
             return;
         }
-        if self
-            .ai_job
-            .as_ref()
-            .is_some_and(|job| job.answers(self.tabs[index].id))
-        {
-            self.cancel_ai();
-        }
         if self.saving {
             let tab = &self.tabs[index];
             self.queue_after_save(AfterSave::Close(
@@ -2938,7 +2931,9 @@ impl App {
             ));
         } else if self.busy() {
             self.message = "Background operation in progress; retry when complete".into();
-        } else if self.tabs[index].review_source.is_none() && self.tabs[index].document.is_dirty() {
+        } else if self.unsaved_tab(index) {
+            // An AI answer still arriving goes on until the question is
+            // answered; `poll_local_ai` stops it once its tab is gone.
             self.modal = Some(self.confirm_modal(Action::CloseTab(index), String::new()));
         } else {
             self.close_at(index);

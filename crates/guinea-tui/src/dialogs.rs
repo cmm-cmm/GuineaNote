@@ -962,8 +962,23 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App, area: Rect, theme: Theme) -> b
                 .tabs
                 .get(target)
                 .is_some_and(|t| t.document.path.is_none());
+            let answering = app.tabs.get(target).is_some_and(|t| t.ai_running());
             // Title, question, detail line and explanation for each action.
             let (title, question, detail, explain) = match action {
+                Action::Close | Action::CloseTab(_) if answering => (
+                    tr(locale, "AI IS ANSWERING", "AI ĐANG TRẢ LỜI"),
+                    if vi {
+                        format!("Đóng “{name}”?")
+                    } else {
+                        format!("Close “{name}”?")
+                    },
+                    String::new(),
+                    tr(
+                        locale,
+                        "The answer stops and what has arrived is lost. To keep it, cancel, wait until it is done, then save it.",
+                        "Câu trả lời sẽ dừng và phần đã nhận sẽ mất. Muốn giữ thì hủy, chờ AI trả lời xong rồi lưu.",
+                    ),
+                ),
                 Action::Close | Action::CloseTab(_) => (
                     tr(locale, "UNSAVED CHANGES", "CHƯA LƯU THAY ĐỔI"),
                     if vi {
@@ -3579,11 +3594,17 @@ fn quick_actions_dialog(
         hits,
     );
     let width = body.width.saturating_sub(4);
-    let what = if quick.prompt.is_some() {
+    let what = if let Some(name) = &quick.unknown {
+        if vi {
+            format!("Không có ngữ cảnh “{name}”; hãy chọn cho prompt này:")
+        } else {
+            format!("There is no context “{name}”; choose one for this prompt:")
+        }
+    } else if quick.prompt.is_some() {
         tr(
             locale,
-            "Send this prompt with the context:",
-            "Gửi prompt này với ngữ cảnh:",
+            "This prompt goes to the AI with the context:",
+            "Prompt này gửi cho AI với ngữ cảnh:",
         )
         .to_string()
     } else if quick.selection > 0 {
@@ -3707,11 +3728,25 @@ fn quick_actions_dialog(
         return;
     }
     let y = body.bottom().saturating_sub(2);
-    let label = tr(locale, "Enter Send", "Enter Gửi");
+    let label = if quick.prompt.is_some() {
+        tr(locale, "Enter Choose & run", "Enter Chọn và chạy")
+    } else {
+        tr(locale, "Enter Send", "Enter Gửi")
+    };
     let w = (Line::from(label).width() as u16 + 4).min(width);
-    let rect = Rect::new(body.x + 2, y, w, 1);
+    let mut rect = Rect::new(body.x + 2, y, w, 1);
     button(frame, rect, label, theme, true);
     hits.modal_actions.push((rect, "aiquick-run"));
+    if quick.prompt.is_some() {
+        let label = tr(locale, "Space Choose only", "Space Chỉ chọn");
+        let w = Line::from(label).width() as u16 + 4;
+        // Room for it and for Cancel, or neither moves.
+        if rect.right() + 2 + w + 2 + 12 <= body.right() {
+            rect = Rect::new(rect.right() + 2, y, w, 1);
+            button(frame, rect, label, theme, false);
+            hits.modal_actions.push((rect, "aiquick-choose"));
+        }
+    }
     let cancel = tr(locale, "Esc Cancel", "Esc Hủy");
     let cw =
         (Line::from(cancel).width() as u16 + 4).min(body.right().saturating_sub(rect.right() + 3));
@@ -3721,7 +3756,13 @@ fn quick_actions_dialog(
         hits.modal_actions.push((c, "cancel"));
     }
     let last = rows.min(9);
-    let hint = if vi {
+    let hint = if quick.prompt.is_some() {
+        if vi {
+            format!("↑↓ Chọn · 1–{last} Chạy ngay · ghi vào dòng context: của prompt")
+        } else {
+            format!("↑↓ Choose · 1–{last} Run now · kept on the prompt's context: line")
+        }
+    } else if vi {
         format!("↑↓ Chọn · 1–{last} Chọn nhanh · câu trả lời mở trong tab mới")
     } else {
         format!("↑↓ Choose · 1–{last} Pick · the answer opens in a new tab")

@@ -572,6 +572,90 @@ pub(crate) const SCENES: &[Scene] = &[
         },
     },
     Scene {
+        name: "ai-waiting",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            let prompt = asked_prompt(a);
+            let mut document = guinea_core::Document::from_text("");
+            document.name_hint = Some("answer.md".into());
+            document.readonly = true;
+            let mut tab = crate::app::Tab::new(document);
+            tab.title_override = Some("AI · dich".into());
+            tab.review.mode = crate::review::ViewMode::Review;
+            a.tabs.push(tab);
+            a.active = a.tabs.len() - 1;
+            crate::app::local_ai::fake_streaming(
+                a,
+                crate::app::local_ai::AiPhase::Waiting,
+                Duration::from_millis(9500),
+            );
+            a.tabs[a.active].local_ai.as_mut().unwrap().source = Some(prompt);
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "ai-linked-answer",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| linked_answer(a, t),
+    },
+    Scene {
+        name: "ai-failed",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            linked_answer(a, t);
+            let tab = &mut a.tabs[a.active];
+            tab.document = guinea_core::Document::from_text(
+                "Không thấy server AI ở 127.0.0.1:1234. Đã mở LM Studio hoặc Ollama chưa?\n\n- **Alt+Shift+R** gửi lại\n- **Alt+Shift+G** về prompt để sửa\n- **F9 › 4 AI local** chọn server hoặc model khác\n",
+            );
+            tab.document.name_hint = Some("answer.md".into());
+            tab.local_ai.as_mut().unwrap().failed = true;
+            settle(a, t);
+        },
+    },
+    Scene {
+        name: "ai-partial",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            linked_answer(a, t);
+            a.tabs[a.active].local_ai.as_mut().unwrap().partial =
+                Some(crate::app::local_ai::Partial::Stopped);
+        },
+    },
+    Scene {
+        name: "ai-prompt-cut",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            linked_answer(a, t);
+            a.tabs[a.active].local_ai.as_mut().unwrap().partial =
+                Some(crate::app::local_ai::Partial::PromptCut {
+                    read: 4096,
+                    sent: 30_250,
+                });
+        },
+    },
+    Scene {
+        name: "ai-linked-prompt",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            linked_answer(a, t);
+            cmd(a, t, "ai-link");
+        },
+    },
+    Scene {
+        name: "ai-context-unknown",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            a.config.ai.enabled = true;
+            let mut document =
+                guinea_core::Document::from_text("---\ncontext: dichh\n---\nXin chào các bạn.\n");
+            document.path = Some(a.root.join("dich.prompt.md"));
+            a.tabs.push(crate::app::Tab::new(document));
+            a.active = a.tabs.len() - 1;
+            settle(a, t);
+            cmd(a, t, "ai-run");
+        },
+    },
+    Scene {
         name: "ai-answer-review",
         files: &["ghi-chú.md"],
         setup: |a, _, t| {
@@ -682,6 +766,26 @@ pub(crate) const SCENES: &[Scene] = &[
         },
     },
     Scene {
+        name: "ai-answer-close",
+        files: &["ghi-chú.md"],
+        setup: |a, _, t| {
+            let mut document = guinea_core::Document::from_text(STREAMED);
+            document.name_hint = Some("answer.md".into());
+            let mut tab = crate::app::Tab::new(document);
+            tab.title_override = Some("AI · Hỏi đáp".into());
+            tab.review.mode = crate::review::ViewMode::Review;
+            a.tabs.push(tab);
+            a.active = a.tabs.len() - 1;
+            crate::app::local_ai::fake_streaming(
+                a,
+                crate::app::local_ai::AiPhase::Answering,
+                Duration::from_millis(500),
+            );
+            settle(a, t);
+            cmd(a, t, "close");
+        },
+    },
+    Scene {
         name: "settings-local-ai",
         files: &["main.rs"],
         setup: |a, _, t| {
@@ -781,6 +885,37 @@ pub(crate) const SCENES: &[Scene] = &[
 const NEWER: guinea_update::Version = guinea_update::Version(0, 5, 0);
 
 /// The Update dialog with a finished check.
+/// A prompt tab that says it is to be translated; its tab id.
+fn asked_prompt(a: &mut App) -> u64 {
+    let mut document = guinea_core::Document::from_text(
+        "---\ncontext: translate\n---\nDịch thư mời dưới đây sang tiếng Anh, giọng thân mật:\n\nChào bạn, mời bạn tới dự buổi ra mắt Guinea Note vào thứ Bảy này.\n",
+    );
+    document.path = Some(a.root.join("dich.prompt.md"));
+    let tab = crate::app::Tab::new(document);
+    let id = tab.id;
+    a.tabs.push(tab);
+    id
+}
+
+/// That prompt and its finished answer, which is active.
+fn linked_answer(a: &mut App, t: &mut Terminal<TestBackend>) {
+    let prompt = asked_prompt(a);
+    let mut document = guinea_core::Document::from_text(
+        "Hi there,\n\nCome and join us for the launch of **Guinea Note** this Saturday!\n",
+    );
+    document.name_hint = Some("answer.md".into());
+    let mut tab = crate::app::Tab::new(document);
+    tab.title_override = Some("AI · dich".into());
+    tab.review.mode = crate::review::ViewMode::Review;
+    crate::app::local_ai::fake_answer(&mut tab, None);
+    let answer = tab.local_ai.as_mut().unwrap();
+    answer.source = Some(prompt);
+    answer.context = "translate".into();
+    a.tabs.push(tab);
+    a.active = a.tabs.len() - 1;
+    settle(a, t);
+}
+
 fn update_scene(
     a: &mut App,
     install: guinea_update::Install,

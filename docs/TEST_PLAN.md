@@ -392,7 +392,16 @@ quits last, a window still open, a quit before the session is back, a named
 file, `--readonly`, a lost or damaged session, a discarded prompt. It checks
 order, titles, prompt tabs, variable values, carets, views, AI answers and the
 save conflict check. `python -X utf8 scripts/pty_restore.py` (after a release
-build) repeats the prompt cases in a real terminal.
+build) repeats the prompt cases in a real terminal, and
+`python -X utf8 scripts/pty_ai_tabs.py` those of AI answers: a fake server on
+127.0.0.1 streams one that is reopened, killed halfway, and closed while it
+arrives, alone and with other tabs.
+
+`python -X utf8 scripts/pty_ai_progress.py --check` (after a release build)
+measures how the loading bar over an AI answer moves: the gaps between
+frames, how far the light goes from one to the next, and whether the seconds
+count on. `--cast FILE` keeps the frames, which
+`scripts/layout_audit_png.py --gif` turns into a moving picture.
 
 ## UI separation polish — 2026-11-12
 

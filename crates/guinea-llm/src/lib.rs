@@ -12,7 +12,7 @@ mod stream;
 
 pub use endpoint::{Endpoint, Host, is_local_ip};
 
-use http::{Conn, Wait};
+use http::{Conn, Wait, Waiting};
 use serde_json::{Value, json};
 use std::{
     sync::atomic::{AtomicBool, Ordering},
@@ -199,15 +199,37 @@ pub struct Request {
     /// server and vLLM honor and other servers ignore. A server that
     /// refuses the field gets the request again without it.
     pub no_thinking: bool,
+    /// Ask how much of the prompt has been read while it is
+    /// (`return_progress`, llama.cpp server; others ignore it).
+    pub progress: bool,
+    /// Put the system prompt in front of the user's message, for models
+    /// whose chat template has no system role.
+    pub merge_system: bool,
+    /// Ask how many tokens of prompt the model was given (`stream_options`):
+    /// Ollama cuts a prompt longer than its context without a word.
+    pub usage: bool,
 }
 
 impl Request {
     pub fn body(&self) -> Vec<u8> {
+        serde_json::to_vec(&self.json()).unwrap_or_default()
+    }
+
+    fn json(&self) -> Value {
         let mut messages = Vec::new();
-        if let Some(system) = self.system.as_deref().filter(|s| !s.trim().is_empty()) {
-            messages.push(json!({"role": "system", "content": system}));
+        let system = self.system.as_deref().filter(|s| !s.trim().is_empty());
+        match system {
+            Some(system) if self.merge_system => {
+                let joined = format!("{system}\n\n{}", self.prompt);
+                messages.push(json!({"role": "user", "content": joined}));
+            }
+            _ => {
+                if let Some(system) = system {
+                    messages.push(json!({"role": "system", "content": system}));
+                }
+                messages.push(json!({"role": "user", "content": self.prompt}));
+            }
         }
-        messages.push(json!({"role": "user", "content": self.prompt}));
         let mut body = json!({
             "model": self.model,
             "messages": messages,
@@ -222,7 +244,13 @@ impl Request {
         if self.no_thinking {
             body["chat_template_kwargs"] = json!({"enable_thinking": false});
         }
-        serde_json::to_vec(&body).unwrap_or_default()
+        if self.progress {
+            body["return_progress"] = json!(true);
+        }
+        if self.usage {
+            body["stream_options"] = json!({"include_usage": true});
+        }
+        body
     }
 }
 
@@ -231,6 +259,11 @@ impl Request {
 pub enum Event {
     /// The server accepted the request and started answering.
     Started,
+    /// Tokens of the prompt read so far, and all of them.
+    Reading {
+        read: u64,
+        total: u64,
+    },
     Text(String),
     /// Reasoning text (`reasoning_content`, `<think>` blocks, thinking
     /// that starts with a heading such as "Thinking Process:").
@@ -253,6 +286,11 @@ pub struct Finish {
     pub truncated: bool,
     /// Bytes of answer text (not counting thinking).
     pub bytes: usize,
+    /// Tokens of prompt the model was given, if the server says.
+    pub prompt_tokens: Option<u64>,
+    /// The stream ended with neither a reason nor `[DONE]`: the server
+    /// stopped in the middle.
+    pub broken: bool,
 }
 
 /// Sends one prompt and streams the answer to `on_event`. Returns when the
@@ -266,29 +304,68 @@ pub fn chat(
     cancel: &AtomicBool,
     on_event: &mut dyn FnMut(Event),
 ) -> Result<Finish, Error> {
-    match chat_once(endpoint, request, timeouts, max_output, cancel, on_event) {
-        Err(Error::Http { status, message })
-            if request.no_thinking && (400..500).contains(&status) && refuses_kwargs(&message) =>
+    let mut request = request.clone();
+    // Ollama takes no `chat_template_kwargs`; there this field turns the
+    // thinking off. Others may know only some of its values, so only Ollama
+    // (by its port) gets it.
+    let mut no_effort = request.no_thinking && endpoint.port == OLLAMA_PORT;
+    // Each refusal drops the one thing it names, so this ends.
+    loop {
+        let heard = std::cell::Cell::new(false);
+        let result = chat_once(
+            endpoint,
+            &request,
+            no_effort,
+            timeouts,
+            max_output,
+            cancel,
+            &mut |event| {
+                heard.set(heard.get() || !matches!(event, Event::Started));
+                on_event(event);
+            },
+        );
+        let message = match &result {
+            Err(Error::Http { message, .. } | Error::Server(message)) if !heard.get() => {
+                message.to_ascii_lowercase()
+            }
+            _ => return result,
+        };
+        if no_effort && (message.contains("effort") || message.contains("think")) {
+            no_effort = false;
+        } else if request.usage
+            && (message.contains("stream_options") || message.contains("include_usage"))
         {
-            let plain = Request {
-                no_thinking: false,
-                ..request.clone()
-            };
-            chat_once(endpoint, &plain, timeouts, max_output, cancel, on_event)
+            request.usage = false;
+        } else if request.no_thinking
+            && (message.contains("chat_template_kwargs") || message.contains("enable_thinking"))
+        {
+            request.no_thinking = false;
+        } else if request.progress && message.contains("return_progress") {
+            request.progress = false;
+        } else if !request.merge_system && request.system.is_some() && refuses_system(&message) {
+            request.merge_system = true;
+        } else {
+            return result;
         }
-        other => other,
     }
 }
 
-/// A server error about the field that turns thinking off.
-fn refuses_kwargs(message: &str) -> bool {
-    let lower = message.to_ascii_lowercase();
-    lower.contains("chat_template_kwargs") || lower.contains("enable_thinking")
+/// A chat template that takes no system message (Gemma 2, some Mistral and
+/// community models): "System role not supported", "Only user and assistant
+/// roles are supported!", "Conversation roles must alternate user/assistant".
+fn refuses_system(message: &str) -> bool {
+    message.contains("system role")
+        || message.contains("only user and assistant roles")
+        || message.contains("roles must alternate")
 }
+
+/// Where Ollama listens unless told otherwise.
+const OLLAMA_PORT: u16 = 11434;
 
 fn chat_once(
     endpoint: &Endpoint,
     request: &Request,
+    no_effort: bool,
     timeouts: Timeouts,
     max_output: usize,
     cancel: &AtomicBool,
@@ -301,13 +378,18 @@ fn chat_once(
         first: timeouts.first,
         idle: timeouts.idle,
     };
+    let mut body = request.json();
+    if no_effort {
+        body["reasoning_effort"] = json!("none");
+    }
     let mut conn = Conn::open(endpoint, timeouts.connect, cancel)?;
     conn.send(
         endpoint,
         "POST",
         &endpoint.url("/chat/completions"),
-        Some(&request.body()),
+        Some(&serde_json::to_vec(&body).unwrap_or_default()),
     )?;
+    drop(body);
     let head = conn.head(wait, cancel).map_err(|e| e.with_wait(wait))?;
     if head.status >= 400 {
         let message = error_body(&mut conn, head.framing, wait, cancel);
@@ -317,6 +399,10 @@ fn chat_once(
     on_event(Event::Started);
     let sse = head.content_type.contains("text/event-stream");
     let seen = std::cell::Cell::new(false);
+    // The last word that the prompt is still being read: a long one on a
+    // slow computer may take longer than the wait for the first token.
+    let reading = std::cell::Cell::new(None);
+    let done = std::cell::Cell::new(false);
     let mut finish = Finish::default();
     let mut think = ThinkFilter::default();
     let mut lines = SseLines::default();
@@ -326,6 +412,10 @@ fn chat_once(
                 think: &mut ThinkFilter,
                 on_event: &mut dyn FnMut(Event)|
      -> bool {
+        if let Some((read, total)) = delta.read {
+            reading.set(Some(std::time::Instant::now()));
+            on_event(Event::Reading { read, total });
+        }
         if !delta.reasoning.is_empty() {
             seen.set(true);
             think.reasoning_seen();
@@ -339,32 +429,49 @@ fn chat_once(
         if delta.finish.is_some() {
             finish.reason = delta.finish;
         }
+        if delta.prompt_tokens.is_some() {
+            finish.prompt_tokens = delta.prompt_tokens;
+        }
         !finish.truncated
     };
-    let result = conn.body(head.framing, wait, cancel, &|| seen.get(), &mut |bytes| {
-        if !sse {
-            if whole.len() + bytes.len() > max_output.saturating_mul(2) + MAX_JSON_SLACK {
-                return Err(Error::Protocol("answer too large".into()));
+    let result = conn.body(
+        head.framing,
+        wait,
+        cancel,
+        &|| {
+            if seen.get() {
+                Waiting::Next
+            } else {
+                Waiting::First(reading.get())
             }
-            whole.extend_from_slice(bytes);
-            return Ok(true);
-        }
-        lines.push(bytes, &mut |data| {
-            if data.trim() == "[DONE]" {
-                return Ok(false);
+        },
+        &mut |bytes| {
+            if !sse {
+                if whole.len() + bytes.len() > max_output.saturating_mul(2) + MAX_JSON_SLACK {
+                    return Err(Error::Protocol("answer too large".into()));
+                }
+                whole.extend_from_slice(bytes);
+                return Ok(true);
             }
-            Ok(emit(
-                stream::parse_chunk(data)?,
-                &mut finish,
-                &mut think,
-                on_event,
-            ))
-        })
-    });
+            lines.push(bytes, &mut |data| {
+                if data.trim() == "[DONE]" {
+                    done.set(true);
+                    return Ok(false);
+                }
+                Ok(emit(
+                    stream::parse_chunk(data)?,
+                    &mut finish,
+                    &mut think,
+                    on_event,
+                ))
+            })
+        },
+    );
     result.map_err(|e| e.with_wait(wait))?;
     if sse {
         lines.finish(&mut |data| {
             if data.trim() == "[DONE]" {
+                done.set(true);
                 return Ok(false);
             }
             Ok(emit(
@@ -383,6 +490,7 @@ fn chat_once(
             on_event,
         );
     }
+    finish.broken = sse && !done.get() && finish.reason.is_none() && !finish.truncated;
     if !finish.truncated {
         let pieces = think.finish();
         sort_pieces(pieces, &think, &mut finish, max_output, on_event);
@@ -455,13 +563,19 @@ pub fn list_models(
     conn.send(endpoint, "GET", &endpoint.url("/models"), None)?;
     let head = conn.head(wait, cancel).map_err(|e| e.with_wait(wait))?;
     let mut body = Vec::new();
-    let read = conn.body(head.framing, wait, cancel, &|| true, &mut |bytes| {
-        if body.len() + bytes.len() > 4 * 1024 * 1024 {
-            return Err(Error::Protocol("model list too large".into()));
-        }
-        body.extend_from_slice(bytes);
-        Ok(true)
-    });
+    let read = conn.body(
+        head.framing,
+        wait,
+        cancel,
+        &|| Waiting::Next,
+        &mut |bytes| {
+            if body.len() + bytes.len() > 4 * 1024 * 1024 {
+                return Err(Error::Protocol("model list too large".into()));
+            }
+            body.extend_from_slice(bytes);
+            Ok(true)
+        },
+    );
     conn.close();
     read.map_err(|e| e.with_wait(wait))?;
     if head.status >= 400 {
@@ -491,6 +605,9 @@ pub fn list_models(
         })
         .unwrap_or_default();
     models.dedup();
+    // Models that only make embeddings cannot answer: keep them out of the
+    // way of "the first one".
+    models.sort_by_key(|name| name.to_ascii_lowercase().contains("embed"));
     Ok(models)
 }
 
@@ -556,7 +673,7 @@ fn error_body(conn: &mut Conn, framing: http::Framing, wait: Wait, cancel: &Atom
         idle: Duration::from_secs(5),
     };
     let mut body = Vec::new();
-    let _ = conn.body(framing, short, cancel, &|| true, &mut |bytes| {
+    let _ = conn.body(framing, short, cancel, &|| Waiting::Next, &mut |bytes| {
         body.extend_from_slice(bytes);
         Ok(body.len() < http::MAX_ERROR_BODY)
     });

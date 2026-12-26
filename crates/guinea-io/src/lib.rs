@@ -38,7 +38,7 @@ pub enum FileError {
     },
     #[error("NUL/binary input is not supported; original file was not modified")]
     Binary,
-    #[error("file changed outside GuineaNote; reload, save to a new path, or cancel")]
+    #[error("file changed outside; F2 reload takes it, Alt+S saves yours elsewhere")]
     Conflict,
     #[error("document or destination is read-only")]
     ReadOnly,

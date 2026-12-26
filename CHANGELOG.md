@@ -6,6 +6,76 @@ released.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-26
+
+### Added
+- **A prompt keeps its context.** Alt+Shift+X (or the `Context: …` button)
+  chooses it, from the prompt or from its answer: Enter chooses and runs,
+  Space only chooses. The choice is written to the prompt's `context:` line,
+  one Undo step, so the button, the next send and the saved file agree; it
+  used to hold for one send only.
+- **Go between a prompt and its AI answer** with Alt+Shift+G or the link on
+  the top border of both tabs. An answer's header says which context and
+  model it came from and how long it took, also after a restart.
+- **A card says what was sent** until the first word of an answer comes: the
+  prompt, the context and what it does, the model and its server, the tokens.
+- With the llama.cpp server, the bar shows how much of a long prompt has been
+  read, in percent. While it reads on, the 180 s limit starts over.
+
+### Changed
+- **The AI loading bar glides.** It used to move by whole cells, up to seven
+  at once, about 25 uneven frames a second. It is now one line whose light
+  moves by fractions of a cell, 33 even frames a second, in a colour for each
+  step (getting ready, thinking, answering); terminals without 24-bit colour
+  get half-cell ends. Over it stand the steps done, the current one and the
+  time.
+- The time counts on while the model loads; it stood still until the first
+  word came, as if it were stuck.
+- A `context:` line that names no context there is opens the picker and says
+  so. The default one used to be taken without a word.
+- The Translate, Summarize and Proofread contexts expect an instruction in
+  front of the text, as prompts have, and do not translate or correct it.
+- The Summary prompt template names its context.
+- Every quick action shows the context it uses.
+- F2 finds an action by its words: a space counts as a hyphen ("save as") and
+  Vietnamese works without marks ("tai lai").
+- The contexts marked fast turn thinking off in Ollama too, which has a field
+  of its own for it.
+- With no model chosen, models that only make embeddings are passed over.
+- The Agent and MCP tools ask for the secrets grant for more kinds of files
+  that hold logins.
+- Updated libraries with published security fixes (serde_json).
+
+### Fixed
+- **Half an answer never replaces the whole text.** An answer that was cut at
+  the length limit, cancelled or broken off now says so in its header, and
+  Alt+Shift+A does not put it back.
+- **A prompt longer than the model's context is told.** Ollama cuts it without
+  a word (to 4,096 tokens on most computers), so the answer covered only a
+  part; the header now shows how many tokens the model read.
+- An AI answer without a word says why instead of "done".
+- Linux and macOS: a burst of more than 1 KiB of plain input (a paste without
+  bracketed paste) showed only its first part until the next key.
+- Saving a file that was changed or deleted outside names the keys that solve
+  it.
+- **Markdown views: list items keep their paragraphs apart.** The second
+  paragraph of an item ran into the first ("1. **Title**Explanation"), which
+  most numbered AI answers showed. Wrapped text now stays under the item's
+  first word, and a list inside an item under its text.
+- **Block quotes keep their paragraphs, lists and code** instead of joining
+  them into one.
+- Rows no longer start with a space or with the comma or full stop of the row
+  before, and long headings break between words.
+- The front matter of a prompt or a page shows as a small card, not as a
+  paragraph between two rules.
+- An AI request that fails says so in red, with what to do next, and
+  Alt+Shift+R there sends it again.
+- Models whose chat template takes no system message (Gemma 2 and others)
+  answered with an error; the context now goes in front of the prompt for
+  them.
+
+## [0.4.4] - 2026-12-23
+
 ### Added
 - **Check for a new version and update from inside.** F2 `check-update`, F9
   › About › **U** or a click on the version in the top bar shows this
@@ -66,6 +136,18 @@ released.
   start for that model's next answers.
 
 ### Fixed
+- **Save As: a cleared name stays cleared.** Emptying the offered name (Ctrl+U
+  or Backspace) while the folder list still loaded brought it back in front of
+  what was typed next, so the file was saved under both names run together, or
+  not at all on Windows when a full path was typed.
+- **Closing one AI answer that is still arriving asks first.** The tab's own
+  x, F12 and the first row of its menu stopped the answer before asking, so
+  Esc left it cut short; and before the first word had arrived the tab closed
+  with no question at all, also with Ctrl+W. Now the answer goes on until you
+  choose to close it.
+- Alt+Shift+R works in the view of an AI answer (stop it, or send its prompt
+  again) as the guide says; it answered "Review is read-only".
+- The F1 guide names F2 `check-update` and the K key of the close question.
 - **A new AI prompt survives closing.** A blank prompt (Alt+Shift+P, nothing
   typed yet) was dropped on quitting; it now reopens as that prompt.
 - **A prompt reopens as a prompt.** After the terminal window was closed, a
@@ -1091,6 +1173,8 @@ First public release, published as a GitHub pre-release.
 - README rewritten for the public repository, with the Guinea Note banner;
   mascot icons (PNG, ICO, SVG) in `icon/`.
 
+[0.5.0]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.5.0
+[0.4.4]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.4
 [0.4.3]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.3
 [0.4.2]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.2
 [0.4.1]: https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.1

@@ -218,6 +218,9 @@ impl Locale {
             "WORKSPACE" => "KHÔNG GIAN",
             "Settings saved" => "Đã lưu thiết lập",
             "Saving settings…" => "Đang lưu thiết lập…",
+            "No AI answer is linked to this tab; Alt+Shift+R asks for one" => {
+                "Tab này chưa có câu trả lời AI nào; Alt+Shift+R để hỏi"
+            }
             "Turn Local AI on, choose a server and a model, then Enter" => {
                 "Bật AI local, chọn server và model rồi bấm Enter"
             }
@@ -256,6 +259,9 @@ impl Locale {
                 "Câu trả lời này không còn gắn với đoạn gốc; hãy gửi lại"
             }
             "The answer is empty" => "Câu trả lời trống",
+            "The answer is not complete; send it again" => {
+                "Câu trả lời chưa trọn; hãy gửi lại (Alt+Shift+R)"
+            }
             "The tab this answer was made from is closed" => "Tab tạo ra câu trả lời này đã đóng",
             "The original text changed after it was sent; send it again" => {
                 "Văn bản gốc đã đổi sau khi gửi; hãy gửi lại"
@@ -349,8 +355,8 @@ impl Locale {
             "NUL/binary input is not supported; original file was not modified" => {
                 "Chưa hỗ trợ dữ liệu nhị phân/NUL; file gốc được giữ nguyên"
             }
-            "file changed outside GuineaNote; reload, save to a new path, or cancel" => {
-                "File đã thay đổi bên ngoài GuineaNote; tải lại, lưu vào đường dẫn mới hoặc hủy"
+            "file changed outside; F2 reload takes it, Alt+S saves yours elsewhere" => {
+                "file bị sửa từ bên ngoài; F2 reload lấy bản đó, Alt+S lưu bản của bạn ra nơi khác"
             }
             "document or destination is read-only" => "Tài liệu hoặc nơi lưu chỉ cho phép đọc",
             "symbolic links and non-regular files are refused; open the real file path" => {

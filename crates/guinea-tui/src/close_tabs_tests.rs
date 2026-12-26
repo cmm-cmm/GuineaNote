@@ -404,3 +404,45 @@ fn the_question_names_the_tabs_and_shows_every_button_at_any_size() {
         }
     }
 }
+
+#[test]
+fn closing_one_answer_still_arriving_asks_and_only_then_stops_it() {
+    use crate::app::local_ai::{AiPhase, fake_streaming};
+    // By Ctrl+W, the tab's own x (or F12) and the first row of its menu;
+    // also before the first word has arrived.
+    let ways: [fn(&mut App); 3] = [
+        |a| a.command("close"),
+        |a| a.request_close_tab(1),
+        |a| {
+            a.handle(more_key());
+            a.handle(ch('1'));
+        },
+    ];
+    for close in ways {
+        for phase in [AiPhase::Waiting, AiPhase::Thinking, AiPhase::Answering] {
+            let mut a = app("ab");
+            a.active = 1;
+            fake_streaming(&mut a, phase, Duration::from_millis(500));
+            close(&mut a);
+            let Some(Modal::Confirm { choices, .. }) = &a.modal else {
+                panic!("{phase:?}: closed without a question");
+            };
+            assert_eq!(*choices, [Choice::Accept, Choice::Cancel]);
+            let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+            terminal
+                .draw(|frame| crate::render::draw(frame, &mut a))
+                .unwrap();
+            let shown = format!("{:?}", terminal.backend().buffer());
+            assert!(shown.contains("AI IS ANSWERING"), "{shown}");
+            a.handle(key(KeyCode::Esc));
+            assert_eq!(names(&a), "ab");
+            assert!(!a.message.contains("Cancelling"), "the answer goes on");
+            assert!(a.tabs[1].ai_running() && a.ai_job.is_some());
+            close(&mut a);
+            a.handle(ch('d'));
+            assert_eq!(names(&a), "a");
+            a.poll_jobs();
+            assert!(a.ai_job.is_none(), "stopped with its tab");
+        }
+    }
+}

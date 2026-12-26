@@ -128,6 +128,51 @@ fn split_front_matter(text: &str) -> (Vec<&str>, &str) {
     (Vec::new(), text)
 }
 
+/// The edit that makes `text` name `context` in its front matter: the byte
+/// range to replace and what with. Changes only the `context:` line, adding
+/// it (and the front matter) when there is none; `None` when it already
+/// says so.
+pub fn set_context(text: &str, context: &str) -> Option<(std::ops::Range<usize>, String)> {
+    let mark = usize::from(text.starts_with('\u{feff}')) * '\u{feff}'.len_utf8();
+    let newline = if text.split('\n').next().is_some_and(|l| l.ends_with('\r')) {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let (front, _) = split_front_matter(text);
+    let closed = !front.is_empty() || parse_empty_front(&text[mark..]);
+    if !closed {
+        let block = format!("---{newline}context: {context}{newline}---{newline}");
+        return Some((mark..mark, block));
+    }
+    let mut offset = mark;
+    let mut lines = text[mark..].split_inclusive('\n');
+    offset += lines.next().map_or(0, str::len);
+    let top = offset;
+    let mut found = None;
+    for (line, _) in lines.zip(&front) {
+        let shown = line.trim_end();
+        // The last one counts, as in `parse`.
+        if !line.starts_with([' ', '\t', '#'])
+            && key_value(shown).is_some_and(|(key, _)| key == "context")
+        {
+            found = Some((offset..offset + shown.len(), shown));
+        }
+        offset += line.len();
+    }
+    match found {
+        Some((_, line)) if key_value(line).is_some_and(|(_, v)| unquote(v) == context) => None,
+        Some((range, _)) => Some((range, format!("context: {context}"))),
+        None => Some((top..top, format!("context: {context}{newline}"))),
+    }
+}
+
+/// Whether `text` starts with a front matter that holds nothing.
+fn parse_empty_front(text: &str) -> bool {
+    let mut lines = text.lines().map(str::trim_end);
+    lines.next() == Some("---") && matches!(lines.next(), Some("---" | "..."))
+}
+
 /// Read a prompt. The front matter is a small YAML subset: top-level
 /// `name`, `title`, `description`, `context` and an `arguments` list whose items have
 /// `name`, `description`, `required` and `default`.
@@ -770,7 +815,7 @@ và chỗ khó đọc; với mỗi điểm, nêu dòng, lý do và cách sửa.\
             Template {
                 title: "Tóm tắt",
                 description: "Tóm tắt một tài liệu cho một người đọc cụ thể",
-                body: "---\nname: tom-tat\ndescription: Tóm tắt tài liệu\narguments:\n  - name: do_dai\n    default: 5 gạch đầu dòng\n---\n\
+                body: "---\nname: tom-tat\ndescription: Tóm tắt tài liệu\ncontext: summarize\narguments:\n  - name: do_dai\n    default: 5 gạch đầu dòng\n---\n\
 # Nhiệm vụ\nTóm tắt tài liệu dưới đây cho {{nguoi_doc}}, dài {{do_dai}}. \
 Giữ số liệu và kết luận chính; không thêm thông tin ngoài tài liệu.\n\n\
 # Tài liệu\n\n",
@@ -803,7 +848,7 @@ hard-to-read parts; for each, give the line, the reason and a fix.\n\n\
             Template {
                 title: "Summary",
                 description: "Summarize a document for a given reader",
-                body: "---\nname: summary\ndescription: Summarize a document\narguments:\n  - name: length\n    default: 5 bullet points\n---\n\
+                body: "---\nname: summary\ndescription: Summarize a document\ncontext: summarize\narguments:\n  - name: length\n    default: 5 bullet points\n---\n\
 # Task\nSummarize the document below for {{reader}} in {{length}}. Keep the key \
 figures and conclusions; add nothing that is not in the document.\n\n\
 # Document\n\n",
@@ -823,6 +868,54 @@ meaning, names and Markdown formatting.\n\n\
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_context_is_written_into_the_front_matter_and_nothing_else_changes() {
+        let set = |text: &str, context: &str| {
+            let Some((range, with)) = set_context(text, context) else {
+                return text.to_string();
+            };
+            let mut text = text.to_string();
+            text.replace_range(range, &with);
+            assert_eq!(
+                parse(&text, "x").context.as_deref(),
+                Some(context),
+                "{text}"
+            );
+            assert!(set_context(&text, context).is_none(), "once is enough");
+            text
+        };
+        assert_eq!(set("", "data"), "---\ncontext: data\n---\n");
+        assert_eq!(
+            set("Xin chào\n", "data"),
+            "---\ncontext: data\n---\nXin chào\n"
+        );
+        assert_eq!(
+            set("Hi\r\n", "data"),
+            "---\r\ncontext: data\r\n---\r\nHi\r\n"
+        );
+        assert_eq!(
+            set("---\nname: a\ncontext: dich  \n---\nHi", "data"),
+            "---\nname: a\ncontext: data  \n---\nHi"
+        );
+        assert_eq!(
+            set(
+                "---\nname: a\narguments:\n  - name: context\n---\nHi",
+                "data"
+            ),
+            "---\ncontext: data\nname: a\narguments:\n  - name: context\n---\nHi"
+        );
+        assert_eq!(set("---\n---\nHi", "data"), "---\ncontext: data\n---\nHi");
+        // Never closed: that is the prompt's own text.
+        assert_eq!(
+            set("---\ncontext: x\nHi", "data"),
+            "---\ncontext: data\n---\n---\ncontext: x\nHi"
+        );
+        assert_eq!(
+            set("\u{feff}Hi", "data"),
+            "\u{feff}---\ncontext: data\n---\nHi"
+        );
+    }
 
     #[test]
     fn built_in_templates_parse_with_their_variables() {
