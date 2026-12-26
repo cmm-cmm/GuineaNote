@@ -37,11 +37,36 @@ are history.
 
 | Channel | Status |
 | --- | --- |
-| GitHub Releases | **v0.4.4 is Latest for Windows x64 and Linux x64 musl** (23/12/2026). The tag points to `329d56b`. Both archives matched `SHA256SUMS` after a download from the release session. [Release](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.4.4) · [Workflow](https://github.com/cmm-cmm/GuineaNote/actions/runs/51260510988) |
+| GitHub Releases | **v0.5.0 is Latest for Windows x64 and Linux x64 musl** (26/12/2026). The tag points to `5ebec9c`. Both archives matched `SHA256SUMS` after a download from the release session. [Release](https://github.com/cmm-cmm/GuineaNote/releases/tag/v0.5.0) · [Workflow](https://github.com/cmm-cmm/GuineaNote/actions/runs/51929392657) |
 | `cargo install --git` | **Available from v0.1.1**: `cargo install --git https://github.com/cmm-cmm/GuineaNote --tag v0.1.1 --locked guineanote` (plus `guinea-agent`); verified from the tag in a clean `rust:1.98-bookworm` container and from GitHub on Windows. Git installs use the user's toolchain defaults (dynamic VC runtime on Windows, glibc on Linux) |
 | winget | **Removed (owner, 13/12/2026).** The `release.yml` job, manifests and `winget.py` are gone. The submission [microsoft/winget-pkgs#480530](https://github.com/microsoft/winget-pkgs/pull/480530) from the `cmm-cmm` fork was never merged and is to be closed from that account |
-| npm / npx `guinea-note` | **0.4.4 for Windows x64 and Linux x64.** `@cmm_cmm/guinea-note-win32-x64`, `@cmm_cmm/guinea-note-linux-x64` and the `guinea-note` launcher were published through npm Trusted Publishing with signed provenance. The launcher pins both platform packages at 0.4.4. [Release run](https://github.com/cmm-cmm/GuineaNote/actions/runs/51260510988) |
+| npm / npx `guinea-note` | **0.5.0 for Windows x64 and Linux x64.** `@cmm_cmm/guinea-note-win32-x64`, `@cmm_cmm/guinea-note-linux-x64` and the `guinea-note` launcher were published through npm Trusted Publishing with signed provenance. The launcher pins both platform packages at 0.5.0. [Release run](https://github.com/cmm-cmm/GuineaNote/actions/runs/51929392657) |
 | Homebrew tap | Deferred (macOS is not released; few Homebrew users on Linux) |
+
+The 0.5.0 release run (26/12/2026, 51929392657) published both GitHub
+archives and all three npm packages in one pass, after Windows and Ubuntu CI
+passed on the release commit. Before `main` moved, a dry run of the same
+workflow on the release branch (51928121478) had built, tested and packed
+both platforms. The release brings the smooth AI loading bar, prompts that
+keep their context, a link between a prompt and its answer, and answers that
+say when they are not whole. From the release session (Linux cloud
+container), both archives matched `SHA256SUMS`, the Linux binaries print
+0.5.0, every download link in `site/` works, and the registry serves
+`guinea-note@0.5.0` pinning both platform packages at 0.5.0 (the launcher
+showed a few minutes after the job; until then 0.4.4 from npm says it is the
+latest). Cloudflare reported the website build of the release commit as
+successful; the live pages were not opened, because the session's network did
+not allow the host.
+
+It is the first release that an official version could update itself to. The
+published 0.4.4 did so on Linux and on GitHub's Windows and Ubuntu runners
+(temporary workflow, 51931396127): the unpacked archive with `guinea --update`
+(all three programs), `scripts/pty_update.py` (from the editor with unsaved
+text, the command line, npm through a local registry, npm on Windows while
+another Guinea Note runs), and a global install from the real npm registry.
+Before the release, the local gate (fmt, Clippy, tests, site check) and the
+PTY probes passed on Linux; a real AI model and a Windows terminal by hand
+were not tried.
 
 The 0.4.4 release run (23/12/2026, 51260510988) published both GitHub
 archives and all three npm packages in one pass, after Windows and Ubuntu CI
