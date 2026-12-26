@@ -118,7 +118,7 @@ const SETTINGS_CLICKS: [&str; 112] = [
     "settings-defaults",
 ];
 /// Local AI quick-action clicks.
-const QUICK_CLICKS: [&str; 17] = [
+const QUICK_CLICKS: [&str; 18] = [
     "aiquick-0",
     "aiquick-1",
     "aiquick-2",
@@ -136,6 +136,7 @@ const QUICK_CLICKS: [&str; 17] = [
     "aiquick-14",
     "aiquick-15",
     "aiquick-run",
+    "aiquick-choose",
 ];
 
 const SELECTION_SCROLL_INTERVAL: Duration = Duration::from_millis(50);

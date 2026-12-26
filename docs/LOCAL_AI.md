@@ -74,7 +74,8 @@ F9 nhắc điều này khi server ở máy khác.
 | Việc | Phím | Lệnh F2 |
 | --- | --- | --- |
 | Gửi tab prompt tới AI local (hoặc thao tác nhanh ở tab khác) | **Alt+Shift+R**, hoặc nút **Chạy AI** trên thanh prompt | `ai-run` |
-| Gửi tab prompt với ngữ cảnh tự chọn cho lần này | | `ai-run-with` |
+| Chọn ngữ cảnh cho prompt (ở tab prompt hoặc tab trả lời) | **Alt+Shift+X**, hoặc nút **Ngữ cảnh: …** | `ai-run-with` |
+| Qua lại giữa prompt và câu trả lời của nó | **Alt+Shift+G**, hoặc liên kết trên viền trên | `ai-link` |
 | Hủy câu trả lời đang chạy | **Esc** trong tab trả lời, hoặc Alt+Shift+R lần nữa | `ai-cancel` |
 | Xem phần suy nghĩ của câu trả lời (khi F9 chọn Giữ) | | `ai-thinking` |
 | Thêm hoặc sửa ngữ cảnh | **E** trong F9 › AI local | `edit-ai-contexts` |
@@ -84,7 +85,9 @@ Thanh trên cùng của tab prompt có nút **Chạy AI Alt+Shift+R** (màu riê
 chạy thì thành **Dừng AI** màu đỏ) cạnh **Chép prompt Alt+Shift+C**, và nút
 **Ngữ cảnh: …** mở hộp chọn ngữ cảnh: mỗi ngữ cảnh có một dòng mô tả, ngữ cảnh
 đang dùng được đánh dấu **● đang dùng**, ngữ cảnh không suy nghĩ có nhãn
-**nhanh**; chọn rồi Enter là gửi.
+**nhanh**. **Enter** chọn và chạy luôn, **Space** chỉ chọn. Lựa chọn được ghi
+vào dòng `context:` ở đầu prompt (một bước Hoàn tác), nên nút, lần gửi sau và
+file đã lưu luôn khớp nhau.
 
 **Ở tab prompt** (`*.prompt.md`): Alt+Shift+R gửi đúng prompt mà Chép prompt
 (Alt+Shift+C) sẽ chép: biến đã điền (còn biến trống thì hộp điền biến mở
@@ -135,8 +138,12 @@ gian chờ với model suy luận.
 
 - **Tab prompt** dùng ngữ cảnh ghi trong phần đầu của prompt, ví dụ
   `context: translate` (nhận cả `dich`, `Dịch`, `viet-prompt` …); không ghi thì
-  dùng **Ngữ cảnh mặc định** chọn trong F9 › AI local. F2 `ai-run-with` chọn
-  ngữ cảnh khác cho một lần gửi.
+  dùng **Ngữ cảnh mặc định** chọn trong F9 › AI local. Alt+Shift+X đổi ngữ
+  cảnh của prompt. Dòng `context:` ghi tên không có thì nút hiện tên đó màu
+  đỏ, và khi gửi Guinea Note mở hộp chọn thay vì tự lấy ngữ cảnh mặc định.
+- **Cách ghép vào prompt:** ngữ cảnh đi trong tin nhắn hệ thống (`system`),
+  prompt là tin nhắn của bạn. Model có template không nhận tin nhắn hệ thống
+  (Gemma 2 …) thì Guinea Note tự gửi lại với ngữ cảnh đặt trước prompt.
 - **Tắt suy nghĩ** được gửi qua `chat_template_kwargs.enable_thinking = false`:
   llama.cpp server và vLLM làm theo, server khác bỏ qua (khi đó phần suy nghĩ
   vẫn bị ẩn như dưới). Server nào từ chối trường này thì Guinea Note tự gửi lại
@@ -174,13 +181,18 @@ liệu thô đi thẳng vào luồng này: lọc bảng › **p** › Alt+Shift+
   (trạng thái ghi "đang chờ trả lời").
 - Tab mở ở **chế độ xem Markdown** (tiêu đề, danh sách, bảng hiện trực quan).
   Khi AI đang trả lời, chữ **chảy dần ra đã định dạng sẵn**, dưới tiêu đề cho
-  biết AI đang làm gì (bắt đầu, suy nghĩ, trả lời) và một thanh loading chạy
-  qua lại. Chữ đã hiện thì đứng yên: hết trang mới lật nửa trang, bảng hiện
+  biết AI đã làm xong bước nào, đang ở bước nào (chuẩn bị, suy nghĩ, trả lời),
+  mất bao lâu, và một thanh loading có vệt sáng trôi qua lại, mỗi bước một
+  màu. Trước khi có chữ đầu tiên, một thẻ ghi prompt, ngữ cảnh, model và số
+  token đã gửi. Với llama.cpp server, thanh này cho biết đã đọc bao nhiêu
+  phần trăm prompt. Chữ đã hiện thì đứng yên: hết trang mới lật nửa trang, bảng hiện
   khi đã rõ các cột. Cuộn lên thì khung nhìn ở yên chỗ đó, bấm End để theo
   tiếp.
 - **Đổi giữa xem và thô ngay trên tab:** bấm **F8** hoặc nút `Xem  Thô` ở góc
   phải viền trên, cả khi AI đang trả lời; không mở thêm tab. Muốn xem hai bên
   cùng lúc: F2 `split`. Lần gửi lại giữ chế độ bạn chọn.
+- Xong thì tiêu đề ghi ngữ cảnh, model và thời gian của câu trả lời;
+  **Alt+Shift+G** về prompt, **Alt+Shift+X** hỏi lại với ngữ cảnh khác.
 - Trong chế độ xem, **Ctrl+C chép toàn bộ câu trả lời** (dạng Markdown).
 - Tab chỉ đọc khi đang nhận chữ; xong thì thành **bản nháp chưa lưu** bình
   thường: sửa, chép, Ctrl+S lưu, và được giữ khi thoát (hot exit) hay khôi

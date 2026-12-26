@@ -49,6 +49,16 @@ pub(crate) struct Wait {
     pub idle: Duration,
 }
 
+/// What the caller of [`Conn::body`] waits for now.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Waiting {
+    /// The first content; since when, if the server said since the response
+    /// began that it is at work on the prompt.
+    First(Option<Instant>),
+    /// The next part of it.
+    Next,
+}
+
 impl Conn {
     pub(crate) fn open(
         endpoint: &Endpoint,
@@ -264,7 +274,7 @@ impl Conn {
     }
 
     /// Streams the body to `sink` until it ends, `sink` asks to stop
-    /// (returns `false`) or a deadline passes. `active` tells whether the
+    /// (returns `false`) or a deadline passes. `waiting` tells whether the
     /// caller has seen content yet: before that the first-byte wait applies
     /// to every gap (a model may still be loading), after it the idle wait.
     pub(crate) fn body(
@@ -272,17 +282,17 @@ impl Conn {
         framing: Framing,
         wait: Wait,
         cancel: &AtomicBool,
-        active: &dyn Fn() -> bool,
+        waiting: &dyn Fn() -> Waiting,
         sink: &mut dyn FnMut(&[u8]) -> Result<bool, Error>,
     ) -> Result<(), Error> {
         let started = Instant::now();
         let mut last = Instant::now();
-        let deadline = |last: Instant| {
-            if active() {
-                (last + wait.idle, Stage::Idle)
-            } else {
-                (started + wait.first, Stage::FirstToken)
-            }
+        let deadline = |last: Instant| match waiting() {
+            Waiting::Next => (last + wait.idle, Stage::Idle),
+            Waiting::First(since) => (
+                since.map_or(started, |at| at.max(started)) + wait.first,
+                Stage::FirstToken,
+            ),
         };
         match framing {
             Framing::Length(mut left) => {

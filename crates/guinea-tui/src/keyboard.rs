@@ -94,7 +94,9 @@ Alt+Shift+P new prompt: blank or from a template · Alt+Shift+T insert a templat
 Alt+Shift+C copy the finished prompt (asks for empty {{variables}} first)
 Alt+Shift+R send the prompt (or the selection) to the local AI; again cancels
 Alt+Shift+A put a quick action's AI answer back in place of the text it read
-F2 ai-run-with send with a chosen context (translate, write a prompt …) · context: in the front matter
+Alt+Shift+X choose the prompt's AI context (Enter runs it · Space only chooses)
+  the choice is kept as the prompt's own context: line (translate, summarize …)
+Alt+Shift+G go between a prompt and its AI answer
 Alt+Shift+V fill in the {{variables}} · Alt+Shift+I insert another tab's text
 {{file:data.csv}} includes a file when copying · guinea --mcp serves prompts to AI apps
 
@@ -227,7 +229,9 @@ Alt+Shift+P prompt mới: trống hoặc từ mẫu · Alt+Shift+T chèn mẫu
 Alt+Shift+C chép prompt hoàn chỉnh (hỏi các {{biến}} còn trống trước)
 Alt+Shift+R gửi prompt (hoặc vùng chọn) tới AI local; bấm lại để hủy
 Alt+Shift+A thay đoạn thao tác nhanh đã đọc bằng câu trả lời AI
-F2 ai-run-with gửi với ngữ cảnh tự chọn (dịch, viết prompt …) · context: trong phần đầu
+Alt+Shift+X chọn ngữ cảnh AI cho prompt (Enter chạy · Space chỉ chọn)
+  lựa chọn được ghi vào dòng context: của prompt (dịch, tóm tắt …)
+Alt+Shift+G qua lại giữa prompt và câu trả lời AI của nó
 Alt+Shift+V điền {{biến}} · Alt+Shift+I chèn nội dung của tab khác
 {{file:du_lieu.csv}} chèn file khi chép · guinea --mcp đưa prompt cho các ứng dụng AI
 

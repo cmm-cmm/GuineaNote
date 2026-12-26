@@ -1,4 +1,5 @@
 mod ai_context;
+mod ai_progress;
 mod app;
 mod clipboard;
 mod commands;
@@ -240,13 +241,13 @@ pub fn run_with_agent(
         // File/compute workers start once the frame announcing them is out.
         app.start_workers();
         // At most four idle wakeups/sec when there is no active drag.
-        let timeout = Duration::from_millis(if app.fast_work() {
-            8
+        let timeout = if app.fast_work() {
+            Duration::from_millis(8)
         } else if app.ai_work() {
-            20
+            app.ai_pause()
         } else {
-            250
-        });
+            Duration::from_millis(250)
+        };
         let timeout = timeout.min(app.selection_scroll_delay(Instant::now()));
         if let Some(event) = input.read(timeout)? {
             let geometry_change = matches!(

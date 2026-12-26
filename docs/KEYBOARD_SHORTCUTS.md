@@ -82,6 +82,8 @@ thẻ đã chọn với thẻ đang mở, Ctrl+N tạo; Esc/Ctrl+P/F12 đóng da
 | Định dạng JSON hoặc SQL (vùng chọn hoặc cả file) | **Alt+Shift+F** | F2 `format-document`; F2 `minify-json` gộp JSON thành một dòng |
 | Chép prompt AI hoàn chỉnh (hỏi biến còn trống trước) | **Alt+Shift+C** | F2 `copy-prompt`; prompt mới: F2 `new-prompt` ([PROMPTS.md](PROMPTS.md)) |
 | Gửi prompt (hoặc thao tác nhanh trên vùng chọn) tới AI local; bấm lại để hủy | **Alt+Shift+R** | F2 `ai-run`; Esc trong tab trả lời cũng hủy ([LOCAL_AI.md](LOCAL_AI.md)) |
+| Chọn ngữ cảnh AI cho prompt, ở tab prompt hoặc tab trả lời (Enter chạy, Space chỉ chọn) | **Alt+Shift+X** | F2 `ai-run-with`; ghi vào dòng `context:` của prompt |
+| Qua lại giữa prompt và câu trả lời AI của nó | **Alt+Shift+G** | F2 `ai-link`; hoặc nhấp liên kết trên viền trên |
 | Thay đoạn thao tác nhanh đã đọc (vùng chọn hoặc cả file) bằng câu trả lời AI, một bước Hoàn tác | **Alt+Shift+A** | F2 `ai-apply`; chỉ khi đoạn gốc chưa đổi từ lúc gửi ([LOCAL_AI.md](LOCAL_AI.md)) |
 | Điền các `{{biến}}` của prompt | **Alt+Shift+V** | F2 `prompt-variables` |
 | Chèn nội dung (hoặc vùng chọn) của tab khác vào prompt | **Alt+Shift+I** | F2 `prompt-insert` |

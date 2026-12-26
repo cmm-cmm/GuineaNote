@@ -1003,6 +1003,12 @@ struct Writer {
     growing: bool,
     /// The rows of the text itself, when a list of links follows it.
     text_rows: Option<usize>,
+    /// Blank cells every row of prose starts with: what a list item says
+    /// stays under its first word, not under its bullet.
+    indent: usize,
+    /// Where the row may be broken: just after its last space, as (spans,
+    /// bytes of the last one, cells).
+    soft: Option<(usize, usize, usize)>,
 }
 impl Writer {
     fn new(width: usize, locale: Locale) -> Self {
@@ -1015,6 +1021,8 @@ impl Writer {
             source_map: vec![],
             growing: false,
             text_rows: None,
+            indent: 0,
+            soft: None,
             lines: vec![],
             spans: vec![],
             cell: 0,
@@ -1042,6 +1050,66 @@ impl Writer {
         self.allocated += std::mem::size_of::<Line>();
         self.lines.push(Line::from(std::mem::take(&mut self.spans)));
         self.cell = 0;
+        self.soft = None;
+    }
+    /// Starts a row of prose under the text above it.
+    fn lead(&mut self) {
+        if self.cell == 0 && self.indent > 0 {
+            self.push(&" ".repeat(self.indent), Style::default());
+        }
+    }
+    /// Whether nothing but the indent is on this row.
+    fn row_is_empty(&self) -> bool {
+        self.cell <= self.indent
+            && self
+                .spans
+                .iter()
+                .all(|span| span.content.chars().all(|c| c == ' '))
+    }
+    /// A space between words: the row may be broken here. One that does not
+    /// fit any more is dropped, so no row starts with it.
+    fn space(&mut self, text: &str, style: Style) {
+        if self.row_is_empty() {
+            return;
+        }
+        let cells = Line::from(text).width();
+        if self.cell + cells <= self.width {
+            self.push(text, style);
+        }
+        let last = self.spans.last().map_or(0, |span| span.content.len());
+        self.soft = Some((self.spans.len(), last, self.cell));
+    }
+    /// Text that stays in one piece (a word with its punctuation, a code
+    /// chip) while a row can hold it. When it does not fit and nothing but a
+    /// change of style parts it from the words before it ("**bold**," …),
+    /// they go to the next row together.
+    fn piece(&mut self, text: &str, style: Style) {
+        self.lead();
+        let cells = Line::from(text).width();
+        let room = self.width.saturating_sub(self.indent);
+        if self.cell + cells > self.width && !self.row_is_empty() && cells <= room {
+            let glued = self
+                .soft
+                .filter(|&(_, _, at)| at < self.cell && self.cell - at + cells <= room);
+            if let Some((count, bytes, at)) = glued {
+                let mut tail = self.spans.split_off(count);
+                if let Some(last) = self.spans.last_mut()
+                    && last.content.len() > bytes
+                {
+                    let rest = last.content.to_mut().split_off(bytes);
+                    tail.insert(0, Span::styled(rest, last.style));
+                }
+                let kept = self.cell - at;
+                self.newline();
+                self.lead();
+                self.spans.extend(tail);
+                self.cell += kept;
+            } else {
+                self.newline();
+                self.lead();
+            }
+        }
+        self.push(text, style);
     }
     fn blank(&mut self) {
         if !self.spans.is_empty() {
@@ -1584,6 +1652,189 @@ mod tests {
         let at = |needle: &str| rows.iter().position(|r| r.trim() == needle).unwrap();
         assert!(at("[package]") < at("[dependencies]"), "{rows:?}");
         assert!(at("[dependencies]") < at("[[bin]]"), "{rows:?}");
+    }
+
+    fn markdown(text: &str, width: usize) -> Vec<String> {
+        render(
+            text,
+            Language::Markdown,
+            None,
+            width,
+            Theme::new(false),
+            Locale::En,
+        )
+        .unwrap()
+        .iter()
+        .map(|line| {
+            let row: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+            row.trim_end().to_string()
+        })
+        .collect()
+    }
+
+    /// The shape AI answers take most: numbered points with a bold title,
+    /// an explanation in its own paragraph and a list inside.
+    #[test]
+    fn list_items_keep_their_paragraphs_apart_and_hang_under_their_text() {
+        let text = "1. **Chuẩn bị**\n\n   Mở file và đọc hết một lượt.\n\n   - Dữ liệu thô\n   - Ghi chú\n\n2. **Chạy**\n\nXong.\n";
+        assert_eq!(
+            markdown(text, 24),
+            [
+                "1. Chuẩn bị",
+                "   Mở file và đọc hết",
+                "   một lượt.",
+                "   • Dữ liệu thô",
+                "   • Ghi chú",
+                "",
+                "2. Chạy",
+                "",
+                "Xong.",
+                "",
+            ]
+        );
+        let rows = markdown("- [ ] một việc dài hơn một dòng\n- hai\n", 18);
+        assert_eq!(rows, ["• [ ] một việc dài", "  hơn một dòng", "• hai", ""]);
+    }
+
+    #[test]
+    fn a_quote_keeps_its_paragraphs_and_lists_and_a_heading_its_words() {
+        let text = "### Tiêu đề khá dài không cắt giữa một từ\n\n> **Lưu ý:** đoạn một.\n>\n> Đoạn hai.\n>\n> - mục một\n> - mục hai\n>\n>> lồng nhau\n";
+        assert_eq!(
+            markdown(text, 30),
+            [
+                "H3  Tiêu đề khá dài không cắt",
+                "    giữa một từ",
+                "",
+                "╭─ QUOTE ────────────────────╮",
+                "│ Lưu ý: đoạn một.           │",
+                "│                            │",
+                "│ Đoạn hai.                  │",
+                "│                            │",
+                "│ • mục một                  │",
+                "│ • mục hai                  │",
+                "│                            │",
+                "│ ╭─ QUOTE ────────────────╮ │",
+                "│ │ lồng nhau              │ │",
+                "│ ╰────────────────────────╯ │",
+                "╰────────────────────────────╯",
+                "",
+            ]
+        );
+        // Quotes in quotes without end stay within bounds.
+        let deep = format!("{} sâu\n", ">".repeat(200));
+        assert!(markdown(&deep, 40).iter().any(|row| row.contains("sâu")));
+    }
+
+    #[test]
+    fn a_front_matter_is_a_small_card_and_rules_stay_rules() {
+        let rows = markdown("---\nname: dich\ncontext: translate\n---\n# Việc\n", 30);
+        assert_eq!(
+            rows[..5],
+            [
+                "╭─ ABOUT THIS FILE ──────────╮",
+                "│ name: dich                 │",
+                "│ context: translate         │",
+                "╰────────────────────────────╯",
+                "",
+            ]
+        );
+        assert!(rows.iter().any(|row| row.contains("Việc")));
+        for text in [
+            "---\nlời dẫn\n---\n",
+            "---\nname: chưa đóng\n",
+            "a\n\n---\nb: c\n\n---\n",
+        ] {
+            let rows = markdown(text, 30);
+            assert!(!rows.iter().any(|r| r.contains("ABOUT")), "{rows:#?}");
+        }
+    }
+
+    #[test]
+    fn any_markdown_fits_its_width_and_keeps_its_words() {
+        const PIECES: &[&str] = &[
+            "từ ",
+            "nghiêng",
+            "**đậm**",
+            "*x*, ",
+            "`mã lệnh`",
+            " ",
+            "\n",
+            "\n\n",
+            "- ",
+            "  - ",
+            "1. ",
+            "   ",
+            "> ",
+            ">> ",
+            "# ",
+            "### ",
+            "---\n",
+            "name: a\n",
+            "| a | b |\n",
+            "| --- | --- |\n",
+            "```\n",
+            "中文字",
+            "，",
+            "e\u{301}",
+            "👩\u{200d}💻",
+            "(",
+            ").",
+            "https://example.com/a/b?c=d",
+            "[liên kết](u)",
+            "<b>",
+            "</b>",
+            "<br>",
+            "- [x] ",
+            "[^1]",
+            "\t",
+            "\r\n",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        ];
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut next = move |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        for _ in 0..4000 {
+            let text: String = (0..1 + next(30))
+                .map(|_| PIECES[next(PIECES.len())])
+                .collect();
+            let width = 22 + next(60);
+            for row in markdown(&text, width) {
+                assert!(
+                    Line::from(row.as_str()).width() <= width,
+                    "{width}: {row:?}\n{text:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn no_row_starts_with_a_space_or_the_punctuation_of_the_row_before() {
+        let text =
+            "Một câu có **chữ đậm**, `mã`, (ngoặc) và \"trích dẫn\"; rồi *nghiêng*. Hết câu!";
+        for width in 8..60 {
+            let rows = markdown(text, width);
+            for row in &rows {
+                assert!(
+                    !row.starts_with([' ', ',', '.', ';', ')', '!']) || row.starts_with(" mã "),
+                    "{width}: {rows:#?}"
+                );
+                assert!(Line::from(row.as_str()).width() <= width, "{width}: {row}");
+            }
+            let words = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert_eq!(
+                words(&rows.join(" ")).replace("mã ,", "mã,"),
+                "Một câu có chữ đậm, mã, (ngoặc) và \"trích dẫn\"; rồi nghiêng. Hết câu!",
+                "{width}: nothing lost"
+            );
+        }
+        // Text without spaces still fills the row.
+        let rows = markdown(&"中文字，".repeat(12), 20);
+        assert!(Line::from(rows[0].as_str()).width() >= 18, "{rows:#?}");
+        assert!(rows.iter().all(|r| !r.starts_with('，')), "{rows:#?}");
     }
 
     #[test]

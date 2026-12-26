@@ -77,7 +77,7 @@ fn run_request(
             Event::Thinking(t) => thinking.push_str(&t),
             Event::AnswerWasThinking => thinking.push_str(&std::mem::take(&mut text)),
             Event::ThinkingWasAnswer => text.push_str(&std::mem::take(&mut thinking)),
-            Event::Started => {}
+            Event::Started | Event::Reading { .. } => {}
         },
     );
     (result, text, thinking)
@@ -240,6 +240,82 @@ fn no_thinking_asks_the_template_and_retries_without_it_when_refused() {
     assert_eq!(bodies.len(), 2);
     assert!(bodies[0].contains(r#""chat_template_kwargs":{"enable_thinking":false}"#));
     assert!(!bodies[1].contains("chat_template_kwargs"));
+}
+
+#[test]
+fn a_template_without_a_system_role_gets_the_context_in_front_of_the_prompt() {
+    let bodies = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let keep = bodies.clone();
+    let endpoint = serve_each(2, move |mut s, request| {
+        let refused = request.contains(r#""role":"system""#);
+        keep.lock().unwrap().push(request);
+        if refused {
+            let body = r#"{"error":"Error rendering prompt with jinja template: \"System role not supported\""}"#;
+            write!(
+                s,
+                "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        } else {
+            sse_head(&mut s);
+            content(&mut s, "ok");
+            chunk(&mut s, "data: [DONE]\n\n");
+            s.write_all(b"0\r\n\r\n").unwrap();
+        }
+    });
+    let with_context = Request {
+        system: Some("You are a translator.".into()),
+        prompt: "Xin chào".into(),
+        ..request()
+    };
+    let (result, text, _) = run_request(&endpoint, &with_context, Timeouts::default());
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(text, "ok");
+    let bodies = bodies.lock().unwrap();
+    assert!(
+        bodies[1].contains(r#""content":"You are a translator.\n\nXin chào""#),
+        "{}",
+        bodies[1]
+    );
+}
+
+#[test]
+fn says_how_much_of_the_prompt_was_read_when_the_server_does() {
+    let endpoint = serve(|mut s, request| {
+        assert!(request.contains(r#""return_progress":true"#), "{request}");
+        sse_head(&mut s);
+        for read in [256, 512] {
+            chunk(
+                &mut s,
+                &format!(
+                    "data: {{\"choices\":[{{\"delta\":{{\"content\":null}}}}],\"prompt_progress\":{{\"total\":512,\"cache\":0,\"processed\":{read},\"time_ms\":9}}}}\n\n"
+                ),
+            );
+        }
+        content(&mut s, "xong");
+        chunk(&mut s, "data: [DONE]\n\n");
+        s.write_all(b"0\r\n\r\n").unwrap();
+    });
+    let asked = Request {
+        progress: true,
+        ..request()
+    };
+    let mut read = Vec::new();
+    let result = guinea_llm::chat(
+        &endpoint,
+        &asked,
+        Timeouts::default(),
+        1024,
+        &AtomicBool::new(false),
+        &mut |event| {
+            if let guinea_llm::Event::Reading { read: n, total } = event {
+                read.push((n, total));
+            }
+        },
+    );
+    assert_eq!(result.unwrap().bytes, 4);
+    assert_eq!(read, [(256, 512), (512, 512)]);
 }
 
 #[test]

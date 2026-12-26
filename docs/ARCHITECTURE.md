@@ -175,10 +175,14 @@ is `Review::growing`: `review/growing.rs` cuts the text to its settled part
 that a longer text only adds rows, a render starts at most every 80 ms (ten
 times the last render's cost for long answers), and `Review::place` turns
 the page by half when it is full, unless the reader scrolled up. The panel
-keeps the finished header's geometry and draws a phase title and a
-back-and-forth loading bar in it (`workspace_render::AiStatus`); the bar
-steps every 40 ms (`local_ai::BAR_STEP`) and only visible panes ask for a
-redraw. The complete text renders once more, whole. The tests in
+keeps the finished header's geometry and draws the steps, the time and a
+loading bar in it (`ai_progress.rs`), and a card about the request until the
+first word comes. The bar never moves cells: it is one line whose colours
+are blended around a centre with a fraction of a cell (half-cell glyphs
+without 24-bit colour). `App::ai_pause` makes the event loop sleep until the
+bar's next frame (`ai_progress::FRAME`, 30 ms: just under two ticks of the
+Windows timer), and only visible panes ask for a redraw. The complete text
+renders once more, whole. The tests in
 `local_ai.rs` film the frames of a streaming answer and fail when a
 character on screen is replaced. F8 on an answer tab switches between view
 and source in place (`App::show_answer_view`). Answer documents keep one undo step

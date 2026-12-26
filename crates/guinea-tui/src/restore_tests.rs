@@ -432,6 +432,8 @@ fn an_ai_answer_comes_back_as_the_answer_of_its_prompt() {
             model: "m".into(),
             prompt: None,
             untouched: true,
+            context: "translate".into(),
+            took: Some(3.5),
         };
         local_ai::restore_answer(&mut tab, answer);
         tab.local_ai.as_mut().unwrap().source = Some(prompt);

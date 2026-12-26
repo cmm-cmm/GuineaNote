@@ -218,6 +218,9 @@ impl Locale {
             "WORKSPACE" => "KHÔNG GIAN",
             "Settings saved" => "Đã lưu thiết lập",
             "Saving settings…" => "Đang lưu thiết lập…",
+            "No AI answer is linked to this tab; Alt+Shift+R asks for one" => {
+                "Tab này chưa có câu trả lời AI nào; Alt+Shift+R để hỏi"
+            }
             "Turn Local AI on, choose a server and a model, then Enter" => {
                 "Bật AI local, chọn server và model rồi bấm Enter"
             }
